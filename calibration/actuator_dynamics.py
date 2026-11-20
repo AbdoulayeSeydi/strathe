@@ -41,6 +41,7 @@ class ThrusterDynamics:
     dead_zone: np.ndarray          # (n,) N
     scale: np.ndarray              # (n,)
     source: str = ""
+    reference_offset_m: tuple = (0.0, 0.0, 0.0)   # the description's torque reference point (data_conventions)
 
     @property
     def n(self) -> int:
@@ -141,7 +142,52 @@ def from_spec(raw: dict, base_dir: str = ".") -> Optional[ThrusterDynamics]:
     if np.any(tau < 0) or np.any(dz < 0) or np.any(sc <= 0) or (slew is not None and np.any(slew <= 0)):
         raise ValueError("thruster_dynamics: time constants and dead zones can't be negative; scales and slew limits "
                          "must be above 0")
-    return ThrusterDynamics(cols, A, tau, slew, dz, sc, src)
+    off = tuple(float(x) for x in ((raw.get("data_conventions") or {}).get("torque_reference_offset_m") or (0, 0, 0)))
+    return ThrusterDynamics(cols, A, tau, slew, dz, sc, src, off)
+
+
+class ThrusterStepper:
+    """For simulators stepped with one commanded wrench per dt (arena_core.ArenaCore, so the fleet and escort sims):
+    the wrench is split into thruster commands (least-norm: the allocation's pseudo-inverse, about the description's
+    torque reference point, where the calibrated model takes its torques), each thruster follows its own dynamics,
+    and the thrusts are allocated back. Starts with the thrusters stopped, as dynamics_model.ThrusterLag does; with
+    every time constant equal and nothing else given, it is ThrusterLag (tests/test_actuator_dynamics.py)."""
+
+    def __init__(self, dyn: ThrusterDynamics):
+        self.dyn = dyn.shifted(dyn.reference_offset_m)
+        self.A = np.asarray(self.dyn.allocation, dtype=float)
+        self.split = np.linalg.pinv(self.A)
+        self.y = None
+
+    def reset(self) -> None:
+        self.y = None
+
+    def step(self, tau, dt: float) -> np.ndarray:
+        d = self.dyn
+        c = self.split @ np.asarray(tau, dtype=float)
+        c = np.where(np.abs(c) <= d.dead_zone, 0.0, c) * d.scale
+        y = np.zeros(d.n) if self.y is None else self.y
+        if d.slew is None:
+            T = np.maximum(d.tau, 1e-12)
+            a = np.where(d.tau > 0, np.exp(-dt / T), 0.0)
+            k = np.where(d.tau > 0, T / dt * (1.0 - a), 0.0)
+            applied = c + (y - c) * k
+            self.y = c + (y - c) * a
+        else:
+            path = _lag_and_slew(np.vstack([y, c]), d.tau, d.slew, dt)   # row 0 holds the state; row 1 is this step
+            applied = path[1]
+            self.y = _end_state(y, c, d.tau, d.slew, dt)
+        return self.A @ applied
+
+
+def _end_state(y, c, tau, slew, dt):
+    h = dt / SLEW_SUBSTEPS
+    lim = np.where(np.isfinite(slew), slew * h, np.inf)
+    y = y.copy()
+    for _ in range(SLEW_SUBSTEPS):
+        target = np.where(tau > 0, y + (c - y) * (1.0 - np.exp(-h / np.maximum(tau, 1e-12))), c)
+        y = y + np.clip(target - y, -lim, lim)
+    return y
 
 
 def check_allocation(dyn: ThrusterDynamics, commands: np.ndarray, logged_wrench: np.ndarray, where: str) -> None:

@@ -90,3 +90,29 @@ def test_the_reference_logs_load_their_thrusts_and_a_wrong_layout_is_refused(tmp
     wrong = replace(spec.vehicle.thruster_dynamics, columns=tuple(COLS[::-1]))
     with pytest.raises(ValueError, match="doesn't turn"):
         load_run(REF, DatasetConfig(10.0, off, thruster_dynamics=wrong))
+
+
+def test_a_simulator_stepping_wrenches_gets_the_same_dynamics():
+    """ThrusterStepper (arena_core, so fleet and escort): equal time constants are dynamics_model.ThrusterLag; one slow
+    thruster makes the wrench it is in lag behind; the stepped path is the logged-thrust path for the same thrusts."""
+    from dynamics_model import ThrusterLag
+    d = _dyn(time_constant_s=0.2)
+    st, lag = ad.ThrusterStepper(d), ThrusterLag()
+    rng = np.random.default_rng(1)
+    for _ in range(50):
+        tau = rng.normal(0, 20, 6)
+        assert np.allclose(st.step(tau, 0.1), lag.step(tau, 0.2, 0.1), atol=1e-9)
+    tau_s = [1.0] + [0.05] * 7          # a slow horizontal thruster: yaw comes from those
+    slow = ad.ThrusterStepper(_dyn(time_constant_s=tau_s))
+    st2 = ad.ThrusterStepper(_dyn(time_constant_s=0.05))
+    yaw = np.array([0, 0, 0, 0, 0, 5.0])
+    a = [slow.step(yaw, 0.1)[5] for _ in range(5)]
+    b = [st2.step(yaw, 0.1)[5] for _ in range(5)]
+    assert a[-1] < b[-1]
+    d3 = _dyn(time_constant_s=tau_s, slew_n_per_s=40.0)
+    st3 = ad.ThrusterStepper(d3)
+    cmd = np.linalg.pinv(st3.A) @ yaw
+    stepped = np.array([st3.step(yaw, 0.1) for _ in range(60)])
+    logged = d3.applied_thrust(np.vstack([np.zeros(8), np.tile(cmd, (60, 1))]), 0.1)[1:] @ st3.A.T
+    assert np.allclose(stepped, logged, atol=1e-6)
+    assert stepped[0, 5] < 0.5 * yaw[5] and stepped[-1, 5] == pytest.approx(yaw[5], rel=1e-3)   # it ramps, then holds
