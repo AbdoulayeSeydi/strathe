@@ -1,0 +1,13 @@
+variable,rows,note
+spec:thruster_dynamics.thrusters,D-tau D-slew D-deadzone D-worn,the layout: a wrong one is refused (tests/test_actuator_dynamics.py)
+spec:thruster_dynamics.columns,D-tau D-slew D-deadzone D-worn,
+spec:thruster_dynamics.time_constant_s,D-tau D-slew,
+spec:thruster_dynamics.slew_n_per_s,D-slew,
+spec:thruster_dynamics.dead_zone_n,D-deadzone,
+spec:thruster_dynamics.scale,D-worn,
+spec:thruster_dynamics.source,exempt,required; a block without one is refused (tests/test_actuator_dynamics.py)
+const:SLEW_SUBSTEPS,D-slew,
+const:ALLOCATION_TOLERANCE,exempt,a loading check: the tank's logs match their layout to 1 mN (tests/test_actuator_dynamics.py)
+given:left_out,D-tau D-slew D-deadzone D-worn,the baseline
+given:right,D-tau D-slew D-deadzone D-worn,
+given:wrong,D-tau D-slew D-deadzone D-worn,

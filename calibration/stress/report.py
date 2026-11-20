@@ -25,6 +25,7 @@ TITLES = {"93": "One field day: hold out recordings, or a block of time",
           "98": "Small sensor delays, found automatically",
           "100a": "How sure the fit is about each value: intervals, labels and measured priors",
           "100b": "Hover vehicles fit on their own attitude",
+          "100d": "Each thruster's own dynamics: lag, slew limit, dead zone, a worn thruster",
           "100e": "Restoring forces: every sign checked, and the exact righting moment"}
 # Each feature's row groups, by the row id's prefix (the part before the first "-"; #93's are numbered: F1, E8b).
 GROUPS = {"93": {"F": "Fast checks on the real recordings", "M": "Deliberate faults (each must be caught)",
@@ -44,6 +45,7 @@ GROUPS = {"93": {"F": "Fast checks on the real recordings", "M": "Deliberate fau
                  "F": "Physics identities and speed", "H": "Hover: nothing changed", "X": "Faults", "XS": "Every refusal", "Z": "Random inputs (fuzz)", "M": "Deliberate faults (each must be caught)", "EX": "Experiments"},
           "98": {"D": "The delay scan, as calibrate runs it: known truth and real sensors",
                  "E": "End to end: calibrated with the delay found, given, or told it is 0"},
+          "100d": {"D": "Known truth with per-thruster dynamics: left out, given right, given wrong"},
           "100b": {"K": "Known truth that flies its own attitude: fitted on the logged attitude and on its own flights",
                    "R": "Real vehicles, held out: the same two fits, flown on their own attitude"},
           "100e": {"H": "Restoring forces: signs, every copy, and the real vehicles' fitted buoyancy"},
