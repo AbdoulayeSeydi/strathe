@@ -676,6 +676,21 @@ def validation_section(v: dict) -> list:
     return L
 
 
+def attitude_section(metrics: Optional[dict]) -> list:
+    """`--attitude flights` (#100 Part 2): what the second stage did, in plain words."""
+    at = (metrics or {}).get("attitude_flights")
+    if not at:
+        return []
+    L = ["## Fitted on its own attitude too\n"]
+    L += [line + "\n" for line in at.get("plain", [])]
+    st = at.get("flight_stage") or {}
+    if st and not st.get("converged"):
+        L.append(f"The flight stage used its whole budget ({st.get('nfev')} evaluations) and kept where it got to.\n")
+    L.append("This is opt-in (`--attitude flights`) until its proof passes (PROJECT_STATUS.md #100). Compare the "
+             "orientation table above with a calibration made without it.\n")
+    return L
+
+
 def fins_section(metrics: Optional[dict]) -> list:
     """What the logs covered and how far to trust the fin values (#97)."""
     fi = (metrics or {}).get("fins")
@@ -1063,7 +1078,7 @@ def build_report(result_dir: str, spec_path: str = "vehicle_spec.yaml", identifi
                  ((metrics or {}).get("reproducibility") or {}).get("seed"), restart_costs(result_dir, metrics),
                  whole_fit_starts(result_dir), os.path.isdir(os.path.join(result_dir, "current_round1")),
                  ((metrics or {}).get("dataset") or {}).get("split_warning"), fit_note(metrics),
-                 sensors_section(metrics), banner(spec.raw), fins_section(metrics))
+                 sensors_section(metrics), banner(spec.raw), fins_section(metrics) + attitude_section(metrics))
     return {"report": out, "verdicts": verdicts, "pinned": pinned, "implausible": implausible,
             "generalization_ratio": gen_gap, "next_steps": steps, "vehicle_note": vehicle_note}
 

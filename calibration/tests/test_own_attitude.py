@@ -104,3 +104,11 @@ def test_attitude_flights_fits_on_with_the_model_flying_its_own_attitude(tmp_pat
     a = out["flights"]["attitude_flights"]
     assert out["flights"]["objective"]["attitude"] == "flights"
     assert a["flights"] > 0 and a["flight_stage"]["nfev"] > 0 and "own attitude" in " ".join(a["plain"])
+
+
+def test_the_report_says_what_the_attitude_stage_did():
+    from calibration_report import attitude_section
+    assert attitude_section({"objective": {}}) == []
+    text = "".join(attitude_section({"attitude_flights": {"flights": 12, "plain": ["went on with 12 flights of 10 s"],
+                                                          "flight_stage": {"converged": False, "nfev": 100}}}))
+    assert "12 flights" in text and "whole budget (100" in text and "opt-in" in text
