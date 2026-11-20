@@ -301,10 +301,23 @@ class VehicleConstants:
     genuine unknown."""
     mass_kg: float
     actuators: Optional[Actuators] = None  # fin_force.py; None: the logged forces are everything that drives it
+    restoring: str = "simplified"   # simplified | exact: the righting moment's weight (righting_weight, #100 Part 5)
 
     def validate(self) -> None:
         if self.mass_kg <= 0:
             raise ValueError(f"mass_kg must be positive, got {self.mass_kg}")
+        if self.restoring not in ("simplified", "exact"):
+            raise ValueError(f"restoring must be simplified or exact, got {self.restoring!r}")
+
+
+def righting_weight(mass_kg: float, net_buoyancy_z: float, restoring: str = "simplified", g: float = 9.81) -> float:
+    """The force the CG-CB offset turns into a righting moment (#100 Part 5). The model's equations are about the
+    centre of gravity (its mass matrix has no m * r_G coupling), so buoyancy B = W + net_buoyancy_z acts at the centre
+    of buoyancy, offset -(cg_cb_offset) from it: the exact moment is B (offset x down). "simplified" (the default,
+    every Strathe model before #100) uses the weight W, exact only when neutrally buoyant. A fitted offset absorbs the
+    difference (it ends at offset x W / B, with the same predictions); a measured one doesn't."""
+    W = mass_kg * g
+    return W + net_buoyancy_z if restoring == "exact" else W
 
 
 @dataclass
@@ -486,7 +499,8 @@ def quaternion_to_roll_pitch(qx, qy, qz, qw):
     return euler[..., 0], euler[..., 1]
 
 
-def _restoring_forces(roll, pitch, mass_kg, net_buoyancy_z, cg_cb_offset_z, g=9.81, cg_cb_offset_x=0.0):
+def _restoring_forces(roll, pitch, mass_kg, net_buoyancy_z, cg_cb_offset_z, g=9.81, cg_cb_offset_x=0.0,
+                      restoring="simplified"):
     """
     Simplified restoring force/moment vector g(eta) — see module docstring
     for the Fossen reference. Assumes CG/CB laterally aligned (only a
@@ -495,6 +509,7 @@ def _restoring_forces(roll, pitch, mass_kg, net_buoyancy_z, cg_cb_offset_z, g=9.
     W = mass_kg * g
     B = W + net_buoyancy_z
     diff = W - B  # = -net_buoyancy_z
+    W = righting_weight(mass_kg, net_buoyancy_z, restoring, g)   # the moments' weight from here on
 
     Fx = diff * np.sin(pitch)
     Fy = -diff * np.cos(pitch) * np.sin(roll)
@@ -681,7 +696,7 @@ def compute_acceleration(
         damping_force = damping_force + _actuator_force(params, vehicle, v, controls, math.sin(roll), math.cos(roll),
                                                         math.sin(pitch), math.cos(pitch))
     g_eta = _restoring_forces(roll, pitch, vehicle.mass_kg, params.net_buoyancy_z, params.cg_cb_offset_z,
-                              cg_cb_offset_x=params.cg_cb_offset_x)
+                              cg_cb_offset_x=params.cg_cb_offset_x, restoring=getattr(vehicle, "restoring", "simplified"))
     coriolis_force = _coriolis_centripetal_force(M, v)
     # M isn't diagonal in general (MASS_COUPLINGS) — a proper linear solve, not elementwise
     # division, is required. Reduces to exactly the same answer as the
@@ -693,7 +708,8 @@ def compute_acceleration(
     return v_dot, damping_force, g_eta
 
 
-def _restoring_forces_from_rotation_matrix(R, mass_kg, net_buoyancy_z, cg_cb_offset_z, g=9.81, cg_cb_offset_x=0.0):
+def _restoring_forces_from_rotation_matrix(R, mass_kg, net_buoyancy_z, cg_cb_offset_z, g=9.81, cg_cb_offset_x=0.0,
+                                           restoring="simplified"):
     """The same restoring-force physics as _restoring_forces(), expressed
     directly via the body->world rotation matrix R instead of scalar
     roll/pitch. VERIFIED (not assumed) mathematically identical to
@@ -716,6 +732,7 @@ def _restoring_forces_from_rotation_matrix(R, mass_kg, net_buoyancy_z, cg_cb_off
     W = mass_kg * g
     B = W + net_buoyancy_z
     diff = W - B
+    W = righting_weight(mass_kg, net_buoyancy_z, restoring, g)   # the moments' weight from here on
     down_in_body = R.T @ np.array([0.0, 0.0, -1.0])
     Fx, Fy, Fz = diff * down_in_body
     Tx = -cg_cb_offset_z * W * down_in_body[1]
@@ -763,7 +780,8 @@ def compute_acceleration_from_rotation_matrix(
     if vehicle.actuators is not None:  # world-down in body axes gives what the restoring terms use, with cos(pitch) = 1
         damping_force = damping_force + _actuator_force(params, vehicle, v, controls, R[2, 1], R[2, 2], -R[2, 0], 1.0)
     g_eta = _restoring_forces_from_rotation_matrix(R, vehicle.mass_kg, params.net_buoyancy_z, params.cg_cb_offset_z,
-                                                   cg_cb_offset_x=params.cg_cb_offset_x)
+                                                   cg_cb_offset_x=params.cg_cb_offset_x,
+                                                   restoring=getattr(vehicle, "restoring", "simplified"))
     coriolis_force = _coriolis_centripetal_force(M, v)
     v_dot = np.linalg.solve(M, tau + damping_force - g_eta - coriolis_force)
     if transport is not None:
