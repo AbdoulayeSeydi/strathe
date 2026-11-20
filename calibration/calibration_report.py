@@ -620,6 +620,9 @@ def validation_section(v: dict) -> list:
         c, h = o["calibrated"][name][last]["median"], o["hold_start"][name][last]["median"]
         if c is not None and h is not None:
             (better if c < h else worse).append(name)
+    if all("geodesic" in o[k] for k in ("calibrated", "default", "hold_start")):   # #100 Part 2
+        cells = [" / ".join(_m(x, "°", 1) for x in o[k]["geodesic"]) for k in ("calibrated", "default", "hold_start")]
+        L.append("| All three (the angle between the attitudes) | " + " | ".join(cells) + " |")
     L.append("")
     if better:
         L.append(f"- **{', '.join(better).capitalize()}:** the simulation tracks the real vehicle better than holding "

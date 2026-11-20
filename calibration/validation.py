@@ -248,8 +248,9 @@ def trajectory_drift(models: dict, runs: list, vehicle, horizons_s=DRIFT_HORIZON
 
 def orientation_error(models: dict, runs: list, vehicle, window_s=ORIENT_WINDOW_S, report_s=ORIENT_REPORT_S) -> dict:
     """Roll/pitch/yaw error (deg) after report_s seconds of free-running replay, per model, plus holding the
-    starting attitude."""
+    starting attitude; and the geodesic error (the angle between the two attitudes, #100 Part 2)."""
     errs = {m: {s: [] for s in report_s} for m in (*models, "hold_start")}
+    geo = {m: {s: [] for s in report_s} for m in (*models, "hold_start")}
     div = {m: 0 for m in models}
     windows = 0
     for run in runs:
@@ -261,6 +262,7 @@ def orientation_error(models: dict, runs: list, vehicle, window_s=ORIENT_WINDOW_
             for s in report_s:
                 k = int(round(s * run.sample_rate_hz))
                 errs["hold_start"][s].append(np.degrees(np.abs(_wrap(real[k] - real[0]))))
+                geo["hold_start"][s].append(float(geodesic_deg(run.orientation_quat[a], run.orientation_quat[a + k])[0]))
             for m, p in models.items():
                 ang = free_run(p, vehicle, run, a, n)
                 if ang is None:
@@ -269,10 +271,13 @@ def orientation_error(models: dict, runs: list, vehicle, window_s=ORIENT_WINDOW_
                 for s in report_s:
                     k = int(round(s * run.sample_rate_hz))
                     errs[m][s].append(np.degrees(np.abs(_wrap(ang[k] - real[k]))))
+                    geo[m][s].append(float(geodesic_deg(Rotation.from_euler("xyz", ang[k]).as_quat(),
+                                                        run.orientation_quat[a + k])[0]))
     out = {"window_s": window_s, "report_s": list(report_s), "windows": windows, "diverged": div}
     for m, by_s in errs.items():
         out[m] = {name: [_summary([e[i] for e in by_s[s]]) for s in report_s]
                   for i, name in enumerate(("roll", "pitch", "yaw"))}
+        out[m]["geodesic"] = [_summary(geo[m][s]) for s in report_s]
     return out
 
 
