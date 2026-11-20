@@ -23,7 +23,8 @@ TITLES = {"93": "One field day: hold out recordings, or a block of time",
           "96": "Calibrate from what the vehicle measures: no DVL needed",
           "97": "Fin Steer: fin-steered vehicles, every simulator, the full mass matrix",
           "98": "Small sensor delays, found automatically",
-          "100a": "How sure the fit is about each value: intervals, labels and measured priors"}
+          "100a": "How sure the fit is about each value: intervals, labels and measured priors",
+          "100e": "Restoring forces: every sign checked, and the exact righting moment"}
 # Each feature's row groups, by the row id's prefix (the part before the first "-"; #93's are numbered: F1, E8b).
 GROUPS = {"93": {"F": "Fast checks on the real recordings", "M": "Deliberate faults (each must be caught)",
                  "E": "End to end on real data"},
@@ -42,6 +43,7 @@ GROUPS = {"93": {"F": "Fast checks on the real recordings", "M": "Deliberate fau
                  "F": "Physics identities and speed", "H": "Hover: nothing changed", "X": "Faults", "XS": "Every refusal", "Z": "Random inputs (fuzz)", "M": "Deliberate faults (each must be caught)", "EX": "Experiments"},
           "98": {"D": "The delay scan, as calibrate runs it: known truth and real sensors",
                  "E": "End to end: calibrated with the delay found, given, or told it is 0"},
+          "100e": {"H": "Restoring forces: signs, every copy, and the real vehicles' fitted buoyancy"},
           "100a": {"K": "Known truth: interval coverage, labels, priors right and wrong",
                   "R": "Real vehicles: two fits give the same labels"},
           "96": {"R": "Real: the reference BlueROV2 tank, motion-capture velocity hidden",

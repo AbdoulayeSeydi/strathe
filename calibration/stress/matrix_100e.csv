@@ -1,0 +1,7 @@
+variable,rows,note
+spec:hydrostatics.restoring simplified,H-signs H-copies H-default H-absorbed,
+spec:hydrostatics.restoring exact,H-signs H-copies H-absorbed H-real-tank H-real-dfki H-real-kth H-real-uri,
+spec:hydrostatics.source,exempt,required; a block without one is refused (tests/test_hydrostatics.py)
+param:cg_cb_offset_z,H-signs H-copies H-absorbed,
+param:cg_cb_offset_x,H-signs H-copies,
+param:net_buoyancy_z,H-signs H-copies H-default H-real-tank H-real-dfki H-real-kth H-real-uri,

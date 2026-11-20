@@ -321,8 +321,17 @@ def variables_100a() -> list:
     return rows
 
 
+def variables_100e() -> list:
+    """Restoring forces (#100 Part 5): the hydrostatics: modes and keys, and the restoring parameters the sign tests
+    cover."""
+    rows = [("100e", f"spec:hydrostatics.restoring {k}", "a vehicle description value", k) for k in ("simplified", "exact")]
+    rows += [("100e", "spec:hydrostatics.source", "a vehicle description key", "source")]
+    rows += [("100e", f"param:{k}", "a restoring parameter", k) for k in ("cg_cb_offset_z", "cg_cb_offset_x", "net_buoyancy_z")]
+    return rows
+
+
 FEATURES = {"93": variables_93, "94": variables_94, "95": variables_95, "96": variables_96, "97": variables_97,
-            "98": variables_98, "100a": variables_100a}
+            "98": variables_98, "100a": variables_100a, "100e": variables_100e}
 
 
 def inventory(features=None) -> list:
