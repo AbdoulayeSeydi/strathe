@@ -137,51 +137,30 @@ def current_in_body(cw, qx, qy, qz, qw) -> list:
 
 def free_run(params, vehicle, run, a: int, n: int, step_s=None, full: bool = False):
     """Roll, pitch, yaw (n,3, rad) with the model integrating its own orientation from the real state at a, driven
-    by the logged forces. The calibration's own physics and step: FastDynamics.acceleration_trig (what the fit
-    integrates, fed the model's own attitude instead of the logged one) in Forward Euler steps of
-    SimulationConfig.physics_dt. The attitude is a quaternion, advanced by the body rates each step. None if it
-    diverges. full: also (n,6) velocities and (n,) depth change, with the model's own attitude turning its velocity."""
-    from fast_dynamics import FastDynamics
+    by the logged forces: fast_dynamics.simulate_own_attitude (the calibration's own physics and step, fed the
+    model's own attitude), with the model's thruster lag. None if it diverges. full: also (n,6) velocities and (n,)
+    depth change, with the model's own attitude turning its velocity."""
+    from fast_dynamics import simulate_own_attitude
     run = _lagged(run, params)
-    acc = FastDynamics(params, vehicle).acceleration_trig
-    cfg = SimulationConfig(dt=run.dt) if step_s is None else SimulationConfig(dt=run.dt, physics_dt=step_s)
-    sub, h = cfg.n_substeps, cfg.sub_dt
-    qx, qy, qz, qw = (float(x) for x in run.orientation_quat[a])
-    v = [float(x) for x in start_velocity(run, a)]
-    out = np.empty((n, 4))
-    vel, sink, z = np.empty((n, 6)), np.empty(n), 0.0
-    for k in range(n):
-        out[k] = (qx, qy, qz, qw)
-        vel[k], sink[k] = v, z
-        i = a + k
-        tau = run.forces_torques[i].tolist()
-        cw = world_current(run, i)
-        ctl = control_at(run, i)
-        for _ in range(sub):
-            # world-down in body axes = -(third row of R): exactly what the logged roll/pitch give the fit
-            r20, r21, r22 = 2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)
-            cb = None if cw is None else current_in_body(cw, qx, qy, qz, qw)
-            # acceleration_trig uses sin(pitch), cos(pitch)*sin(roll), cos(pitch)*cos(roll): pass them with cp = 1
-            vd = acc(v, tau, r21, r22, -r20, 1.0, cb, ctl)
-            v = [v[j] + vd[j] * h for j in range(6)]
-            if not all(math.isfinite(x) and abs(x) < 1e3 for x in v):
-                return None
-            z += (r20 * v[0] + r21 * v[1] + r22 * v[2]) * h
-            wx, wy, wz = v[3] * h, v[4] * h, v[5] * h
-            th = math.sqrt(wx * wx + wy * wy + wz * wz)
-            if th > 1e-12:
-                c, s_ = math.cos(th / 2), math.sin(th / 2) / th
-                dx, dy, dz = wx * s_, wy * s_, wz * s_
-                qw, qx, qy, qz = (qw * c - qx * dx - qy * dy - qz * dz, qw * dx + qx * c + qy * dz - qz * dy,
-                                  qw * dy - qx * dz + qy * c + qz * dx, qw * dz + qx * dy - qy * dx + qz * c)
-        norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-        qx, qy, qz, qw = qx / norm, qy / norm, qz / norm, qw / norm
-    rpy = Rotation.from_quat(out).as_euler("xyz")
+    q, vel, sink, bad = simulate_own_attitude(params, vehicle, run, a, n, start_velocity(run, a), physics_dt=step_s)
+    if bad is not None:
+        return None
+    rpy = Rotation.from_quat(q).as_euler("xyz")
     return (rpy, vel, sink) if full else rpy
 
 
 def _wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+def geodesic_deg(q_pred, q_true) -> np.ndarray:
+    """The angle of the rotation from one attitude to another (#100 Part 2), in degrees, per sample: arccos of
+    (tr(R_pred' R_true) - 1) / 2, clipped to [-1, 1]. Quaternions (n,4) xyzw. Unlike roll/pitch/yaw differences it
+    has no gimbal lock and doesn't depend on the angle order."""
+    Rp = Rotation.from_quat(np.atleast_2d(q_pred)).as_matrix()
+    Rt = Rotation.from_quat(np.atleast_2d(q_true)).as_matrix()
+    tr = np.einsum("nji,nji->n", Rp, Rt)
+    return np.degrees(np.arccos(np.clip((tr - 1.0) / 2.0, -1.0, 1.0)))
 
 
 def _summary(x) -> dict:
