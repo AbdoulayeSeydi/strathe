@@ -127,7 +127,19 @@ def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, w
         pass
     pairs = [{"param_a": a, "param_b": b, "correlation": float(c)}
              for a, b, c in report_correlated_pairs(corr, tuple(free_names), threshold=threshold)] if corr is not None else []
+    # per parameter (#100): the residuals at the calibrated point, recording by recording, for the block sandwich
+    import identifiability as ID
+    x_free = full[free]
+    parts = [joint_residuals(full, [run], vehicle, scales, True, None, horizon) for run in train_runs]
+    e = np.concatenate(parts)                       # joint_residuals is these, recording by recording, in order
+    run_rows = [len(p) for p in parts]
+    converged = bool((metrics.get("optimizer") or {}).get("converged", True))
+    from optimizer import spec_priors
+    per = ID.per_parameter(free_names, x_free, lb[free], ub[free], J, e, run_rows, rate,
+                           weak_members=sorted({m for w in weak for m in w["parameters"]}), converged=converged,
+                           priors=spec_priors(loaded))
     report = {"condition_number": cond, "correlated_pairs": pairs, "weak_combinations": weak,
+              "parameters": per["parameters"], "method": per["method"],
               "free_parameters": free_names, "held_parameters": sorted(held),
               "n_train_runs_used": len(train_runs), "correlation_threshold": threshold,
               "objective": {"sampling_rate_hz": rate, "torque_reference_offset_m": list(offset),

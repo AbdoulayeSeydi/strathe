@@ -1,5 +1,5 @@
 {
- "note": "#99 partitions, fixed before any #99 measurement (Part 0 included). calibration: fits; model_selection: every tuning choice; final_evaluation: touched once per part, at its final run. Every date here was used in earlier work (#50-#98), so 'final' means untouched within #99, not never seen.",
+ "note": "#100 partitions, fixed before any #100 measurement (Part 0 included). calibration: fits; model_selection: every tuning choice; final_evaluation: touched once per part, at its final run. Every date here was used in earlier work (#50-#98), so 'final' means untouched within #100, not never seen.",
  "reference": {
   "dir": "data/raw/Bluerov2_trajectory_dataset/dataset",
   "calibration": [

@@ -299,8 +299,27 @@ def variables_98() -> list:
     return rows
 
 
+def variables_100a() -> list:
+    """Identifiability-aware calibration (#100 Part 1): every constant in identifiability.py, the prior stage's budget,
+    each label, the priors: keys, and the cases a prior or a fit can be in."""
+    import identifiability as ID
+    import run_calibration as rc
+    rows = [("100a", f"const:{k}", "a constant that decides something", k)
+            for k in ("BLOCK_S", "Z95", "LIMIT_FRACTION", "WEAK_CORRELATION", "NOT_SEEN_SENSITIVITY", "WEAK_COMBINATION_RATIO")
+            if hasattr(ID, k)]
+    rows += [("100a", "const:PRIOR_STAGE_MAX_NFEV", "a constant that decides something", rc.PRIOR_STAGE_MAX_NFEV)]
+    rows += [("100a", f"label:{lb}", "a label a value can get", lb)
+             for lb in ("identified", "weak", "at a limit", "held by a prior", "not seen")]
+    rows += [("100a", f"spec:priors.{k}", "a vehicle description key", k) for k in ("value", "sigma", "source")]
+    rows += [("100a", f"prior:{k}", "a prior the lab gives", k) for k in ("right", "wrong")]
+    rows += [("100a", f"fit:{k}", "how the fit ended", k) for k in ("converged", "not-converged")]
+    rows += [("100a", f"noise:{k}", "the sensors", k) for k in ("noisy", "perfect")]
+    rows += [("100a", f"truth:{k}", "how the known truth moves", k) for k in ("moving", "sideways-still")]
+    return rows
+
+
 FEATURES = {"93": variables_93, "94": variables_94, "95": variables_95, "96": variables_96, "97": variables_97,
-            "98": variables_98}
+            "98": variables_98, "100a": variables_100a}
 
 
 def inventory(features=None) -> list:

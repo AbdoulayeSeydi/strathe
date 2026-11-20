@@ -812,6 +812,49 @@ def sensors_section(metrics: Optional[dict]) -> list:
     return L
 
 
+LABEL_WORDS = {   # identifiability.py's labels, for the report
+    "identified": "pinned down by your data",
+    "weak": "uncertain: it trades off with another value",
+    "at a limit": "at its limit: no interval",
+    "held by a prior": "held by your measured value",
+    "not seen": "your data barely moves with it: no interval",
+}
+
+
+def identifiability_table(ident: dict) -> list:
+    """Every fitted value with its label and 95% interval (identifiability.py, #100)."""
+    meth = ident.get("method") or {}
+    L = ["**How sure each value is.** From the fit's own residuals at the calibrated values; the intervals allow "
+         f"for errors that persist over time ({meth.get('uncertainty', 'block sandwich')}). An interval is the range "
+         "the true value falls in 95% of the time if the model's form is right; it says nothing about what the "
+         "model leaves out.\n"]
+    if not meth.get("converged", True):
+        L.append("> ⚠️ The fit didn't converge, so no intervals are given: they'd describe noise, not an optimiser that "
+                 "stopped early.\n")
+    L += ["| Value | Fitted | 95% interval | Sensitivity | |", "|---|---|---|---|---|"]
+    order = {k: i for i, k in enumerate(("identified", "held by a prior", "weak", "not seen", "at a limit"))}
+    for n, r in sorted(ident["parameters"].items(), key=lambda kv: (order.get(kv[1]["label"], 9), kv[0])):
+        ci = r.get("ci95")
+        L.append(f"| {PLAIN.get(n, n)} (`{n}`) | {r['value']:.4g} | "
+                 + (f"{ci[0]:.4g} to {ci[1]:.4g}" if ci else "") + f" | {r['sensitivity']:.2g} | "
+                 + LABEL_WORDS.get(r["label"], r["label"]) + " |")
+    L.append("")
+    return L
+
+
+def priors_note(metrics: Optional[dict]) -> Optional[str]:
+    """The measured values the fit used (`priors:`, #100), and where each ended up."""
+    pri = ((metrics or {}).get("objective") or {}).get("priors")
+    if not pri:
+        return None
+    parts = [f"{PLAIN.get(k, k)} (`{k}`): measured {p['value']:.4g} ± {p['sigma']:.2g} ({p['source']}), fitted "
+             f"{pri['moved'][k]['after']:.4g} ({pri['moved'][k]['sigmas_from_prior']:+.1f} sigma)"
+             for k, p in pri["priors"].items()]
+    return ("**Measured values used (`priors:`).** " + "; ".join(parts) + ". Each counts against the data as much as "
+            f"one residual of its effective noise ({pri['noise']['scale']:.3g}, allowing for errors that persist over "
+            "time), so a value far from its measurement means the logs disagree with it.")
+
+
 def write_report(path, name, verdicts, gen_gap, pinned, implausible, ident, steps, converged, water=None,
                  free_decay=None, diverged=None, validation=None, vehicle_note=None, seed=None, restarts=None,
                  whole_fit=None, current_rounds=False, split_note=None, fit_note=None, sensors=None, vehicle_type=None,
@@ -904,6 +947,8 @@ def write_report(path, name, verdicts, gen_gap, pinned, implausible, ident, step
                      + f" (constrained about {1 / max(w['relative_strength'], 1e-12):,.0f}x less than the "
                        f"best-constrained combination)")
         L.append("")
+    if ident and ident.get("parameters"):
+        L += identifiability_table(ident)
     L.append("## What to do next\n")
     for i, s in enumerate(steps, 1):
         L.append(f"{i}. {s}")
@@ -1005,7 +1050,8 @@ def build_report(result_dir: str, spec_path: str = "vehicle_spec.yaml", identifi
     steps = next_steps(verdicts, pinned, implausible, ident, vehicle_note)
     out = os.path.join(result_dir, "calibration_report.md")
     write_report(out, os.path.basename(os.path.abspath(result_dir)), verdicts, gen_gap, pinned, implausible,
-                 ident, steps, converged, water_note(metrics, result_dir), free_decay_note(metrics),
+                 ident, steps, converged, water_note(metrics, result_dir),
+                 "\n\n".join(n for n in (free_decay_note(metrics), priors_note(metrics)) if n) or None,
                  diverged_note(metrics), load_validation(result_dir), vehicle_note,
                  ((metrics or {}).get("reproducibility") or {}).get("seed"), restart_costs(result_dir, metrics),
                  whole_fit_starts(result_dir), os.path.isdir(os.path.join(result_dir, "current_round1")),

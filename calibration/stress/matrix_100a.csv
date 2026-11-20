@@ -1,0 +1,24 @@
+variable,rows,note
+const:BLOCK_S,K-cover-small K-cover-large,the interval method; chosen in #100 Part 0
+const:Z95,K-cover-small K-cover-large,
+const:LIMIT_FRACTION,K-cover-small K-labels,
+const:WEAK_CORRELATION,K-labels K-not-seen,
+const:NOT_SEEN_SENSITIVITY,K-not-seen K-labels,tuned on the calibration partition before any row
+const:WEAK_COMBINATION_RATIO,K-labels K-not-seen,
+const:PRIOR_STAGE_MAX_NFEV,K-prior-right K-prior-wrong,
+label:identified,K-labels K-cover-small,
+label:weak,K-cover-small K-not-seen,
+label:at a limit,K-cover-small K-noise-off,
+label:held by a prior,K-prior-right,
+label:not seen,K-not-seen,
+spec:priors.value,K-prior-right K-prior-wrong,
+spec:priors.sigma,K-prior-right K-prior-wrong,
+spec:priors.source,K-prior-right K-prior-wrong,a prior without one is refused: tests/test_identifiability.py
+prior:right,K-prior-right,
+prior:wrong,K-prior-wrong,
+fit:converged,K-cover-small K-cover-large,
+fit:not-converged,K-not-converged,
+noise:noisy,K-cover-small K-cover-large,
+noise:perfect,K-noise-off,
+truth:moving,K-cover-small K-cover-large,
+truth:sideways-still,K-not-seen,v p r exactly 0 (synthetic_96 lateral_still); turn_scale 0 doesn't hide yaw
