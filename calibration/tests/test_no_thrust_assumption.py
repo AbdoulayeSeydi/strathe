@@ -15,6 +15,7 @@ AUDITED = {
     "diagnose_calibration.py": "only identifiability_analysis is reachable, which runs no trajectory; its plots are a dev tool",
     "dynamics_model.py": "control_series travels beside the wrench; a fin vehicle without it raises",
     "estimate_current.py": "windows slice controls with the wrench",
+    "fast_dynamics.py": "simulate_own_attitude passes each sample's control_at to the physics with its wrench (#100)",
     "free_decay.py": "decay tests log no forces and no fins move: the wrench columns are zero by definition",
     "measurements.py": "slice_run and the anchor's prediction carry controls",
     "mujoco_backend.py": "experiments: a fin vehicle is refused here (test_fin_experiments.py), and goes through FastCore",
