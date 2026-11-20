@@ -1064,7 +1064,8 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
                                                       else tuple(config.current_world_mps)),
                                    current_by_file=config.current_by_file,
                                    sensors=tuple(config.sensors), use_accelerometer=config.use_accelerometer,
-                                   lever_arms=_sensor_mounts(loaded_spec), actuators=loaded_spec.vehicle.actuators)
+                                   lever_arms=_sensor_mounts(loaded_spec), actuators=loaded_spec.vehicle.actuators,
+                                   thruster_dynamics=loaded_spec.vehicle.thruster_dynamics)
     if config.current_by_file:
         logger.info("Each recording's own water current, for %d recording(s) (from a currents file)",
                     len(config.current_by_file))
@@ -1124,6 +1125,11 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         config.calibration_config.fixed_params = {**(config.calibration_config.fixed_params or {}), **held}
         logger.info("Excluded axes %s from the objective; holding %s at vehicle_spec.yaml values",
                     list(config.exclude_axes), held)
+    if loaded_spec.vehicle.thruster_dynamics is not None:   # per-thruster dynamics replace the shared lag (#100)
+        config.calibration_config.fixed_params = {**(config.calibration_config.fixed_params or {}),
+                                                  "thruster_time_constant_s": 0.0}
+        logger.info("Per-thruster dynamics from the vehicle description (%s): the shared thruster lag is held at 0",
+                    loaded_spec.vehicle.thruster_dynamics.source)
     free_decay_info = None
     if config.free_decay:
         free_decay_info = free_decay_setup(config.free_decay, loaded_spec, default_params)

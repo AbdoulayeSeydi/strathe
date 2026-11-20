@@ -113,7 +113,7 @@ def per_axis_heldout(metrics: Optional[dict], params, spec, data_dir: Optional[s
         by_file = ((metrics or {}).get("objective") or {}).get("current_by_file")
         by_file = None if not by_file else tuple((f, tuple(c)) for f, c in by_file)
         runs = [load_run(f, DatasetConfig(float(rate), tuple(offset), None if current is None else tuple(current),
-                                          by_file, actuators=spec.vehicle.actuators)) for f in split.heldout_files]
+                                          by_file, actuators=spec.vehicle.actuators, thruster_dynamics=spec.vehicle.thruster_dynamics)) for f in split.heldout_files]
         z = zero_baseline_rmse(runs)
         if c is None:
             d = np.mean([rmse_by_dof(initial_parameters(spec), r, spec.vehicle) for r in runs], axis=0)

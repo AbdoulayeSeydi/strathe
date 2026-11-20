@@ -302,6 +302,7 @@ class VehicleConstants:
     mass_kg: float
     actuators: Optional[Actuators] = None  # fin_force.py; None: the logged forces are everything that drives it
     restoring: str = "simplified"   # simplified | exact: the righting moment's weight (righting_weight, #100 Part 5)
+    thruster_dynamics: Optional[object] = None   # actuator_dynamics.ThrusterDynamics (#100 Part 4), or None
 
     def validate(self) -> None:
         if self.mass_kg <= 0:
