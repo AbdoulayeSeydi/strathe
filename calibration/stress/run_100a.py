@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""
+#100 Part 1's proof: identifiability-aware calibration (identifiability.py, optimizer.spec_priors, run_calibration.
+prior_stage). Bars (BARS, hashed) were committed before any row ran; results carry the hash.
+
+    python stress/run_100a.py list | known | real | all
+    python stress/run_100a.py fits known | real     # only the calibrations (no labels, no rows): they don't depend
+                                                    # on identifiability.py, so they can run before its floor is set
+
+Known truth: stress/synthetic_100.interior_truth (every parameter inside its limits, a seed-fixed change per truth seed),
+DVL 0.02 m/s and gyro 0.003 rad/s noise, from the #100 FINAL-EVALUATION recordings (stress/partitions_100.json): the
+interval method and the label floor were chosen on the calibration partition (#100 Part 0, m0/), so this is their
+first look at these recordings. Small: 4 recordings of 14 Feb; large: 12 (14 Feb and 19 Feb); 19-02-2024-run1
+held out for each fit's own check. Each fit is `strathe calibrate --sensors velocity` (run_96._calibrate), then
+automated_identifiability_report.identifiability_for_result (the step calibrate runs).
+
+Rows:
+  K-cover-small, K-cover-large   the truth inside the 95% interval: coverage with a Clopper-Pearson CI
+  K-labels                       label accuracy: of the values labelled identified, the share recovered within it
+  K-not-seen                     sideways still (no sway force, roll or yaw torque, level roll: v, p, r exactly 0):
+                                 the sway, roll and yaw values labelled not seen, weak or at a limit
+  K-prior-right                  a right, tight prior on Ieff_yaw and cg_cb_offset_z: their intervals narrow
+  K-prior-wrong                  a wrong, loose prior on the same two: the other identified values barely move
+  K-noise-off                    no sensor noise: every value off its limits recovered
+  K-not-converged                a fit stopped after 3 evaluations: labels, no intervals
+  R-tank, R-dfki, R-kth, R-uri   real vehicles: the labels from two fits (seeds 7, 8) agree
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CAL = os.path.dirname(HERE)
+sys.path[:0] = [HERE, CAL]
+os.chdir(CAL)
+
+import run_96 as R          # noqa: E402
+import synthetic_96 as S    # noqa: E402
+import synthetic_100 as T    # noqa: E402
+from common import record   # noqa: E402
+
+F = "100a"
+WORK = os.path.expanduser("~/strathe_sensor_data/r100a")
+NOISE = {"dvl": {"noise": 0.02}, "gyro": {"noise": 0.003}}
+HELD = ("19-02-2024",)
+PRIORED = ("Ieff_yaw", "cg_cb_offset_z")
+# Sideways still (synthetic_96 lateral_still), these shape only v, p and r, which stay exactly 0. (turn_scale 0 does
+# NOT hide the yaw values: teacher-forced truth's coupling still drives r at ~1 rad/s; #100 Part 1 tuning, m0/tune.)
+LATERAL = ("Yv", "Yvv", "Yv_dot", "Kp", "Kpp", "Ieff_roll", "Nr", "Nrr", "Ieff_yaw")
+
+BARS = {
+    "coverage_min": 0.90,                  # truth inside the 95% interval, over every interval of every seed
+    "coverage_ci_upper_min": 0.95,         # and the Clopper-Pearson 95% CI of that coverage reaches 95%
+    "label_accuracy_min": 0.90,            # labelled identified: recovered within its interval
+    "not_seen_share_min": 0.95,            # sideways still: LATERAL labelled not seen, weak or at a limit
+    "prior_right_sigma_share_of_range": 0.0005,   # the right prior's sigma (tighter than the data's ~0.1-0.2%)
+    "prior_right_width_ratio_max": 1.0,    # its values' median interval width with the prior / without
+    "prior_wrong_offset_share_of_range": 0.3,     # the wrong prior: truth + this x range (clipped inside the limits)
+    "prior_wrong_sigma_share_of_range": 1.0,      # loose
+    "prior_wrong_move_max_halfwidths": 1.0,       # the other identified values move under one interval half-width
+    "noise_off_error_max_share_of_range": 1e-3,
+    "real_label_agreement_min": 0.80,      # two fits of a real vehicle give the same label to this share of values
+}
+BARS_HASH = hashlib.sha256(json.dumps(BARS, sort_keys=True).encode()).hexdigest()[:12]
+
+SMALL_SEEDS = tuple(range(1, 21))
+LARGE_SEEDS = tuple(range(21, 31))
+NOT_SEEN_SEEDS = (41, 42, 43)
+PRIOR_SEEDS = (1, 2, 3, 4, 5)          # the small fits' own data, refitted with a prior
+NOISE_OFF_SEEDS = (51, 52, 53)
+REAL = {   # row: (data, spec, held-out date: the #100 final-evaluation date, so the fit trains on the rest)
+    "R-tank": ("~/strathe_sensor_data/real/rV", S.SPEC_BLUEROV2, ("14-02-2024",)),
+    "R-dfki": ("~/strathe_sensor_data/dfki/v", S.SPEC_BLUEROV2, ("02-01-2025",)),
+    "R-kth": ("~/strathe_sensor_data/marinarium/k96/v", S.SPEC_BLUEROV2, ("30-10-2025",)),
+    "R-uri": ("~/strathe_sensor_data/real/uri_v", "~/strathe_uri_lab_v2/data/alpha_rise_spec.yaml", ("27-03-2026",)),
+}
+
+
+def all_rows() -> set:
+    return {"K-cover-small", "K-cover-large", "K-labels", "K-not-seen", "K-prior-right", "K-prior-wrong",
+            "K-noise-off", "K-not-converged", *REAL}
+
+
+def _sources(n: int) -> list:
+    parts = json.load(open(os.path.join(HERE, "partitions_100.json")))["reference"]["final_evaluation"]
+    key = lambda f: (f.split("-")[1], int(f.split("run")[1].split(".")[0]))   # noqa: E731
+    feb14 = sorted([f for f in parts if "14-02-2024" in f], key=key)
+    feb19 = sorted([f for f in parts if "19-02-2024" in f], key=key)
+    held = [f for f in feb19 if f.endswith("run1.csv")]
+    train = (feb14 + [f for f in feb19 if f not in held])[:n]
+    return [os.path.join(S.REFERENCE, f) for f in train + held]
+
+
+def _truth(seed: int) -> str:
+    return T.write_truth(seed, os.path.join(WORK, "truths"))
+
+
+def _dataset(tag: str, n: int, seed: int, sensors=None) -> str:
+    root = os.path.join(WORK, "data", tag)
+    if not os.path.exists(os.path.join(root, "truth")):
+        S.truth_dataset(root, _sources(n), truth_path=_truth(seed), sensors=NOISE if sensors is None else sensors,
+                        seed=seed)
+    return os.path.join(root, "data")
+
+
+def _spec_with_priors(tag: str, priors: dict) -> str:
+    raw = yaml.safe_load(open(S.SPEC_BLUEROV2, encoding="utf-8"))
+    raw["priors"] = priors
+    path = os.path.join(WORK, "specs", f"{tag}.yaml")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    yaml.safe_dump(raw, open(path, "w", encoding="utf-8"), sort_keys=False)
+    return path
+
+
+def _fit_and_ident(tag: str, data: str, spec: str = S.SPEC_BLUEROV2, nfev: int = 80, held=HELD, flags=None) -> dict:
+    """The fit and its identifiability report (cached by tag)."""
+    from automated_identifiability_report import identifiability_for_result
+    out = os.path.join(WORK, "fits", tag)
+    path = os.path.join(out, "identifiability_report.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    if not os.path.exists(os.path.join(out, "calibrated_parameters.yaml")):
+        R._calibrate(data, out, list(flags or ["--sensors", "velocity"]), nfev=nfev, spec=os.path.expanduser(spec),
+                     held=held)
+    if FITS_ONLY:   # `fits`: the same calls known() and real() make, stopped before any label
+        return {"failed": True, "fits_only": True}
+    if not os.path.exists(os.path.join(out, "calibrated_parameters.yaml")):
+        return {"failed": True}
+    return identifiability_for_result(out, data, os.path.expanduser(spec), workers=1, output=path)
+
+
+FITS_ONLY = False
+
+
+def _cp(k: int, n: int) -> tuple:
+    from scipy.stats import beta
+    return (float(beta.ppf(.025, k, n - k + 1)) if k else 0.0, float(beta.ppf(.975, k + 1, n - k)) if k < n else 1.0)
+
+
+def _scored(reports: list) -> dict:
+    """(hits, intervals, identified hits, identified count) over (report, truth seed) pairs."""
+    hit = n = ih = idn = 0
+    for rep, seed in reports:
+        if rep.get("failed"):
+            continue
+        truth = T.interior_truth(seed)
+        for name, p in rep["parameters"].items():
+            ci = p.get("ci95")
+            if not ci:
+                continue
+            inside = ci[0] <= getattr(truth, name) <= ci[1]
+            n += 1
+            hit += inside
+            if p["label"] == "identified":
+                idn += 1
+                ih += inside
+    return {"hits": hit, "intervals": n, "identified_hits": ih, "identified": idn}
+
+
+def known(only=None) -> int:
+    want = lambda r: not only or any(r == o or r.startswith(o) for o in only)   # noqa: E731
+    small = {s: _fit_and_ident(f"small-s{s}", _dataset(f"small-s{s}", 4, s)) for s in SMALL_SEEDS} \
+        if want("K-cover-small") or want("K-labels") or want("K-prior") else {}
+    large = {s: _fit_and_ident(f"large-s{s}", _dataset(f"large-s{s}", 12, s)) for s in LARGE_SEEDS} \
+        if want("K-cover-large") or want("K-labels") else {}
+    for row, fits in (("K-cover-small", small), ("K-cover-large", large)):
+        if not want(row) or not fits:
+            continue
+        sc = _scored([(r, s) for s, r in fits.items()])
+        lo, hi = _cp(sc["hits"], sc["intervals"])
+        cov = sc["hits"] / max(sc["intervals"], 1)
+        ok = cov >= BARS["coverage_min"] and hi >= BARS["coverage_ci_upper_min"]
+        record(F, row, "coverage", len(fits), f"{len(fits)} seeds, the truth inside each 95% interval",
+               "interior known truth, final-evaluation recordings", {"bars": BARS_HASH, **sc, "coverage": cov,
+                                                                       "ci95": [lo, hi]},
+               f"coverage >= {BARS['coverage_min']}, its CI's upper end >= {BARS['coverage_ci_upper_min']}", ok)
+    if want("K-labels") and small and large:
+        sc = _scored([(r, s) for s, r in {**small, **large}.items()])
+        acc = sc["identified_hits"] / max(sc["identified"], 1)
+        record(F, "K-labels", "label accuracy", sc["identified"], "labelled identified: recovered within its interval",
+               "both known-truth sets", {"bars": BARS_HASH, **sc, "accuracy": acc},
+               f">= {BARS['label_accuracy_min']}", acc >= BARS["label_accuracy_min"])
+    if want("K-not-seen"):
+        t0 = time.time()
+        reps = [_fit_and_ident(f"still-s{s}", _dataset(f"still-s{s}", 4, s, {**NOISE, "lateral_still": True}))
+                for s in NOT_SEEN_SEEDS]
+        labels = [r["parameters"][n]["label"] for r in reps if not r.get("failed")
+                  for n in LATERAL if n in r["parameters"]]
+        share = sum(lb in ("not seen", "weak", "at a limit") for lb in labels) / max(len(labels), 1)
+        exact = sum(lb == "not seen" for lb in labels) / max(len(labels), 1)
+        record(F, "K-not-seen", "sideways still", len(reps), "v, p, r exactly 0: the sway, roll and yaw values "
+               "can't be seen", "interior known truth", {"bars": BARS_HASH, "labels": labels, "share": share,
+                                                          "share_not_seen_exactly": exact},
+               f"{', '.join(LATERAL)} labelled not seen, weak or at a limit in >= {BARS['not_seen_share_min']:.0%}",
+               share >= BARS["not_seen_share_min"], time.time() - t0)
+    for kind in ("right", "wrong"):
+        row = f"K-prior-{kind}"
+        if not want(row):
+            continue
+        t0 = time.time()
+        from optimizer import load_vehicle_spec
+        flat = load_vehicle_spec(S.SPEC_BLUEROV2).flat_calibration_targets
+        out, ok = {}, True
+        for s in PRIOR_SEEDS:
+            truth = T.interior_truth(s)
+            pri = {}
+            for n in PRIORED:
+                lo_b, hi_b = flat[n]["bounds"]
+                rg = hi_b - lo_b
+                if kind == "right":
+                    pri[n] = {"value": float(getattr(truth, n)), "sigma": BARS["prior_right_sigma_share_of_range"] * rg,
+                              "source": "#100 proof: the known truth"}
+                else:
+                    v = float(np.clip(getattr(truth, n) + BARS["prior_wrong_offset_share_of_range"] * rg,
+                                      lo_b + 0.01 * rg, hi_b - 0.01 * rg))
+                    pri[n] = {"value": v, "sigma": BARS["prior_wrong_sigma_share_of_range"] * rg,
+                              "source": "#100 proof: deliberately wrong"}
+            base = small[s]
+            withp = _fit_and_ident(f"prior-{kind}-s{s}", _dataset(f"small-s{s}", 4, s), _spec_with_priors(f"{kind}-s{s}", pri))
+            if base.get("failed") or withp.get("failed"):
+                ok = False
+                out[s] = "failed"
+                continue
+            if kind == "right":
+                ratios = []
+                for n in PRIORED:
+                    a, b = base["parameters"][n].get("ci95"), withp["parameters"][n].get("ci95")
+                    if a and b:
+                        ratios.append((b[1] - b[0]) / (a[1] - a[0]))
+                out[s] = {"width_ratios": ratios}
+            else:
+                moves = []
+                for n, p in base["parameters"].items():
+                    if n in PRIORED or p["label"] != "identified" or not p.get("ci95"):
+                        continue
+                    half = (p["ci95"][1] - p["ci95"][0]) / 2
+                    moves.append(abs(withp["parameters"][n]["value"] - p["value"]) / max(half, 1e-15))
+                out[s] = {"moves_in_halfwidths": moves}
+        if kind == "right":
+            allr = [x for v in out.values() if isinstance(v, dict) for x in v["width_ratios"]]
+            med = float(np.median(allr)) if allr else float("inf")
+            ok = ok and med < BARS["prior_right_width_ratio_max"]
+            nums, expect = {"median_width_ratio": med, "by_seed": out}, f"median width ratio < {BARS['prior_right_width_ratio_max']}"
+        else:
+            allm = [x for v in out.values() if isinstance(v, dict) for x in v["moves_in_halfwidths"]]
+            worst = float(max(allm)) if allm else float("inf")
+            ok = ok and worst < BARS["prior_wrong_move_max_halfwidths"]
+            nums, expect = {"worst_move_halfwidths": worst, "by_seed": out}, f"every other identified value moves < {BARS['prior_wrong_move_max_halfwidths']} half-width"
+        record(F, row, "prior", kind, f"a {kind} prior on {', '.join(PRIORED)}", "interior known truth",
+               {"bars": BARS_HASH, **nums}, expect, ok, time.time() - t0)
+    if want("K-noise-off"):
+        t0 = time.time()
+        worst = 0.0
+        from optimizer import load_vehicle_spec, parameter_bounds
+        lb, ub = parameter_bounds(load_vehicle_spec(S.SPEC_BLUEROV2))
+        for s in NOISE_OFF_SEEDS:
+            rep = _fit_and_ident(f"noiseoff-s{s}", _dataset(f"noiseoff-s{s}", 4, s, {}))
+            truth = T.interior_truth(s)
+            names = truth.param_names
+            for n, p in rep.get("parameters", {}).items():
+                if p["label"] == "at a limit":
+                    continue
+                i = names.index(n)
+                worst = max(worst, abs(p["value"] - getattr(truth, n)) / (ub[i] - lb[i]))
+        record(F, "K-noise-off", "sensor noise", "none", "perfect sensors: every value off its limits recovered",
+               "interior known truth", {"bars": BARS_HASH, "worst_error_share_of_range": worst},
+               f"<= {BARS['noise_off_error_max_share_of_range']}", worst <= BARS["noise_off_error_max_share_of_range"],
+               time.time() - t0)
+    if want("K-not-converged"):
+        t0 = time.time()
+        rep = _fit_and_ident("notconv-s1", _dataset("small-s1", 4, 1), nfev=3)
+        no_ci = not rep.get("failed") and not any("ci95" in p for p in rep["parameters"].values())
+        conv = (rep.get("method") or {}).get("converged")
+        record(F, "K-not-converged", "fit budget", 3, "a fit stopped early: labels, no intervals", "interior known truth",
+               {"bars": BARS_HASH, "converged": conv, "no_intervals": no_ci}, "converged False and no interval",
+               conv is False and no_ci, time.time() - t0)
+    return 0
+
+
+def real(only=None) -> int:
+    for row, (data, spec, held) in REAL.items():
+        if only and not any(row == o or row.startswith(o) for o in only):
+            continue
+        t0 = time.time()
+        data = os.path.expanduser(data)
+        reps = [_fit_and_ident(f"{row}-seed{sd}", data, spec, held=held,
+                               flags=["--sensors", "velocity", "--seed", str(sd)]) for sd in (7, 8)]
+        if any(r.get("failed") for r in reps):
+            record(F, row, "real vehicle", row[2:], "two fits' labels", data, {"bars": BARS_HASH, "failed": True},
+                   "both fits", False, time.time() - t0)
+            continue
+        a, b = (r["parameters"] for r in reps)
+        same = [n for n in a if a[n]["label"] == b[n]["label"]]
+        share = len(same) / max(len(a), 1)
+        record(F, row, "real vehicle", row[2:], "two fits (seeds 7, 8): the same label", data,
+               {"bars": BARS_HASH, "agreement": share, "labels": {n: [a[n]["label"], b[n]["label"]] for n in a}},
+               f">= {BARS['real_label_agreement_min']}", share >= BARS["real_label_agreement_min"], time.time() - t0)
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
+    if cmd == "list":
+        print("\n".join(sorted(all_rows())))
+        sys.exit(0)
+    os.makedirs(WORK, exist_ok=True)
+    if cmd == "fits":
+        FITS_ONLY = True
+        record = lambda *a, **k: None   # noqa: E731  (nothing is recorded in fits-only mode)
+        {"known": known, "real": real}[sys.argv[2]]()
+        sys.exit(0)
+    if cmd in ("known", "all"):
+        known(sys.argv[2:] or None)
+    if cmd in ("real", "all"):
+        real(sys.argv[2:] or None)
+    sys.exit(0)
