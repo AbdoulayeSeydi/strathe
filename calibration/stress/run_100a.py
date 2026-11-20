@@ -4,7 +4,7 @@
 prior_stage). Bars (BARS, hashed) were committed before any row ran; results carry the hash.
 
     python stress/run_100a.py list | known | real | all
-    python stress/run_100a.py fits known | real     # only the calibrations (no labels, no rows): they don't depend
+    python stress/run_100a.py fits known | real [rows]   # only the calibrations (no labels, no rows): they don't depend
                                                     # on identifiability.py, so they can run before its floor is set
 
 Known truth: stress/synthetic_100.interior_truth (every parameter inside its limits, a seed-fixed change per truth seed),
@@ -314,7 +314,7 @@ if __name__ == "__main__":
     if cmd == "fits":
         FITS_ONLY = True
         record = lambda *a, **k: None   # noqa: E731  (nothing is recorded in fits-only mode)
-        {"known": known, "real": real}[sys.argv[2]]()
+        {"known": known, "real": real}[sys.argv[2]](sys.argv[3:] or None)   # rows to fit for, or all
         sys.exit(0)
     if cmd in ("known", "all"):
         known(sys.argv[2:] or None)
