@@ -112,3 +112,37 @@ def test_the_report_says_what_the_attitude_stage_did():
     text = "".join(attitude_section({"attitude_flights": {"flights": 12, "plain": ["went on with 12 flights of 10 s"],
                                                           "flight_stage": {"converged": False, "nfev": 100}}}))
     assert "12 flights" in text and "whole budget (100" in text and "opt-in" in text
+
+
+def test_attitude_flights_goes_on_when_the_first_fit_runs_out_of_budget(tmp_path):
+    """A first stage that doesn't converge goes on to the flight stage from its best start, as a fin vehicle's does
+    (before, it stopped there and the fit was the logged-attitude one). If that runs out too, the checkpoint finisher
+    records that the flight stage started."""
+    import json
+    import finalize_checkpoint
+    from optimizer import CalibrationConfig, RestartsFailed, initial_parameters, load_vehicle_spec
+    from run_calibration import ATTITUDE_STAGE_FILE, PipelineConfig, make_checkpoint_callback, run_pipeline
+    spec = load_vehicle_spec("vehicle_spec.yaml")
+    generic = initial_parameters(spec)
+    free = {"Kp", "Mq", "Xu", "Nr"}
+    out = tmp_path / "out"
+    out.mkdir()
+    ck = out / "checkpoint.yaml"
+    cc = CalibrationConfig(max_nfev=2, eval_workers=1, horizon_samples=20, n_restarts=1,
+                           on_iteration=make_checkpoint_callback(str(ck)),   # as strathe calibrate does
+                           fixed_params={n: float(getattr(generic, n)) for n in generic.param_names if n not in free})
+    try:
+        run_pipeline(PipelineConfig(data_dir="synth_test_data", spec_path="vehicle_spec.yaml", output_dir=str(out),
+                                    sampling_rate_hz=10.0, heldout_dates=["03-03-2024"], heldout_fraction=0.2,
+                                    calibration_config=cc, workers=1, attitude="flights", checkpoint_path=str(ck)))
+        finished = False
+    except RestartsFailed:
+        finished = True
+    stage = json.load(open(out / ATTITUDE_STAGE_FILE))
+    assert stage["flights"] > 0 and stage["flight_stage"]["started"]
+    if finished:   # the flight stage ran out too: finish from its checkpoint, as strathe calibrate does
+        assert finalize_checkpoint.main(["--checkpoint", str(ck), "--data-dir", "synth_test_data", "--spec",
+                                         "vehicle_spec.yaml", "--heldout-dates", "03-03-2024", "--output-dir",
+                                         str(out)]) == 0
+    m = json.load(open(out / "metrics.json"))
+    assert m["objective"]["attitude"] == "flights" and m["attitude_flights"]["flights"] == stage["flights"]

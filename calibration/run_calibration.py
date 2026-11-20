@@ -319,22 +319,34 @@ def _flight_fit(config, loaded_spec, train_runs, first, info: dict, stopped, who
         fin_fit.clear_flights(train_runs)
 
 
-def attitude_flight_stage(config, loaded_spec, train_runs, first):
+ATTITUDE_STAGE_FILE = "attitude_flights.json"   # written when the stage starts; finalize_checkpoint reads it
+
+
+def attitude_flight_stage(config, loaded_spec, train_runs, first, stopped=None):
     """`--attitude flights` for a vehicle without fins (#100 Part 2): after the usual fit, which replays the logged
     roll and pitch, a second stage with the model's own flights scored as well, as a fin vehicle's is (fin_fit.py:
     FLIGHT_S flights scored every FLIGHT_SAMPLE_S on roll, pitch and heading, each in units of what holding the
-    starting attitude gets wrong). Returns (result, info)."""
+    starting attitude gets wrong). first: the first stage's result, or None with stopped, its RestartsFailed: it goes
+    on from where that stopped, as a fin vehicle's does. Returns (result, info)."""
     import fin_fit
     count = fin_fit.plan_flights(train_runs)
     info = {"flights": count, "flight_s": fin_fit.FLIGHT_S, "plain": []}
     if not count:
         logger.warning("Attitude: these recordings are too short to fly %.0f s, so the fit kept the logged attitude", fin_fit.FLIGHT_S)
         info["plain"].append(f"These recordings are too short to fly {fin_fit.FLIGHT_S:.0f} s, so the fit kept the logged attitude only.")
+        if first is None:
+            raise stopped
         return first, info
     logger.info("Attitude: fitting on, with %d flights of %.0f s on the model's own attitude scored as well", count, fin_fit.FLIGHT_S)
     info["plain"].append(f"After fitting on the logged attitude, the fit went on with {count} flights of {fin_fit.FLIGHT_S:.0f} s, "
                          f"where the model flies its own attitude.")
-    return _flight_fit(config, loaded_spec, train_runs, first, info, None, "Attitude"), info
+    try:   # if this stage runs out of budget too, the fit is finished from its checkpoint: say it got here
+        Path(config.output_dir).mkdir(parents=True, exist_ok=True)
+        with open(Path(config.output_dir) / ATTITUDE_STAGE_FILE, "w", encoding="utf-8") as f:
+            json.dump({**info, "flight_stage": {"converged": False, "started": True}}, f)
+    except OSError:
+        pass
+    return _flight_fit(config, loaded_spec, train_runs, first, info, stopped, "Attitude"), info
 
 
 def fit_with_retry(loaded_spec, train_runs, cc: CalibrationConfig, default_params, vehicle,
@@ -1179,9 +1191,9 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
             cal_result, auto_restart = fit_with_retry(loaded_spec, train_runs, config.calibration_config,
                                                       default_params, vehicle, config.checkpoint_path)
     except RestartsFailed as e:
-        if fin_info is None:
+        if fin_info is None and config.attitude != "flights":
             raise
-        cal_result, stopped = None, e
+        cal_result, stopped = None, e   # a flight stage goes on from where it stopped
     if sensor_info is not None and config.anchor_rounds > 1 and cal_result is not None:
         cal_result = sensor_anchor_rounds(config, loaded_spec, train_runs, heldout_runs, cal_result, vehicle,
                                           sensor_info)
@@ -1191,7 +1203,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
             raise stopped
     attitude_info = None
     if fin_info is None and config.attitude == "flights":
-        cal_result, attitude_info = attitude_flight_stage(config, loaded_spec, train_runs, cal_result)
+        cal_result, attitude_info = attitude_flight_stage(config, loaded_spec, train_runs, cal_result, stopped)
     cal_result, prior_info = prior_stage(config, loaded_spec, train_runs, cal_result,
                                          flights=bool((fin_info or attitude_info or {}).get("flight_stage")))
     calibration_s = time.monotonic() - t_cal
