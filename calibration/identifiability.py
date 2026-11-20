@@ -41,7 +41,12 @@ BLOCK_S = 10.0
 Z95 = 1.96
 LIMIT_FRACTION = 0.01
 WEAK_CORRELATION = 0.9
-NOT_SEEN_SENSITIVITY = 1e-3     # replaced by the value tuned on the calibration partition before Part 1's rows run
+# Tuned on the calibration partition before any proof row (#100 Part 1; m0/tune): interior truth seed 0, 4 recordings,
+# fitted turning, with no yaw torque, and sideways still (v, p, r exactly 0). In the moving fits the poorly recovered
+# values (Ieff_roll, Ieff_pitch: 2.1e-4 to 8.6e-4, 0.05-9% of range off) sat below the smallest sensitivity recovered
+# within 1% of range (net_buoyancy_z, 2.2e-3); the floor is their geometric midpoint. In the sideways-still fit every
+# one of the 9 sway, roll and yaw values ended at a limit or weak.
+NOT_SEEN_SENSITIVITY = 1.4e-3
 WEAK_COMBINATION_RATIO = 1e-3   # as automated_identifiability_report (a near-null direction)
 
 
