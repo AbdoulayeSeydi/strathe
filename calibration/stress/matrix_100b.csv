@@ -1,0 +1,20 @@
+variable,rows,note
+option:--attitude logged,K-small K-large R-tank R-dfki R-kth R-uri,the baseline every row compares against
+option:--attitude flights,K-small K-large R-tank R-dfki R-kth R-uri,
+const:fin_fit.FLIGHT_S,K-small K-large,the fin stage's 10 s; not tuned for hover vehicles
+const:fin_fit.FLIGHT_SAMPLE_S,K-small K-large,
+const:fin_fit.FLIGHT_MIN_SAMPLES,exempt,only a log slower than 0.5 Hz reaches it; no such hover log in the proof
+const:fin_fit.FLIGHT_MAX_NFEV,K-small K-large,
+const:fin_fit.FLIGHT_LOST,K-small K-large R-tank R-dfki R-kth R-uri,a diverged flight's residual
+truth:attitude own,K-small K-large,
+truth:attitude upright,K-small K-large,
+score:geodesic,K-small K-large R-tank R-dfki R-kth R-uri,
+score:skill,K-small K-large R-tank R-dfki R-kth R-uri,
+score:drift,R-tank R-dfki R-kth R-uri,
+score:diverged,K-small K-large R-tank R-dfki R-kth R-uri,
+data:known-4,K-small,
+data:known-12,K-large,
+data:tank,R-tank,
+data:dfki,R-dfki,
+data:kth,R-kth,
+data:uri,R-uri,

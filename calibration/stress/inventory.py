@@ -330,8 +330,21 @@ def variables_100e() -> list:
     return rows
 
 
+def variables_100b() -> list:
+    """Hover vehicles fit on their own attitude (#100 Part 2): calibrate's --attitude values, the flight stage's
+    constants it shares with fin vehicles, the known truth's attitude modes, and the scores."""
+    import fin_fit
+    rows = [("100b", f"option:--attitude {k}", "a calibrate option value", k) for k in ("logged", "flights")]
+    rows += [("100b", f"const:fin_fit.{k}", "a constant the hover flight stage uses", getattr(fin_fit, k))
+             for k in ("FLIGHT_S", "FLIGHT_SAMPLE_S", "FLIGHT_MIN_SAMPLES", "FLIGHT_MAX_NFEV", "FLIGHT_LOST")]
+    rows += [("100b", f"truth:attitude {k}", "how the known truth flies", k) for k in ("own", "upright")]
+    rows += [("100b", f"score:{k}", "how a fit is scored", k) for k in ("geodesic", "skill", "drift", "diverged")]
+    rows += [("100b", f"data:{k}", "the data", k) for k in ("known-4", "known-12", "tank", "dfki", "kth", "uri")]
+    return rows
+
+
 FEATURES = {"93": variables_93, "94": variables_94, "95": variables_95, "96": variables_96, "97": variables_97,
-            "98": variables_98, "100a": variables_100a, "100e": variables_100e}
+            "98": variables_98, "100a": variables_100a, "100e": variables_100e, "100b": variables_100b}
 
 
 def inventory(features=None) -> list:
