@@ -100,8 +100,14 @@ def per_parameter(names: Sequence[str], x: np.ndarray, lb: np.ndarray, ub: np.nd
     x, lb, ub = (np.asarray(a, dtype=float) for a in (x, lb, ub))
     widths = ub - lb
     rows = int(round(BLOCK_S * rate_hz)) * 6
-    cov, G = block_sandwich_cov(J, e, run_rows, rows)
-    se = np.sqrt(np.clip(np.diag(cov), 0, None))
+    matched = sum(run_rows) == np.asarray(J).shape[0] == len(e)
+    if matched:
+        cov, G = block_sandwich_cov(J, e, run_rows, rows)
+        se = np.sqrt(np.clip(np.diag(cov), 0, None))
+    else:   # residuals that don't line up with the Jacobian's rows: labels from J alone, no intervals
+        cov, G = np.linalg.pinv(np.asarray(J, dtype=float).T @ np.asarray(J, dtype=float)), 0
+        se = np.full(len(names), np.nan)
+        converged = False
     sens = sensitivities(J, widths)
     corr = correlations(cov)
     priors = priors or {}
@@ -126,4 +132,6 @@ def per_parameter(names: Sequence[str], x: np.ndarray, lb: np.ndarray, ub: np.nd
         out[n] = row
     return {"parameters": out, "method": {"uncertainty": f"block sandwich, {BLOCK_S:g} s blocks", "blocks": G,
                                           "not_seen_sensitivity": not_seen, "weak_correlation": WEAK_CORRELATION,
-                                          "converged": bool(converged)}}
+                                          "converged": bool(converged),
+                                          **({} if matched else {"no_intervals": "the residuals didn't line up with "
+                                                                                  "the Jacobian's rows"})}}

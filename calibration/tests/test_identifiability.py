@@ -171,3 +171,14 @@ def test_the_sideways_still_truth_keeps_sway_roll_and_yaw_at_exactly_zero(tmp_pa
     assert np.abs(roll).max() < 1e-12
     S.truth_dataset(str(tmp_path / "ds2"), [str(src)], sensors={"dvl": {}, "turn_scale": 0.0})
     assert np.std(pd.read_csv(tmp_path / "ds2" / "data" / src.name)["Br"]) > 1e-3
+
+
+def test_residuals_that_dont_line_up_give_labels_and_no_intervals():
+    """A Jacobian and residuals of different lengths (a stand-in Jacobian, a residual function that changed): labels
+    from J alone, no interval, and the report says why, instead of a crash."""
+    rng = np.random.default_rng(3)
+    J = rng.normal(size=(200, 2))
+    out = ID.per_parameter(["a", "b"], np.array([0.5, 0.5]), np.zeros(2), np.ones(2), J, rng.normal(size=600), [600],
+                           10.0)
+    assert all("ci95" not in p for p in out["parameters"].values())
+    assert out["method"]["converged"] is False and "line up" in out["method"]["no_intervals"]
