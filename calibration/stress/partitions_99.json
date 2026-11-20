@@ -1,0 +1,158 @@
+{
+ "note": "#99 partitions, fixed before any #99 measurement (Part 0 included). calibration: fits; model_selection: every tuning choice; final_evaluation: touched once per part, at its final run. Every date here was used in earlier work (#50-#98), so 'final' means untouched within #99, not never seen.",
+ "reference": {
+  "dir": "data/raw/Bluerov2_trajectory_dataset/dataset",
+  "calibration": [
+   "odom-12-01-2024-run1.csv",
+   "odom-12-01-2024-run10.csv",
+   "odom-12-01-2024-run11.csv",
+   "odom-12-01-2024-run12.csv",
+   "odom-12-01-2024-run13.csv",
+   "odom-12-01-2024-run14.csv",
+   "odom-12-01-2024-run15.csv",
+   "odom-12-01-2024-run16.csv",
+   "odom-12-01-2024-run2.csv",
+   "odom-12-01-2024-run3.csv",
+   "odom-12-01-2024-run4.csv",
+   "odom-12-01-2024-run5.csv",
+   "odom-12-01-2024-run6.csv",
+   "odom-12-01-2024-run7.csv",
+   "odom-12-01-2024-run8.csv",
+   "odom-12-01-2024-run9.csv"
+  ],
+  "model_selection": [
+   "odom-16-02-2024-run1.csv",
+   "odom-16-02-2024-run2.csv",
+   "odom-16-02-2024-run3.csv",
+   "odom-16-02-2024-run4.csv",
+   "odom-16-02-2024-run5.csv",
+   "odom-16-02-2024-run6.csv",
+   "odom-16-02-2024-run7.csv",
+   "odom-16-02-2024-run8.csv"
+  ],
+  "final_evaluation": [
+   "odom-14-02-2024-run1.csv",
+   "odom-14-02-2024-run2.csv",
+   "odom-14-02-2024-run3.csv",
+   "odom-14-02-2024-run4.csv",
+   "odom-14-02-2024-run5.csv",
+   "odom-14-02-2024-run6.csv",
+   "odom-14-02-2024-run7.csv",
+   "odom-14-02-2024-run8.csv",
+   "odom-14-02-2024-run9.csv",
+   "odom-19-02-2024-run1.csv",
+   "odom-19-02-2024-run2.csv",
+   "odom-19-02-2024-run3.csv",
+   "odom-19-02-2024-run4.csv",
+   "odom-19-02-2024-run5.csv",
+   "odom-19-02-2024-run6.csv"
+  ],
+  "sha256_16": {
+   "calibration": "b0f2702e149ce2c2",
+   "model_selection": "8970d3cbfaacb06d",
+   "final_evaluation": "5366525446dfc796"
+  }
+ },
+ "dfki": {
+  "dir": "~/strathe_sensor_data/dfki/v",
+  "calibration": [
+   "dfki_bluerov2_slack-01-01-2025-run1.csv",
+   "dfki_bluerov2_slack-01-01-2025-run10.csv",
+   "dfki_bluerov2_slack-01-01-2025-run11.csv",
+   "dfki_bluerov2_slack-01-01-2025-run12.csv",
+   "dfki_bluerov2_slack-01-01-2025-run14.csv",
+   "dfki_bluerov2_slack-01-01-2025-run15.csv",
+   "dfki_bluerov2_slack-01-01-2025-run16.csv",
+   "dfki_bluerov2_slack-01-01-2025-run17.csv",
+   "dfki_bluerov2_slack-01-01-2025-run19.csv",
+   "dfki_bluerov2_slack-01-01-2025-run2.csv",
+   "dfki_bluerov2_slack-01-01-2025-run20.csv",
+   "dfki_bluerov2_slack-01-01-2025-run21.csv",
+   "dfki_bluerov2_slack-01-01-2025-run23.csv",
+   "dfki_bluerov2_slack-01-01-2025-run24.csv",
+   "dfki_bluerov2_slack-01-01-2025-run25.csv",
+   "dfki_bluerov2_slack-01-01-2025-run26.csv",
+   "dfki_bluerov2_slack-01-01-2025-run28.csv",
+   "dfki_bluerov2_slack-01-01-2025-run29.csv",
+   "dfki_bluerov2_slack-01-01-2025-run3.csv",
+   "dfki_bluerov2_slack-01-01-2025-run30.csv",
+   "dfki_bluerov2_slack-01-01-2025-run32.csv",
+   "dfki_bluerov2_slack-01-01-2025-run33.csv",
+   "dfki_bluerov2_slack-01-01-2025-run34.csv",
+   "dfki_bluerov2_slack-01-01-2025-run35.csv",
+   "dfki_bluerov2_slack-01-01-2025-run37.csv",
+   "dfki_bluerov2_slack-01-01-2025-run38.csv",
+   "dfki_bluerov2_slack-01-01-2025-run39.csv",
+   "dfki_bluerov2_slack-01-01-2025-run4.csv",
+   "dfki_bluerov2_slack-01-01-2025-run41.csv",
+   "dfki_bluerov2_slack-01-01-2025-run42.csv",
+   "dfki_bluerov2_slack-01-01-2025-run43.csv",
+   "dfki_bluerov2_slack-01-01-2025-run44.csv",
+   "dfki_bluerov2_slack-01-01-2025-run46.csv",
+   "dfki_bluerov2_slack-01-01-2025-run47.csv",
+   "dfki_bluerov2_slack-01-01-2025-run48.csv",
+   "dfki_bluerov2_slack-01-01-2025-run49.csv",
+   "dfki_bluerov2_slack-01-01-2025-run6.csv",
+   "dfki_bluerov2_slack-01-01-2025-run7.csv",
+   "dfki_bluerov2_slack-01-01-2025-run8.csv",
+   "dfki_bluerov2_slack-01-01-2025-run9.csv"
+  ],
+  "model_selection": [
+   "dfki_bluerov2_slack-01-01-2025-run13.csv",
+   "dfki_bluerov2_slack-01-01-2025-run18.csv",
+   "dfki_bluerov2_slack-01-01-2025-run22.csv",
+   "dfki_bluerov2_slack-01-01-2025-run27.csv",
+   "dfki_bluerov2_slack-01-01-2025-run31.csv",
+   "dfki_bluerov2_slack-01-01-2025-run36.csv",
+   "dfki_bluerov2_slack-01-01-2025-run40.csv",
+   "dfki_bluerov2_slack-01-01-2025-run45.csv",
+   "dfki_bluerov2_slack-01-01-2025-run5.csv"
+  ],
+  "final_evaluation": [
+   "dfki_bluerov2_slack-02-01-2025-run1.csv",
+   "dfki_bluerov2_slack-02-01-2025-run2.csv",
+   "dfki_bluerov2_slack-02-01-2025-run3.csv",
+   "dfki_bluerov2_slack-02-01-2025-run4.csv",
+   "dfki_bluerov2_slack-02-01-2025-run5.csv",
+   "dfki_bluerov2_slack-02-01-2025-run6.csv",
+   "dfki_bluerov2_slack-02-01-2025-run7.csv",
+   "dfki_bluerov2_slack-02-01-2025-run8.csv"
+  ],
+  "sha256_16": {
+   "calibration": "480e9cd7c3a23ba8",
+   "model_selection": "295de5b2477bff0e",
+   "final_evaluation": "f7b828c6faed0a34"
+  }
+ },
+ "kth": {
+  "dir": "~/strathe_sensor_data/marinarium/k96/v",
+  "preliminary": "3 recordings: no model-selection partition",
+  "calibration": [
+   "marinarium_bluerov2-06-11-2025-run1.csv",
+   "marinarium_bluerov2-06-11-2025-run2.csv"
+  ],
+  "model_selection": [],
+  "final_evaluation": [
+   "marinarium_bluerov2-30-10-2025-run1.csv"
+  ],
+  "sha256_16": {
+   "calibration": "376ec35f940943b0",
+   "final_evaluation": "417f63eb7427b3e1"
+  }
+ },
+ "uri": {
+  "dir": "~/strathe_sensor_data/real/uri_v",
+  "preliminary": "2 recordings: no model-selection partition",
+  "calibration": [
+   "alpha_rise-05-12-2025-run1.csv"
+  ],
+  "model_selection": [],
+  "final_evaluation": [
+   "alpha_rise-27-03-2026-run1.csv"
+  ],
+  "sha256_16": {
+   "calibration": "7add4e0824eea7e5",
+   "final_evaluation": "16e153c9e735d69e"
+  }
+ }
+}
