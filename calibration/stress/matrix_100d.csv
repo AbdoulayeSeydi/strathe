@@ -11,3 +11,4 @@ const:ALLOCATION_TOLERANCE,exempt,a loading check: the tank's logs match their l
 given:left_out,D-tau D-slew D-deadzone D-worn,the baseline
 given:right,D-tau D-slew D-deadzone D-worn,
 given:wrong,D-tau D-slew D-deadzone D-worn,
+given:no block,R-wrench-only,the shared lag: main's code against this branch's (stress/main_baseline_100.py)

@@ -353,6 +353,7 @@ def variables_100d() -> list:
     rows += [("100d", f"const:{k}", "a constant that decides something", getattr(ad, k))
              for k in ("SLEW_SUBSTEPS", "ALLOCATION_TOLERANCE")]
     rows += [("100d", f"given:{k}", "how the fit has the dynamics", k) for k in ("left_out", "right", "wrong")]
+    rows += [("100d", "given:no block", "a vehicle without thruster_dynamics: wrench-only logs", "none")]
     return rows
 
 

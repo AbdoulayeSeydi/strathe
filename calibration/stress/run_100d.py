@@ -3,7 +3,7 @@
 #100 Part 4's proof: per-thruster actuator dynamics (actuator_dynamics.py, the vehicle description's
 `thruster_dynamics:`). Bars (BARS, hashed) are committed before any row runs; results carry the hash.
 
-    python stress/run_100d.py list | known | all
+    python stress/run_100d.py list | known | regression | all
     python stress/run_100d.py fits known [rows]     # only the calibrations
 
 Known truth: stress/synthetic_100.interior_truth, its 8 thrusters each with their own dynamics (synthetic_96
@@ -21,6 +21,9 @@ Rows (3 seeds each):
   D-slew       a 60 N/s slew limit on every thruster (and 0.1 s lag); wrong: 120 N/s
   D-deadzone   2 N dead zone on every thruster; wrong: 4 N
   D-worn       thruster 4 gives 60% of its logged thrust; wrong: thruster 1 given as the worn one
+  R-wrench-only  (one run) a vehicle without thruster_dynamics is today's model: the tank calibrated with
+               main's code and this branch's, the same values, nothing per-thruster claimed, ArenaCore the
+               same. Added 21 Nov; its bars (REGRESSION_BARS, own hash) committed before it ran
 No real-vehicle row: there is no bench test of the tank's thrusters (LIMITS.md).
 """
 from __future__ import annotations
@@ -68,11 +71,71 @@ BARS = {
                                        # right they score 1.000; left out 0.73-0.95, wrong 0.61-0.96 (m4/bar_check)
 }
 BARS_HASH = hashlib.sha256(json.dumps(BARS, sort_keys=True).encode()).hexdigest()[:12]
+REGRESSION_BARS = {   # R-wrench-only, added 21 Nov before it ran: its own hash
+    "same_values_max_relative": 1e-9,   # every calibrated value, main's code against this branch's
+    "same_arena_max": 1e-12,            # ArenaCore (the fleet and escort sims) on the shared lag: every state, 400 steps
+}
+REGRESSION_HASH = hashlib.sha256(json.dumps(REGRESSION_BARS, sort_keys=True).encode()).hexdigest()[:12]
+TANK = os.path.expanduser("~/strathe_sensor_data/real/rV")
+TANK_FILES = ("odom-12-01-2024-run1.csv", "odom-12-01-2024-run2.csv", "odom-12-01-2024-run3.csv",
+              "odom-14-02-2024-run1.csv")   # 3 to fit, the last held out
+TANK_NFEV = 20
+ARENA_PROBE = """
+import json, sys
+from dataclasses import replace
+import numpy as np
+from arena_core import ArenaCore
+from dynamics_model import SimulationConfig
+from optimizer import initial_parameters, load_vehicle_spec
+spec = load_vehicle_spec("vehicle_spec.yaml")
+core = ArenaCore(replace(initial_parameters(spec), thruster_time_constant_s=0.15), spec.vehicle, SimulationConfig(dt=0.1))
+core.reset()
+rng = np.random.default_rng(100)
+out = []
+for _ in range(400):
+    s = core.step(rng.normal(0.0, [20, 20, 20, 2, 2, 2]))
+    out.append([*s.nu, *s.position, *s.orientation.as_quat()])
+json.dump(out, open(sys.argv[1], "w"))
+"""
 FITS_ONLY = False
 
 
 def all_rows() -> set:
-    return set(CASES)
+    return set(CASES) | {"R-wrench-only"}
+
+
+def wrench_only() -> bool:
+    """R-wrench-only: a vehicle without a thruster_dynamics block is today's model. The tank (wrench-only logs, the
+    shared lag) calibrated with main's code and with this branch's (stress/main_baseline_100.py), the same values;
+    nothing per-thruster in its metrics or report; and ArenaCore on the shared lag stepping the same states."""
+    import subprocess
+    import main_baseline_100 as MB
+    t0 = time.time()
+    root = os.path.join(WORK, "regression")
+    data = MB.linked_data(os.path.join(root, "tank-data"), [os.path.join(TANK, f) for f in TANK_FILES])
+    r = MB.pair("tank", WORK, data, S.SPEC_BLUEROV2, ("14-02-2024",), TANK_NFEV, ["--sensors", "velocity"])
+    claimed = []
+    for name in ("metrics.json", "calibration_report.md", "calibration_report.html"):
+        path = os.path.join(r["branch"]["dir"], name)
+        if os.path.exists(path):
+            text = open(path, encoding="utf-8").read().lower()
+            claimed += [f"{name}: {w}" for w in ("thruster_dynamics", "per-thruster") if w in text]
+    probe = os.path.join(root, "arena_probe.py")
+    open(probe, "w").write(ARENA_PROBE)
+    states = {}
+    main_cal, _ = MB.main_tree()
+    for who, cal in (("main", main_cal), ("branch", CAL)):
+        dest = os.path.join(root, f"arena-{who}.json")
+        subprocess.run([sys.executable, probe, dest], cwd=cal, check=True, env={**os.environ, "PYTHONPATH": cal})
+        states[who] = np.array(json.load(open(dest)))
+    arena = float(np.abs(states["main"] - states["branch"]).max())
+    ok = (r["main"]["exit"] == 0 and r["branch"]["exit"] == 0 and not r["names_in_one_only"]
+          and r["largest_relative_difference"] <= REGRESSION_BARS["same_values_max_relative"]
+          and not claimed and arena <= REGRESSION_BARS["same_arena_max"])
+    return record(F, "R-wrench-only", "regression", "tank", "no thruster_dynamics: main's code against this branch's",
+                  data, {"bars": REGRESSION_HASH, **r, "per_thruster_claimed": claimed, "arena_largest_difference": arena},
+                  f"values within {REGRESSION_BARS['same_values_max_relative']:g}, nothing per-thruster claimed, "
+                  f"ArenaCore within {REGRESSION_BARS['same_arena_max']:g}", ok, time.time() - t0)
 
 
 def _sources(n: int) -> list:
@@ -155,6 +218,9 @@ if __name__ == "__main__":
         record = lambda *a, **k: None   # noqa: E731
         known(sys.argv[3:] or None)
         sys.exit(0)
-    if cmd in ("known", "all"):
-        known(sys.argv[2:] or None)
+    picked = [r for r in sys.argv[2:] if r != "R-wrench-only"]
+    if cmd in ("known", "all") and (picked or len(sys.argv) < 3):
+        known(picked or None)
+    if cmd in ("regression", "all") and (len(sys.argv) < 3 or "R-wrench-only" in sys.argv[2:]):
+        wrench_only()
     sys.exit(0)
