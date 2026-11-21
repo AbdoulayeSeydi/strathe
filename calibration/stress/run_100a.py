@@ -261,7 +261,12 @@ def known(only=None) -> int:
         from optimizer import load_vehicle_spec, parameter_bounds
         lb, ub = parameter_bounds(load_vehicle_spec(S.SPEC_BLUEROV2))
         for s in NOISE_OFF_SEEDS:
-            rep = _fit_and_ident(f"noiseoff-s{s}", _dataset(f"noiseoff-s{s}", 4, s, {}))
+            # perfect sensors: a DVL and gyro reading the truth exactly (the first version passed {}, no sensors at
+            # all, so the fits had no velocity and failed; fixed before this row ran)
+            rep = _fit_and_ident(f"noiseoff-s{s}", _dataset(f"noiseoff-s{s}", 4, s, {"dvl": {}, "gyro": {}}))
+            if rep.get("failed"):   # a fit that failed recovers nothing: the row fails (it used to read as worst 0)
+                worst = float("inf")
+                continue
             truth = T.interior_truth(s)
             names = truth.param_names
             for n, p in rep.get("parameters", {}).items():
