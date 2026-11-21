@@ -332,10 +332,11 @@ if __name__ == "__main__":
         record = lambda *a, **k: None   # noqa: E731  (nothing is recorded in fits-only mode)
         {"known": known, "real": real}[sys.argv[2]](sys.argv[3:] or None)
         sys.exit(0)
-    if cmd in ("known", "all"):
-        known(sys.argv[2:] or None)
-    if cmd in ("real", "all"):
-        real([r for r in sys.argv[2:] if r != "R-remus-regression"] or None)
+    picked = [r for r in sys.argv[2:] if r != "R-remus-regression"]   # naming only it runs nothing else
+    if cmd in ("known", "all") and (picked or len(sys.argv) < 3):
+        known(picked or None)
+    if cmd in ("real", "all") and (picked or len(sys.argv) < 3):
+        real(picked or None)
     if cmd in ("regression", "all") and (len(sys.argv) < 3 or "R-remus-regression" in sys.argv[2:]):
         remus_regression()
     sys.exit(0)
