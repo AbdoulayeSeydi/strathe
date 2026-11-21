@@ -315,6 +315,9 @@ def variables_100a() -> list:
     rows += [("100a", f"fit:{k}", "how the fit ended", k) for k in ("converged", "not-converged")]
     rows += [("100a", f"noise:{k}", "the sensors", k) for k in ("noisy", "perfect")]
     rows += [("100a", f"truth:{k}", "how the known truth moves", k) for k in ("moving", "sideways-still")]
+    import profile_likelihood as PL
+    rows += [("100a", f"const:profile_likelihood.{k}", "a constant the profile uses", getattr(PL, k))
+             for k in ("GRID", "PROFILE_NFEV", "CANDIDATES")]
     return rows
 
 

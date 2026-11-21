@@ -43,15 +43,12 @@ from diagnose_calibration import identifiability_analysis, report_correlated_pai
 WEAK_COMBINATION_RATIO = 1e-3
 
 
-def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, workers: int = 1,
-                               threshold: float = 0.8, output: str = None) -> dict:
-    """Identifiability of a finished calibration, with the SAME objective it was fitted with
-    (metrics.json's objective block: sampling rate, torque reference point, water current, axis
-    scaling, excluded axes, prediction windows, held parameters) on the same training dates.
-    Jacobian of the residuals over the free parameters at the calibrated point, evaluated in
-    parallel. Writes <result_dir>/identifiability_report.json by default."""
-    from scipy.optimize._numdiff import approx_derivative
-    from objective import ParallelJointResiduals, compute_zero_baseline_scales, joint_residuals
+def fitted_objective(result_dir: str, data_dir: str, spec_path: str) -> dict:
+    """A finished calibration's own objective, rebuilt from its metrics.json (sampling rate, torque reference point,
+    water current, axis scaling, excluded axes, prediction windows, held parameters) on its training dates: the
+    training runs, the vehicle, the bounds, the calibrated point and which values are free. Used by the
+    identifiability report and the profile likelihood (profile_likelihood.py)."""
+    from objective import compute_zero_baseline_scales
     from optimizer import parameter_bounds
     from run_calibration import excluded_axis_setup
     with open(os.path.join(result_dir, "metrics.json"), encoding="utf-8") as f:
@@ -90,7 +87,24 @@ def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, w
     lb, ub = parameter_bounds(loaded)
     full = params.to_vector()
     free = np.array([n not in held and ub[i] > lb[i] for i, n in enumerate(names)])
-    free_names = [n for n, f in zip(names, free) if f]
+    return {"metrics": metrics, "loaded": loaded, "vehicle": vehicle, "train_runs": train_runs, "scales": scales,
+            "held": held, "horizon": horizon, "names": names, "lb": lb, "ub": ub, "full": full, "free": free,
+            "free_names": [n for n, f in zip(names, free) if f], "rate": rate, "offset": offset, "current": current,
+            "axis_scaling": obj.get("axis_scaling"), "excluded_axes": obj.get("excluded_axes") or []}
+
+
+def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, workers: int = 1,
+                               threshold: float = 0.8, output: str = None) -> dict:
+    """Identifiability of a finished calibration, with the SAME objective it was fitted with
+    (fitted_objective). Jacobian of the residuals over the free parameters at the calibrated point, evaluated in
+    parallel. Writes <result_dir>/identifiability_report.json by default."""
+    from scipy.optimize._numdiff import approx_derivative
+    from objective import ParallelJointResiduals, joint_residuals
+    ctx = fitted_objective(result_dir, data_dir, spec_path)
+    metrics, loaded, vehicle, train_runs = ctx["metrics"], ctx["loaded"], ctx["vehicle"], ctx["train_runs"]
+    scales, held, horizon = ctx["scales"], ctx["held"], ctx["horizon"]
+    lb, ub, full, free, free_names = ctx["lb"], ctx["ub"], ctx["full"], ctx["free"], ctx["free_names"]
+    rate, offset, current = ctx["rate"], ctx["offset"], ctx["current"]
 
     t0 = time.monotonic()
     evaluator = ParallelJointResiduals(train_runs, vehicle, workers) if workers >= 2 else None
@@ -143,8 +157,8 @@ def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, w
               "free_parameters": free_names, "held_parameters": sorted(held),
               "n_train_runs_used": len(train_runs), "correlation_threshold": threshold,
               "objective": {"sampling_rate_hz": rate, "torque_reference_offset_m": list(offset),
-                            "current_world_mps": current, "axis_scaling": obj.get("axis_scaling"),
-                            "excluded_axes": obj.get("excluded_axes") or [], "prediction_horizon_samples": horizon},
+                            "current_world_mps": current, "axis_scaling": ctx["axis_scaling"],
+                            "excluded_axes": ctx["excluded_axes"], "prediction_horizon_samples": horizon},
               "elapsed_s": round(elapsed, 1)}
     output = output or os.path.join(result_dir, "identifiability_report.json")
     with open(output, "w", encoding="utf-8") as f:

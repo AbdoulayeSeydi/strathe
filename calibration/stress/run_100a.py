@@ -4,6 +4,7 @@
 prior_stage). Bars (BARS, hashed) were committed before any row ran; results carry the hash.
 
     python stress/run_100a.py list | known | real | all
+    python stress/run_100a.py profile [rows]           # the profile-likelihood rows (hours; not part of `all`)
     python stress/run_100a.py fits known | real [rows]   # only the calibrations (no labels, no rows): they don't depend
                                                     # on identifiability.py, so they can run before its floor is set
 
@@ -24,6 +25,10 @@ Rows:
   K-noise-off                    no sensor noise: every value off its limits recovered
   K-not-converged                a fit stopped after 3 evaluations: labels, no intervals
   R-tank, R-dfki, R-kth, R-uri   real vehicles: the labels from two fits (seeds 7, 8) agree
+  K-profile, R-profile-tank      the profile likelihood (profile_likelihood.py) of the plan's values (yaw, roll and
+                                 pitch damping, net buoyancy, CG offset) on two small known-truth fits and the tank's
+                                 seed-7 fit: does the interval's straight-line approximation hold? Added 21 Nov, after
+                                 the other rows' fits ran but before any row ran; bars PROFILE_BARS, own hash
 """
 from __future__ import annotations
 
@@ -69,6 +74,14 @@ BARS = {
     "real_label_agreement_min": 0.80,      # two fits of a real vehicle give the same label to this share of values
 }
 BARS_HASH = hashlib.sha256(json.dumps(BARS, sort_keys=True).encode()).hexdigest()[:12]
+PROFILE_BARS = {   # K-profile and R-profile-tank, committed before either ran
+    "agree_tolerance": 0.25,       # a side agrees when the profile ends within 25% of the interval's half-width
+    "known_agree_share_min": 0.75,  # known truth: sides that agree, over every profiled value's two sides, both seeds
+    "lower_by_share_max": 1e-3,    # no refit's cost more than 0.1% under the reference: the fit is at its minimum
+}
+PROFILE_HASH = hashlib.sha256(json.dumps(PROFILE_BARS, sort_keys=True).encode()).hexdigest()[:12]
+PROFILE_SEEDS = (1, 2)             # small known-truth fits
+PROFILE_WORKERS = 2
 
 SMALL_SEEDS = tuple(range(1, 21))
 LARGE_SEEDS = tuple(range(21, 31))
@@ -85,7 +98,10 @@ REAL = {   # row: (data, spec, held-out date: the #100 final-evaluation date, so
 
 def all_rows() -> set:
     return {"K-cover-small", "K-cover-large", "K-labels", "K-not-seen", "K-prior-right", "K-prior-wrong",
-            "K-noise-off", "K-not-converged", *REAL}
+            "K-noise-off", "K-not-converged", *REAL, *PROFILE_ROWS}
+
+
+PROFILE_ROWS = ("K-profile", "R-profile-tank")
 
 
 def _sources(n: int) -> list:
@@ -310,6 +326,78 @@ def real(only=None) -> int:
     return 0
 
 
+def _profiled(tag: str, data: str, spec: str, rep: dict) -> dict:
+    """profile_likelihood.profile of a fit (cached in its folder)."""
+    import profile_likelihood as PL
+    out = os.path.join(WORK, "fits", tag)
+    path = os.path.join(out, "profile_report.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    if rep.get("failed"):
+        return {"failed": True}
+    return PL.profile(out, data, os.path.expanduser(spec), workers=PROFILE_WORKERS, output=path,
+                      log=lambda m: print(f"[{tag}] {m}", flush=True))
+
+
+def _sides(prof: dict) -> list:
+    """(value, side, end as a ratio of the half-width or 'beyond') for every profiled value's two sides."""
+    return [(n, s, (p.get("ends") or {}).get(s)) for n, p in prof["parameters"].items() for s in ("low", "high")]
+
+
+def profile_rows(only=None) -> int:
+    want = lambda r: not only or r in only   # noqa: E731
+    tol, low_max = PROFILE_BARS["agree_tolerance"], PROFILE_BARS["lower_by_share_max"]
+    agrees = lambda e: isinstance(e, float) and abs(e - 1.0) <= tol   # noqa: E731
+    if want("K-profile"):
+        t0 = time.time()
+        by_seed, sides, lowest, covered = {}, [], 0.0, []
+        for s in PROFILE_SEEDS:
+            tag = f"small-s{s}"
+            data = _dataset(tag, 4, s)
+            prof = _profiled(tag, data, S.SPEC_BLUEROV2, _fit_and_ident(tag, data))
+            if prof.get("failed"):
+                by_seed[s] = "failed"
+                continue
+            truth = T.interior_truth(s)
+            sides += _sides(prof)
+            lowest = max([lowest] + [p["lower_by_share"] for p in prof["parameters"].values()])
+            covered += [bool(p["ci95"][0] <= getattr(truth, n) <= p["ci95"][1])
+                        for n, p in prof["parameters"].items() if p.get("ci95")]
+            by_seed[s] = {n: {"ends": p.get("ends"), "lower_by_share": p["lower_by_share"], "label": p["label"]}
+                          for n, p in prof["parameters"].items()}
+            by_seed[s]["skipped"] = prof["skipped"]
+        share = sum(agrees(e) for _, _, e in sides) / max(len(sides), 1)
+        ok = bool(sides) and "failed" not in by_seed.values() and share >= PROFILE_BARS["known_agree_share_min"] \
+            and lowest <= low_max
+        record(F, "K-profile", "profile", len(sides), "the profile against the 95% interval, side by side",
+               "interior known truth", {"bars": PROFILE_HASH, "agree_share": share, "worst_lower_by_share": lowest,
+                                        "truth_inside_profile_interval": f"{sum(covered)}/{len(covered)}",
+                                        "by_seed": by_seed},
+               f"sides within {tol:.0%} of the half-width >= {PROFILE_BARS['known_agree_share_min']:.0%}; no refit "
+               f"more than {low_max:.1%} under the reference", ok, time.time() - t0)
+    if want("R-profile-tank"):
+        t0 = time.time()
+        data, spec, held = REAL["R-tank"]
+        data = os.path.expanduser(data)
+        tag = "R-tank-seed7"
+        prof = _profiled(tag, data, spec, _fit_and_ident(tag, data, spec, held=held,
+                                                         flags=["--sensors", "velocity", "--seed", "7"]))
+        if prof.get("failed"):
+            record(F, "R-profile-tank", "profile", "tank", "the profile of the tank's fit", data,
+                   {"bars": PROFILE_HASH, "failed": True}, "the fit", False, time.time() - t0)
+        else:
+            lowest = max([0.0] + [p["lower_by_share"] for p in prof["parameters"].values()])
+            sides = _sides(prof)
+            record(F, "R-profile-tank", "profile", "tank", "the profile of the tank's seed-7 fit (sides reported)",
+                   data, {"bars": PROFILE_HASH, "worst_lower_by_share": lowest,
+                          "agree_share": sum(agrees(e) for _, _, e in sides) / max(len(sides), 1),
+                          "ends": {n: p.get("ends") for n, p in prof["parameters"].items()},
+                          "skipped": prof["skipped"]},
+                   f"no refit more than {low_max:.1%} under the reference (the fit is at its minimum)",
+                   bool(prof["parameters"]) and lowest <= low_max, time.time() - t0)
+    return 0
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     if cmd == "list":
@@ -325,4 +413,6 @@ if __name__ == "__main__":
         known(sys.argv[2:] or None)
     if cmd in ("real", "all"):
         real(sys.argv[2:] or None)
+    if cmd == "profile":
+        profile_rows(sys.argv[2:] or None)
     sys.exit(0)

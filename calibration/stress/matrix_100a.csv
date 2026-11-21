@@ -22,3 +22,6 @@ noise:noisy,K-cover-small K-cover-large,
 noise:perfect,K-noise-off,
 truth:moving,K-cover-small K-cover-large,
 truth:sideways-still,K-not-seen,v p r exactly 0 (synthetic_96 lateral_still); turn_scale 0 doesn't hide yaw
+const:profile_likelihood.GRID,K-profile R-profile-tank,the fitted value +-1 and +-2 interval half-widths
+const:profile_likelihood.PROFILE_NFEV,K-profile R-profile-tank,each refit's budget; short, so a far point can stop early (its cost an upper bound)
+const:profile_likelihood.CANDIDATES,K-profile R-profile-tank,the plan's values
