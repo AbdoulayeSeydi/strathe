@@ -3,7 +3,7 @@
 #100 Part 2's proof: hover vehicles fit on their own attitude (`strathe calibrate --attitude flights`,
 run_calibration.attitude_flight_stage). Bars (BARS, hashed) are committed before any row runs; results carry the hash.
 
-    python stress/run_100b.py list | known | real | all
+    python stress/run_100b.py list | known | real | regression | all
     python stress/run_100b.py fits known | real [rows]   # only the calibrations (no scores, no rows)
 
 Every case is calibrated twice, the same data, seed and budget: `--attitude logged` (today's fit, the baseline) and
@@ -23,6 +23,11 @@ Rows:
                                flights diverging
   R-tank, R-dfki, R-kth, R-uri real vehicles, held out on their #100 final-evaluation date: velocity skill and drift
                                not worse, no more flights diverging; the attitude change reported, not required
+  R-remus-regression           a fin vehicle's fit is unchanged: OOI's REMUS 600 (#97's real logs, 3 recordings of the
+                               turning mission, 1 of another held out, 1 Hz, 20 evaluations) calibrated with main's code
+                               and with this branch's (stress/main_baseline_100.py); every value and the fin
+                               validation's 30 s heading, pitch and depth errors the same. Added 21 Nov, after the four
+                               real rows were scored; its bars (REGRESSION_BARS, own hash) committed before it ran
 """
 from __future__ import annotations
 
@@ -59,6 +64,13 @@ BARS = {
     "divergence_increase_max": 0,              # flights diverging with flights - with logged
 }
 BARS_HASH = hashlib.sha256(json.dumps(BARS, sort_keys=True).encode()).hexdigest()[:12]
+REGRESSION_BARS = {
+    "same_values_max_relative": 1e-9,    # every calibrated value, main's code against this branch's
+    "same_flights_max_relative": 1e-9,   # the fin validation's median 30 s heading, pitch and depth errors
+}
+REGRESSION_HASH = hashlib.sha256(json.dumps(REGRESSION_BARS, sort_keys=True).encode()).hexdigest()[:12]
+REMUS = (("CP05MOAS-A6264_R00008", 3), ("CP05MOAS-A6264_R00006", 1))   # (mission, recordings): train, held out
+REMUS_NFEV = 20
 
 SMALL_SEEDS = tuple(range(1, 11))
 LARGE_SEEDS = tuple(range(21, 26))
@@ -74,7 +86,7 @@ FITS_ONLY = False
 
 
 def all_rows() -> set:
-    return {"K-small", "K-large", *REAL}
+    return {"K-small", "K-large", *REAL, "R-remus-regression"}
 
 
 def _sources(n: int) -> list:
@@ -273,6 +285,42 @@ def real(only=None) -> int:
     return 0
 
 
+def remus_regression() -> bool:
+    """R-remus-regression (see the docstring)."""
+    import re
+    import fin_rows_97 as FR
+    import main_baseline_100 as MB
+    t0 = time.time()
+    (train, nt), (held, nh) = REMUS
+    if not os.path.isdir(os.path.join(FR.PREPARED, train)):
+        return record(F, "R-remus-regression", "regression", "remus600", "the prepared OOI logs", "not here",
+                      {"bars": REGRESSION_HASH}, "the prepared OOI logs (stress/prepare_ooi_97.py)", False)
+    root = os.path.join(WORK, "regression")
+    files = FR._longest(train, nt) + FR._longest(held, nh)
+    data = MB.linked_data(os.path.join(root, "remus-data"), files)
+    dates = sorted({re.search(r"(\d\d-\d\d-\d{4})", f).group(1) for f in FR._longest(held, nh)})
+    spec = FR.remus600_spec(os.path.join(root, "remus600_spec.yaml"))
+    r = MB.pair("remus", WORK, data, spec, dates, REMUS_NFEV, ["--sampling-rate-hz", "1", "--sensors", "velocity"])
+    flights = {}
+    for who in ("main", "branch"):
+        vj = os.path.join(r[who]["dir"], "validation", "validation.json")
+        fr = json.load(open(vj))["fin_free_run"]["calibrated"] if os.path.exists(vj) else {}
+        flights[who] = {k: (fr.get(k) or {}).get("median") for k in ("heading_deg", "pitch_deg", "depth_m")}
+        m = os.path.join(r[who]["dir"], "metrics.json")
+        flights[who]["fin_flights"] = (json.load(open(m)).get("fins") or {}).get("flights") if os.path.exists(m) else None
+    fd = 0.0
+    for k in ("heading_deg", "pitch_deg", "depth_m"):
+        a, b = flights["main"][k], flights["branch"][k]
+        fd = max(fd, float("inf") if a is None or b is None else abs(a - b) / max(abs(a), abs(b), 1e-12))
+    ok = (r["main"]["exit"] == 0 and r["branch"]["exit"] == 0 and not r["names_in_one_only"]
+          and r["largest_relative_difference"] <= REGRESSION_BARS["same_values_max_relative"]
+          and fd <= REGRESSION_BARS["same_flights_max_relative"] and bool(flights["branch"]["fin_flights"]))
+    return record(F, "R-remus-regression", "regression", "remus600", "a fin fit: main's code against this branch's",
+                  data, {"bars": REGRESSION_HASH, **r, "flights": flights, "largest_flight_difference": fd},
+                  f"every value and the 30 s fin errors within {REGRESSION_BARS['same_values_max_relative']:g}",
+                  ok, time.time() - t0)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     if cmd == "list":
@@ -287,5 +335,7 @@ if __name__ == "__main__":
     if cmd in ("known", "all"):
         known(sys.argv[2:] or None)
     if cmd in ("real", "all"):
-        real(sys.argv[2:] or None)
+        real([r for r in sys.argv[2:] if r != "R-remus-regression"] or None)
+    if cmd in ("regression", "all") and (len(sys.argv) < 3 or "R-remus-regression" in sys.argv[2:]):
+        remus_regression()
     sys.exit(0)

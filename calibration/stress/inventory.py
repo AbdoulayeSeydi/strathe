@@ -339,7 +339,8 @@ def variables_100b() -> list:
              for k in ("FLIGHT_S", "FLIGHT_SAMPLE_S", "FLIGHT_MIN_SAMPLES", "FLIGHT_MAX_NFEV", "FLIGHT_LOST")]
     rows += [("100b", f"truth:attitude {k}", "how the known truth flies", k) for k in ("own", "upright")]
     rows += [("100b", f"score:{k}", "how a fit is scored", k) for k in ("geodesic", "skill", "drift", "diverged")]
-    rows += [("100b", f"data:{k}", "the data", k) for k in ("known-4", "known-12", "tank", "dfki", "kth", "uri")]
+    rows += [("100b", f"data:{k}", "the data", k) for k in ("known-4", "known-12", "tank", "dfki", "kth", "uri", "remus")]
+    rows += [("100b", "regression:main's code", "a fit with main's code against this branch's", "main")]
     return rows
 
 

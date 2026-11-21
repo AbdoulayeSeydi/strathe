@@ -18,3 +18,5 @@ data:tank,R-tank,
 data:dfki,R-dfki,
 data:kth,R-kth,
 data:uri,R-uri,
+data:remus,R-remus-regression,OOI's REMUS 600 (#97); --attitude isn't given: a fin vehicle's fit is its own
+regression:main's code,R-remus-regression,stress/main_baseline_100.py
