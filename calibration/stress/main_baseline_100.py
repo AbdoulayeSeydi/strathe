@@ -39,7 +39,7 @@ def main_tree() -> tuple:
     if not os.path.exists(os.path.join(root, "UNPACKED")):
         shutil.rmtree(root, ignore_errors=True)
         os.makedirs(root)
-        archive = subprocess.run(["git", "archive", sha, "calibration"], cwd=CAL, capture_output=True, check=True).stdout
+        archive = subprocess.run(["git", "archive", sha, "calibration"], cwd=os.path.dirname(CAL), capture_output=True, check=True).stdout
         subprocess.run(["tar", "-x", "-C", root], input=archive, check=True)
         open(os.path.join(root, "UNPACKED"), "w").write(sha + "\n")
     return cal, sha
