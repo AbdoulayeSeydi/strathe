@@ -285,9 +285,41 @@ def real(only=None) -> int:
     return 0
 
 
+REMUS_FLAGS = ["--sampling-rate-hz", "1", "--sensors", "velocity"]
+
+
+def _remus_setup():
+    """R-remus-regression's data folder (links to the recordings), spec and held-out dates. Made once: a calibration
+    running on them (the other side, run at the same time) never sees them rewritten."""
+    import re
+    import fin_rows_97 as FR
+    import main_baseline_100 as MB
+    (train, nt), (held, nh) = REMUS
+    root = os.path.join(WORK, "regression")
+    files = FR._longest(train, nt) + FR._longest(held, nh)
+    data = os.path.join(root, "remus-data")
+    have = sorted(os.readlink(os.path.join(data, f)) for f in os.listdir(data)) if os.path.isdir(data) else None
+    if have != sorted(files):
+        MB.linked_data(data, files)
+    dates = sorted({re.search(r"(\d\d-\d\d-\d{4})", f).group(1) for f in FR._longest(held, nh)})
+    spec = os.path.join(root, "remus600_spec.yaml")
+    if not os.path.exists(spec):
+        FR.remus600_spec(spec)
+    return data, spec, dates
+
+
+def remus_side(who: str) -> int:
+    """One side of R-remus-regression ("main" or "branch"), so the two can run at the same time; the row then reuses
+    both (main_baseline_100.pair's reuse)."""
+    import main_baseline_100 as MB
+    data, spec, dates = _remus_setup()
+    cal, _ = MB.side(who)
+    out = os.path.join(WORK, "regression", f"remus-{who}")
+    return MB.calibrate(cal, data, spec, out, dates, REMUS_NFEV, REMUS_FLAGS)["exit"]
+
+
 def remus_regression() -> bool:
     """R-remus-regression (see the docstring)."""
-    import re
     import fin_rows_97 as FR
     import main_baseline_100 as MB
     t0 = time.time()
@@ -295,12 +327,8 @@ def remus_regression() -> bool:
     if not os.path.isdir(os.path.join(FR.PREPARED, train)):
         return record(F, "R-remus-regression", "regression", "remus600", "the prepared OOI logs", "not here",
                       {"bars": REGRESSION_HASH}, "the prepared OOI logs (stress/prepare_ooi_97.py)", False)
-    root = os.path.join(WORK, "regression")
-    files = FR._longest(train, nt) + FR._longest(held, nh)
-    data = MB.linked_data(os.path.join(root, "remus-data"), files)
-    dates = sorted({re.search(r"(\d\d-\d\d-\d{4})", f).group(1) for f in FR._longest(held, nh)})
-    spec = FR.remus600_spec(os.path.join(root, "remus600_spec.yaml"))
-    r = MB.pair("remus", WORK, data, spec, dates, REMUS_NFEV, ["--sampling-rate-hz", "1", "--sensors", "velocity"])
+    data, spec, dates = _remus_setup()
+    r = MB.pair("remus", WORK, data, spec, dates, REMUS_NFEV, REMUS_FLAGS, reuse=True)
     flights = {}
     for who in ("main", "branch"):
         vj = os.path.join(r[who]["dir"], "validation", "validation.json")
@@ -332,6 +360,8 @@ if __name__ == "__main__":
         record = lambda *a, **k: None   # noqa: E731  (nothing is recorded in fits-only mode)
         {"known": known, "real": real}[sys.argv[2]](sys.argv[3:] or None)
         sys.exit(0)
+    if cmd == "regression-side":   # run_100b.py regression-side main|branch: one side of R-remus-regression
+        sys.exit(remus_side(sys.argv[2]))
     picked = [r for r in sys.argv[2:] if r != "R-remus-regression"]   # naming only it runs nothing else
     if cmd in ("known", "all") and (picked or len(sys.argv) < 3):
         known(picked or None)

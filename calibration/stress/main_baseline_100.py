@@ -3,16 +3,20 @@
 Same data, spec, seed, budget and flags; only the code differs. Main's code is this branch's merge base with
 origin/main, unpacked from git (`git archive`) into ~/strathe_sensor_data/main_base/<commit>, so it can't be a
 working tree with edits in it. Each result records that commit.
+
+The two calibrations don't depend on each other, so they can run at the same time (`fit` below, one per side): each
+finished one leaves OUT.done.json (its folder, command and exit), and `pair(..., reuse=True)` uses a finished
+calibration whose command is the one it would run instead of running it again.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
 import time
 
-import numpy as np
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,18 +49,40 @@ def main_tree() -> tuple:
     return cal, sha
 
 
-def calibrate(cal: str, data: str, spec: str, out: str, held, nfev: int, flags=(), seed: int = 7) -> dict:
-    """`strathe_cli.py calibrate` run from the calibration folder `cal` (main's or this branch's). One worker, so the
-    two runs evaluate in the same order."""
+def command(cal: str, data: str, spec: str, out: str, held, nfev: int, flags=(), seed: int = 7) -> list:
+    """`strathe_cli.py calibrate`'s arguments, run from the calibration folder `cal` (main's or this branch's). One
+    worker, so the two runs evaluate in the same order."""
+    return [PY, "strathe_cli.py", "calibrate", "--data", data, "--spec", spec, "--out", out,
+            "--name", os.path.basename(out), "--max-nfev", str(nfev), "--seed", str(seed),
+            "--workers", "1", "--heldout-dates", *held, "--skip-identifiability", *flags]
+
+
+def finished(cal: str, cmd: list, out: str):
+    """A finished calibration's record (OUT.done.json) if it ran this command from this folder, else None."""
+    path = out + ".done.json"
+    if not os.path.exists(path) or not os.path.exists(os.path.join(out, "calibrated_parameters.yaml")):
+        return None
+    rec = json.load(open(path, encoding="utf-8"))
+    return rec if rec.get("cal") == cal and rec.get("command") == cmd else None
+
+
+def calibrate(cal: str, data: str, spec: str, out: str, held, nfev: int, flags=(), seed: int = 7,
+              reuse: bool = False) -> dict:
+    cmd = command(cal, data, spec, out, held, nfev, flags, seed)
+    if reuse:
+        rec = finished(cal, cmd, out)
+        if rec is not None:
+            return {"exit": rec["exit"], "seconds": rec["seconds"], "reused": True,
+                    **({"note": rec["note"]} if rec.get("note") else {})}
     t0 = time.time()
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out + ".log", "w", encoding="utf-8") as f:
-        rc = subprocess.run([PY, "strathe_cli.py", "calibrate", "--data", data, "--spec", spec, "--out", out,
-                             "--name", os.path.basename(out), "--max-nfev", str(nfev), "--seed", str(seed),
-                             "--workers", "1", "--heldout-dates", *held, "--skip-identifiability", *flags],
-                            cwd=cal, stdout=f, stderr=subprocess.STDOUT).returncode
-    return {"exit": rc, "seconds": round(time.time() - t0, 1)}
+        rc = subprocess.run(cmd, cwd=cal, stdout=f, stderr=subprocess.STDOUT).returncode
+    rec = {"cal": cal, "command": cmd, "exit": rc, "seconds": round(time.time() - t0, 1)}
+    with open(out + ".done.json", "w", encoding="utf-8") as f:
+        json.dump(rec, f, indent=1)
+    return {"exit": rc, "seconds": rec["seconds"]}
 
 
 def parameters(out: str) -> dict:
@@ -74,13 +100,20 @@ def largest_difference(a: dict, b: dict) -> tuple:
     return (float("inf") if not a or not b else worst), only
 
 
-def pair(tag: str, work: str, data: str, spec: str, held, nfev: int, flags=()) -> dict:
+def side(who: str):
+    """(its calibration folder, the commit) for "main" or "branch"."""
+    if who == "main":
+        return main_tree()
+    return CAL, branch_commit()
+
+
+def pair(tag: str, work: str, data: str, spec: str, held, nfev: int, flags=(), reuse: bool = False) -> dict:
     """The same calibration on main's code and on this branch's: both folders, exits and the comparison."""
     main_cal, sha = main_tree()
     out = {}
     for who, cal in (("main", main_cal), ("branch", CAL)):
         d = os.path.join(work, "regression", f"{tag}-{who}")
-        out[who] = {"dir": d, **calibrate(cal, data, spec, d, held, nfev, flags)}
+        out[who] = {"dir": d, **calibrate(cal, data, spec, d, held, nfev, flags, reuse=reuse)}
     diff, only = largest_difference(parameters(out["main"]["dir"]), parameters(out["branch"]["dir"]))
     return {"main_commit": sha, "branch_commit": branch_commit(), "main": out["main"], "branch": out["branch"],
             "largest_relative_difference": diff, "names_in_one_only": only}
