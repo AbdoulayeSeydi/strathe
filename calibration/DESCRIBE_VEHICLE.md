@@ -182,6 +182,33 @@ hydrostatics:
 - **Give the same description to every command** (`strathe fleet`, `validate`, ...): it carries the setting. The commands
   that only read the calibration (`export-sim`, `fit-sim --from-strathe`, ...) take it from there.
 
+## Each thruster's own spin-up (`thruster_dynamics:`)
+
+If your logs carry each thruster's thrust (N) next to the wrench, as the reference BlueROV2 dataset's thrust1..8 do,
+and you've step-tested the thrusters on a bench, give each one's dynamics at the top level of the description:
+
+```yaml
+thruster_dynamics:
+  thrusters: {preset: bluerov2_heavy, frame: reference}   # any thrusters: block: it gives the allocation
+  columns: [thrust1, thrust2, thrust3, thrust4, thrust5, thrust6, thrust7, thrust8]
+  time_constant_s: [0.08, 0.12, 0.16, 0.20, 0.10, 0.14, 0.18, 0.22]   # or one number for all
+  slew_n_per_s: null      # the fastest the thrust can change, N/s (null: no limit)
+  dead_zone_n: 0.0        # commands within +-this give no thrust
+  scale: 1.0              # what each thruster really gives per unit of logged thrust (0.6: a worn one)
+  source: "bench step test, 3 Mar 2026"
+```
+
+- **`source` is required**, as for `priors:`. These values are given, not fitted.
+- **Each thruster's thrust** goes through its dead zone, scale, lag and slew limit, and then the layout turns the
+  thrusts into the wrench. The layout must reproduce the logged wrench from the logged thrusts (within 2% of its RMS),
+  or the description is refused.
+- **It replaces the single lag.** Without this block, one time constant lags the whole wrench
+  (`thruster_time_constant_s`, under `calibration_targets: thruster_dynamics:` in the template). That's a different
+  block with the same name: it's fitted, and it doesn't need per-thruster thrust. With every time constant equal and
+  nothing else set, the two give the same result.
+- **The simulators use it too:** the arena, and so `strathe fleet` and the escort study, step each thruster the same
+  way.
+
 ## How we know it works
 
 Each generated description was calibrated on its vehicle's real logs, against the description a person wrote for
