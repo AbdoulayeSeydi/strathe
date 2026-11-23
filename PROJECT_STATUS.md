@@ -4093,13 +4093,16 @@ converged normally (ftol) at a training cost 14 to 21 times the others' (0.14-0.
 ten 12-recording fits (seed 25) at twice (0.046 against 0.017-0.026); one of each didn't converge (no intervals). An
 interval built at the fitted point can't reach a truth in another minimum. Leaving those four out, after the fact (not a
 bar): coverage 95.6% [92.8, 97.6] on 4 recordings and 97.5% [93.7, 99.3] on 12, and 94.9% of identified values inside
-their interval. Nothing in a single fit flags it; `--restarts 3` (which keeps the lowest training cost) is the guard,
-and the report lists each start's cost (LIMITS.md).
+their interval. That these are wrong minima is inferred from the cost (the cost at the truth wasn't computed). Strathe's
+automatic extra starts didn't run on seeds 3, 17 and 20 and did on seed 25, which stayed at twice the others' cost;
+`--restarts` wasn't tried on any of them, so it isn't shown to be a guard.
 
-**Finding: K-prior-right passes without showing a prior narrowing anything.** Its bar sized the right prior's sigma at
-0.05% of the range, "tighter than the data's ~0.1-0.2%"; the data's own half-widths on these fits are 0.002-0.006% of
-the range, so the prior was 10-50x looser than the data and changed the intervals by under 0.1% (5% on seed 3, a wrong
-minimum). The rows show that a prior the data outweighs doesn't distort the fit; they don't show that a tight one helps.
+**Finding: a prior never narrows an interval, and K-prior-right's bar didn't catch it.** The intervals come from the
+data's Jacobian alone; a prior moves the value and sets the "held by a prior" label (`identifiability.py`), but its
+information isn't added to the covariance. Seed 1's CG offset shows it: sigma 1.3x the data's standard error should
+narrow the interval to 0.78 of its width, and it measured 1.003. On seed 3 (a wrong minimum, where the prior is tighter
+than the data) 0.48 and 0.24 were expected and 0.98 and 0.95 measured. On the other seven the prior was 6-58x looser
+than the data, so nothing could show. The row passes its bar (median 0.99997 < 1) and means nothing. Not fixed here.
 
 **Cut from the plan:** 10 large seeds rather than 20; no recording-block bootstrap for the real vehicles' labels (only
 two seeds); the profile likelihood was added late (21 Nov) as its own two rows, not as a `--profile` flag.
@@ -4108,8 +4111,9 @@ two seeds); the profile likelihood was added late (21 Nov) as its own two rows, 
 (replaced by the sideways-still one, before its row ran); K-noise-off's truth had no sensors at all, so its fits failed
 and the row would have read as a pass (now perfect sensors, and a failed fit fails the row; found before its row ran).
 Two fit queues ran large seeds from both ends, and the faster one reached large-s24 while the other was fitting it,
-deleted its folder and refit it from scratch (22 Nov); the refit is the one used, and its folder holds nothing from the
-first (no row had run).
+deleted its folder and refit it from scratch (22 Nov, about 14 h of fitting lost; inferred from the times, since the
+first fit's log was overwritten). The refit is the one used. The known-truth identifiability reports (labels) were
+computed on 22 Nov, before the last fits ended, against the plan's order; no row was scored and no bar changed.
 
 ## Honest open items
 

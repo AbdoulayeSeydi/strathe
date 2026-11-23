@@ -155,9 +155,8 @@ a wrong minimum, at several times the others' training cost; without them, 96–
 
 **A fit that didn't converge** gets labels but no intervals.
 
-**An interval can't see a wrong minimum.** It describes the noise around the point the fit found. Run
-`--restarts 3`: a start whose training cost is several times the best one's settled somewhere else, and only the best
-one's intervals mean anything.
+**An interval can't see a wrong minimum.** It describes the noise around the point the fit found. `--restarts 3`
+may help, but it wasn't tested on the fits that missed. A `priors:` entry doesn't narrow the interval either.
 
 ## How we know it works
 
