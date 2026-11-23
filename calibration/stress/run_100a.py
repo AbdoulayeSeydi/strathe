@@ -5,6 +5,7 @@ prior_stage). Bars (BARS, hashed) were committed before any row ran; results car
 
     python stress/run_100a.py list | known | real | all
     python stress/run_100a.py profile [rows]           # the profile-likelihood rows (hours; not part of `all`)
+    python stress/run_100a.py priors [rows]            # K-prior-tight, K-prior-loose (hours; not part of `all`)
     python stress/run_100a.py fits known | real [rows]   # only the calibrations (no labels, no rows): they don't depend
                                                     # on identifiability.py, so they can run before its floor is set
 
@@ -80,6 +81,19 @@ PROFILE_BARS = {   # K-profile and R-profile-tank, committed before either ran
     "lower_by_share_max": 1e-3,    # no refit's cost more than 0.1% under the reference: the fit is at its minimum
 }
 PROFILE_HASH = hashlib.sha256(json.dumps(PROFILE_BARS, sort_keys=True).encode()).hexdigest()[:12]
+PRIOR2_BARS = {   # K-prior-tight and K-prior-loose (23 Nov), committed before either ran; K-prior-right and K-prior-wrong
+    # were scored on code whose fit under-weighed priors and whose intervals left them out, so they say little
+    "tight_sigma_in_data_se": 0.5,           # the measurement is twice as precise as the data's own interval
+    "tight_median_width_ratio_max": 0.6,     # interval with / without (theory: 1/sqrt(1 + 4) = 0.447)
+    "tight_every_width_ratio_max": 1.0,
+    "tight_truth_inside_min": 8,             # of the 10 intervals (95% each: 8 or more has probability 0.988)
+    "tight_move_error_max": 0.25,            # median |share moved toward the measurement - 0.8| (theory: 1/(1 + 0.25))
+    "loose_move_max_halfwidths": 1.0,        # as K-prior-wrong: the other identified values
+}
+PRIOR2_HASH = hashlib.sha256(json.dumps(PRIOR2_BARS, sort_keys=True).encode()).hexdigest()[:12]
+PRIOR2_TIGHT_SEEDS = (1, 2, 4, 5, 6)   # not 3: its base fit ended at 18x the others' cost (known before these bars)
+PRIOR2_LOOSE_SEEDS = (1, 2)
+PRIOR2_ROWS = ("K-prior-tight", "K-prior-loose")
 PROFILE_SEEDS = (1, 2)             # small known-truth fits
 PROFILE_WORKERS = 2
 
@@ -98,7 +112,7 @@ REAL = {   # row: (data, spec, held-out date: the #100 final-evaluation date, so
 
 def all_rows() -> set:
     return {"K-cover-small", "K-cover-large", "K-labels", "K-not-seen", "K-prior-right", "K-prior-wrong",
-            "K-noise-off", "K-not-converged", *REAL, *PROFILE_ROWS}
+            "K-noise-off", "K-not-converged", *REAL, *PROFILE_ROWS, *PRIOR2_ROWS}
 
 
 PROFILE_ROWS = ("K-profile", "R-profile-tank")
@@ -344,6 +358,76 @@ def _sides(prof: dict) -> list:
     return [(n, s, (p.get("ends") or {}).get(s)) for n, p in prof["parameters"].items() for s in ("low", "high")]
 
 
+def priors2_rows(only=None) -> int:
+    """K-prior-tight and K-prior-loose: the prior rows after the weighting and the covariance were fixed (23 Nov)."""
+    from optimizer import load_vehicle_spec
+    flat = load_vehicle_spec(S.SPEC_BLUEROV2).flat_calibration_targets
+    B = PRIOR2_BARS
+    rng_of = {n: flat[n]["bounds"][1] - flat[n]["bounds"][0] for n in PRIORED}
+    half = lambda p: (p["ci95"][1] - p["ci95"][0]) / 2   # noqa: E731
+    if not only or "K-prior-tight" in only:
+        t0, out, ok = time.time(), {}, True
+        for s in PRIOR2_TIGHT_SEEDS:
+            truth = T.interior_truth(s)
+            base = json.load(open(os.path.join(WORK, "fits", f"small-s{s}", "identifiability_report.json")))["parameters"]
+            g = np.random.default_rng([100, s])
+            pri = {}
+            for n in PRIORED:
+                sg = B["tight_sigma_in_data_se"] * base[n]["se"]
+                lo, hi = flat[n]["bounds"]
+                pri[n] = {"value": float(np.clip(getattr(truth, n) + sg * g.normal(), lo, hi)), "sigma": float(sg),
+                          "source": "#100 proof: the known truth, with the measurement's own error"}
+            w = _fit_and_ident(f"prior-tight-s{s}", _dataset(f"small-s{s}", 4, s), _spec_with_priors(f"tight-s{s}", pri))
+            if w.get("failed"):
+                ok, out[s] = False, "failed"
+                continue
+            out[s] = {}
+            for n in PRIORED:
+                a, b = base[n], w["parameters"][n]
+                if not a.get("ci95") or not b.get("ci95"):
+                    ok, out[s][n] = False, "no interval"
+                    continue
+                gap = a["value"] - pri[n]["value"]
+                out[s][n] = {"width_ratio": half(b) / half(a), "share_moved": (a["value"] - b["value"]) / gap,
+                             "gap_in_data_se": gap / a["se"], "truth_inside": b["ci95"][0] <= getattr(truth, n) <= b["ci95"][1],
+                             "label": [a["label"], b["label"]]}
+        rows = [v for d in out.values() if isinstance(d, dict) for v in d.values() if isinstance(v, dict)]
+        med = float(np.median([r["width_ratio"] for r in rows])) if rows else float("inf")
+        worst = max((r["width_ratio"] for r in rows), default=float("inf"))
+        inside = sum(r["truth_inside"] for r in rows)
+        move = float(np.median([abs(r["share_moved"] - 1 / (1 + B["tight_sigma_in_data_se"] ** 2)) for r in rows])) if rows else float("inf")
+        ok = bool(ok and med <= B["tight_median_width_ratio_max"] and worst < B["tight_every_width_ratio_max"]
+                  and inside >= B["tight_truth_inside_min"] and move <= B["tight_move_error_max"])
+        record(F, "K-prior-tight", "prior", "measured", f"a measurement twice as precise as the data, of {', '.join(PRIORED)}",
+               "interior known truth", {"bars": PRIOR2_HASH, "median_width_ratio": med, "worst_width_ratio": worst,
+                                         "truth_inside": f"{inside}/{len(rows)}", "median_move_error": move, "by_seed": out},
+               f"median width ratio <= {B['tight_median_width_ratio_max']}, each < 1; truth inside >= "
+               f"{B['tight_truth_inside_min']} of 10; moves as weighted within {B['tight_move_error_max']}", ok, time.time() - t0)
+    if not only or "K-prior-loose" in only:
+        t0, out, ok = time.time(), {}, True
+        for s in PRIOR2_LOOSE_SEEDS:
+            truth = T.interior_truth(s)
+            base = json.load(open(os.path.join(WORK, "fits", f"small-s{s}", "identifiability_report.json")))["parameters"]
+            pri = {}
+            for n in PRIORED:
+                lo, hi = flat[n]["bounds"]
+                pri[n] = {"value": float(np.clip(getattr(truth, n) + BARS["prior_wrong_offset_share_of_range"] * rng_of[n],
+                                                 lo + 0.01 * rng_of[n], hi - 0.01 * rng_of[n])),
+                          "sigma": BARS["prior_wrong_sigma_share_of_range"] * rng_of[n], "source": "#100 proof: deliberately wrong"}
+            w = _fit_and_ident(f"prior-loose-s{s}", _dataset(f"small-s{s}", 4, s), _spec_with_priors(f"loose-s{s}", pri))
+            if w.get("failed"):
+                ok, out[s] = False, "failed"
+                continue
+            out[s] = [abs(w["parameters"][n]["value"] - p["value"]) / max(half(p), 1e-15) for n, p in base.items()
+                      if n not in PRIORED and p["label"] == "identified" and p.get("ci95")]
+        worst = max((x for v in out.values() if isinstance(v, list) for x in v), default=float("inf"))
+        ok = bool(ok and worst < B["loose_move_max_halfwidths"])
+        record(F, "K-prior-loose", "prior", "wrong", f"a wrong, loose prior on {', '.join(PRIORED)}, as weighed now",
+               "interior known truth", {"bars": PRIOR2_HASH, "worst_move_halfwidths": worst, "by_seed": out},
+               f"every other identified value moves < {B['loose_move_max_halfwidths']} half-width", ok, time.time() - t0)
+    return 0
+
+
 def profile_rows(only=None) -> int:
     want = lambda r: not only or r in only   # noqa: E731
     tol, low_max = PROFILE_BARS["agree_tolerance"], PROFILE_BARS["lower_by_share_max"]
@@ -413,6 +497,8 @@ if __name__ == "__main__":
         known(sys.argv[2:] or None)
     if cmd in ("real", "all"):
         real(sys.argv[2:] or None)
+    if cmd == "priors":
+        priors2_rows(sys.argv[2:] or None)
     if cmd == "profile":
         profile_rows(sys.argv[2:] or None)
     sys.exit(0)

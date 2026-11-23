@@ -15,7 +15,8 @@ spec:priors.value,K-prior-right K-prior-wrong,
 spec:priors.sigma,K-prior-right K-prior-wrong,
 spec:priors.source,K-prior-right K-prior-wrong,a prior without one is refused: tests/test_identifiability.py
 prior:right,K-prior-right,
-prior:wrong,K-prior-wrong,
+prior:wrong,K-prior-wrong K-prior-loose,
+prior:measured,K-prior-tight,twice as precise as the data with an error of its own; replaces what K-prior-right meant to show
 fit:converged,K-cover-small K-cover-large,
 fit:not-converged,K-not-converged,
 noise:noisy,K-cover-small K-cover-large,

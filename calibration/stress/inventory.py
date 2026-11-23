@@ -311,7 +311,7 @@ def variables_100a() -> list:
     rows += [("100a", f"label:{lb}", "a label a value can get", lb)
              for lb in ("identified", "weak", "at a limit", "held by a prior", "not seen")]
     rows += [("100a", f"spec:priors.{k}", "a vehicle description key", k) for k in ("value", "sigma", "source")]
-    rows += [("100a", f"prior:{k}", "a prior the lab gives", k) for k in ("right", "wrong")]
+    rows += [("100a", f"prior:{k}", "a prior the lab gives", k) for k in ("right", "wrong", "measured")]
     rows += [("100a", f"fit:{k}", "how the fit ended", k) for k in ("converged", "not-converged")]
     rows += [("100a", f"noise:{k}", "the sensors", k) for k in ("noisy", "perfect")]
     rows += [("100a", f"truth:{k}", "how the known truth moves", k) for k in ("moving", "sideways-still")]
