@@ -174,7 +174,7 @@ hydrostatics:
   isn't close to neutral. A fitted offset absorbs the difference: the fit finds the same righting moment either way,
   so its predictions don't change.
 - **How much:** the change is the net buoyancy over the weight. On URI's ALPHA RISE, which floats about 7% light, a
-  measured offset's righting moment would be 7.4% too large in the default mode; on the tank, DFKI and KTH under 1%
+  measured offset's righting moment would be 6.9% too small in the default mode; on the tank, DFKI and KTH under 1%
   (PROJECT_STATUS.md #100 Part 5).
 - **`source` is required**, saying why exact applies (where the CG and CB came from).
 

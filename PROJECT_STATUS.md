@@ -4129,6 +4129,29 @@ deleted its folder and refit it from scratch (22 Nov, about 14 h of fitting lost
 first fit's log was overwritten). The refit is the one used. The known-truth identifiability reports (labels) were
 computed on 22 Nov, before the last fits ended, against the plan's order; no row was scored and no bar changed.
 
+**Part 5: restoring forces** (`dynamics_model.righting_weight`, `hydrostatics: {restoring, source}` in the vehicle
+description; merged ahead of Parts 2 and 4, rebuilt on Part 1 without their code). Part 0 cut it down: a lateral CG
+offset improved DFKI's objective 0.03-0.19% and the tank's not at all, so there's no y offset. The equations are about
+the centre of gravity, so the exact righting moment is the buoyancy times the CG-CB offset, not the weight times it.
+`restoring: exact` (opt-in, `source` required) uses the buoyancy; the default is today's model, bit for bit. A fitted
+offset absorbs the difference exactly, so exact mode matters only when the offset is measured. Bars `0cbeff31acfd`:
+
+| Row | Result |
+|---|---|
+| H-signs: roll, pitch, a CG ahead or behind, floating and sinking, both modes, against hand-derived directions | pass |
+| H-copies: both restoring functions, fast_dynamics and both acceleration paths, 400 random states | pass (1.4e-14) |
+| H-default: the default is today's model; neutral buoyancy makes the modes equal | pass (bit-identical) |
+| H-absorbed: today's model with offset x B / W is the exact one | pass (0.0) |
+| H-real-tank / DFKI / KTH: how much exact mode changes the fitted righting moment (bar 2%) | 0.91% / 0.72% / 0.91%: pass |
+| H-real-uri | **7.37%: fail** (fitted net buoyancy +23.9 N on 324 N) |
+
+**Finding:** ALPHA RISE floats 7% light, so a lab that measures its CG and CB would get a righting moment 6.9% too
+small by default. Its fitted offset hides that, so its predictions don't change. The tank's and KTH's net buoyancy sit
+at their +-1 N limits, so their 0.91% is a lower bound. The rows ran on the stacked branch (Parts 2 and 4 underneath,
+20-21 Nov) and weren't rerun here; the unit rows' code is the same, and tests/test_hydrostatics.py runs on this branch.
+
+**Cut from the plan:** no y offset, no free-decay or gripper rows; the MuJoCo export stays simplified.
+
 ## Honest open items
 
 - **Physics dead reckoning only ties last-beacon in still water** (#48, #54). It pulls ahead in a current it knows about (#55). Predicting a teammate means predicting its future commands. An optical link gives high-rate state sharing (#59), which isn't intent. Intent in the beacon (the heading and depth orders) was measured in the escort study (#99): +18 points for a calibrated model at 60% loss, 3 s, +2 for a generic one; it isn't in `strathe fleet` yet.
