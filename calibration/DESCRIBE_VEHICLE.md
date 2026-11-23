@@ -148,11 +148,16 @@ priors:
 
 **The intervals allow for correlation in time.** Treating every residual as independent gives intervals of the wrong
 width. Strathe uses a sandwich covariance over 10 s blocks of each recording instead: errors within a block may be
-correlated any way; blocks are taken as independent. On known truth, the truth fell inside the 95% interval 95.5% of
-the time (90–99%, 14 converged fits; PROJECT_STATUS.md #100). `identifiability.py`'s docstring has the formula, and
+correlated any way; blocks are taken as independent. On known truth, the truth fell inside the 95% interval 93% of
+the time with 12 recordings and 85% with 4 (PROJECT_STATUS.md #100). Nearly all the misses were fits that settled in
+a wrong minimum, at several times the others' training cost; without them, 96–98%. `identifiability.py`'s docstring has the formula, and
 `tests/test_identifiability.py` checks it on errors of known correlation.
 
 **A fit that didn't converge** gets labels but no intervals.
+
+**An interval can't see a wrong minimum.** It describes the noise around the point the fit found. Run
+`--restarts 3`: a start whose training cost is several times the best one's settled somewhere else, and only the best
+one's intervals mean anything.
 
 ## How we know it works
 
