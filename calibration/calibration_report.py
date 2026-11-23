@@ -850,9 +850,9 @@ def priors_note(metrics: Optional[dict]) -> Optional[str]:
     parts = [f"{PLAIN.get(k, k)} (`{k}`): measured {p['value']:.4g} ± {p['sigma']:.2g} ({p['source']}), fitted "
              f"{pri['moved'][k]['after']:.4g} ({pri['moved'][k]['sigmas_from_prior']:+.1f} sigma)"
              for k, p in pri["priors"].items()]
-    return ("**Measured values used (`priors:`).** " + "; ".join(parts) + ". Each counts against the data as much as "
-            f"one residual of its effective noise ({pri['noise']['scale']:.3g}, allowing for errors that persist over "
-            "time), so a value far from its measurement means the logs disagree with it.")
+    return ("**Measured values used (`priors:`).** " + "; ".join(parts) + ". Each is weighed against how well the logs "
+            "alone know that value (allowing for errors that persist over time), and the intervals include it. A value "
+            "far from its measurement means the logs disagree with it.")
 
 
 def write_report(path, name, verdicts, gen_gap, pinned, implausible, ident, steps, converged, water=None,

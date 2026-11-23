@@ -169,9 +169,9 @@ PRIOR_STAGE_MAX_NFEV = 40   # the prior stage starts from a converged fit and on
 
 
 def residual_noise(e_by_run: list) -> dict:
-    """The data residuals' effective noise for weighing a measured prior against them (#100): their RMS, inflated for
+    """The data residuals' effective noise (#100): their RMS, inflated for
     correlation in time. Rows are time samples x 6 axes; per recording and axis the lag-1 autocorrelation rho gives an
-    AR(1) variance inflation (1 + rho) / (1 - rho), averaged. sqrt(rms^2 x inflation) is gaussian_prior_wrapper's scale."""
+    AR(1) variance inflation (1 + rho) / (1 - rho), averaged. sqrt(rms^2 x inflation) is their scale. Reported only: a prior's weight is _prior_weights'."""
     allr = np.concatenate([np.asarray(e, dtype=float) for e in e_by_run])
     rms2 = float(np.mean(allr ** 2)) if len(allr) else 0.0
     rhos = []
@@ -187,10 +187,38 @@ def residual_noise(e_by_run: list) -> dict:
             "inflation": inflation, "scale": float(np.sqrt(rms2 * max(inflation, 1.0)))}
 
 
+def _prior_weights(config, loaded_spec, train_runs, x, names, e_by_run, priors: dict) -> dict:
+    """{name: weight} for the priors on values the fit moves, at the first fit's values x."""
+    from scipy.optimize._numdiff import approx_derivative
+    import identifiability
+    from objective import ParallelJointResiduals, joint_residuals
+    from optimizer import parameter_bounds
+    cc, vehicle = config.calibration_config, loaded_spec.vehicle
+    lb, ub = parameter_bounds(loaded_spec)
+    fixed = cc.fixed_params or {}
+    free = np.array([n not in fixed and ub[i] > lb[i] for i, n in enumerate(names)])
+    evaluator = ParallelJointResiduals(train_runs, vehicle, cc.eval_workers) if (cc.eval_workers or 0) >= 2 and cc.simulate_fn is None else None
+    fn = evaluator if evaluator is not None else joint_residuals
+
+    def residuals(x_free):
+        full = x.copy()
+        full[free] = x_free
+        return fn(full, train_runs, vehicle, cc.dof_scales, cc.normalize_by_run_length, cc.simulate_fn, cc.horizon_samples)
+    try:
+        J = approx_derivative(residuals, np.clip(x[free], lb[free], ub[free]), method="2-point", bounds=(lb[free], ub[free]))
+    finally:
+        if evaluator is not None:
+            evaluator.close()
+    s = identifiability.prior_scales(J, np.concatenate(e_by_run), [len(e) for e in e_by_run], config.sampling_rate_hz)
+    at = {n: k for k, n in enumerate(n for n, f in zip(names, free) if f)}
+    return {n: float(s[at[n]]) for n in priors if n in at}
+
+
 def prior_stage(config, loaded_spec, train_runs, first):
     """The description's measured values (`priors:`, optimizer.spec_priors) in the fit (#100): on from the fitted values,
-    each prior adds (theta - value) / sigma weighed against the data's effective noise, measured at the first fit.
-    Returns (result, info); with no priors, (first, None)."""
+    each prior adds (theta - value) / sigma weighed against the data's effective noise for that value, measured at the
+    first fit (identifiability.prior_scales: the block sandwich its interval uses). Always one start through calibrate():
+    the --parallel workers don't apply priors. Returns (result, info); with no priors, (first, None)."""
     from optimizer import spec_priors
     from dataclasses import replace as _replace
     priors = spec_priors(loaded_spec)
@@ -202,22 +230,23 @@ def prior_stage(config, loaded_spec, train_runs, first):
     e_by_run = [joint_residuals(x, [r], loaded_spec.vehicle, cc.dof_scales, cc.normalize_by_run_length, cc.simulate_fn,
                                 cc.horizon_samples) for r in train_runs]
     noise = residual_noise(e_by_run)
+    names = first.parameters.param_names
+    weights = _prior_weights(config, loaded_spec, train_runs, x, names, e_by_run, priors)
     second = _replace(cc, x0_override=x, n_restarts=1, initialization_strategy="fixed", gaussian_priors=priors,
-                      gaussian_prior_scale=noise["scale"],
+                      gaussian_prior_scale=weights,
                       max_nfev=min(cc.max_nfev, PRIOR_STAGE_MAX_NFEV) if cc.max_nfev else PRIOR_STAGE_MAX_NFEV,
                       on_iteration=make_checkpoint_callback(config.checkpoint_path) if cc.on_iteration and config.checkpoint_path else cc.on_iteration)
-    logger.info("Priors: fitting on with %d measured value(s) (%s), weighed against the data's effective noise %.3g",
-                len(priors), ", ".join(priors), noise["scale"])
+    logger.info("Priors: fitting on with %d measured value(s), each weighed against the data's effective noise for it (%s)",
+                len(priors), ", ".join(f"{k} {v:.3g}" for k, v in weights.items()))
     try:
-        result = calibrate_parallel(loaded_spec, train_runs, second, max_workers=config.max_workers) if config.parallel else calibrate(loaded_spec, train_runs, second)
+        result = calibrate(loaded_spec, train_runs, second)
         converged = True
     except RestartsFailed as e:   # a short budget from a converged fit: keep where it got to, as the fin stage does
         best = min(e.restarts, key=lambda r: r.cost)
         result = result_from_restarts([_replace(best, success=True)], second, train_runs, loaded_spec.vehicle, 0.0)
         converged = False
-    names = result.parameters.param_names
     xv = result.parameters.to_vector()
-    info = {"priors": priors, "noise": noise, "converged": converged,
+    info = {"priors": priors, "noise": noise, "weights": weights, "converged": converged,
             "moved": {k: {"before": float(x[names.index(k)]), "after": float(xv[names.index(k)]),
                           "sigmas_from_prior": float((xv[names.index(k)] - p["value"]) / p["sigma"])}
                       for k, p in priors.items()}}

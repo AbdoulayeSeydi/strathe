@@ -19,10 +19,19 @@ fell inside the 95% interval 99% of the time with independent residuals (too wid
 recording (too few blocks), 95.5% [90, 99] with 1 s and 10 s blocks, 94.6% with 60 s. 10 s is the middle choice.
 tests/test_identifiability.py checks the correction on data with AR(1) errors of known correlation.
 
+## Measured priors
+A prior (value v, standard deviation sigma) enters the fit as the residual s (theta - v) / sigma
+(optimizer.gaussian_prior_wrapper), so the estimate solves the penalised problem and its covariance is
+    Cov = H^-1 [ data meat + diag(s^4 / sigma^2) ] H^-1,   H = J'J + diag(s^2 / sigma^2)
+(the second meat term is the measurement's own error). The weight s is the data's effective noise *for that value*
+(prior_scales): the ratio of its sandwich standard error to the one J'J alone gives, so one prior is weighed as 1/se^2
+against 1/sigma^2. Before 23 Nov 2026 s was one number (residual RMS x lag-1 AR(1) inflation), which on known truth
+under-weighed a prior by up to 40x, and the covariance left the prior out.
+
 ## Labels
 - `at a limit`: the fit ended within 1% of a bound; no interval is given (one there means little).
-- `held by a prior`: the vehicle description gives a measured value (`priors:`), and the data alone would have
-  seen it less than the prior does.
+- `held by a prior`: the fit used a measured value (`priors:`), and the data alone (`se_data`) would have
+  known it less well than the prior does.
 - `not seen`: its sensitivity (the Jacobian's column norm, scaled by the parameter's range, as a share of the
   largest) is under NOT_SEEN_SENSITIVITY: the data barely moves with it.
 - `weak`: it's a leading member of a combination the data barely constrains (WEAK_COMBINATION_RATIO, the existing
@@ -50,8 +59,10 @@ NOT_SEEN_SENSITIVITY = 1.4e-3
 WEAK_COMBINATION_RATIO = 1e-3   # as automated_identifiability_report (a near-null direction)
 
 
-def block_sandwich_cov(J: np.ndarray, e: np.ndarray, run_rows: Sequence[int], rows_per_block: int) -> tuple:
-    """(covariance, blocks used). J, e: the stacked Jacobian and residuals; run_rows: how many residual entries each
+def block_sandwich_cov(J: np.ndarray, e: np.ndarray, run_rows: Sequence[int], rows_per_block: int,
+                       prior_sigma: np.ndarray = None, prior_scale: np.ndarray = None) -> tuple:
+    """(covariance, blocks used). prior_sigma, prior_scale (per parameter; sigma inf: no prior): the penalised fit's
+    covariance (see Measured priors above). J, e: the stacked Jacobian and residuals; run_rows: how many residual entries each
     recording contributes, in order; rows_per_block: entries per block (block seconds x sample rate x 6 axes)."""
     J = np.asarray(J, dtype=float)
     e = np.asarray(e, dtype=float)
@@ -70,7 +81,24 @@ def block_sandwich_cov(J: np.ndarray, e: np.ndarray, run_rows: Sequence[int], ro
     if start != n:
         raise ValueError(f"the recordings' residual counts add up to {start}, not {n}")
     c = (G / max(G - 1, 1)) * ((n - 1) / max(n - p, 1))
-    return bread @ meat @ bread * c, G
+    if prior_sigma is None or not np.isfinite(prior_sigma).any():
+        return bread @ meat @ bread * c, G
+    w = np.asarray(prior_scale, dtype=float) ** 2 / np.asarray(prior_sigma, dtype=float) ** 2    # 0 where sigma is inf
+    H = J.T @ J + np.diag(w)
+    d = 1.0 / np.sqrt(np.where(np.diag(H) > 0, np.diag(H), 1.0))   # unit diagonal: a tight prior can't swamp the rest
+    bread = np.linalg.pinv(H * np.outer(d, d)) * np.outer(d, d)
+    return bread @ (meat * c + np.diag(w * np.asarray(prior_scale, dtype=float) ** 2)) @ bread, G
+
+
+def prior_scales(J: np.ndarray, e: np.ndarray, run_rows: Sequence[int], rate_hz: float) -> np.ndarray:
+    """Per parameter, the data's effective noise for weighing a measured value against it: its block-sandwich standard
+    error over the one J'J alone gives."""
+    J = np.asarray(J, dtype=float)
+    cov, _ = block_sandwich_cov(J, e, run_rows, int(round(BLOCK_S * rate_hz)) * 6)
+    unit = np.clip(np.diag(np.linalg.pinv(J.T @ J)), 0, None)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        s = np.sqrt(np.clip(np.diag(cov), 0, None) / unit)
+    return np.where(np.isfinite(s), s, 0.0)
 
 
 def naive_cov(J: np.ndarray, e: np.ndarray) -> np.ndarray:
@@ -94,8 +122,10 @@ def correlations(cov: np.ndarray) -> np.ndarray:
 
 def per_parameter(names: Sequence[str], x: np.ndarray, lb: np.ndarray, ub: np.ndarray, J: np.ndarray, e: np.ndarray,
                   run_rows: Sequence[int], rate_hz: float, weak_members: Sequence[str] = (), converged: bool = True,
-                  priors: Optional[dict] = None, not_seen: float = None) -> dict:
-    """{name: {value, label, sensitivity, se, ci95, correlated_with}} plus the method's own settings."""
+                  priors: Optional[dict] = None, not_seen: float = None, prior_weights: Optional[dict] = None) -> dict:
+    """{name: {value, label, sensitivity, se, ci95, correlated_with}} plus the method's own settings. priors: the
+    measured values the fit used; prior_weights: the weight s each entered it with ({name: s}). With priors, se and ci95
+    include them, and se_data is the data's alone (which decides the labels)."""
     not_seen = NOT_SEEN_SENSITIVITY if not_seen is None else not_seen
     x, lb, ub = (np.asarray(a, dtype=float) for a in (x, lb, ub))
     widths = ub - lb
@@ -111,13 +141,18 @@ def per_parameter(names: Sequence[str], x: np.ndarray, lb: np.ndarray, ub: np.nd
     sens = sensitivities(J, widths)
     corr = correlations(cov)
     priors = priors or {}
+    se_data = se
+    if matched and priors and prior_weights:
+        sig = np.array([float(priors[n]["sigma"]) if n in priors and n in prior_weights else np.inf for n in names])
+        wt = np.array([float(prior_weights.get(n, 0.0)) for n in names])
+        se = np.sqrt(np.clip(np.diag(block_sandwich_cov(J, e, run_rows, rows, sig, wt)[0]), 0, None))
     out = {}
     for i, n in enumerate(names):
         others = [(names[j], float(corr[i, j])) for j in range(len(names)) if j != i and abs(corr[i, j]) >= WEAK_CORRELATION]
         at_limit = min(x[i] - lb[i], ub[i] - x[i]) < LIMIT_FRACTION * widths[i]
         if at_limit:
             label = "at a limit"
-        elif n in priors and se[i] >= float(priors[n]["sigma"]):
+        elif n in priors and se_data[i] >= float(priors[n]["sigma"]):
             label = "held by a prior"
         elif sens[i] < not_seen:
             label = "not seen"
@@ -127,6 +162,8 @@ def per_parameter(names: Sequence[str], x: np.ndarray, lb: np.ndarray, ub: np.nd
             label = "identified"
         row = {"value": float(x[i]), "label": label, "sensitivity": float(sens[i]), "se": float(se[i]),
                "correlated_with": sorted(others, key=lambda t: -abs(t[1]))}
+        if priors:
+            row["se_data"] = float(se_data[i])
         if converged and label in ("identified", "weak", "held by a prior"):
             row["ci95"] = [float(x[i] - Z95 * se[i]), float(x[i] + Z95 * se[i])]
         out[n] = row

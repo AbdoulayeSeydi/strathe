@@ -295,17 +295,21 @@ def spec_priors(loaded: LoadedVehicleSpec) -> dict:
     return out
 
 
-def gaussian_prior_wrapper(base_fn, names: list, priors: dict, scale: float):
-    """Append scale * (theta - value) / sigma for each prior to the residual vector. With scale the data residuals'
-    effective noise (run_calibration.prior_stage), the cost is the data's sum of squares plus the priors' on one
-    footing: a value one sigma from its measurement costs as much as one effective residual of noise."""
+def gaussian_prior_wrapper(base_fn, names: list, priors: dict, scale):
+    """Append scale * (theta - value) / sigma for each prior to the residual vector. With scale the data's effective
+    noise ({name: scale}, identifiability.prior_scales; run_calibration.prior_stage), the cost is the data's sum of squares
+    plus the priors' on one footing: each measurement counts as 1/sigma^2 against the data's own 1/se^2. A name not in
+    scale isn't pulled (a held value)."""
+    if isinstance(scale, dict):
+        priors = {k: p for k, p in priors.items() if k in scale}
+        scale = np.array([float(scale[k]) for k in priors])
     idx = np.array([names.index(k) for k in priors])
     val = np.array([float(priors[k]["value"]) for k in priors])
     sig = np.array([float(priors[k]["sigma"]) for k in priors])
 
     def wrapped(x, *args, **kw):
         r = base_fn(x, *args, **kw)
-        return np.concatenate([np.asarray(r, dtype=float).ravel(), float(scale) * (np.asarray(x)[idx] - val) / sig])
+        return np.concatenate([np.asarray(r, dtype=float).ravel(), scale * (np.asarray(x)[idx] - val) / sig])
     return wrapped
 
 
@@ -383,7 +387,7 @@ class CalibrationConfig:
     prior_targets: Optional[dict] = None  # {param_name: published value}: drag_reference.prior_residual_wrapper
     prior_weight: float = 0.1             # adds sqrt(w) * ln(theta / target) per targeted parameter
     gaussian_priors: Optional[dict] = None   # {param_name: {value, sigma, ...}}: spec_priors, the lab's measurements
-    gaussian_prior_scale: float = 1.0        # the data residuals' effective noise (run_calibration.prior_stage)
+    gaussian_prior_scale: object = 1.0       # the data's effective noise, {param_name: scale} (run_calibration.prior_stage)
 
     # reproducibility / restarts
     seed: Optional[int] = None

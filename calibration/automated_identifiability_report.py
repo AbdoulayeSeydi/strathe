@@ -93,6 +93,15 @@ def fitted_objective(result_dir: str, data_dir: str, spec_path: str) -> dict:
             "axis_scaling": obj.get("axis_scaling"), "excluded_axes": obj.get("excluded_axes") or []}
 
 
+def obj_priors(metrics: dict) -> tuple:
+    """(priors, {name: weight}) a calibration used, from its metrics.json; ({}, {}) if none. Calibrations from before the
+    weights were per value (#100) used one weight, noise.scale, for all."""
+    info = (metrics.get("objective") or {}).get("priors")
+    if not info:
+        return {}, {}
+    return info["priors"], info.get("weights") or {n: info["noise"]["scale"] for n in info["priors"]}
+
+
 def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, workers: int = 1,
                                threshold: float = 0.8, output: str = None) -> dict:
     """Identifiability of a finished calibration, with the SAME objective it was fitted with
@@ -101,7 +110,7 @@ def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, w
     from scipy.optimize._numdiff import approx_derivative
     from objective import ParallelJointResiduals, joint_residuals
     ctx = fitted_objective(result_dir, data_dir, spec_path)
-    metrics, loaded, vehicle, train_runs = ctx["metrics"], ctx["loaded"], ctx["vehicle"], ctx["train_runs"]
+    metrics, vehicle, train_runs = ctx["metrics"], ctx["vehicle"], ctx["train_runs"]
     scales, held, horizon = ctx["scales"], ctx["held"], ctx["horizon"]
     lb, ub, full, free, free_names = ctx["lb"], ctx["ub"], ctx["full"], ctx["free"], ctx["free_names"]
     rate, offset, current = ctx["rate"], ctx["offset"], ctx["current"]
@@ -148,10 +157,10 @@ def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, w
     e = np.concatenate(parts)                       # joint_residuals is these, recording by recording, in order
     run_rows = [len(p) for p in parts]
     converged = bool((metrics.get("optimizer") or {}).get("converged", True))
-    from optimizer import spec_priors
+    used = obj_priors(metrics)          # the measured values this fit used (not just the description's), and their weights
     per = ID.per_parameter(free_names, x_free, lb[free], ub[free], J, e, run_rows, rate,
                            weak_members=sorted({m for w in weak for m in w["parameters"]}), converged=converged,
-                           priors=spec_priors(loaded))
+                           priors=used[0], prior_weights=used[1])
     report = {"condition_number": cond, "correlated_pairs": pairs, "weak_combinations": weak,
               "parameters": per["parameters"], "method": per["method"],
               "free_parameters": free_names, "held_parameters": sorted(held),

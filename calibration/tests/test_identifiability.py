@@ -68,6 +68,59 @@ def test_a_prior_tighter_than_the_data_holds_the_value():
     assert r["a"]["label"] == "held by a prior"
 
 
+def _ar1_line(rng, n=1200, phi=0.9):
+    t = np.linspace(0, 1, n)
+    X = np.c_[np.ones(n), np.sin(6 * t)]
+    return X, X @ np.array([1.0, 2.0]) + 0.3 * _ar1(n, phi, rng)
+
+
+def test_a_measured_prior_narrows_the_interval_as_it_should_and_it_still_covers():
+    """A straight line with AR(1) noise and a measurement of the slope with the data's own uncertainty: weighed with
+    prior_scales, the estimate lands between the two, the interval narrows to about 1/sqrt(2) and covers no worse."""
+    rng = np.random.default_rng(3)
+    runs, rate = [600, 600], 1.0                      # 10 s blocks at 1 Hz x 6 axes = 60 rows
+    widths, hits, data_hits, shares = [], 0, 0, []
+    for _ in range(300):
+        X, y = _ar1_line(rng)
+        b = np.linalg.lstsq(X, y, rcond=None)[0]
+        J, e = -X, y - X @ b
+        se = np.sqrt(np.diag(ID.block_sandwich_cov(J, e, runs, 60)[0]))
+        sigma = 0.045                                 # about the slope's own standard error
+        v = 2.0 + sigma * rng.normal()
+        s = ID.prior_scales(J, e, runs, rate)
+        w = s[1] ** 2 / sigma ** 2
+        post = np.linalg.solve(X.T @ X + np.diag([0, w]), X.T @ y + np.array([0, w * v]))
+        r = y - X @ post
+        sep = np.sqrt(np.diag(ID.block_sandwich_cov(J, r, runs, 60, np.array([np.inf, sigma]), np.array([0.0, s[1]]))[0]))
+        expected = 1 / np.sqrt(1 + (se[1] / sigma) ** 2)
+        widths.append(sep[1] / se[1] / expected)
+        shares.append(((post[1] - v) / (b[1] - v)) / (sigma ** 2 / (sigma ** 2 + se[1] ** 2)))
+        hits += abs(post[1] - 2.0) <= ID.Z95 * sep[1]
+        data_hits += abs(b[1] - 2.0) <= ID.Z95 * se[1]
+    assert np.median(widths) == pytest.approx(1.0, abs=0.05)      # narrows by what the two uncertainties say
+    assert np.median(shares) == pytest.approx(1.0, abs=0.02)      # and moves that far toward the measurement
+    assert data_hits <= hits <= 0.99 * 300                        # covers no worse than the data's own interval
+
+
+def test_without_priors_nothing_changes_and_a_very_tight_one_does_not_swamp_the_rest():
+    J, e = _fake()
+    names, x, lb, ub = ["a", "b", "c", "d"], np.full(4, 0.5), np.zeros(4), np.ones(4)
+    plain = ID.per_parameter(names, x, lb, ub, J, e, [300, 300], 10.0)["parameters"]
+    empty = ID.per_parameter(names, x, lb, ub, J, e, [300, 300], 10.0, priors={}, prior_weights={})["parameters"]
+    assert plain == empty and "se_data" not in plain["a"]
+    tight = ID.per_parameter(names, x, lb, ub, J, e, [300, 300], 10.0, prior_weights={"a": 0.1},
+                             priors={"a": {"value": 0.5, "sigma": 1e-12, "source": "bench"}})["parameters"]
+    assert tight["a"]["se"] == pytest.approx(1e-12, rel=0.01) and tight["a"]["se_data"] == plain["a"]["se"]
+    assert tight["b"]["se"] == pytest.approx(plain["b"]["se"], rel=0.2)
+
+
+def test_a_prior_the_fit_did_not_use_is_not_in_the_interval():
+    from automated_identifiability_report import obj_priors
+    assert obj_priors({"objective": {"priors": None}}) == ({}, {})
+    old = {"objective": {"priors": {"priors": {"Nr": {"sigma": 1.0}}, "noise": {"scale": 0.3}}}}
+    assert obj_priors(old)[1] == {"Nr": 0.3}          # a calibration from before the weights were per value
+
+
 def test_a_fit_that_did_not_converge_gets_no_intervals():
     J, e = _fake()
     r = ID.per_parameter(["a", "b", "c", "d"], np.full(4, 0.5), np.zeros(4), np.ones(4), J, e, [300, 300], 10.0,
@@ -130,6 +183,29 @@ def test_a_tight_prior_pulls_its_parameter_to_the_measurement(tmp_path):
     assert report.calibrated_parameters.Nr == pytest.approx(target, abs=0.01 * (hi - lo))
     pri = json.load(open(os.path.join(out, "metrics.json")))["objective"]["priors"]
     assert pri["priors"]["Nr"]["source"] == "bench test" and abs(pri["moved"]["Nr"]["sigmas_from_prior"]) < 100
+    assert set(pri["weights"]) == {"Nr"} and pri["weights"]["Nr"] > 0
+
+
+def test_the_prior_stage_uses_the_path_that_applies_priors_even_with_parallel_restarts(monkeypatch):
+    """calibrate_parallel's workers have no priors: with --parallel the stage used to ignore them."""
+    import run_calibration as rc
+    from types import SimpleNamespace as NS
+    from optimizer import CalibrationConfig, initial_parameters, load_vehicle_spec
+    spec = load_vehicle_spec("vehicle_spec.yaml")
+    first = NS(parameters=initial_parameters(spec))
+    monkeypatch.setattr("optimizer.spec_priors", lambda s: {"Nr": {"value": -1.0, "sigma": 0.1, "source": "x"}})
+    monkeypatch.setattr(rc, "_prior_weights", lambda *a: {"Nr": 0.5})
+    monkeypatch.setattr(rc, "residual_noise", lambda e: {"scale": 0.1})   # no recordings here
+    monkeypatch.setattr(rc, "calibrate_parallel", lambda *a, **k: pytest.fail("ignores priors"))
+    seen = {}
+
+    def fake(loaded, runs, cc):
+        seen["scale"] = cc.gaussian_prior_scale
+        return first
+    monkeypatch.setattr(rc, "calibrate", fake)
+    cfg = NS(calibration_config=CalibrationConfig(), parallel=True, max_workers=2, checkpoint_path=None)
+    _, info = rc.prior_stage(cfg, spec, [], first)
+    assert seen["scale"] == {"Nr": 0.5} and info["weights"] == {"Nr": 0.5}
 
 
 def test_the_report_lists_every_value_with_its_label_and_interval():
