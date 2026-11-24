@@ -4057,7 +4057,8 @@ DESCRIBE_VEHICLE.md):
   **Finding:** scaling the yaw torque to 0 doesn't hide the yaw values in teacher-forced truth (its coupling still
   drives the yaw rate at about 1 rad/s); a sideways-still truth (no sway force, roll or yaw torque, level roll) does.
 - **`priors:`** in the vehicle description: `{value, sigma, source}`; a prior without a source is refused. A short
-  second fit weighs each against the data's own noise (its RMS, inflated for lag-1 autocorrelation).
+  second fit weighs each against how well the data alone knows that value (the interval's own 10 s-block uncertainty),
+  and the interval includes it.
 - **Profile likelihood** (`calibration/profile_likelihood.py`, opt-in, a few hours per calibration): checks the
   interval's straight-line approximation for yaw, roll and pitch damping, net buoyancy and the CG offset. Each value is
   held at -2, -1, 0, +1 and +2 half-widths while the rest refit from the calibrated point (15 evaluations each), and the
@@ -4094,15 +4095,17 @@ ten 12-recording fits (seed 25) at twice (0.046 against 0.017-0.026); one of eac
 interval built at the fitted point can't reach a truth in another minimum. Leaving those four out, after the fact (not a
 bar): coverage 95.6% [92.8, 97.6] on 4 recordings and 97.5% [93.7, 99.3] on 12, and 94.9% of identified values inside
 their interval. That these are wrong minima is inferred from the cost (the cost at the truth wasn't computed). Strathe's
-automatic extra starts didn't run on seeds 3, 17 and 20 and did on seed 25, which stayed at twice the others' cost;
+automatic extra starts ran on seed 25, which stayed at twice the others' cost, but not on seeds 3, 17 and 20, which ended
+smoothly (they did rescue small seed 6, 0.104 to 0.0086, and large seed 24, 0.49 to 0.023, which ended roughly);
 `--restarts` wasn't tried on any of them, so it isn't shown to be a guard.
 
-**Finding: a prior never narrows an interval, and K-prior-right's bar didn't catch it.** The intervals come from the
-data's Jacobian alone; a prior moves the value and sets the "held by a prior" label (`identifiability.py`), but its
-information isn't added to the covariance. Seed 1's CG offset shows it: sigma 1.3x the data's standard error should
-narrow the interval to 0.78 of its width, and it measured 1.003. On seed 3 (a wrong minimum, where the prior is tighter
-than the data) 0.48 and 0.24 were expected and 0.98 and 0.95 measured. On the other seven the prior was 6-58x looser
-than the data, so nothing could show. The row passes its bar (median 0.99997 < 1) and means nothing. Not fixed here.
+**Finding: priors had three defects, fixed 23 Nov before this merged (`0d170f6`).** K-prior-right passed without a
+prior narrowing anything, and looking for why found: the fit weighed a prior against the residuals' lag-1 noise, which
+on seed 1's CG offset was 6x smaller in standard error than the block sandwich its interval uses (it should have moved
+from 1.22 to 0.75 sigma of the measurement, and moved to 1.20); the interval left the prior out; and with `--parallel`
+the stage ignored priors. K-prior-right and K-prior-wrong were scored on that code, stay as recorded, and say little.
+K-prior-tight and K-prior-loose (bars `3d8b161be3c2`, committed before any of their fits) replace them: RESULTS PENDING.
+Seed 3 is left out of K-prior-tight, because its base fit's cost was known to be 18x the others'.
 
 **Cut from the plan:** 10 large seeds rather than 20; no recording-block bootstrap for the real vehicles' labels (only
 two seeds); the profile likelihood was added late (21 Nov) as its own two rows, not as a `--profile` flag.

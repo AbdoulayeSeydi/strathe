@@ -127,9 +127,9 @@ priors:
 - **`source` is required.** A prior without one is refused, since nobody could check it. So is an unknown name, a
   `sigma` that isn't above 0, or a value outside the value's limits.
 - **How it's used:** after the usual fit, a second short fit (`PRIOR_STAGE_MAX_NFEV` evaluations, from the fitted
-  values) adds (value − yours) / sigma for each prior, weighed against the data's own noise. That noise is the fit
-  residuals' RMS, inflated by (1 + ρ)/(1 − ρ) for their lag-1 autocorrelation ρ: a replayed recording's errors
-  persist for seconds, so the data counts for less than its sample count suggests.
+  values) adds (value − yours) / sigma for each prior, weighed against how well the logs alone know that value (the same
+  10 s-block uncertainty its interval uses), so a measurement counts as 1/sigma² against the data's 1/se². The value's
+  interval then includes your measurement.
 - **To fix a value outright,** give a sigma far below its interval in the report.
 - **The report says** which values a prior held ("held by a prior": the data alone would have known it less well than
   your measurement does).
@@ -156,7 +156,7 @@ a wrong minimum, at several times the others' training cost; without them, 96–
 **A fit that didn't converge** gets labels but no intervals.
 
 **An interval can't see a wrong minimum.** It describes the noise around the point the fit found. `--restarts 3`
-may help, but it wasn't tested on the fits that missed. A `priors:` entry doesn't narrow the interval either.
+may help, but it wasn't tested on the fits that missed.
 
 ## How we know it works
 
