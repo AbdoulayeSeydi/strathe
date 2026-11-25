@@ -4134,6 +4134,40 @@ deleted its folder and refit it from scratch (22 Nov, about 14 h of fitting lost
 first fit's log was overwritten). The refit is the one used. The known-truth identifiability reports (labels) were
 computed on 22 Nov, before the last fits ended, against the plan's order; no row was scored and no bar changed.
 
+**Part 2: hover vehicles fit on their own attitude** (`strathe calibrate --attitude flights`, opt-in;
+`fast_dynamics.simulate_own_attitude` is now the one own-attitude simulator for the fit, validation and fit-sim).
+
+Real vehicles, held out on their #100 final-evaluation dates, both fits flying their own attitude (30 s flights every
+10 s, scored at 10 s), bars `0e1d72970c22`, scored once on 21 Nov:
+
+| Vehicle | 10 s attitude error, logged -> flights (geodesic, heading included) | Velocity skill change [95% CI] (bar: CI lower >= -0.01) | 10 s drift ratio (bar 1.10) | Row |
+|---|---|---|---|---|
+| DFKI (8 recordings, 81 flights) | 113 deg -> 33 deg | +1.93 [+1.75, +2.06] | 0.37 | pass |
+| KTH (1, 119) | 110 -> 93 | +0.086 [+0.075, +0.097] | 1.098 [0.97, 1.21] | pass, narrowly |
+| Tank (3, 151) | 52 -> 47 | -0.013 [-0.092, +0.014] | 0.99 | **fail** (CI) |
+| URI (1, 108) | 21 -> 16 | -0.052 [-0.081, -0.025] | 0.97 | **fail** |
+
+Attitude improved on all four and no flight diverged either way, but 16 to 93 degrees after 10 s is still far from
+useful. KTH and URI have one held-out
+recording each, so their intervals resample its flights and say nothing about other recordings. The plan
+wanted the drift ratio's CI under +10%; the committed bar is on the ratio itself (KTH's CI reaches 1.21).
+
+Known truth (upright interior truth that flies its own attitude, logged-attitude fit against flights fit on the same
+data): K-small and K-large **PENDING**.
+
+**R-remus-regression: fails, and is a finding, not a regression** (bars `1c389995d991`). Main's code (bdc07740) and the
+branch's (da448f0) on OOI's REMUS 600 (3 recordings of R00008, 24 Apr 2018 of R00006 held out; 20 evaluations, seed 7,
+one worker) gave identical values (largest relative difference 0.0) and identical 30 s fin errors (heading 23.70,
+pitch 3.17 deg, depth 1.11 m). The row fails its third condition, that metrics.json records the fin flight stage: both
+fits ran out of budget in that stage and were finished from their checkpoint, which doesn't record it (the same on
+main). Main's side ran under an orchestrator that was stopped, so its exit was read from its outputs (recorded).
+
+**Cut from the plan:** known truth 10 seeds x 4 recordings and 3 x 12 (plan: 10 x 16; the twelve-recording set was
+cut from 5 seeds to 3 on 23 Nov: 21, 22 and 25, kept because 21 and 25 had started and 22 was next); the fin flight
+code reused in place rather than moved into flight_fit.py.
+
+Decision: stays opt-in (two of four real vehicles fail the velocity bar).
+
 **Part 5: restoring forces** (`dynamics_model.righting_weight`, `hydrostatics: {restoring, source}` in the vehicle
 description; merged ahead of Parts 2 and 4, rebuilt on Part 1 without their code). Part 0 cut it down: a lateral CG
 offset improved DFKI's objective 0.03-0.19% and the tank's not at all, so there's no y offset. The equations are about

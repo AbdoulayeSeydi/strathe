@@ -1,6 +1,6 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-24 19:36. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-25 16:24. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
@@ -32,6 +32,21 @@ Written by `calibration/stress/report.py` on 2026-11-24 19:36. Every variable ea
 | R-dfki | real vehicle = dfki | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 5 min |
 | R-kth | real vehicle = kth | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 9 min |
 | R-uri | real vehicle = uri | two fits (seeds 7, 8): the same label | uri_v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 3 min |
+
+## #100b. Hover vehicles fit on their own attitude
+
+**2 of 5 rows pass** (21 variables found in the code, each with a row).
+
+
+### Real vehicles, held out: the same two fits, flown on their own attitude
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| R-tank | real vehicle = tank | flights vs logged, flying its own attitude on held-out recordings | rV | ❌ | {"bars": "0e1d72970c22", "flights": 151, "geodesic_10s_median_deg": [52.1637701989489, 47.29809095216544], "geodesic_ratio": 0.9067230143023384, "geodesic_ratio... | 0 min |
+| R-dfki | real vehicle = dfki | flights vs logged, flying its own attitude on held-out recordings | v | ✅ | {"bars": "0e1d72970c22", "flights": 81, "geodesic_10s_median_deg": [112.56473816675995, 33.48970144188347], "geodesic_ratio": 0.29751502990456813, "geodesic_rat... | 0 min |
+| R-kth | real vehicle = kth | flights vs logged, flying its own attitude on held-out recordings | v | ✅ | {"bars": "0e1d72970c22", "flights": 119, "geodesic_10s_median_deg": [110.05707636556406, 93.38085168016572], "geodesic_ratio": 0.8484765792795838, "geodesic_rat... | 0 min |
+| R-uri | real vehicle = uri | flights vs logged, flying its own attitude on held-out recordings | uri_v | ❌ | {"bars": "0e1d72970c22", "flights": 108, "geodesic_10s_median_deg": [21.23070317457008, 15.86316125043128], "geodesic_ratio": 0.7471802097177832, "geodesic_rati... | 0 min |
+| R-remus-regression | regression = remus600 | a fin fit: main's code against this branch's | remus-data | ❌ | {"bars": "1c389995d991", "main_commit": "bdc07740bc20c8b710be59188b9f3ab90ce5f514", "branch_commit": "da448f0be48e7e2bd96d9bbe800662b3fb49f280", "main": {"dir":... | 0 min |
 
 ## #100e. Restoring forces: every sign checked, and the exact righting moment
 
