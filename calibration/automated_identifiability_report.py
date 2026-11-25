@@ -104,8 +104,8 @@ def obj_priors(metrics: dict) -> tuple:
 
 def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, workers: int = 1,
                                threshold: float = 0.8, output: str = None) -> dict:
-    """Identifiability of a finished calibration, with the SAME objective it was fitted with
-    (fitted_objective). Jacobian of the residuals over the free parameters at the calibrated point, evaluated in
+    """Identifiability of a finished calibration, with the same objective it was fitted with (fitted_objective), except a
+    flight stage's flights, which aren't replayed here (the report says so). Jacobian of the residuals over the free parameters at the calibrated point, evaluated in
     parallel. Writes <result_dir>/identifiability_report.json by default."""
     from scipy.optimize._numdiff import approx_derivative
     from objective import ParallelJointResiduals, joint_residuals
@@ -161,6 +161,8 @@ def identifiability_for_result(result_dir: str, data_dir: str, spec_path: str, w
     per = ID.per_parameter(free_names, x_free, lb[free], ub[free], J, e, run_rows, rate,
                            weak_members=sorted({m for w in weak for m in w["parameters"]}), converged=converged,
                            priors=used[0], prior_weights=used[1])
+    obj = metrics.get("objective") or {}
+    per["method"]["flights_left_out"] = bool((metrics.get("fins") or {}).get("flight_stage") or obj.get("attitude") == "flights")
     report = {"condition_number": cond, "correlated_pairs": pairs, "weak_combinations": weak,
               "parameters": per["parameters"], "method": per["method"],
               "free_parameters": free_names, "held_parameters": sorted(held),

@@ -258,3 +258,51 @@ def test_residuals_that_dont_line_up_give_labels_and_no_intervals():
                            10.0)
     assert all("ci95" not in p for p in out["parameters"].values())
     assert out["method"]["converged"] is False and "line up" in out["method"]["no_intervals"]
+
+
+def test_the_prior_stage_keeps_a_flight_stages_flights_in_the_fit(monkeypatch):
+    """It ran with the flights cleared, so a fin vehicle's second stage was undone by a refit without them. They're back
+    for this fit only: the weights are measured without them, and they're cleared after, even when the fit stops short."""
+    import fin_fit
+    import run_calibration as rc
+    from types import SimpleNamespace as NS
+    from optimizer import CalibrationConfig, initial_parameters, load_vehicle_spec
+    spec = load_vehicle_spec("vehicle_spec.yaml")
+    first = NS(parameters=initial_parameters(spec))
+    monkeypatch.setattr("optimizer.spec_priors", lambda s: {"Nr": {"value": -1.0, "sigma": 0.1, "source": "x"}})
+    monkeypatch.setattr(rc, "residual_noise", lambda e: {"scale": 0.1})
+    monkeypatch.setattr("objective.joint_residuals", lambda *a: np.zeros(6))
+    planned = lambda runs: ["_flights" in r.__dict__ for r in runs]   # noqa: E731
+    monkeypatch.setattr(fin_fit, "plan_flights", lambda runs: [r.__dict__.update(_flights=1) for r in runs] and 1)
+    seen = {}
+
+    def weights(*a):
+        seen["weights"] = planned(a[2])
+        return {"Nr": 0.5}
+    monkeypatch.setattr(rc, "_prior_weights", weights)
+    cfg = NS(calibration_config=CalibrationConfig(), parallel=False, max_workers=2, checkpoint_path=None)
+    for flights in (True, False):
+        runs = [NS(), NS()]
+
+        def fit(loaded, train, cc):
+            seen["fit"] = planned(train)
+            return first
+        monkeypatch.setattr(rc, "calibrate", fit)
+        _, info = rc.prior_stage(cfg, spec, runs, first, flights=flights)
+        assert seen == {"weights": [False] * 2, "fit": [flights] * 2}
+        assert info["flights"] is flights and planned(runs) == [False] * 2
+
+    def stops(loaded, train, cc):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(rc, "calibrate", stops)
+    runs = [NS()]
+    with pytest.raises(KeyboardInterrupt):
+        rc.prior_stage(cfg, spec, runs, first, flights=True)
+    assert planned(runs) == [False]
+
+
+def test_the_report_says_the_intervals_leave_the_flights_out():
+    from calibration_report import identifiability_table
+    ident = {"method": {"flights_left_out": True}, "parameters": {}}
+    assert any("leave" in x or "replayed recordings alone" in x for x in identifiability_table(ident))
+    assert not any("replayed recordings alone" in x for x in identifiability_table({"method": {}, "parameters": {}}))
