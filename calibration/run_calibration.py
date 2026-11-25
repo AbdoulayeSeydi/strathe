@@ -214,11 +214,13 @@ def _prior_weights(config, loaded_spec, train_runs, x, names, e_by_run, priors: 
     return {n: float(s[at[n]]) for n in priors if n in at}
 
 
-def prior_stage(config, loaded_spec, train_runs, first):
+def prior_stage(config, loaded_spec, train_runs, first, flights: bool = False):
     """The description's measured values (`priors:`, optimizer.spec_priors) in the fit (#100): on from the fitted values,
     each prior adds (theta - value) / sigma weighed against the data's effective noise for that value, measured at the
     first fit (identifiability.prior_scales: the block sandwich its interval uses). Always one start through calibrate():
-    the --parallel workers don't apply priors. Returns (result, info); with no priors, (first, None)."""
+    the --parallel workers don't apply priors. flights: the fit had a flight stage, so this one scores the flights too (it
+    used to refit without them, undoing that stage); the weights still come from the replay alone. Returns (result,
+    info); with no priors, (first, None)."""
     from optimizer import spec_priors
     from dataclasses import replace as _replace
     priors = spec_priors(loaded_spec)
@@ -238,6 +240,9 @@ def prior_stage(config, loaded_spec, train_runs, first):
                       on_iteration=make_checkpoint_callback(config.checkpoint_path) if cc.on_iteration and config.checkpoint_path else cc.on_iteration)
     logger.info("Priors: fitting on with %d measured value(s), each weighed against the data's effective noise for it (%s)",
                 len(priors), ", ".join(f"{k} {v:.3g}" for k, v in weights.items()))
+    import fin_fit
+    if flights:
+        fin_fit.plan_flights(train_runs)
     try:
         result = calibrate(loaded_spec, train_runs, second)
         converged = True
@@ -245,8 +250,10 @@ def prior_stage(config, loaded_spec, train_runs, first):
         best = min(e.restarts, key=lambda r: r.cost)
         result = result_from_restarts([_replace(best, success=True)], second, train_runs, loaded_spec.vehicle, 0.0)
         converged = False
+    finally:
+        fin_fit.clear_flights(train_runs)
     xv = result.parameters.to_vector()
-    info = {"priors": priors, "noise": noise, "weights": weights, "converged": converged,
+    info = {"priors": priors, "noise": noise, "weights": weights, "converged": converged, "flights": bool(flights),
             "moved": {k: {"before": float(x[names.index(k)]), "after": float(xv[names.index(k)]),
                           "sigmas_from_prior": float((xv[names.index(k)] - p["value"]) / p["sigma"])}
                       for k, p in priors.items()}}
@@ -1150,7 +1157,8 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         cal_result = fin_flight_stage(config, loaded_spec, train_runs, cal_result, fin_info, stopped) if config.fin_flights else cal_result
         if cal_result is None:
             raise stopped
-    cal_result, prior_info = prior_stage(config, loaded_spec, train_runs, cal_result)
+    cal_result, prior_info = prior_stage(config, loaded_spec, train_runs, cal_result,
+                                         flights=bool(fin_info and fin_info.get("flight_stage")))
     calibration_s = time.monotonic() - t_cal
     logger.info("Calibration converged: %s (%d/%d restarts), cost=%.6g (%.2fs)",
                 cal_result.converged, cal_result.stability["n_converged"],

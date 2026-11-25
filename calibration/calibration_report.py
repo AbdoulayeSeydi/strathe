@@ -831,6 +831,10 @@ def identifiability_table(ident: dict) -> list:
     if not meth.get("converged", True):
         L.append("> ⚠️ The fit didn't converge, so no intervals are given: they'd describe noise, not an optimiser that "
                  "stopped early.\n")
+    if meth.get("flights_left_out"):
+        L.append("> This fit also scored flights on the model's own attitude. The intervals and labels below come from the "
+                 "replayed recordings alone, so they don't count what the flights added, and they weren't checked on "
+                 "known truth for such fits.\n")
     L += ["| Value | Fitted | 95% interval | Sensitivity | |", "|---|---|---|---|---|"]
     order = {k: i for i, k in enumerate(("identified", "held by a prior", "weak", "not seen", "at a limit"))}
     for n, r in sorted(ident["parameters"].items(), key=lambda kv: (order.get(kv[1]["label"], 9), kv[0])):

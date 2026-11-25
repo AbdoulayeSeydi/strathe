@@ -4117,6 +4117,11 @@ arithmetic (1/sqrt(5) = 0.447), and the priors were drawn around the truth, so 1
 hardly fail: its sigma is 2,500 to 120,000 times the data's own standard error, so only a prior weighed some 10,000 times
 too heavily would fail it. A wrong prior with a tight sigma wasn't tested: it would pull the value to it, by design.
 Seed 3 is left out of K-prior-tight, because its base fit's cost was known to be 18x the others'.
+**A fourth defect, found 24 Nov after the merge and fixed:** with priors, a fin vehicle's prior stage ran after its
+flight stage with the flights cleared, so it refitted on the short windows alone and could undo the flight stage. It now
+scores the flights too. No row had a fin vehicle with priors, and no size was measured. Also said now, in LIMITS and the
+report: such fits' intervals and prior weights leave the flights out (the docs had said the intervals use the fit's own
+objective), and the known-truth coverage rows were all hover fits without flights.
 
 **Cut from the plan:** 10 large seeds rather than 20; no recording-block bootstrap for the real vehicles' labels (only
 two seeds); the profile likelihood was added late (21 Nov) as its own two rows, not as a `--profile` flag.
