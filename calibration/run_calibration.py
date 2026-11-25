@@ -165,6 +165,94 @@ AUTO_RESTART_EXACT = 1e-3   # a fit whose training error is below this fraction 
 AUTO_RESTARTS = 3         # up to this many more starting points when it doesn't
 
 
+PRIOR_STAGE_MAX_NFEV = 40   # the prior stage starts from a converged fit and only moves it toward the measurements
+
+
+def residual_noise(e_by_run: list) -> dict:
+    """The data residuals' effective noise (#100): their RMS, inflated for
+    correlation in time. Rows are time samples x 6 axes; per recording and axis the lag-1 autocorrelation rho gives an
+    AR(1) variance inflation (1 + rho) / (1 - rho), averaged. sqrt(rms^2 x inflation) is their scale. Reported only: a prior's weight is _prior_weights'."""
+    allr = np.concatenate([np.asarray(e, dtype=float) for e in e_by_run])
+    rms2 = float(np.mean(allr ** 2)) if len(allr) else 0.0
+    rhos = []
+    for e in e_by_run:
+        m = np.asarray(e, dtype=float)
+        m = m[: len(m) // 6 * 6].reshape(-1, 6)
+        for a in range(6):
+            x = m[:, a] - m[:, a].mean()
+            if len(x) > 2 and x.std() > 0:
+                rhos.append(float(np.clip(np.corrcoef(x[:-1], x[1:])[0, 1], -0.95, 0.95)))
+    inflation = float(np.mean([(1 + r) / (1 - r) for r in rhos])) if rhos else 1.0
+    return {"rms": float(np.sqrt(rms2)), "lag1_autocorrelation": float(np.mean(rhos)) if rhos else 0.0,
+            "inflation": inflation, "scale": float(np.sqrt(rms2 * max(inflation, 1.0)))}
+
+
+def _prior_weights(config, loaded_spec, train_runs, x, names, e_by_run, priors: dict) -> dict:
+    """{name: weight} for the priors on values the fit moves, at the first fit's values x."""
+    from scipy.optimize._numdiff import approx_derivative
+    import identifiability
+    from objective import ParallelJointResiduals, joint_residuals
+    from optimizer import parameter_bounds
+    cc, vehicle = config.calibration_config, loaded_spec.vehicle
+    lb, ub = parameter_bounds(loaded_spec)
+    fixed = cc.fixed_params or {}
+    free = np.array([n not in fixed and ub[i] > lb[i] for i, n in enumerate(names)])
+    evaluator = ParallelJointResiduals(train_runs, vehicle, cc.eval_workers) if (cc.eval_workers or 0) >= 2 and cc.simulate_fn is None else None
+    fn = evaluator if evaluator is not None else joint_residuals
+
+    def residuals(x_free):
+        full = x.copy()
+        full[free] = x_free
+        return fn(full, train_runs, vehicle, cc.dof_scales, cc.normalize_by_run_length, cc.simulate_fn, cc.horizon_samples)
+    try:
+        J = approx_derivative(residuals, np.clip(x[free], lb[free], ub[free]), method="2-point", bounds=(lb[free], ub[free]))
+    finally:
+        if evaluator is not None:
+            evaluator.close()
+    s = identifiability.prior_scales(J, np.concatenate(e_by_run), [len(e) for e in e_by_run], config.sampling_rate_hz)
+    at = {n: k for k, n in enumerate(n for n, f in zip(names, free) if f)}
+    return {n: float(s[at[n]]) for n in priors if n in at}
+
+
+def prior_stage(config, loaded_spec, train_runs, first):
+    """The description's measured values (`priors:`, optimizer.spec_priors) in the fit (#100): on from the fitted values,
+    each prior adds (theta - value) / sigma weighed against the data's effective noise for that value, measured at the
+    first fit (identifiability.prior_scales: the block sandwich its interval uses). Always one start through calibrate():
+    the --parallel workers don't apply priors. Returns (result, info); with no priors, (first, None)."""
+    from optimizer import spec_priors
+    from dataclasses import replace as _replace
+    priors = spec_priors(loaded_spec)
+    if not priors or first is None:
+        return first, None
+    cc = config.calibration_config
+    x = first.parameters.to_vector()
+    from objective import joint_residuals
+    e_by_run = [joint_residuals(x, [r], loaded_spec.vehicle, cc.dof_scales, cc.normalize_by_run_length, cc.simulate_fn,
+                                cc.horizon_samples) for r in train_runs]
+    noise = residual_noise(e_by_run)
+    names = first.parameters.param_names
+    weights = _prior_weights(config, loaded_spec, train_runs, x, names, e_by_run, priors)
+    second = _replace(cc, x0_override=x, n_restarts=1, initialization_strategy="fixed", gaussian_priors=priors,
+                      gaussian_prior_scale=weights,
+                      max_nfev=min(cc.max_nfev, PRIOR_STAGE_MAX_NFEV) if cc.max_nfev else PRIOR_STAGE_MAX_NFEV,
+                      on_iteration=make_checkpoint_callback(config.checkpoint_path) if cc.on_iteration and config.checkpoint_path else cc.on_iteration)
+    logger.info("Priors: fitting on with %d measured value(s), each weighed against the data's effective noise for it (%s)",
+                len(priors), ", ".join(f"{k} {v:.3g}" for k, v in weights.items()))
+    try:
+        result = calibrate(loaded_spec, train_runs, second)
+        converged = True
+    except RestartsFailed as e:   # a short budget from a converged fit: keep where it got to, as the fin stage does
+        best = min(e.restarts, key=lambda r: r.cost)
+        result = result_from_restarts([_replace(best, success=True)], second, train_runs, loaded_spec.vehicle, 0.0)
+        converged = False
+    xv = result.parameters.to_vector()
+    info = {"priors": priors, "noise": noise, "weights": weights, "converged": converged,
+            "moved": {k: {"before": float(x[names.index(k)]), "after": float(xv[names.index(k)]),
+                          "sigmas_from_prior": float((xv[names.index(k)] - p["value"]) / p["sigma"])}
+                      for k, p in priors.items()}}
+    return result, info
+
+
 def fin_flight_stage(config, loaded_spec, train_runs, first, fin_info: dict, stopped=None):
     """A fin vehicle's second stage: on from the first stage's values, with the model's own flights in the objective (fin_fit.py). first: the first stage's
     result, or None with stopped, its RestartsFailed, when it ran out of budget: it goes on from where it stopped, and a fit with nothing to fly stops as it would have."""
@@ -416,6 +504,7 @@ class CalibrationReport:
     objective_current_world_mps: Optional[tuple] = None
     objective_held_parameters: Optional[dict] = None
     objective_drag: Optional[dict] = None
+    objective_priors: Optional[dict] = None   # prior_stage's info: the measured values used, the noise they weigh against
     objective_free_decay: Optional[dict] = None
     objective_sampling_rate_hz: float = 10.0
     objective_current_by_file: Optional[tuple] = None
@@ -842,6 +931,7 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
                                             else list(report.objective_current_world_mps)),
                       "held_parameters": report.objective_held_parameters,
                       "drag": report.objective_drag,
+                      "priors": report.objective_priors,
                       "free_decay": report.objective_free_decay,
                       "sampling_rate_hz": report.objective_sampling_rate_hz,
                       "current_by_file": (None if not report.objective_current_by_file else
@@ -1052,6 +1142,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         cal_result = fin_flight_stage(config, loaded_spec, train_runs, cal_result, fin_info, stopped) if config.fin_flights else cal_result
         if cal_result is None:
             raise stopped
+    cal_result, prior_info = prior_stage(config, loaded_spec, train_runs, cal_result)
     calibration_s = time.monotonic() - t_cal
     logger.info("Calibration converged: %s (%d/%d restarts), cost=%.6g (%.2fs)",
                 cal_result.converged, cal_result.stability["n_converged"],
@@ -1168,6 +1259,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         objective_current_world_mps=dataset_config.current_world_mps,
         objective_held_parameters=config.calibration_config.fixed_params,
         objective_drag=drag_info,
+        objective_priors=_jsonable(prior_info) if prior_info else None,
         objective_free_decay=free_decay_info,
         objective_sampling_rate_hz=config.sampling_rate_hz,
         objective_current_by_file=config.current_by_file,

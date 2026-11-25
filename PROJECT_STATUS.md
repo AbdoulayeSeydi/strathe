@@ -4022,6 +4022,113 @@ per cell.
 All of these are in LIMITS.md. The policies and results aren't committed; they stay in the escort worktree on the
 machine that ran them, and the commands to reproduce them are in ESCORT.md.
 
+### 100. Strathe's model limits: measured first, then identifiability (Part 1) (2026-11-19 to 2026-11-23)
+
+**The plan** (five limits a lab raised, each with a fix): teacher-forced orientation, explicit Euler integration, one
+thruster lag for the whole wrench, simplified restoring forces, and parameter identifiability. Each fix is opt-in; it
+becomes the default only if its proof passes, and today's model stays the baseline. The data are split once, before
+anything ran (`calibration/stress/partitions_100.json`, with SHA-256 hashes): **calibration** recordings for fits,
+**model selection** for every tuning choice, **final evaluation** touched once per part, at its proof.
+
+**Part 0: does each limit matter?** (19-20 Nov, calibration and model-selection partitions only)
+
+| Limit | Measured | Verdict |
+|---|---|---|
+| Euler integration | Against the same equations solved accurately (RK4 at 0.0005 s, checked against `solve_ivp` to 1e-9), from matched starts on the tank's, DFKI's, KTH's and URI's logs: Euler at 0.005 s has 0.4-1.3% of the model's own error, every state, 1-60 s | **RK4 dropped** |
+| Teacher-forced attitude | Velocity error the same either way; flying its own attitude, every model predicts roll worse than holding the starting attitude (10 s: tank 9.5 vs 4.8°, DFKI 63 vs 2.5, KTH 30 vs 2.8, URI 2.0 vs 1.0) | **go** (Part 2) |
+| Identifiability | 15 known-truth fits: the 95% interval covered the truth 99% of the time treating residuals as independent (too wide), 91% one block per recording, **95.5% [90, 99] with 10 s blocks** | **go**: 10 s blocks |
+| Per-thruster lag | 8 different time constants: full rank, recovered within 1% with everything else known | conditional go (Part 4, lab-given) |
+| Hydrostatics | A lateral CG offset improves DFKI's objective 0.03-0.19%, the tank's not at all | **shrunk** (Part 5) |
+
+The known truth the proofs had used (an old calibration) had 14 of its 22 values at their limits, so only 8 values were
+ever really tested. `stress/synthetic_100.py` makes one with every value inside its limits.
+
+**Part 1: each calibrated value with a 95% interval, a label and lab-measured priors** (`calibration/identifiability.py`,
+DESCRIBE_VEHICLE.md):
+- **The interval** is a cluster-robust sandwich over 10 s blocks of each recording: a replayed recording's errors
+  persist for seconds, so treating them as independent gives the wrong width. `tests/test_identifiability.py` checks it
+  on errors of known AR(1) correlation.
+- **The labels:** identified, weak (correlated at |r| >= 0.9, or in a combination the data barely constrains), at a
+  limit (no interval), held by a prior, not seen (sensitivity under 1.4e-3). A fit that didn't converge gets labels and
+  no intervals.
+- **The "not seen" floor** was tuned on the calibration partition before any row, from three fits of one truth: turning,
+  no yaw torque, and sideways still. Every value with sensitivity 2.2e-3 or more was recovered within 1% of its range;
+  the poorly recovered ones (roll and pitch inertia) sat at 2.1e-4 to 8.6e-4; the floor is their geometric midpoint.
+  **Finding:** scaling the yaw torque to 0 doesn't hide the yaw values in teacher-forced truth (its coupling still
+  drives the yaw rate at about 1 rad/s); a sideways-still truth (no sway force, roll or yaw torque, level roll) does.
+- **`priors:`** in the vehicle description: `{value, sigma, source}`; a prior without a source is refused. A short
+  second fit weighs each against how well the data alone knows that value (the interval's own 10 s-block uncertainty),
+  and the interval includes it.
+- **Profile likelihood** (`calibration/profile_likelihood.py`, opt-in, a few hours per calibration): checks the
+  interval's straight-line approximation for yaw, roll and pitch damping, net buoyancy and the CG offset. Each value is
+  held at -2, -1, 0, +1 and +2 half-widths while the rest refit from the calibrated point (15 evaluations each), and the
+  cost rise is scaled so that an exactly quadratic cost gives back the sandwich interval. Each side's end is reported as
+  a ratio of the half-width, and a refit that finds a lower cost says the calibration wasn't at its minimum along that
+  value. Calibrations with priors, the drag prior or a free decay are refused. Added 21 Nov, after the plan's first cut;
+  its bars (`bf501228e496`: on known truth, at least 75% of sides within 25% of the half-width; on known truth and the
+  tank, no refit more than 0.1% under the calibration's cost) were committed before its rows ran.
+
+**The proof** (`stress/run_100a.py`, bars `c5c4a77fecb1` committed before any fit or row; 55 fits, 20-23 Nov; rows
+scored once, 23 Nov). Known truth (interior truth, DVL 0.02 m/s and gyro 0.003 rad/s noise, final-evaluation
+recordings):
+
+| Row | What | Result | Bar | Row |
+|---|---|---|---|---|
+| K-cover-small | truth inside the 95% interval, 20 seeds x 4 recordings | **85.0%** [81.0, 88.4] (322/379) | >= 90%, CI upper >= 95% | **fail** |
+| K-cover-large | the same, 10 seeds x 12 recordings | 93.3% [88.6, 96.5] (168/180) | the same | pass |
+| K-labels | values labelled identified that are inside their interval, both sets | **87.2%** (334/383) | >= 90% | **fail** |
+| K-not-seen | sideways-still truth: sway, roll and yaw values labelled not seen, weak or at a limit | 100% (15% "not seen" exactly) | >= 95% | pass |
+| K-prior-right | a right prior on yaw inertia and the CG offset, 5 seeds: median interval width with / without | 0.99997 | < 1 | pass (see below) |
+| K-prior-wrong | a wrong, loose prior: the other identified values' largest move | 2e-5 half-widths | < 1 | pass |
+| K-noise-off | perfect sensors: every value off its limits recovered | within 6e-7 of its range | <= 1e-3 | pass |
+| K-not-converged | a fit stopped after 3 evaluations | labels, no intervals | no intervals | pass |
+| K-profile | profile likelihood vs the interval, 2 seeds x 5 values (bars `bf501228e496`) | all 20 sides within 25% (worst 1.06); truth inside 10/10; no lower cost | >= 75% of sides; no refit 0.1% lower | pass |
+
+Real vehicles, two fits each (seeds 7 and 8), the same label for every value: tank, DFKI, KTH and URI, 100% agreement
+(bar 80%): pass. 10 to 15 of the 22 values end at a limit on each real vehicle (tank 15, KTH 14, URI 13, DFKI 10), so
+those have no interval; 3 to 6 are identified, yaw inertia on all four. R-profile-tank: the tank's yaw damping and CG offset profile within 3% of their
+intervals (pass; its roll and pitch damping and net buoyancy are at a limit, so have none).
+
+**Finding: the misses are wrong minima, not the interval.** Three of the twenty 4-recording fits (seeds 3, 17, 20)
+converged normally (ftol) at a training cost 14 to 21 times the others' (0.14-0.21 against 0.008-0.012), and one of the
+ten 12-recording fits (seed 25) at twice (0.046 against 0.017-0.026); one of each didn't converge (no intervals). An
+interval built at the fitted point can't reach a truth in another minimum. Leaving those four out, after the fact (not a
+bar): coverage 95.6% [92.8, 97.6] on 4 recordings and 97.5% [93.7, 99.3] on 12, and 94.9% of identified values inside
+their interval. That these are wrong minima is inferred from the cost (the cost at the truth wasn't computed). Strathe's
+automatic extra starts ran on seed 25, which stayed at twice the others' cost, but not on seeds 3, 17 and 20, which ended
+smoothly (they did rescue small seed 6, 0.104 to 0.0086, and large seed 24, 0.49 to 0.023, which ended roughly);
+`--restarts` wasn't tried on any of them, so it isn't shown to be a guard.
+
+**Finding: priors had three defects, fixed 23 Nov before this merged (`0d170f6`).** K-prior-right passed without a
+prior narrowing anything, and looking for why found: the fit weighed a prior against the residuals' lag-1 noise, which
+on seed 1's CG offset was 6x smaller in standard error than the block sandwich its interval uses (it should have moved
+from 1.22 to 0.75 sigma of the measurement, and moved to 1.20); the interval left the prior out; and with `--parallel`
+the stage ignored priors. K-prior-right and K-prior-wrong were scored on that code, stay as recorded, and say little.
+K-prior-tight and K-prior-loose (bars `3d8b161be3c2`, committed before any of their fits) replace them, and both pass:
+
+| Row | What | Result | Bar | |
+|---|---|---|---|---|
+| K-prior-tight | a measurement twice as precise as the data (yaw inertia, CG offset; 5 seeds) | median interval width ratio 0.446, worst 0.457; truth inside 10/10; moves 79-92% of the way to the measurement (80% expected), median miss 2.5 points, worst 12 | <= 0.6, each < 1; >= 8/10; median miss <= 25 points | pass |
+| K-prior-loose | a wrong prior with a loose sigma (1 x the range), 2 seeds: the other identified values' largest move | 8e-5 half-widths | < 1 | pass |
+
+What each is evidence for: in K-prior-tight, the moves, and the error against the truth (median 1.04 data standard errors
+without the prior, 0.28 with it; data-only intervals held the truth 9/10). The width ratio is mostly the formula's own
+arithmetic (1/sqrt(5) = 0.447), and the priors were drawn around the truth, so 10/10 is expected. K-prior-loose could
+hardly fail: its sigma is 2,500 to 120,000 times the data's own standard error, so only a prior weighed some 10,000 times
+too heavily would fail it. A wrong prior with a tight sigma wasn't tested: it would pull the value to it, by design.
+Seed 3 is left out of K-prior-tight, because its base fit's cost was known to be 18x the others'.
+
+**Cut from the plan:** 10 large seeds rather than 20; no recording-block bootstrap for the real vehicles' labels (only
+two seeds); the profile likelihood was added late (21 Nov) as its own two rows, not as a `--profile` flag.
+
+**Harness bugs** (the bars are unchanged): K-not-seen first used a no-yaw-torque truth that can still see yaw
+(replaced by the sideways-still one, before its row ran); K-noise-off's truth had no sensors at all, so its fits failed
+and the row would have read as a pass (now perfect sensors, and a failed fit fails the row; found before its row ran).
+Two fit queues ran large seeds from both ends, and the faster one reached large-s24 while the other was fitting it,
+deleted its folder and refit it from scratch (22 Nov, about 14 h of fitting lost; inferred from the times, since the
+first fit's log was overwritten). The refit is the one used. The known-truth identifiability reports (labels) were
+computed on 22 Nov, before the last fits ended, against the plan's order; no row was scored and no bar changed.
+
 ## Honest open items
 
 - **Physics dead reckoning only ties last-beacon in still water** (#48, #54). It pulls ahead in a current it knows about (#55). Predicting a teammate means predicting its future commands. An optical link gives high-rate state sharing (#59), which isn't intent. Intent in the beacon (the heading and depth orders) was measured in the escort study (#99): +18 points for a calibrated model at 60% loss, 3 s, +2 for a generic one; it isn't in `strathe fleet` yet.

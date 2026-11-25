@@ -1,6 +1,37 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-17 23:07. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-24 19:35. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+
+## #100a. How sure the fit is about each value: intervals, labels and measured priors
+
+**14 of 16 rows pass** (27 variables found in the code, each with a row).
+
+
+### Known truth: interval coverage, labels, priors right and wrong
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| K-profile | profile = 20 | the profile against the 95% interval, side by side | interior known truth | ✅ | {"bars": "bf501228e496", "agree_share": 1.0, "worst_lower_by_share": 0.0, "truth_inside_profile_interval": "10/10", "by_seed": {"1": {"Nr": {"ends": {"low": 1.0... | 648 min |
+| K-cover-small | coverage = 20 | 20 seeds, the truth inside each 95% interval | interior known truth, final-evaluation recordings | ❌ | {"bars": "c5c4a77fecb1", "hits": "322", "intervals": 379, "identified_hits": "224", "identified": 262, "coverage": 0.8496042216358839, "ci95": [0.80957740169053... | 0 min |
+| K-cover-large | coverage = 10 | 10 seeds, the truth inside each 95% interval | interior known truth, final-evaluation recordings | ✅ | {"bars": "c5c4a77fecb1", "hits": "168", "intervals": 180, "identified_hits": "110", "identified": 121, "coverage": 0.9333333333333333, "ci95": [0.88644295641537... | 0 min |
+| K-labels | label accuracy = 383 | labelled identified: recovered within its interval | both known-truth sets | ❌ | {"bars": "c5c4a77fecb1", "hits": "490", "intervals": 559, "identified_hits": "334", "identified": 383, "accuracy": 0.8720626631853786} | 0 min |
+| K-not-seen | sideways still = 3 | v, p, r exactly 0: the sway, roll and yaw values can't be seen | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "labels": ["not seen", "at a limit", "weak", "at a limit", "at a limit", "at a limit", "at a limit", "at a limit", "at a limit", "at a ... | 17 min |
+| K-prior-right | prior = right | a right prior on Ieff_yaw, cg_cb_offset_z | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "median_width_ratio": 0.9999682595444419, "by_seed": {"1": {"width_ratios": [1.0002907399050351, 1.00311696290496]}, "2": {"width_ratio... | 27 min |
+| K-prior-wrong | prior = wrong | a wrong prior on Ieff_yaw, cg_cb_offset_z | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "worst_move_halfwidths": 2.2525600531926113e-05, "by_seed": {"1": {"moves_in_halfwidths": [2.2525600531926113e-05, 6.8930614943445844e-... | 27 min |
+| K-noise-off | sensor noise = none | perfect sensors: every value off its limits recovered | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "worst_error_share_of_range": 6.403455710124456e-07} | 16 min |
+| K-not-converged | fit budget = 3 | a fit stopped early: labels, no intervals | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "converged": false, "no_intervals": true} | 5 min |
+| K-prior-tight | prior = measured | a measurement twice as precise as the data, of Ieff_yaw, cg_cb_offset_z | interior known truth | ✅ | {"bars": "3d8b161be3c2", "median_width_ratio": 0.44646565724528187, "worst_width_ratio": 0.45650564226150137, "truth_inside": "10/10", "median_move_error": 0.02... | 1860 min |
+| K-prior-loose | prior = wrong | a wrong, loose prior on Ieff_yaw, cg_cb_offset_z, as weighed now | interior known truth | ✅ | {"bars": "3d8b161be3c2", "worst_move_halfwidths": 8.04410091281704e-05, "by_seed": {"1": [1.2712102495496851e-05, 2.2923787976547663e-05, 1.952818951393357e-06,... | 78 min |
+
+### Real vehicles: two fits give the same labels
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| R-profile-tank | profile = tank | the profile of the tank's seed-7 fit (sides reported) | rV | ✅ | {"bars": "bf501228e496", "worst_lower_by_share": 0.0, "agree_share": 1.0, "ends": {"Nr": {"low": 0.9728592574725712, "high": 1.0312906297107023}, "cg_cb_offset_... | 169 min |
+| R-tank | real vehicle = tank | two fits (seeds 7, 8): the same label | rV | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 3 min |
+| R-dfki | real vehicle = dfki | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 5 min |
+| R-kth | real vehicle = kth | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 9 min |
+| R-uri | real vehicle = uri | two fits (seeds 7, 8): the same label | uri_v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 3 min |
 
 ## #93. One field day: hold out recordings, or a block of time
 

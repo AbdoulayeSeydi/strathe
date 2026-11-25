@@ -80,23 +80,36 @@ def truth_dataset(out: str, sources: list, truth_path: str = TRUTH_BLUEROV2, spe
         n = run.n_samples
         ft = run.forces_torques.copy()
         ft[:, 5] *= sensors.get("turn_scale", 1.0)   # a vehicle that turns less (the yaw torque scaled)
-        traj = TrajectoryInputs(nu0=run.nu0, forces_torques=ft, roll_pitch_series=run.roll_pitch,
+        nu0, roll_pitch, q_true = run.nu0, run.roll_pitch, run.orientation_quat
+        still = sensors.get("lateral_still", False)
+        if still:   # #100: no sway force, roll or yaw torque, level roll, no starting v, p, r: v, p, r stay exactly 0
+            ft[:, [1, 3, 5]] = 0.0
+            nu0 = np.array(nu0, dtype=float)
+            nu0[[1, 3, 5]] = 0.0
+            roll_pitch = np.array(roll_pitch, dtype=float)
+            roll_pitch[:, 0] = 0.0
+            ypr = Rotation.from_quat(q_true).as_euler("ZYX")
+            ypr[:, 2] = 0.0
+            q_true = Rotation.from_euler("ZYX", ypr).as_quat()
+        traj = TrajectoryInputs(nu0=nu0, forces_torques=ft, roll_pitch_series=roll_pitch,
                                 current_body_series=run.current_body)
         nu = simulate_trajectory(truth, spec.vehicle, SimulationConfig(dt=run.dt), traj).nu
-        R = Rotation.from_quat(run.orientation_quat).as_matrix()
+        R = Rotation.from_quat(q_true).as_matrix()
         vw = np.einsum("nij,nj->ni", R, nu[:, :3])
         path = np.vstack([np.zeros(3), np.cumsum(vw[:-1] * run.dt, axis=0)]) + np.array([2.0, -1.0, 3.0])
         df = pd.DataFrame({c: raw[c].to_numpy(dtype=float) for c in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz")})
         df["Tz"] *= sensors.get("turn_scale", 1.0)
+        if still:
+            df["Fy"], df["Tx"], df["Tz"] = 0.0, 0.0, 0.0
         g = sensors.get("gyro", {})
         ang = nu[:, 3:6] + g.get("bias", 0.0) + g.get("noise", 0.0) * rng.normal(size=(n, 3))
         df["Bp"], df["Bq"], df["Br"] = ang[:, 0], ang[:, 1], ang[:, 2]
-        q_log = run.orientation_quat
+        q_log = q_true
         drift = sensors.get("heading_drift_deg_per_min")
         if drift:   # no compass: the heading integrated from the gyro, wandering off at this rate (the path is true)
             from scipy.spatial.transform import Rotation as _R
             yaw_err = np.radians(drift / 60.0) * np.arange(n) * run.dt
-            q_log = (_R.from_rotvec(np.outer(yaw_err, [0.0, 0.0, 1.0])) * _R.from_quat(run.orientation_quat)).as_quat()
+            q_log = (_R.from_rotvec(np.outer(yaw_err, [0.0, 0.0, 1.0])) * _R.from_quat(q_true)).as_quat()
         for k, c in enumerate(("qx", "qy", "qz", "qw")):
             df[c] = q_log[:, k]
         if g.get("derived"):   # no gyro logged: the rates ingestion derives from the orientation, as it does

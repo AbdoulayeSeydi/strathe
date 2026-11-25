@@ -262,7 +262,55 @@ def load_vehicle_spec(yaml_path: str) -> LoadedVehicleSpec:
                        "added_mass_coupling are large against the smallest masses and inertias). A fit that reaches them "
                        "scores as a very bad fit; narrow the limits to stop it spending time there.")
 
-    return LoadedVehicleSpec(raw=raw, flat_calibration_targets=flat, vehicle=vehicle)
+    loaded = LoadedVehicleSpec(raw=raw, flat_calibration_targets=flat, vehicle=vehicle)
+    spec_priors(loaded)   # refuse a bad priors: block now, before any fit
+    return loaded
+
+
+def spec_priors(loaded: LoadedVehicleSpec) -> dict:
+    """The vehicle description's `priors:` block (#100): values the lab measured, {parameter: {value, sigma, source}}.
+    A prior needs a source (a datasheet, a measurement, a CAD file): one without is refused, as is an unknown
+    parameter, a sigma that isn't positive, or a value outside the parameter's limits."""
+    block = (loaded.raw or {}).get("priors") or {}
+    if not isinstance(block, dict):
+        raise ValueError("priors: must be a mapping {parameter: {value, sigma, source}}")
+    flat = loaded.flat_calibration_targets
+    out = {}
+    for name, p in block.items():
+        if name not in flat:
+            raise ValueError(f"priors: {name!r} isn't a calibrated parameter (known: {', '.join(sorted(flat))})")
+        if not isinstance(p, dict) or not {"value", "sigma"} <= set(p):
+            raise ValueError(f"priors: {name} needs value, sigma and source")
+        src = str(p.get("source") or "").strip()
+        if not src:
+            raise ValueError(f"priors: {name} has no source. Say where the value comes from (a datasheet, a measurement, "
+                             f"a CAD file); a prior without one can't be checked, so it isn't used")
+        value, sigma = float(p["value"]), float(p["sigma"])
+        if not np.isfinite(sigma) or sigma <= 0:
+            raise ValueError(f"priors: {name}'s sigma must be above 0")
+        lo, hi = flat[name]["bounds"]
+        if not lo <= value <= hi:
+            raise ValueError(f"priors: {name} = {value:g} is outside its limits [{lo:g}, {hi:g}]")
+        out[name] = {"value": value, "sigma": sigma, "source": src}
+    return out
+
+
+def gaussian_prior_wrapper(base_fn, names: list, priors: dict, scale):
+    """Append scale * (theta - value) / sigma for each prior to the residual vector. With scale the data's effective
+    noise ({name: scale}, identifiability.prior_scales; run_calibration.prior_stage), the cost is the data's sum of squares
+    plus the priors' on one footing: each measurement counts as 1/sigma^2 against the data's own 1/se^2. A name not in
+    scale isn't pulled (a held value)."""
+    if isinstance(scale, dict):
+        priors = {k: p for k, p in priors.items() if k in scale}
+        scale = np.array([float(scale[k]) for k in priors])
+    idx = np.array([names.index(k) for k in priors])
+    val = np.array([float(priors[k]["value"]) for k in priors])
+    sig = np.array([float(priors[k]["sigma"]) for k in priors])
+
+    def wrapped(x, *args, **kw):
+        r = base_fn(x, *args, **kw)
+        return np.concatenate([np.asarray(r, dtype=float).ravel(), scale * (np.asarray(x)[idx] - val) / sig])
+    return wrapped
 
 
 def initial_parameters(loaded: LoadedVehicleSpec) -> CalibrationParameters:
@@ -338,6 +386,8 @@ class CalibrationConfig:
         # parameter is free, identical behavior to before this existed.
     prior_targets: Optional[dict] = None  # {param_name: published value}: drag_reference.prior_residual_wrapper
     prior_weight: float = 0.1             # adds sqrt(w) * ln(theta / target) per targeted parameter
+    gaussian_priors: Optional[dict] = None   # {param_name: {value, sigma, ...}}: spec_priors, the lab's measurements
+    gaussian_prior_scale: object = 1.0       # the data's effective noise, {param_name: scale} (run_calibration.prior_stage)
 
     # reproducibility / restarts
     seed: Optional[int] = None
@@ -753,6 +803,9 @@ def _calibrate_with(loaded, train_runs, config, vehicle, param_names, x0_base, l
         from drag_reference import prior_residual_wrapper
         base_residual_fn = prior_residual_wrapper(base_residual_fn, list(param_names), config.prior_targets,
                                                   config.prior_weight)
+    if config.gaussian_priors:  # the description's measured values (spec_priors, #100): see gaussian_prior_wrapper
+        base_residual_fn = gaussian_prior_wrapper(base_residual_fn, list(param_names), config.gaussian_priors,
+                                                  config.gaussian_prior_scale)
     plain_residual_fn = base_residual_fn   # for end_roughness: the same objective, without the checkpoint callback
     residual_fn = _wrap_residual_fn(base_residual_fn, config.on_iteration, config.stall_watchdog)
 

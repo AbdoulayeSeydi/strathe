@@ -113,6 +113,51 @@ but logs rarely separate them from drag and inertia, so list only what you have 
   inertia still come from the model.
 - **Meshes aren't measured.** A model with only meshes needs the size given.
 
+## Values you measured (`priors:`)
+
+If you measured a value (a datasheet, a bench test, a CAD file, a ballast calculation), give it with how sure you are
+and where it came from:
+
+```yaml
+priors:
+  Ieff_yaw:       {value: 0.42, sigma: 0.02, source: "CAD model rev C, wet inertia about z"}
+  cg_cb_offset_z: {value: 0.011, sigma: 0.002, source: "ballast trim sheet, 3 Mar 2026"}
+```
+
+- **`source` is required.** A prior without one is refused, since nobody could check it. So is an unknown name, a
+  `sigma` that isn't above 0, or a value outside the value's limits.
+- **How it's used:** after the usual fit, a second short fit (`PRIOR_STAGE_MAX_NFEV` evaluations, from the fitted
+  values) adds (value − yours) / sigma for each prior, weighed against how well the logs alone know that value (the same
+  10 s-block uncertainty its interval uses), so a measurement counts as 1/sigma² against the data's 1/se². The value's
+  interval then includes your measurement.
+- **To fix a value outright,** give a sigma far below its interval in the report.
+- **The report says** which values a prior held ("held by a prior": the data alone would have known it less well than
+  your measurement does).
+
+## How sure the fit is about each value
+
+`strathe calibrate` reports each value with a label and, when the fit converged, a 95% interval:
+
+| Label | Meaning |
+|---|---|
+| identified | the logs pin it down; the interval is the value ± 1.96 standard errors |
+| weak | it trades off with another value (correlation ≥ 0.9, or part of a combination the logs barely constrain); the interval is given, but the pair is what's known |
+| at a limit | the fit ended at its range's edge: widen the range or measure it |
+| held by a prior | your `priors:` value decided it |
+| not seen | the logs barely change with it: it needs motion the recordings don't have (the report names it) |
+
+**The intervals allow for correlation in time.** Treating every residual as independent gives intervals of the wrong
+width. Strathe uses a sandwich covariance over 10 s blocks of each recording instead: errors within a block may be
+correlated any way; blocks are taken as independent. On known truth, the truth fell inside the 95% interval 93% of
+the time with 12 recordings and 85% with 4 (PROJECT_STATUS.md #100). Nearly all the misses were fits that settled in
+a wrong minimum, at several times the others' training cost; without them, 96–98%. `identifiability.py`'s docstring has the formula, and
+`tests/test_identifiability.py` checks it on errors of known correlation.
+
+**A fit that didn't converge** gets labels but no intervals.
+
+**An interval can't see a wrong minimum.** It describes the noise around the point the fit found. `--restarts 3`
+may help, but it wasn't tested on the fits that missed.
+
 ## How we know it works
 
 Each generated description was calibrated on its vehicle's real logs, against the description a person wrote for
