@@ -89,8 +89,9 @@ python strathe.py fit-sim --sim gazebo --world my_world.sdf --model-file models/
   turned it up to 0.65 rad/s away from Strathe's model.
 - **Mass, inertia and the centre of mass:** the mass; Strathe's effective inertia (rigid plus added) as the link's
   inertia; the centre of mass at the reference point.
-- **Buoyancy:** the collisions are resized and moved, so the net buoyancy and the centre of buoyancy match the
-  calibration.
+- **Buoyancy:** the collisions are resized and moved, so the net buoyancy and the righting moment match the calibration.
+  Gazebo rights with the buoyancy and Strathe, by default, with the weight, so the CG-CB offset goes in times weight /
+  buoyancy (an exact-mode calibration's as it is).
 
 **What you get, in `--out`:**
 - `<your model file>_calibrated.sdf` (or `_strathe.sdf` from `export-sim`), with only those numbers changed;

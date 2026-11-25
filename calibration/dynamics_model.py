@@ -110,7 +110,7 @@ from __future__ import annotations
 import math
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -318,6 +318,16 @@ def righting_weight(mass_kg: float, net_buoyancy_z: float, restoring: str = "sim
     difference (it ends at offset x W / B, with the same predictions); a measured one doesn't."""
     W = mass_kg * g
     return W + net_buoyancy_z if restoring == "exact" else W
+
+
+def cb_offset_for_buoyancy(params, mass_kg: float, restoring: str = "simplified") -> Tuple[float, float, float]:
+    """(CG-CB x, z, scale): where the centre of buoyancy goes in a simulator that applies the calibrated buoyancy B there
+    (Gazebo, Stonefish), so its righting moment is the calibration's. An exact calibration's offset as it is (scale 1);
+    a simplified one's times W / B, since it was fitted against the weight. Only for a model that carries the net
+    buoyancy: otherwise the force at its CB isn't B."""
+    scale = (righting_weight(mass_kg, params.net_buoyancy_z, restoring)
+             / righting_weight(mass_kg, params.net_buoyancy_z, "exact"))
+    return params.cg_cb_offset_x * scale, params.cg_cb_offset_z * scale, scale
 
 
 @dataclass

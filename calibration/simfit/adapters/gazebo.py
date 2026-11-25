@@ -24,7 +24,7 @@ import tempfile
 
 import numpy as np
 
-from dynamics_model import MASS_COUPLINGS
+from dynamics_model import MASS_COUPLINGS, cb_offset_for_buoyancy
 from simfit.fin_models import fin_notes, lifts_for_export, require_actuators
 from simfit.core import SimFitError
 from simfit.editors import XmlFile, _parse_xml, fmt_number
@@ -552,11 +552,15 @@ class GazeboAdapter:
             cob = sum(np.array(c["center_flu"]) * c["volume"] for c in cols) / vol
             need = (mass * 9.81 + params.net_buoyancy_z) / (rho * 9.81)
             v["buoyancy_scale"] = need / vol
-            target = refl + np.array([-params.cg_cb_offset_x, 0.0, params.cg_cb_offset_z])
+            # Gazebo rights with the buoyancy; a simplified calibration's offset was fitted against the weight (#100 Part 5)
+            xg, zg, scale = cb_offset_for_buoyancy(params, mass, getattr(self, "restoring", "simplified"))
+            target = refl + np.array([-xg, 0.0, zg])
             v["collision_shift"] = [float(x) for x in target - cob]
             notes.append(f"Net buoyancy {params.net_buoyancy_z:+.1f} N in water of {rho:g} kg/m³: the collisions "
                          f"resized x{need / vol:.3f} and moved so the centre of buoyancy sits at the calibrated offset "
-                         f"from the centre of mass (at the logs' reference point, as in Strathe's model).")
+                         f"from the centre of mass (at the logs' reference point, as in Strathe's model)"
+                         + (f", times weight / buoyancy = {scale:.4f}: the calibration rights with the weight, Gazebo "
+                            f"with the buoyancy." if abs(scale - 1) > 1e-12 else "."))
         if params.thruster_time_constant_s:
             notes.append(f"Thruster lag ({params.thruster_time_constant_s:.2f} s) not carried: set it on your thrusters.")
         act = getattr(train[0], "actuators", None) if train else None

@@ -34,7 +34,7 @@ settings:
   cg_shift:
   - 0.0
   - 0.0
-  - -0.030000000000000002
+  - -0.030251635631605437
   buoyancy_scale: 1.0315706321666738
   mass: 32.0
   inertia:
@@ -95,9 +95,9 @@ comparison:
   stonefish_after: 0.0
   unit: m
 - quantity: "CG \u2212 CB, z"
-  strathe: 0.02
+  strathe: 0.019748364368394566
   stonefish_before: 0.05
-  stonefish_after: 0.020000000000000004
+  stonefish_after: 0.019748400000000003
   unit: m
 - quantity: roll inertia (rigid + added)
   strathe: 0.8
@@ -130,6 +130,8 @@ comparison:
   stonefish_after: 65.0
   unit: kg
 notes:
+- "CG \u2212 CB: the calibrated offset times weight / buoyancy = 0.9874: the calibration\
+  \ rights with the weight, Stonefish with the buoyancy."
 - 'Fore-aft CG offset kept as Stonefish has it: the calibration didn''t fit cg_cb_offset_x
   (only with the torpedo-hull terms, vehicle_spec.yaml).'
 - 'Drag converted, not carried: Stonefish''s mesh drag grows with speed cubed and

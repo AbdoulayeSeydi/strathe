@@ -40,6 +40,7 @@ import numpy as np
 import yaml
 from scipy.optimize import nnls
 
+from dynamics_model import cb_offset_for_buoyancy, righting_weight
 from stonefish_fit import (EVAL_STRIDE_S, EVAL_WINDOW_S, HORIZONS_S, PartSettings, Replay, Scenario,
                            StonefishFitError, _fmt, _load_runs, _plot, _table, baselines, find_tool, score,
                            strathe_free_run, window_rows, windows)
@@ -84,9 +85,10 @@ def axis_speeds(runs: list, axis: int, n_max: int = 4000) -> np.ndarray:
 
 
 def export_settings(params, mass: float, measure: Callable, part: str, buoyancy_part: Optional[str], rho: float,
-                    speeds: list, reference_point=(0.0, 0.0, 0.0)) -> Export:
+                    speeds: list, reference_point=(0.0, 0.0, 0.0), restoring: str = "simplified") -> Export:
     """Stonefish settings for the tuned part from a Strathe calibration. `measure(settings)` reloads the vehicle in
-    Stonefish with those settings and returns the replay tool's --info (None = as the scenario has it)."""
+    Stonefish with those settings and returns the replay tool's --info (None = as the scenario has it). `restoring` is
+    the calibration's righting moment (saved_restoring)."""
     i0 = measure(None)
     parts, base = _parts(i0), i0["base"]
     if part not in parts:
@@ -158,16 +160,30 @@ def export_settings(params, mass: float, measure: Callable, part: str, buoyancy_
         e.notes.append("Added mass not carried: the replay tool is built against Stonefish without "
                        "stonefish_added_mass.patch, which averages added mass over the three axes.")
 
-    # Centre of gravity relative to the centre of buoyancy (x only where the calibration fitted it).
+    # Centre of gravity relative to the centre of buoyancy (x only where the calibration fitted it). Stonefish rights with
+    # the buoyancy and a simplified calibration with the weight, so its offset goes in times W / B, but only where the
+    # vehicle has the calibrated buoyancy B (#100 Part 5).
+    xg, zg = params.cg_cb_offset_x, params.cg_cb_offset_z
+    if s.buoyancy_scale is not None:
+        xg, zg, scale = cb_offset_for_buoyancy(params, mass, restoring)
+        if abs(scale - 1) > 1e-12:
+            e.notes.append(f"CG − CB: the calibrated offset times weight / buoyancy = {scale:.4f}: the calibration rights "
+                           f"with the weight, Stonefish with the buoyancy.")
+    else:
+        ratio = rho * G * base["volume"] / righting_weight(mass, params.net_buoyancy_z, restoring)
+        if abs(ratio - 1) > 1e-3 and (xg or zg):
+            e.notes.append(f"CG − CB is the calibrated offset, not converted: the vehicle keeps its own volume, so its "
+                           f"righting moment is {ratio:.3f} times Strathe's (its own buoyancy, {rho * G * base['volume']:.1f} N "
+                           f"in water of {rho:g} kg/m³, times the offset).")
     i1 = measure(s)
     d = np.array(i1["base"]["cg"]) - np.array(i1["base"]["cb"])
     # With Strathe's damping carried as it is, the whole model is Strathe's, so its fore-aft offset (0 unless fitted) goes
     # too: Stonefish's own few millimetres, against Strathe's small righting arm, pitched ALPHA RISE 23-36 deg (#80).
-    tx = params.cg_cb_offset_x if (params.cg_cb_offset_x or exact_damping) else d[0]
+    tx = xg if (params.cg_cb_offset_x or exact_damping) else d[0]
     if not params.cg_cb_offset_x and not exact_damping:
         e.notes.append("Fore-aft CG offset kept as Stonefish has it: the calibration didn't fit cg_cb_offset_x "
                        "(only with the torpedo-hull terms, vehicle_spec.yaml).")
-    s.cg_shift = [float((tx - d[0]) * mass / s.mass), 0.0, float((params.cg_cb_offset_z - d[2]) * mass / s.mass)]
+    s.cg_shift = [float((tx - d[0]) * mass / s.mass), 0.0, float((zg - d[2]) * mass / s.mass)]
     if exact_damping and buoyancy_part:
         # Strathe's model has its CG at the logs' reference point (its rigid-body terms and restoring moment are written
         # there), with the CB at the calibrated offset from it. Stonefish's vehicle keeps its own geometry, so the
@@ -175,7 +191,7 @@ def export_settings(params, mass: float, measure: Callable, part: str, buoyancy_
         # pitched 14-27 deg after 10 s against Strathe's 10-11 (#80). So the CG goes to the reference point (the
         # tuned part's <cg>) and the CB to the calibrated offset from it (the buoyancy part moves).
         ref = np.array(reference_point, dtype=float)
-        target_cb = ref - np.array([params.cg_cb_offset_x, 0.0, params.cg_cb_offset_z])
+        target_cb = ref - np.array([xg, 0.0, zg])
         s.cg_shift, s.buoyancy_shift = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
         for _ in range(3):  # moving one changes the other's mass or volume share slightly
             info = measure(s)
@@ -228,9 +244,9 @@ def export_settings(params, mass: float, measure: Callable, part: str, buoyancy_
         return rho * G * b["volume"] - b["mass"] * G
     e.rows += [["mass", mass, b0["mass"], b2["mass"], "kg"],
                [f"net buoyancy (water {rho:g} kg/m³)", params.net_buoyancy_z, net(b0), net(b2), "N"],
-               ["CG − CB, x", params.cg_cb_offset_x if (params.cg_cb_offset_x or exact_damping) else None,
+               ["CG − CB, x", xg if (params.cg_cb_offset_x or exact_damping) else None,
                 b0["cg"][0] - b0["cb"][0], b2["cg"][0] - b2["cb"][0], "m"],
-               ["CG − CB, z", params.cg_cb_offset_z, b0["cg"][2] - b0["cb"][2], b2["cg"][2] - b2["cb"][2], "m"]]
+               ["CG − CB, z", zg, b0["cg"][2] - b0["cb"][2], b2["cg"][2] - b2["cb"][2], "m"]]
     for k, n in enumerate(("roll", "pitch", "yaw")):
         e.rows.append([f"{n} inertia (rigid + added)", target[k], b0["inertia_body_axes"][k],
                        b2["inertia_body_axes"][k], "kg·m²"])
@@ -293,7 +309,8 @@ def load_calibration(path: str, mass: Optional[float] = None) -> tuple:
 def saved_restoring(pfile: str) -> str:
     """The righting moment a calibration was fitted with (its vehicle_restoring; simplified when absent, #100 Part 5).
     Strathe's own model must be rebuilt with it. Gazebo's and Stonefish's own physics put the buoyancy at the CB, so
-    an exact calibration's offset goes into them as it is."""
+    an exact calibration's offset goes into them as it is and a simplified one's times weight / buoyancy
+    (dynamics_model.cb_offset_for_buoyancy)."""
     doc = yaml.safe_load(open(pfile, encoding="utf-8")) or {}
     return str(doc.get("vehicle_restoring") or "simplified")
 
@@ -341,7 +358,8 @@ def run_export(a) -> int:
         print(f"Converting {os.path.basename(pfile)} into part '{a.part}' of {os.path.basename(scenario.vehicle_file)} "
               f"(mass {mass:g} kg, water {rho:g} kg/m³)...", flush=True)
         e = export_settings(params, float(mass), measure, a.part, a.buoyancy_part, rho,
-                            [axis_speeds(train or held, i) for i in range(3)], a.reference_point)
+                            [axis_speeds(train or held, i) for i in range(3)], a.reference_point,
+                            saved_restoring(pfile))
         carry_fins(e, params, getattr((train or held)[0], "actuators", None), scenario)
         s = e.settings
         vehicle_out = os.path.join(out, os.path.splitext(os.path.basename(scenario.vehicle_file))[0] + "_strathe.scn")

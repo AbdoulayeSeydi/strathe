@@ -562,7 +562,8 @@ def run_fit_stonefish(a) -> int:
         densities = dict((d, float(r)) for d, r in (kv.split("=", 1) for kv in (a.density_by_date or [])))
         from_strathe = None
         if a.from_strathe:  # start from the Strathe calibration's values, converted (export-stonefish)
-            from stonefish_export import axis_speeds, export_settings, load_calibration, training_density
+            from stonefish_export import (axis_speeds, export_settings, load_calibration, saved_restoring,
+                                          training_density)
             sp, smass, pfile = load_calibration(a.from_strathe, a.compare_mass)
             counter = {"n": 0}
 
@@ -571,7 +572,8 @@ def run_fit_stonefish(a) -> int:
                 return replay.info(scenario.write_runnable(os.path.join(work, f"export{counter['n']}"), settings))
             rho = training_density(split.train_groups, densities, measure(None).get("water_density") or 1025.0)
             from_strathe = export_settings(sp, smass, measure, a.part, a.buoyancy_part, rho,
-                                           [axis_speeds(train, i) for i in range(3)])
+                                           [axis_speeds(train, i) for i in range(3)],
+                                           restoring=saved_restoring(pfile))
             from stonefish_export import carry_fins
             carry_fins(from_strathe, sp, getattr(train[0], "actuators", None), scenario)
             scenario.base = from_strathe.settings
