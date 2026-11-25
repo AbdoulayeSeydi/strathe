@@ -4104,7 +4104,18 @@ prior narrowing anything, and looking for why found: the fit weighed a prior aga
 on seed 1's CG offset was 6x smaller in standard error than the block sandwich its interval uses (it should have moved
 from 1.22 to 0.75 sigma of the measurement, and moved to 1.20); the interval left the prior out; and with `--parallel`
 the stage ignored priors. K-prior-right and K-prior-wrong were scored on that code, stay as recorded, and say little.
-K-prior-tight and K-prior-loose (bars `3d8b161be3c2`, committed before any of their fits) replace them: RESULTS PENDING.
+K-prior-tight and K-prior-loose (bars `3d8b161be3c2`, committed before any of their fits) replace them, and both pass:
+
+| Row | What | Result | Bar | |
+|---|---|---|---|---|
+| K-prior-tight | a measurement twice as precise as the data (yaw inertia, CG offset; 5 seeds) | median interval width ratio 0.446, worst 0.457; truth inside 10/10; moves 79-92% of the way to the measurement (80% expected), median miss 2.5 points, worst 12 | <= 0.6, each < 1; >= 8/10; median miss <= 25 points | pass |
+| K-prior-loose | a wrong prior with a loose sigma (1 x the range), 2 seeds: the other identified values' largest move | 8e-5 half-widths | < 1 | pass |
+
+What each is evidence for: in K-prior-tight, the moves, and the error against the truth (median 1.04 data standard errors
+without the prior, 0.28 with it; data-only intervals held the truth 9/10). The width ratio is mostly the formula's own
+arithmetic (1/sqrt(5) = 0.447), and the priors were drawn around the truth, so 10/10 is expected. K-prior-loose could
+hardly fail: its sigma is 2,500 to 120,000 times the data's own standard error, so only a prior weighed some 10,000 times
+too heavily would fail it. A wrong prior with a tight sigma wasn't tested: it would pull the value to it, by design.
 Seed 3 is left out of K-prior-tight, because its base fit's cost was known to be 18x the others'.
 
 **Cut from the plan:** 10 large seeds rather than 20; no recording-block bootstrap for the real vehicles' labels (only

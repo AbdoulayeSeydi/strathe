@@ -1,10 +1,10 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-23 08:40. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-24 19:35. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
-**12 of 14 rows pass** (26 variables found in the code, each with a row).
+**14 of 16 rows pass** (27 variables found in the code, each with a row).
 
 
 ### Known truth: interval coverage, labels, priors right and wrong
@@ -20,6 +20,8 @@ Written by `calibration/stress/report.py` on 2026-11-23 08:40. Every variable ea
 | K-prior-wrong | prior = wrong | a wrong prior on Ieff_yaw, cg_cb_offset_z | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "worst_move_halfwidths": 2.2525600531926113e-05, "by_seed": {"1": {"moves_in_halfwidths": [2.2525600531926113e-05, 6.8930614943445844e-... | 27 min |
 | K-noise-off | sensor noise = none | perfect sensors: every value off its limits recovered | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "worst_error_share_of_range": 6.403455710124456e-07} | 16 min |
 | K-not-converged | fit budget = 3 | a fit stopped early: labels, no intervals | interior known truth | ✅ | {"bars": "c5c4a77fecb1", "converged": false, "no_intervals": true} | 5 min |
+| K-prior-tight | prior = measured | a measurement twice as precise as the data, of Ieff_yaw, cg_cb_offset_z | interior known truth | ✅ | {"bars": "3d8b161be3c2", "median_width_ratio": 0.44646565724528187, "worst_width_ratio": 0.45650564226150137, "truth_inside": "10/10", "median_move_error": 0.02... | 1860 min |
+| K-prior-loose | prior = wrong | a wrong, loose prior on Ieff_yaw, cg_cb_offset_z, as weighed now | interior known truth | ✅ | {"bars": "3d8b161be3c2", "worst_move_halfwidths": 8.04410091281704e-05, "by_seed": {"1": [1.2712102495496851e-05, 2.2923787976547663e-05, 1.952818951393357e-06,... | 78 min |
 
 ### Real vehicles: two fits give the same labels
 
