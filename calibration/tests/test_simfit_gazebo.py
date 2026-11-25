@@ -65,7 +65,8 @@ def test_export_maps_strathes_model_into_the_hydrodynamics_plugin(tmp_path):
     assert t.get(f"{fa}/xx") == 3.0 and t.get(f"{fa}/zz") == 9.0 and t.get(f"{fa}/pp") == 0.0
     assert t.get("//inertial/inertia/iyy") == 0.5 and t.get("//inertial/mass") == 10.0
     assert v["buoyancy_scale"] == pytest.approx((10 * 9.81 + 2.0) / (1000 * 9.81) / 0.01)
-    assert v["collision_shift"] == pytest.approx([0.0, 0.0, 0.0])  # CB already 2 cm above the CG at the origin
+    # the CB is already 2 cm above the CG at the origin; the calibration rights with the weight, Gazebo with the buoyancy
+    assert v["collision_shift"] == pytest.approx([0.0, 0.0, 0.02 * 98.1 / 100.1 - 0.02], abs=1e-12)
     assert not any("reference point is" in n for n in notes)
     ad2 = GazeboAdapter(WORLD, tool=["unused"], ref=(-0.3, 0.0, 0.0))
     v2, notes2 = ad2.export_values(_params(), 10.0, info, [], 1000.0)

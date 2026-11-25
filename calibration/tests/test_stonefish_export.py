@@ -3,6 +3,7 @@
 calibration's values put into a lab's own Stonefish vehicle. Stonefish itself isn't needed: tests/fake_stonefish_replay.py
 reports the same --info fields (mesh areas, inertia, CG and CB, water density) from the scenario's settings.
 """
+import inspect
 import json
 import os
 import sys
@@ -105,8 +106,94 @@ def test_with_the_damping_patch_strathes_damping_goes_in_as_it_is(tmp_path):
     # Strathe's model is written about the reference point: the CG goes there, the CB to the calibrated offset from it
     info = measure(e.settings)
     assert info["base"]["cg"] == pytest.approx([-0.76, 0.0, 0.0], abs=1e-6)
-    assert info["base"]["cb"] == pytest.approx([-0.76 - p.cg_cb_offset_x, 0.0, -p.cg_cb_offset_z], abs=1e-6)
+    assert info["base"]["cb"] == pytest.approx([-0.76, 0.0, -p.cg_cb_offset_z * 32 * 9.81 / (32 * 9.81 + 4)], abs=1e-6)
     assert "<compound_transform rpy=\"0 0 0\" xyz=\"" in t and any("reference point" in n for n in e.notes)
+
+
+MASS, WEIGHT = 32.0, 32.0 * 9.81
+
+
+def _exported(tmp_path, net, restoring, damping, buoyancy_part="Foam"):
+    """(params, export, the vehicle's info as exported) for a calibration with both offsets fitted."""
+    sc = _lab(tmp_path / "lab", r="0.1")
+    sc.discover()
+    p = CalibrationParameters(**{**PARAMS, "net_buoyancy_z": net, "cg_cb_offset_x": 0.01})
+    m = _measure(sc, tmp_path)
+    e = EX.export_settings(p, MASS, lambda s: {**m(s), "axis_damping": damping}, "Hull", buoyancy_part, 1000.0,
+                           [np.linspace(0.1, 0.5, 20)] * 3, (-0.76, 0.0, 0.0), restoring)
+    return p, e, m(e.settings)["base"]
+
+
+@pytest.mark.parametrize("damping", [False, True])
+@pytest.mark.parametrize("restoring", ["simplified", "exact"])
+@pytest.mark.parametrize("net", [-20.0, 0.0, 24.0])
+def test_the_exported_righting_moment_is_the_calibrations(tmp_path, net, restoring, damping):
+    """Stonefish rights with the buoyancy at the CB (#100 Part 5): a simplified calibration's offset goes in times W / B,
+    an exact one's and a neutral vehicle's as they are."""
+    from dynamics_model import righting_weight
+    p, e, b = _exported(tmp_path, net, restoring, damping)
+    off = np.array(b["cg"]) - np.array(b["cb"])
+    fitted = np.array([p.cg_cb_offset_x, 0.0, p.cg_cb_offset_z])
+    buoyancy = b["volume"] * 1000.0 * 9.81
+    assert buoyancy == pytest.approx(WEIGHT + net, rel=1e-4)       # the scenario file holds about 6 digits
+    assert buoyancy * off[[0, 2]] == pytest.approx(righting_weight(MASS, net, restoring) * fitted[[0, 2]], rel=1e-4)
+    converted = restoring == "simplified" and net != 0.0
+    target = fitted * (WEIGHT / (WEIGHT + net) if converted else 1.0)
+    rows = {r[0]: r for r in e.rows}                                  # the report compares with the converted target
+    assert (rows["CG − CB, x"][1], rows["CG − CB, z"][1]) == pytest.approx((target[0], target[2]), abs=1e-12)
+    assert off == pytest.approx(target, abs=1e-6)
+    assert any("times weight / buoyancy" in n for n in e.notes) == converted
+
+
+@pytest.mark.parametrize("restoring", ["simplified", "exact"])
+@pytest.mark.parametrize("net,part", [(24.0, None), (-WEIGHT * 0.97, "Foam")])
+def test_where_the_net_buoyancy_isnt_carried_the_offset_isnt_converted(tmp_path, net, part, restoring):
+    """No --buoyancy-part, or one that would have to shrink away: the vehicle keeps its own volume, so W / B would be
+    the wrong ratio. The offset goes in as it is, and the note says what its righting moment comes to."""
+    from dynamics_model import righting_weight
+    p, e, b = _exported(tmp_path, net, restoring, False, part)
+    assert e.settings.buoyancy_scale is None and any("Net buoyancy not carried" in n for n in e.notes)
+    rows = {r[0]: r for r in e.rows}
+    assert (rows["CG − CB, x"][1], rows["CG − CB, z"][1]) == (p.cg_cb_offset_x, p.cg_cb_offset_z)
+    assert np.array(b["cg"]) - np.array(b["cb"]) == pytest.approx([p.cg_cb_offset_x, 0.0, p.cg_cb_offset_z], abs=1e-6)
+    ratio = b["volume"] * 1000.0 * 9.81 / righting_weight(MASS, net, restoring)
+    assert any(f"righting moment is {ratio:.3f} times Strathe's" in n for n in e.notes)
+    assert not any("times weight / buoyancy" in n for n in e.notes)
+
+
+@pytest.mark.parametrize("restoring", ["simplified", "exact"])
+def test_both_commands_convert_with_the_saved_mode(tmp_path, monkeypatch, restoring):
+    """export-stonefish and fit-stonefish --from-strathe read the mode from calibrated_parameters.yaml."""
+    from test_stonefish_fit import _args
+    data = _logs(tmp_path, seconds=20)
+    _lab(tmp_path / "lab", r="0.1")
+    cal = _calibration(tmp_path, data)
+    if restoring == "exact":
+        f = os.path.join(cal, "calibrated_parameters.yaml")
+        doc = {**yaml.safe_load(open(f)), "vehicle_restoring": "exact"}
+        open(f, "w").write(yaml.safe_dump(doc))
+    seen = []
+
+    class Stop(Exception):
+        pass
+
+    def export_settings(*a, **k):
+        seen.append(inspect.signature(real).bind(*a, **k).arguments.get("restoring", "simplified"))
+        raise Stop
+    real = EX.export_settings
+    monkeypatch.setattr(EX, "export_settings", export_settings)
+    a = EX.build_parser().parse_args(["--calibration", cal, "--scenario", str(tmp_path / "lab" / "world.scn"),
+                                      "--robot", "auv", "--part", "Hull", "--buoyancy-part", "Foam",
+                                      "--reference-point", "0", "0", "0", "--find",
+                                      f"lab_pkg={tmp_path / 'lab' / 'lab_pkg'}", "--physics-hz", "50",
+                                      "--out", str(tmp_path / "out")])
+    a.replay_tool_argv = FAKE
+    with pytest.raises(Stop):
+        EX.run_export(a)
+    with pytest.raises(Stop):
+        SF.run_fit_stonefish(_args(tmp_path, data, from_strathe=cal, max_iterations=1, compare_params=None,
+                                   compare_mass=None))
+    assert seen == [restoring, restoring]
 
 
 def test_inertia_below_what_stonefish_allows_is_floored_and_said(tmp_path):

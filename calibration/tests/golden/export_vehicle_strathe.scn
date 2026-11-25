@@ -8,7 +8,7 @@
                 <inertia xyz="0.8 3 3"/>
                 
                 <compound_transform rpy="0 0 0" xyz="0 0 0"/>
-                <cg xyz="-0.5 0 -0.03" rpy="0 0 0"/>
+                <cg xyz="-0.5 0 -0.0302516" rpy="0 0 0"/>
                             <hydrodynamics quadratic_drag="0.960664 2.0442 1.96033" viscous_drag="0.0289479 0.103558 0.120126" added_mass="6 60 65" added_inertia="0 3 4" anisotropic_added_mass="true"/>
 </external_part>
             <internal_part name="Foam" type="cylinder" physics="floating" buoyant="true">
