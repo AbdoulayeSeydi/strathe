@@ -83,16 +83,19 @@ def test_a_truth_flying_its_own_attitude_logs_an_attitude_its_rates_explain(tmp_
     assert worst < 0.6 * worst_plain
 
 
-def test_attitude_flights_fits_on_with_the_model_flying_its_own_attitude(tmp_path):
+def test_attitude_flights_fits_on_with_the_model_flying_its_own_attitude(tmp_path, monkeypatch):
     """`--attitude flights` on a vehicle without fins: a second stage with 10 s flights scored, recorded in
-    metrics.json (objective.attitude, attitude_flights); the default leaves the fit as it was."""
+    metrics.json (objective.attitude, attitude_flights); the default leaves the fit as it was. The stage for a lab's
+    measured values, which fits on after it, is told to score the flights too."""
     import json
+    import run_calibration as rc
     from optimizer import CalibrationConfig, initial_parameters, load_vehicle_spec
     from run_calibration import PipelineConfig, run_pipeline
     spec = load_vehicle_spec("vehicle_spec.yaml")
     generic = initial_parameters(spec)
     free = {"Kp"}
-    out = {}
+    out, told, stage = {}, [], rc.prior_stage
+    monkeypatch.setattr(rc, "prior_stage", lambda *a, flights=False: (told.append(flights), stage(*a, flights=flights))[1])
     for mode in ("logged", "flights"):
         cc = CalibrationConfig(max_nfev=10, eval_workers=1, horizon_samples=20,
                                fixed_params={n: float(getattr(generic, n)) for n in generic.param_names if n not in free})
@@ -100,6 +103,7 @@ def test_attitude_flights_fits_on_with_the_model_flying_its_own_attitude(tmp_pat
                                     output_dir=str(tmp_path / mode), sampling_rate_hz=10.0, heldout_dates=["03-03-2024"],
                                     heldout_fraction=0.2, calibration_config=cc, workers=1, attitude=mode))
         out[mode] = json.load(open(tmp_path / mode / "metrics.json"))
+    assert told == [False, True]
     assert out["logged"]["objective"]["attitude"] == "logged" and "attitude_flights" not in out["logged"]
     a = out["flights"]["attitude_flights"]
     assert out["flights"]["objective"]["attitude"] == "flights"

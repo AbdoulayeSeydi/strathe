@@ -129,8 +129,8 @@ priors:
 - **How it's used:** after the usual fit, a second short fit (`PRIOR_STAGE_MAX_NFEV` evaluations, from the fitted
   values) adds (value − yours) / sigma for each prior, weighed against how well the logs alone know that value (the same
   10 s-block uncertainty its interval uses), so a measurement counts as 1/sigma² against the data's 1/se². The value's
-  interval then includes your measurement. A fin vehicle's second fit scores its flights too, but its weights and
-  intervals come from the replayed recordings alone.
+  interval then includes your measurement. A fin vehicle's second fit, and any fit with
+  `--attitude flights`, scores its flights too, but its weights and intervals come from the replayed recordings alone.
 - **To fix a value outright,** give a sigma far below its interval in the report.
 - **The report says** which values a prior held ("held by a prior": the data alone would have known it less well than
   your measurement does).
