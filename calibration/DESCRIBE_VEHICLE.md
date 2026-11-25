@@ -177,6 +177,9 @@ hydrostatics:
   measured offset's righting moment would be 6.9% too small in the default mode; on the tank, DFKI and KTH under 1%
   (PROJECT_STATUS.md #100 Part 5).
 - **`source` is required**, saying why exact applies (where the CG and CB came from).
+- **Not with a free decay's righting arm:** `--free-decay` measures offset x weight, so the two are refused together.
+- **Give the same description to every command** (`strathe fleet`, `validate`, ...): it carries the setting. The commands
+  that only read the calibration (`export-sim`, `fit-sim --from-strathe`, ...) take it from there.
 
 ## How we know it works
 

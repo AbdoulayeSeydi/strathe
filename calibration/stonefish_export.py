@@ -290,6 +290,14 @@ def load_calibration(path: str, mass: Optional[float] = None) -> tuple:
                                 f"output folder of `strathe calibrate`")
 
 
+def saved_restoring(pfile: str) -> str:
+    """The righting moment a calibration was fitted with (its vehicle_restoring; simplified when absent, #100 Part 5).
+    Strathe's own model must be rebuilt with it. Gazebo's and Stonefish's own physics put the buoyancy at the CB, so
+    an exact calibration's offset goes into them as it is."""
+    doc = yaml.safe_load(open(pfile, encoding="utf-8")) or {}
+    return str(doc.get("vehicle_restoring") or "simplified")
+
+
 def training_density(train_dates: list, densities: dict, model_rho: float) -> float:
     """The water the calibration was trained in (--density-by-date), or the scenario's when mixed or not given. The
     training groups are dates, or recordings named with their date (one session, #93)."""
@@ -354,7 +362,9 @@ def run_export(a) -> int:
                                                   densities.get(run.date))
                     preds.append(replay.run(scn, window_rows(run, wins), os.path.join(work, f"eval{m}_run{i}")))
                 results[label] = score(runs_wins, preds)
-            results["Strathe's own model"] = score(runs_wins, [[strathe_free_run(params, VehicleConstants(float(mass), actuators=getattr(run, "actuators", None)),
+            restoring = saved_restoring(pfile)   # #100 Part 5
+            results["Strathe's own model"] = score(runs_wins, [[strathe_free_run(params, VehicleConstants(float(mass), actuators=getattr(run, "actuators", None),
+                                                                                                  restoring=restoring),
                                                                                  run, a_, n) for a_, n in wins]
                                                                for run, wins in runs_wins])
             results.update(baselines(runs_wins))

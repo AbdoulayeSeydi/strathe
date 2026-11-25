@@ -483,6 +483,7 @@ class ReproducibilitySummary:
     timestamp_utc: str
     vehicle_mass_kg: Optional[float] = None  # the spec's mass, so tools reading the calibration (export-stonefish) have it
     seed: Optional[int] = None  # the starting point's random seed: --seed N repeats this fit exactly (#76)
+    vehicle_restoring: str = "simplified"  # the spec's hydrostatics block, for the same tools (#100 Part 5)
 
 
 @dataclass
@@ -826,6 +827,11 @@ def free_decay_setup(path: str, loaded_spec, default_params) -> dict:
     if not measured:
         raise ValueError(f"{path} holds nothing: the free-decay tests gave no usable roll or pitch fit (its "
                          f"warnings say why)")
+    if loaded_spec.vehicle.restoring == "exact" and "cg_cb_offset_z" in measured:   # #100 Part 5
+        raise ValueError(f"{path} holds a righting arm measured as offset x weight, and this vehicle description says "
+                         f"hydrostatics: restoring: exact (offset x buoyancy), so the two would disagree by the net "
+                         f"buoyancy. Remove the hydrostatics block: with a free decay the righting moment is measured, "
+                         f"and the default already reproduces it")
     held, notes = fd.within_bounds(measured, names, lb, ub)
     return {"file": str(Path(path).resolve()), "held": held, "measured": measured, "notes": notes}
 
@@ -882,6 +888,8 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
             "spec_version": report.reproducibility.spec_version,
             "git_commit": report.reproducibility.git_commit,
             "vehicle_mass_kg": report.reproducibility.vehicle_mass_kg,
+            **({"vehicle_restoring": report.reproducibility.vehicle_restoring}
+               if report.reproducibility.vehicle_restoring != "simplified" else {}),
             "seed": report.reproducibility.seed,
             **({"vehicle_type": report.vehicle_type} if report.vehicle_type else {}),
             "parameters": params_dict,
@@ -1232,6 +1240,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         timestamp_utc=datetime.now(timezone.utc).isoformat(),
         vehicle_mass_kg=float(loaded_spec.vehicle.mass_kg),
         seed=config.calibration_config.seed,
+        vehicle_restoring=loaded_spec.vehicle.restoring,
     )
 
     report = CalibrationReport(

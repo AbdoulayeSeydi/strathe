@@ -104,3 +104,80 @@ def test_the_description_says_which_and_why(tmp_path):
                 load_vehicle_spec(str(path))
     with pytest.raises(ValueError, match="restoring must be"):
         VehicleConstants(11.2, restoring="exactly").validate()
+
+
+def _saved(tmp_path, restoring):
+    import yaml
+    p = replace(P0, net_buoyancy_z=8.0)
+    doc = {"vehicle_mass_kg": float(V.mass_kg), "parameters": {n: float(getattr(p, n)) for n in p.param_names}}
+    if restoring == "exact":
+        doc["vehicle_restoring"] = restoring
+    f = tmp_path / f"{restoring}.yaml"
+    f.write_text(yaml.safe_dump(doc))
+    return p, str(f)
+
+
+@pytest.mark.parametrize("restoring", ["simplified", "exact"])
+def test_a_saved_calibration_carries_its_mode_to_the_simulators(tmp_path, monkeypatch, restoring):
+    """The tools that read calibrated_parameters.yaml without a vehicle description rebuild the same model: the HoloOcean
+    class, and "Strathe's own model" in every export and fit report."""
+    from types import SimpleNamespace
+    from simfit import runner
+    from simfit.adapters.holoocean import strathe_fossen_source
+    from stonefish_export import load_calibration, saved_restoring
+    p, f = _saved(tmp_path, restoring)
+    assert saved_restoring(f) == restoring and load_calibration(f)[1] == V.mass_kg
+    seen = []
+    monkeypatch.setattr(runner.core, "strathe_free_run", lambda q, veh, *a: seen.append(veh))
+    monkeypatch.setattr(runner.core, "score", lambda rw, preds: {})
+    runner._strathe_own({}, [(SimpleNamespace(actuators=None), [(0, 10)])], f, None)
+    assert [v.restoring for v in seen] == [restoring]
+    starts = []
+    import simfit.sensors
+    monkeypatch.setattr(simfit.sensors, "set_starts", lambda runs, q, veh, noise: starts.append(veh))
+    runner._physics_starts([SimpleNamespace(channels={})], p, V.mass_kg, None, saved_restoring(f))
+    assert [v.restoring for v in starts] == [restoring]
+    ns = {}
+    exec(strathe_fossen_source(p, V.mass_kg, [0, 0, 0], None, saved_restoring(f)), ns)
+    assert ns["RESTORING"] == restoring
+
+
+def test_the_holoocean_export_carries_the_mode(tmp_path):
+    """runner sets the adapter's restoring from the calibration before export_values; the class it writes rights with it."""
+    import inspect
+    from types import SimpleNamespace
+    from simfit import runner
+    from simfit.adapters.holoocean import HolooceanAdapter
+    p, _ = _saved(tmp_path, "exact")
+    got = {}
+    for restoring in ("simplified", "exact"):
+        me = SimpleNamespace(ref=[0, 0, 0], restoring=restoring)
+        src = HolooceanAdapter.export_values(me, p, V.mass_kg, {}, [], 1025.0)[0]["__fossen_class__"]
+        ns = {}
+        exec(src, ns)
+        got[restoring] = ns["RESTORING"]
+    assert got == {"simplified": "simplified", "exact": "exact"}
+    src = inspect.getsource(runner)
+    assert src.count("adapter.restoring = saved_restoring(pfile)") == src.count("adapter.export_values(") == 2
+
+
+def test_exact_mode_and_a_free_decays_righting_arm_are_refused(tmp_path):
+    """A decay measures offset x weight; held in exact mode it would right with the buoyancy instead."""
+    import yaml
+    from run_calibration import free_decay_setup
+    f = tmp_path / "free_decay.yaml"
+    f.write_text(yaml.safe_dump({"hold": {"Kp": -1.0, "cg_cb_offset_z": 0.02}}))
+    exact = replace(SPEC, vehicle=replace(V, restoring="exact"))
+    with pytest.raises(ValueError, match="hydrostatics"):
+        free_decay_setup(str(f), exact, P0)
+    assert "cg_cb_offset_z" in free_decay_setup(str(f), SPEC, P0)["held"]
+    f.write_text(yaml.safe_dump({"hold": {"Kp": -1.0}}))          # damping only: nothing to disagree about
+    assert "Kp" in free_decay_setup(str(f), exact, P0)["held"]
+
+
+def test_a_calibration_records_exact_mode_and_nothing_otherwise():
+    import inspect
+    import finalize_checkpoint
+    import run_calibration
+    for m in (run_calibration, finalize_checkpoint):
+        assert '"vehicle_restoring"' in inspect.getsource(m) and '!= "simplified"' in inspect.getsource(m)

@@ -4150,7 +4150,18 @@ small by default. Its fitted offset hides that, so its predictions don't change.
 at their +-1 N limits, so their 0.91% is a lower bound. The rows ran on the stacked branch (Parts 2 and 4 underneath,
 20-21 Nov) and weren't rerun here; the unit rows' code is the same, and tests/test_hydrostatics.py runs on this branch.
 
-**Cut from the plan:** no y offset, no free-decay or gripper rows; the MuJoCo export stays simplified.
+**Found after the rows, fixed before merging (24 Nov).** H-copies compares the formulas, not who calls them. The tools
+that read `calibrated_parameters.yaml` without a vehicle description (the HoloOcean export's class, "Strathe's own
+model" in `fit-sim`, `export-sim`, `fit-stonefish` and `export-stonefish` reports, and the no-DVL window starts) would
+have rebuilt an exact calibration with the simplified moment. The calibration now records `vehicle_restoring` (only when
+exact) and they use it. `--free-decay` with a measured righting arm is refused in exact mode: a decay measures
+offset x weight. Default-mode calibrations are unaffected (nothing new is written or read).
+
+**Known, not changed here:** Gazebo's and Stonefish's own physics put the buoyancy at the centre of buoyancy, so they
+right with offset x buoyancy whatever the calibration's mode. An exact calibration's offset is right for them; a default
+one's is too strong by the net buoyancy over the weight (under 1% on the BlueROV2s, 7.4% on ALPHA RISE). In LIMITS.
+
+**Cut from the plan:** no y offset, no free-decay or gripper rows.
 
 ## Honest open items
 
