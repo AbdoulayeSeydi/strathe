@@ -1,6 +1,6 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-24 19:35. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-24 19:36. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
@@ -32,6 +32,24 @@ Written by `calibration/stress/report.py` on 2026-11-24 19:35. Every variable ea
 | R-dfki | real vehicle = dfki | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 5 min |
 | R-kth | real vehicle = kth | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 9 min |
 | R-uri | real vehicle = uri | two fits (seeds 7, 8): the same label | uri_v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 3 min |
+
+## #100e. Restoring forces: every sign checked, and the exact righting moment
+
+**7 of 8 rows pass** (6 variables found in the code, each with a row).
+
+
+### Restoring forces: signs, every copy, and the real vehicles' fitted buoyancy
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| H-signs | restoring = both modes | every sign against its hand-derived direction | unit physics | ✅ | {"bars": "0cbeff31acfd", "checks": {"simplified: upright and neutral, still": true, "simplified: floats up, sinks down (FRD)": true, "simplified: roll +0.1 righ... | 0 min |
+| H-copies | restoring = both modes | every copy, 400 random states | unit physics | ✅ | {"bars": "0cbeff31acfd", "worst_difference": 1.4210854715202004e-14} | 0 min |
+| H-default | restoring = simplified | the default is today's model | unit physics | ✅ | {"bars": "0cbeff31acfd", "bit_identical": true, "neutral_same": true} | 0 min |
+| H-absorbed | restoring = fitted offset | today's model, offset x B / W, is the exact one | unit physics | ✅ | {"bars": "0cbeff31acfd", "worst_difference": 0.0} | 0 min |
+| H-real-tank | real vehicle = tank | how much exact mode would change its fitted righting moment | R-tank-seed7 | ✅ | {"bars": "0cbeff31acfd", "net_buoyancy_z_n": 0.9999999999999999, "weight_n": 109.872, "change": 0.009101499927187999, "cg_cb_offset_z": 0.009175422638337226} | 0 min |
+| H-real-dfki | real vehicle = dfki | how much exact mode would change its fitted righting moment | R-dfki-seed7 | ✅ | {"bars": "0cbeff31acfd", "net_buoyancy_z_n": -0.794492058181806, "weight_n": 109.872, "change": 0.007231069409693152, "cg_cb_offset_z": 0.001584462436440662} | 0 min |
+| H-real-kth | real vehicle = kth | how much exact mode would change its fitted righting moment | R-kth-seed7 | ✅ | {"bars": "0cbeff31acfd", "net_buoyancy_z_n": -0.9999999999999999, "weight_n": 109.872, "change": 0.009101499927187999, "cg_cb_offset_z": 0.0010528235884027948} | 0 min |
+| H-real-uri | real vehicle = uri | how much exact mode would change its fitted righting moment | R-uri-seed7 | ❌ | {"bars": "0cbeff31acfd", "net_buoyancy_z_n": 23.870976066389613, "weight_n": 323.73, "change": 0.07373729980659689, "cg_cb_offset_z": 0.003746685775798068} | 0 min |
 
 ## #93. One field day: hold out recordings, or a block of time
 

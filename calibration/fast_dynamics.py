@@ -59,8 +59,10 @@ class FastDynamics:
         self.lin = [float(x) for x in lin]
         self.quad = [float(x) for x in quad]
         W = vehicle.mass_kg * GRAVITY
-        self._W = W
         self._diff = W - (W + params.net_buoyancy_z)  # = -net_buoyancy_z, same expression as reference
+        from dynamics_model import righting_weight
+        self._W = righting_weight(vehicle.mass_kg, params.net_buoyancy_z, getattr(vehicle, "restoring", "simplified"),
+                                  GRAVITY)   # the righting moments' weight (#100 Part 5)
         self._zg = params.cg_cb_offset_z
         self._xg = params.cg_cb_offset_x  # hull terms (#71); all 0 for vehicles without them
         self._lift = (params.Zuw, params.Muw, params.Muq) if (params.Zuw or params.Muw or params.Muq) else None

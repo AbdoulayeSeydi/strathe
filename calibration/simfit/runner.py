@@ -110,7 +110,8 @@ def _strathe_own(results, runs_wins, params_file, mass) -> None:
     if not m:
         raise SimFitError("give --compare-mass: the calibration doesn't record the vehicle's mass")
     act = getattr(runs_wins[0][0], "actuators", None) if runs_wins else None
-    results["Strathe's own model"] = core.score(runs_wins, [[core.strathe_free_run(p, VehicleConstants(float(m), actuators=act), run, a_, n)
+    veh = VehicleConstants(float(m), actuators=act, restoring=str(doc.get("vehicle_restoring") or "simplified"))   # #100
+    results["Strathe's own model"] = core.score(runs_wins, [[core.strathe_free_run(p, veh, run, a_, n)
                                                              for a_, n in wins] for run, wins in runs_wins])
 
 
@@ -175,13 +176,13 @@ def _calibration_delays(pfile: str, runs) -> None:
             print(f"  {name}'s fixes: {d['applied_s']:g} s of delay taken off, as the calibration did.", flush=True)
 
 
-def _physics_starts(runs, params, mass, noise=None) -> None:
+def _physics_starts(runs, params, mass, noise=None, restoring="simplified") -> None:
     """No DVL (#96): with a Strathe calibration at hand, each window starts from the smoother run with its physics
     (about 4x closer to the truth than physics-free in tests/test_simfit_sensors.py) instead of without."""
     if mass and runs and getattr(runs[0], "channels", None) is not None:
         from dynamics_model import VehicleConstants
         from simfit.sensors import set_starts
-        set_starts(runs, params, VehicleConstants(float(mass)), noise)
+        set_starts(runs, params, VehicleConstants(float(mass), restoring=restoring), noise)
         print("  Window starts from the smoother with your Strathe calibration's physics.", flush=True)
 
 
@@ -201,22 +202,23 @@ def run_fit(adapter, a) -> int:
             raise SimFitError("give --from-strathe or --starts-from, not both: --from-strathe already starts each window "
                               "from its calibration's physics")
         if getattr(a, "starts_from", None):   # #96: the physics-aided starts alone, for a model Strathe's can't go into
-            from stonefish_export import load_calibration
+            from stonefish_export import load_calibration, saved_restoring
             sp, smass, pfile = load_calibration(a.starts_from, a.compare_mass)
             if getattr(train[0], "channels", None) is None:
                 print("  note: --starts-from changes nothing here: these logs have a DVL, and windows start from it",
                       flush=True)
             _calibration_delays(pfile, train + held)
-            _physics_starts(train + held, sp, smass, _calibration_noise(pfile, a.data))
+            _physics_starts(train + held, sp, smass, _calibration_noise(pfile, a.data), saved_restoring(pfile))
             a.compare_params, a.compare_mass = a.compare_params or pfile, a.compare_mass or smass
         if a.from_strathe:
-            from stonefish_export import load_calibration, training_density
+            from stonefish_export import load_calibration, saved_restoring, training_density
             sp, smass, pfile = load_calibration(a.from_strathe, a.compare_mass)
             _calibration_delays(pfile, train + held)
-            _physics_starts(train + held, sp, smass, _calibration_noise(pfile, a.data))
+            _physics_starts(train + held, sp, smass, _calibration_noise(pfile, a.data), saved_restoring(pfile))
             info0 = adapter.info()
             rho = training_density(split.train_groups, densities, info0.get("water_density") or 1025.0)
             try:
+                adapter.restoring = saved_restoring(pfile)
                 values, enotes = adapter.export_values(sp, smass, info0, train, rho)
             except SimFitError as e:  # e.g. MuJoCo: say what to do here, not what export-sim would (#88, F3)
                 raise SimFitError(f"--from-strathe needs Strathe's values in the {adapter.label} model, and that isn't "
@@ -421,7 +423,7 @@ def run_fit(adapter, a) -> int:
 
 
 def run_export(adapter, a) -> int:
-    from stonefish_export import load_calibration, training_density
+    from stonefish_export import load_calibration, saved_restoring, training_density
     cal = a.calibration
     if not (a.params or cal):
         raise SimFitError("give --calibration <your calibration's output folder> (or --params calibrated_parameters.yaml)")
@@ -439,13 +441,14 @@ def run_export(adapter, a) -> int:
         train, held, split = core.load_runs(data, heldout, getattr(a, "spec", None))
         adapter.dt = (train or held)[0].dt
         _calibration_delays(pfile, train + held)
-        _physics_starts(train + held, params, mass, _calibration_noise(pfile, data))   # no DVL (#96): physics starts
+        _physics_starts(train + held, params, mass, _calibration_noise(pfile, data), saved_restoring(pfile))   # no DVL (#96): physics starts
         no_dvl = False
         densities = _densities(a)
         info = adapter.info()
         rho = training_density(split.train_groups, densities, info.get("water_density") or 1025.0)
         print(f"Putting {os.path.basename(pfile)} into the {adapter.label} model {os.path.basename(adapter.model_path)} "
               f"(mass {mass:g} kg, water {rho:g} kg/m³)...", flush=True)
+        adapter.restoring = saved_restoring(pfile)
         values, notes = adapter.export_values(params, float(mass), info, train, rho)
         model_out = adapter.write_calibrated(values, out, "strathe")
         results = {}

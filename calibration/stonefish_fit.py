@@ -700,7 +700,8 @@ def run_fit_stonefish(a) -> int:
             doc = yaml.safe_load(open(a.compare_params, encoding="utf-8"))
             p = CalibrationParameters(**doc["parameters"])
             mass = a.compare_mass or doc.get("vehicle_mass_kg") or info["base"]["mass"]
-            results["Strathe's own model"] = score(runs_wins, [[strathe_free_run(p, VehicleConstants(mass, actuators=getattr(run, "actuators", None)), run, a_, n)
+            restoring = str(doc.get("vehicle_restoring") or "simplified")   # #100 Part 5
+            results["Strathe's own model"] = score(runs_wins, [[strathe_free_run(p, VehicleConstants(mass, actuators=getattr(run, "actuators", None), restoring=restoring), run, a_, n)
                                                                 for a_, n in wins] for run, wins in runs_wins])
         results.update(baselines(runs_wins))
 

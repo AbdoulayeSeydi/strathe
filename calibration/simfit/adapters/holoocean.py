@@ -291,7 +291,8 @@ class HolooceanAdapter:
     def export_values(self, params, mass, info, train, rho):
         from simfit.fin_models import require_actuators
         require_actuators(params, getattr(train[0], "actuators", None) if train else None, "--spec")
-        src = strathe_fossen_source(params, mass, self.ref, getattr(train[0], "actuators", None) if train else None)
+        src = strathe_fossen_source(params, mass, self.ref, getattr(train[0], "actuators", None) if train else None,
+                                    getattr(self, "restoring", "simplified"))
         notes = ["HoloOcean's torpedo model has time constants and drag coefficients, not per-axis damping, so Strathe's "
                  "model goes in as its own Fossen class (strathe_fossen.py, same dynamics() interface), used with the "
                  "custom-dynamics control scheme (calibration/simulators/holoocean/README.md). Its centre of gravity is "
@@ -320,7 +321,7 @@ def _fin_slots(veh, act) -> list:
     return out
 
 
-def strathe_fossen_source(params, mass: float, ref, act=None) -> str:
+def strathe_fossen_source(params, mass: float, ref, act=None, restoring: str = "simplified") -> str:
     """A self-contained Fossen vehicle class with Strathe's calibrated model (no Strathe import needed)."""
     import inspect
     import fin_force
@@ -342,6 +343,7 @@ PARAMS = {json.dumps(p, indent=4)}
 COUPLINGS = {list(MASS_COUPLINGS)!r}
 FINS = {fins!r}
 MASS = {float(mass)!r}
+RESTORING = {restoring!r}   # simplified: the righting moments use the weight; exact: the buoyancy (#100 Part 5)
 REF = np.array({r})
 G = 9.81
 
@@ -375,7 +377,7 @@ class StratheFossen:
             u, vv, w, _, q, r = v
             D = D + np.array([0.0, P["Zuw"] * u * vv, P["Zuw"] * u * w, 0.0, P["Muw"] * u * w + P["Muq"] * u * q,
                               -P["Muw"] * u * vv + P["Muq"] * u * r])
-        W = MASS * G
+        W = MASS * G + (P["net_buoyancy_z"] if RESTORING == "exact" else 0.0)   # dynamics_model.righting_weight
         diff = -P["net_buoyancy_z"]
         g = np.array([diff * math.sin(theta), -diff * math.cos(theta) * math.sin(phi),
                       -diff * math.cos(theta) * math.cos(phi),

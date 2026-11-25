@@ -158,6 +158,29 @@ a wrong minimum, at several times the others' training cost; without them, 96–
 **An interval can't see a wrong minimum.** It describes the noise around the point the fit found. `--restarts 3`
 may help, but it wasn't tested on the fits that missed.
 
+## The righting moment (`hydrostatics:`)
+
+Strathe's equations are written about the centre of gravity, so the exact righting moment is the buoyancy times the
+CG-CB offset. By default Strathe uses the weight instead, as every model before #100 did. The two are the same for a
+neutrally buoyant vehicle.
+
+```yaml
+hydrostatics:
+  restoring: exact        # simplified (the default) | exact
+  source: "CG and CB from the CAD model rev C; floats 7% light"
+```
+
+- **When it matters:** only when you give the CG-CB offset yourself (fixed, or as a `priors:` entry) and the vehicle
+  isn't close to neutral. A fitted offset absorbs the difference: the fit finds the same righting moment either way,
+  so its predictions don't change.
+- **How much:** the change is the net buoyancy over the weight. On URI's ALPHA RISE, which floats about 7% light, a
+  measured offset's righting moment would be 6.9% too small in the default mode; on the tank, DFKI and KTH under 1%
+  (PROJECT_STATUS.md #100 Part 5).
+- **`source` is required**, saying why exact applies (where the CG and CB came from).
+- **Not with a free decay's righting arm:** `--free-decay` measures offset x weight, so the two are refused together.
+- **Give the same description to every command** (`strathe fleet`, `validate`, ...): it carries the setting. The commands
+  that only read the calibration (`export-sim`, `fit-sim --from-strathe`, ...) take it from there.
+
 ## How we know it works
 
 Each generated description was calibrated on its vehicle's real logs, against the description a person wrote for
