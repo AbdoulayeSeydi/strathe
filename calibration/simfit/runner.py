@@ -50,7 +50,7 @@ def add_shared_arguments(ap, out_default: str) -> None:
     ap.add_argument("--compare-params", help="also score your Strathe calibration (calibrated_parameters.yaml)")
     ap.add_argument("--compare-mass", type=float, help="its vehicle mass, kg (default: the calibration's)")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="simulator runs at once")
-    ap.add_argument("--spec", help="a fin vehicle's description: says what its fin channels mean (FINS.md)")
+    ap.add_argument("--spec", help="the vehicle's description: what its fin channels mean (FINS.md), and its thrusters' own dynamics (thruster_dynamics:)")
     ap.add_argument("--out", default=out_default, help="output folder")
 
 

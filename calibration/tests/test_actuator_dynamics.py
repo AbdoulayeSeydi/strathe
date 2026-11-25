@@ -116,3 +116,31 @@ def test_a_simulator_stepping_wrenches_gets_the_same_dynamics():
     logged = d3.applied_thrust(np.vstack([np.zeros(8), np.tile(cmd, (60, 1))]), 0.1)[1:] @ st3.A.T
     assert np.allclose(stepped, logged, atol=1e-6)
     assert stepped[0, 5] < 0.5 * yaw[5] and stepped[-1, 5] == pytest.approx(yaw[5], rel=1e-3)   # it ramps, then holds
+
+
+@pytest.mark.skipif(not os.path.exists(REF), reason="needs the reference BlueROV2 dataset (data/download_dataset.sh)")
+def test_the_simulator_reports_replay_strathes_model_with_the_descriptions_dynamics(tmp_path):
+    """fit-sim, export-sim and the Stonefish commands score "Strathe's own model" too: with --spec it has the same
+    per-thruster dynamics the calibration had; without, or with no block, the plain logged wrench."""
+    import shutil
+    from simfit import core
+    data = tmp_path / "data"
+    data.mkdir()
+    src = os.path.dirname(REF)
+    names = sorted(f for f in os.listdir(src) if f.startswith("odom-12-01-2024") or f.startswith("odom-19-02-2024"))
+    for f in (names[0], names[-1]):
+        shutil.copy(os.path.join(src, f), data / f)
+    raw = yaml.safe_load(open("vehicle_spec.yaml"))
+    plain, block = tmp_path / "plain.yaml", tmp_path / "block.yaml"
+    yaml.safe_dump(raw, open(plain, "w"))
+    raw["thruster_dynamics"] = {"thrusters": {"preset": "bluerov2_heavy", "frame": "reference"}, "columns": COLS,
+                                "time_constant_s": 0.2, "source": "test"}
+    yaml.safe_dump(raw, open(block, "w"))
+    runs = {k: core.load_runs(str(data), ["19-02-2024"], None if k is None else str(k))[0][0] for k in (None, plain, block)}
+    assert runs[None].thrusts is None and runs[plain].thrusts is None
+    assert runs[block].thrusts.shape[1] == 8
+    assert np.array_equal(runs[block].forces_torques, runs[None].forces_torques)   # what the simulators are driven by
+    raw["thruster_dynamics"]["columns"] = COLS[::-1]
+    yaml.safe_dump(raw, open(block, "w"))
+    with pytest.raises(core.SimFitError, match="doesn't turn"):
+        core.load_runs(str(data), ["19-02-2024"], str(block))

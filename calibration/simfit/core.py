@@ -330,6 +330,20 @@ def actuators_of(spec_path: Optional[str], columns) -> Optional[object]:
         raise SimFitError(str(e))
 
 
+def thruster_dynamics_of(spec_path: Optional[str]) -> Optional[object]:
+    """Per-thruster dynamics from the description --spec gives (#100 Part 4), so Strathe's own model is replayed with them.
+    The simulator still gets the logged wrench, as it does with the shared thruster lag."""
+    if spec_path is None:
+        return None
+    import yaml
+    import actuator_dynamics
+    raw = yaml.safe_load(open(spec_path, encoding="utf-8")) or {}
+    try:
+        return actuator_dynamics.from_spec(raw, os.path.dirname(os.path.abspath(spec_path)))
+    except ValueError as e:
+        raise SimFitError(str(e))
+
+
 def load_runs(data_dir: str, heldout_dates: Optional[list], spec_path: Optional[str] = None):
     from data_split import discover_csv_files, split_by_date
     from objective import DatasetConfig, load_run
@@ -344,8 +358,14 @@ def load_runs(data_dir: str, heldout_dates: Optional[list], spec_path: Optional[
         rate = json.load(open(rp, encoding="utf-8")).get("sampling_rate_hz")
     with open(files[0], encoding="utf-8") as f:
         act = actuators_of(spec_path, f.readline().strip().split(","))
-    cfg = DatasetConfig(float(rate or 10.0), (0.0, 0.0, 0.0), None, None, actuators=act)  # torques as logged, about the reference
-    train, held = [load_run(f, cfg) for f in split.train_files], [load_run(f, cfg) for f in split.heldout_files]
+    cfg = DatasetConfig(float(rate or 10.0), (0.0, 0.0, 0.0), None, None, actuators=act,  # torques as logged, about the reference
+                        thruster_dynamics=thruster_dynamics_of(spec_path))
+    try:
+        train, held = [load_run(f, cfg) for f in split.train_files], [load_run(f, cfg) for f in split.heldout_files]
+    except ValueError as e:
+        if cfg.thruster_dynamics is None:
+            raise
+        raise SimFitError(str(e))   # the logs lack its thrust columns, or don't match its layout
     if len({getattr(r, "channels", None) is not None for r in train + held}) > 1:   # one objective for all, as calibrate does
         from dataclasses import replace as _replace
         cfg = _replace(cfg, sensors=("all",))
