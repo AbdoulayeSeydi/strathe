@@ -236,3 +236,83 @@ def test_a_damaged_timestamp_far_from_the_log_is_dropped_not_stretched_over():
     paused = np.r_[t, t + 320]
     df, _ = rb.series_to_grid("x.log", {"a": (paused, {"a.v": np.r_[v, v]})}, 10.0, (), (), report, {})
     assert len(df) == 5200 and not any("far from the rest" in w for w in report["warnings"])
+
+
+# lcm-gen on Windows (found 26 Nov 2026 on a Windows 10 PC, Python 3.13, lcm 1.5.3 from PyPI, in a venv that wasn't on
+# PATH): it's lcm-gen.exe, which a plain lcm-gen path missed, and it exits with 0xC0000135 and prints nothing unless
+# the lcm wheel's DLL folders are on its PATH. CI doesn't install lcm, so these mock Windows and the subprocess.
+
+def _windows(monkeypatch):
+    import lcm_reader
+    monkeypatch.setattr(lcm_reader, "_is_windows", lambda: True)
+    return lcm_reader
+
+
+def _fake_wheel(monkeypatch, tmp_path):
+    """site-packages/lcm (glib etc.) and site-packages/bin (lcm.dll), as the PyPI wheel lays them out."""
+    import importlib.util
+    import types
+    pkg, bin_ = tmp_path / "site-packages" / "lcm", tmp_path / "site-packages" / "bin"
+    pkg.mkdir(parents=True, exist_ok=True)
+    bin_.mkdir(exist_ok=True)
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: types.SimpleNamespace(
+        submodule_search_locations=[str(pkg)]) if name == "lcm" else real(name, *a))
+    return str(pkg), str(bin_)
+
+
+def test_lcm_gen_exe_found_next_to_python_on_windows(monkeypatch, tmp_path):
+    lr = _windows(monkeypatch)
+    scripts = tmp_path / "venv" / "Scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "lcm-gen.exe").write_bytes(b"MZ")
+    monkeypatch.setattr(lr.shutil, "which", lambda *a, **k: None)   # the venv isn't on PATH
+    monkeypatch.setattr(lr.sys, "executable", str(scripts / "python.exe"))
+    assert lr._lcm_gen() == str(scripts / "lcm-gen.exe")
+    (scripts / "lcm-gen.exe").unlink()
+    monkeypatch.setattr(lr.sysconfig, "get_path", lambda *a, **k: str(scripts))
+    with pytest.raises(lr.LcmLogError, match="pip install lcm"):
+        lr._lcm_gen()
+
+
+def test_lcm_gen_runs_with_the_wheel_dll_folders_on_path(monkeypatch, tmp_path):
+    lr = _windows(monkeypatch)
+    pkg, bin_ = _fake_wheel(monkeypatch, tmp_path)
+    monkeypatch.setenv("PATH", "elsewhere")
+    assert lr._lcm_gen_env()["PATH"].split(os.pathsep) == [pkg, bin_, "elsewhere"]
+    monkeypatch.setattr(lr, "_is_windows", lambda: False)
+    assert lr._lcm_gen_env() is None   # elsewhere lcm-gen inherits this environment
+
+
+def _run_lcm_gen(monkeypatch, tmp_path, returncode, stderr=""):
+    import subprocess
+    lr = _windows(monkeypatch)
+    pkg, bin_ = _fake_wheel(monkeypatch, tmp_path)
+    monkeypatch.setattr(lr, "CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(lr, "_lcm_gen", lambda: "C:/venv/Scripts/lcm-gen.exe")
+    seen = {}
+
+    def run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw.get("env"))
+        return subprocess.CompletedProcess(cmd, returncode, "", stderr)
+    monkeypatch.setattr(lr.subprocess, "run", run)
+    (tmp_path / "t.lcm").write_text("package p; struct s { double x; }")
+    with pytest.raises(lr.LcmLogError) as e:
+        lr.load_types([str(tmp_path / "t.lcm")])
+    assert seen["cmd"][0] == "C:/venv/Scripts/lcm-gen.exe"
+    assert seen["env"]["PATH"].split(os.pathsep)[:2] == [pkg, bin_]
+    assert not os.listdir(tmp_path / "cache")   # nothing half-generated is cached
+    return str(e.value)
+
+
+@pytest.mark.parametrize("rc", [3221225781, -1073741515])
+def test_lcm_gen_missing_dll_says_so(monkeypatch, tmp_path, rc):
+    msg = _run_lcm_gen(monkeypatch, tmp_path, rc)
+    assert "0xC0000135" in msg and "couldn't find a DLL" in msg and "pip install --force-reinstall lcm" in msg
+    assert "couldn't read your type files" not in msg
+
+
+def test_lcm_gen_silent_failure_gives_its_exit_code(monkeypatch, tmp_path):
+    assert "exited with code 1 and printed nothing" in _run_lcm_gen(monkeypatch, tmp_path, 1)
+    assert _run_lcm_gen(monkeypatch, tmp_path, 1, "t.lcm:1 syntax error").endswith(
+        "couldn't read your type files: t.lcm:1 syntax error")
