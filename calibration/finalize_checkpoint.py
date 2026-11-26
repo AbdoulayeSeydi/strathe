@@ -153,15 +153,18 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
                             "timestamp_utc": datetime.now(timezone.utc).isoformat()},
         "success": False,
     }
+    from run_calibration import ATTITUDE_STAGE_FILE, FIN_STAGE_FILE, read_stage
+    # a second stage that started, so this checkpoint is that stage's: a fin vehicle's flights, or `--attitude flights`
+    stage = read_stage(checkpoint, FIN_STAGE_FILE if fin_info is not None else ATTITUDE_STAGE_FILE)
     if fin_info is not None:
+        if stage:
+            fin_info.update(stage, plain=fin_info["plain"] + stage["plain"])
         metrics["fins"] = _jsonable(fin_info)
-    from run_calibration import ATTITUDE_STAGE_FILE
-    stage = os.path.join(out_dir, ATTITUDE_STAGE_FILE)
-    if os.path.exists(stage):   # `--attitude flights` (#100): its stage started, so this checkpoint is that stage's
-        with open(stage, encoding="utf-8") as f:
-            metrics["attitude_flights"] = json.load(f)
+    elif stage:
+        metrics["attitude_flights"] = stage
+    if stage:
         metrics["objective"]["attitude"] = "flights"
-    elif fin_info is None:   # (a fin vehicle's checkpoint doesn't say which of its stages it came from)
+    elif fin_info is None:   # (a fin fit made before its stage file existed doesn't say which stage this is)
         metrics["objective"]["attitude"] = "logged"
     if sensor_info is not None:
         metrics["sensor_suite"] = _jsonable(sensor_info)

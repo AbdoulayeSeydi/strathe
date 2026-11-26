@@ -676,6 +676,16 @@ def validation_section(v: dict) -> list:
     return L
 
 
+def _unfinished_flight_stage(st: Optional[dict]) -> list:
+    """A flight stage that didn't converge, in plain words (its file says it started, and nothing else, when the fit was
+    interrupted in it)."""
+    if not st or st.get("converged"):
+        return []
+    if st.get("nfev") is None:
+        return ["The flight stage started but didn't finish: these are its best values so far, from its checkpoint.\n"]
+    return [f"The flight stage used its whole budget ({st['nfev']} evaluations) and kept where it got to.\n"]
+
+
 def attitude_section(metrics: Optional[dict]) -> list:
     """`--attitude flights` (#100 Part 2): what the second stage did, in plain words."""
     at = (metrics or {}).get("attitude_flights")
@@ -683,9 +693,7 @@ def attitude_section(metrics: Optional[dict]) -> list:
         return []
     L = ["## Fitted on its own attitude too\n"]
     L += [line + "\n" for line in at.get("plain", [])]
-    st = at.get("flight_stage") or {}
-    if st and not st.get("converged"):
-        L.append(f"The flight stage used its whole budget ({st.get('nfev')} evaluations) and kept where it got to.\n")
+    L += _unfinished_flight_stage(at.get("flight_stage"))
     L.append("This is opt-in (`--attitude flights`) until its proof passes (PROJECT_STATUS.md #100). Compare the "
              "orientation table above with a calibration made without it.\n")
     return L
@@ -698,6 +706,7 @@ def fins_section(metrics: Optional[dict]) -> list:
         return []
     L = ["## Fins\n"]
     L += [line + "\n" for line in fi.get("plain", [])]
+    L += _unfinished_flight_stage(fi.get("flight_stage"))
     for why in (fi.get("held_why") or {}).values():
         L.append(f"> ⚠️ {why.capitalize()}: their lift keeps its geometry value.\n")
     held = fi.get("held_why") or {}

@@ -8,7 +8,8 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from dynamics_model import (VehicleConstants, _restoring_forces, _restoring_forces_from_rotation_matrix,
-                            compute_acceleration, compute_acceleration_from_rotation_matrix, righting_weight)
+                            cb_offset_for_buoyancy, compute_acceleration, compute_acceleration_from_rotation_matrix,
+                            righting_weight)
 from fast_dynamics import FastDynamics
 from optimizer import initial_parameters, load_vehicle_spec
 
@@ -181,3 +182,72 @@ def test_a_calibration_records_exact_mode_and_nothing_otherwise():
     import run_calibration
     for m in (run_calibration, finalize_checkpoint):
         assert '"vehicle_restoring"' in inspect.getsource(m) and '!= "simplified"' in inspect.getsource(m)
+
+
+# ---- the offset in simulators that right with the buoyancy at the centre of buoyancy (Gazebo, Stonefish) -------------
+
+NETS = (-20.0, 0.0, 5.0, 24.0)
+
+
+def _buoyant(net, restoring_x=0.01):
+    return replace(P0, net_buoyancy_z=net, cg_cb_offset_z=0.02, cg_cb_offset_x=restoring_x)
+
+
+def _moment_of(buoyancy, cb_frd):
+    """The moment about the CG of a buoyancy (N, straight up) at cb_frd from it, at roll, pitch: plain r x F."""
+    def at(roll, pitch):
+        R = Rotation.from_euler("ZYX", [0.3, pitch, roll]).as_matrix()      # body (forward-right-down) to world
+        return np.cross(cb_frd, R.T @ np.array([0.0, 0.0, -buoyancy]))
+    return at
+
+
+def _strathe_moment(p, restoring):
+    """What Strathe's equations put on the vehicle (g is on their left-hand side)."""
+    return lambda roll, pitch: -_restoring_forces(roll, pitch, V.mass_kg, p.net_buoyancy_z, p.cg_cb_offset_z,
+                                                  cg_cb_offset_x=p.cg_cb_offset_x, restoring=restoring)[3:]
+
+
+def _same_moment(p, restoring, buoyancy, cb_frd, tol=1e-9):
+    for roll, pitch in ((0.0, 0.0), (0.4, 0.0), (0.0, -0.5), (-1.1, 0.7), (2.0, 0.3)):
+        assert _moment_of(buoyancy, cb_frd)(roll, pitch) == pytest.approx(_strathe_moment(p, restoring)(roll, pitch), abs=tol)
+
+
+@pytest.mark.parametrize("net", NETS)
+def test_the_offset_for_a_buoyancy_at_the_cb_keeps_the_calibrations_moment(net):
+    p, W = _buoyant(net), V.mass_kg * G
+    for restoring in ("simplified", "exact"):
+        x, z, scale = cb_offset_for_buoyancy(p, V.mass_kg, restoring)
+        _same_moment(p, restoring, W + net, [-x, 0.0, -z], 1e-12)
+        if restoring == "exact" or net == 0.0:   # nothing to convert
+            assert (x, z, scale) == (p.cg_cb_offset_x, p.cg_cb_offset_z, 1.0)
+        else:
+            assert scale == pytest.approx(W / (W + net), rel=1e-12)
+
+
+@pytest.mark.parametrize("net", NETS)
+@pytest.mark.parametrize("restoring", ["simplified", "exact"])
+def test_gazebos_exported_righting_moment_is_the_calibrations(net, restoring):
+    import os
+    from simfit.adapters.gazebo import GazeboAdapter
+    world = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "simulators", "gazebo", "example", "world.sdf")
+    p, ref, rho = _buoyant(net), (-0.3, 0.1, 0.05), 1025.0
+    ad = GazeboAdapter(world, tool=["unused"], ref=ref)
+    ad.restoring = restoring
+    info = {"collisions": [{"name": "hull", "type": "box", "volume": 0.01, "center_flu": [0.1, 0, 0.02]}]}
+    v, notes = ad.export_values(p, V.mass_kg, info, [], rho)
+    cb_flu = np.array([0.1, 0, 0.02]) + v["collision_shift"] - np.array([ref[0], -ref[1], -ref[2]])   # from the CG
+    _same_moment(p, restoring, v["buoyancy_scale"] * 0.01 * rho * G, cb_flu * [1, -1, -1])
+    converted = restoring == "simplified" and net != 0.0
+    assert any("times weight / buoyancy" in n for n in notes) == converted
+    if not converted:
+        assert cb_flu == pytest.approx([-p.cg_cb_offset_x, 0.0, p.cg_cb_offset_z], abs=1e-12)
+
+
+def test_gazebo_without_a_known_volume_moves_nothing():
+    import os
+    from simfit.adapters.gazebo import GazeboAdapter
+    world = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "simulators", "gazebo", "example", "world.sdf")
+    v, notes = GazeboAdapter(world, tool=["unused"]).export_values(_buoyant(24.0), V.mass_kg, {"collisions": [
+        {"name": "hull", "type": "mesh", "volume": 0, "center_flu": [0, 0, 0]}]}, [], 1000.0)
+    assert "collision_shift" not in v and "buoyancy_scale" not in v
+    assert any("centre of buoyancy not carried" in n for n in notes)

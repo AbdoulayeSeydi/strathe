@@ -31,7 +31,7 @@ Windows of 60 s every 10 s; each starts from the logged state and is driven by t
 | mass | 32 kg | 30 kg | 32 kg |
 | net buoyancy (water 1000 kg/m³) | 4 N | 13.89 N | 3.998 N |
 | CG − CB, x | n/a (not fitted) | 0 m | 0 m |
-| CG − CB, z | 0.02 m | 0.05 m | 0.02 m |
+| CG − CB, z | 0.01975 m | 0.05 m | 0.01975 m |
 | roll inertia (rigid + added) | 0.8 kg·m² | 1.1 kg·m² | 0.8 kg·m² |
 | pitch inertia (rigid + added) | 6 kg·m² | 5 kg·m² | 6 kg·m² |
 | yaw inertia (rigid + added) | 7 kg·m² | 5 kg·m² | 7 kg·m² |
@@ -60,5 +60,6 @@ Windows of 60 s every 10 s; each starts from the logged state and is driven by t
 
 ## Not carried, and why
 
+- CG − CB: the calibrated offset times weight / buoyancy = 0.9874: the calibration rights with the weight, Stonefish with the buoyancy.
 - Fore-aft CG offset kept as Stonefish has it: the calibration didn't fit cg_cb_offset_x (only with the torpedo-hull terms, vehicle_spec.yaml).
 - Drag converted, not carried: Stonefish's mesh drag grows with speed cubed and couples the axes, and its rotational drag comes from the same coefficients over the part's mesh. Stonefish built with calibration/stonefish/stonefish_added_mass.patch takes Strathe's damping as it is.

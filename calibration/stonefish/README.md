@@ -182,7 +182,10 @@ It reads the calibration's parameters, its logs (`ingested_logs/`), its held-out
 mass (calibrations from before #74 need `--mass`). It then sets, on the one part:
 - **mass:** the part takes the difference, so the vehicle weighs the calibration's mass;
 - **net buoyancy:** resizes `--buoyancy-part`, in the water the calibration was trained in (`--density-by-date`);
-- **centre of gravity:** moves the part's `<cg>` so CG − CB matches (fore-aft only when the calibration fitted it);
+- **centre of gravity:** moves the part's `<cg>` so CG − CB matches (fore-aft only when the calibration fitted it). The
+  offset goes in times weight / buoyancy, because Stonefish rights with the buoyancy and Strathe, by default, with the
+  weight (an exact-mode calibration's goes in as it is). Without `--buoyancy-part` the vehicle keeps its own volume, so
+  it isn't converted, and the notes say what the righting moment comes to;
 - **inertia:** roll, pitch and yaw, rigid plus added. It uses added inertia first, then the part's rigid `<inertia>`
   where that isn't enough, never below 5% of Stonefish's own;
 - **added mass per axis** (needs the patch);

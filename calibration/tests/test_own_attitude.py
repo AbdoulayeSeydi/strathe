@@ -116,6 +116,10 @@ def test_the_report_says_what_the_attitude_stage_did():
     text = "".join(attitude_section({"attitude_flights": {"flights": 12, "plain": ["went on with 12 flights of 10 s"],
                                                           "flight_stage": {"converged": False, "nfev": 100}}}))
     assert "12 flights" in text and "whole budget (100" in text and "opt-in" in text
+    # finished from its checkpoint after an interruption: its stage file only says the stage started
+    text = "".join(attitude_section({"attitude_flights": {"flights": 12, "plain": [],
+                                                          "flight_stage": {"converged": False, "started": True}}}))
+    assert "started but didn't finish" in text and "None" not in text
 
 
 def test_attitude_flights_goes_on_when_the_first_fit_runs_out_of_budget(tmp_path):
@@ -144,6 +148,7 @@ def test_attitude_flights_goes_on_when_the_first_fit_runs_out_of_budget(tmp_path
         finished = True
     stage = json.load(open(out / ATTITUDE_STAGE_FILE))
     assert stage["flights"] > 0 and stage["flight_stage"]["started"]
+    assert not finished or stage["flight_stage"]["nfev"] > 0   # "whole budget (N evaluations)" in the report
     if finished:   # the flight stage ran out too: finish from its checkpoint, as strathe calibrate does
         assert finalize_checkpoint.main(["--checkpoint", str(ck), "--data-dir", "synth_test_data", "--spec",
                                          "vehicle_spec.yaml", "--heldout-dates", "03-03-2024", "--output-dir",
