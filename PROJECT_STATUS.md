@@ -1890,6 +1890,8 @@ with lab scripts (no added mass, no inertia); it wasn't in the product.
   10 s is 0.42–0.44 m/s against 0.15–0.17 for URI's model: the cross-flow coupling above.
 - **Every converted value is exact** (mass, buoyancy, CG − CB, inertia, added mass, and drag at the logged speeds),
   so the gap is Stonefish's drag model, not the conversion.
+  - **Later (#100 Part 5):** the CG − CB here is Strathe's own, which Stonefish rights with the buoyancy and Strathe with
+    the weight, so these exports' righting moment was 9.1% (pond) and 6.5% (bay) too strong. Not rerun.
 - **Starting the fit from the converted values ended worse than starting from URI's model.**
   - Bay: the fit barely moved (cost 444.6 → 443.4). The axisymmetric start took the side drag (0.049) for the
     vertical (10.9), now fixed.
@@ -2221,6 +2223,8 @@ hurt (#74, #75).
   - **Scored without it,** the export reproduces Strathe's own model: 1.74 / 6.6 / 30.1 m against 1.74 / 10.3 / 26.4 m.
     Velocity errors are identical; pitch 11.2° against 10.9°, yaw 7.2° against 7.2°.
   - So the patched export carries Strathe's model, and the pond's gap was the density setting.
+  - **Later (#100 Part 5):** these exports used the old CG − CB conversion, with a righting moment 9.1% (pond) and 6.5%
+    (bay) too strong. Not rerun.
 - **So:** export with the patch for a model that behaves like Strathe's; `fit-stonefish` when the best over a minute
   matters on a hard mission (pond: 21.6 m).
 - **Tests:** the exact export (values unconverted, the mesh coefficients untouched, attributes written) and the
@@ -4196,9 +4200,33 @@ have rebuilt an exact calibration with the simplified moment. The calibration no
 exact) and they use it. `--free-decay` with a measured righting arm is refused in exact mode: a decay measures
 offset x weight. Default-mode calibrations are unaffected (nothing new is written or read).
 
-**Known, not changed here:** Gazebo's and Stonefish's own physics put the buoyancy at the centre of buoyancy, so they
-right with offset x buoyancy whatever the calibration's mode. An exact calibration's offset is right for them; a default
-one's is too strong by the net buoyancy over the weight (under 1% on the BlueROV2s, 7.4% on ALPHA RISE). In LIMITS.
+**Known when this merged, fixed after it:** Gazebo's and Stonefish's own physics put the buoyancy at the centre of
+buoyancy, so they right with offset x buoyancy whatever the calibration's mode. An exact calibration's offset was right
+for them; a default one's was too strong by the net buoyancy over the weight (under 1% on the BlueROV2s, 7.4% on the
+ALPHA RISE fit above).
+
+**The fix: exports keep the righting moment** (`dynamics_model.cb_offset_for_buoyancy`). `export-sim` (Gazebo),
+`export-stonefish` and `--from-strathe` put a default calibration's offset in, x and z, times W / B; an exact one's as it
+is. A neutral vehicle's export is unchanged.
+- **Only where the net buoyancy is carried.** Gazebo carries both or neither (a collision whose volume isn't known).
+  Stonefish without `--buoyancy-part`, or with one that would have to shrink under 5%, keeps its own volume, so W / B
+  would be the wrong ratio: the offset goes in as it is, and the notes say what its righting moment comes to.
+- **The report's "CG − CB" rows** show the converted target, and a note says so.
+- **Published numbers that used the old conversion** are left as they were, and weren't rerun: #74's, #75's, #80's and
+  #88's ALPHA RISE exports, and the `--from-strathe` fits among them. Where they carried the net buoyancy, the B0 ones
+  righted too strongly by 9.1% (pond held out, +29.5 N) and 6.5% (bay held out, +21.1 N), not 7.4%: that is a later fit.
+  #74's "every converted value is exact" was true of the offset, not of the moment.
+- **Tests:** `test_hydrostatics.py` and `test_stonefish_export.py`: the exported moment against Strathe's by r x F, both
+  modes, sinking, neutral and floating; the golden export files changed by the conversion only.
+- **In real Stonefish** (patched build, URI's scenario, the two B0 calibrations, released from rest with no thrust): the
+  exported vehicle's buoyancy x offset is Strathe's weight x offset (ratio 1.0000; before, 1.091 pond and 1.065 bay).
+  - **Roll,** from 40 degrees: the rate after 1 s is 0.999 and 1.001 of Strathe's (before, 1.093 and 1.066).
+  - **Pitch,** from 25 degrees: 0.937 and 0.938 of Strathe's, further off than before (0.974 and 0.954). What's left is the
+    off-diagonal added mass (Xq_dot, Zq_dot), which Stonefish can't carry and the notes say so. Against Strathe's model
+    with those two at zero, the pitch rates after 0.2, 0.5 and 1 s are within 1.6% (before, 1.9-9.7%): the too-strong
+    righting had been hiding part of that gap.
+  - Not run: real Gazebo (its Linux build needs a VM here), so Gazebo is checked from the values written; and no
+    held-out drift was rescored, in either simulator.
 
 **Cut from the plan:** no y offset, no free-decay or gripper rows.
 

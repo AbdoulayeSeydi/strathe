@@ -267,7 +267,7 @@ def fin_flight_stage(config, loaded_spec, train_runs, first, fin_info: dict, sto
     import fin_fit
     from dataclasses import replace as _replace
     count = fin_fit.plan_flights(train_runs)
-    fin_info["flights"] = count
+    fin_info["flights"], fin_info["flight_s"] = count, fin_fit.FLIGHT_S
     if not count:
         logger.warning("Fins: these recordings are too short to fly %.0f s, so the fit never saw the vehicle fly itself", fin_fit.FLIGHT_S)
         fin_info["plain"].append(f"These recordings are too short to fly {fin_fit.FLIGHT_S:.0f} s, so the fit never saw the vehicle fly itself.")
@@ -288,13 +288,54 @@ def fin_flight_stage(config, loaded_spec, train_runs, first, fin_info: dict, sto
             raise stopped
         return first
     logger.info("Fins: fitting on, with %d flights of %.0f s scored as well", count, fin_fit.FLIGHT_S)
-    fin_info["plain"].append(f"After fitting short windows, the fit went on with {count} flights of {fin_fit.FLIGHT_S:.0f} s, where the model flies itself.")
-    return _flight_fit(config, loaded_spec, train_runs, first, fin_info, stopped, "Fins")
+    line = f"After fitting short windows, the fit went on with {count} flights of {fin_fit.FLIGHT_S:.0f} s, where the model flies itself."
+    fin_info["plain"].append(line)
+    # only what this stage adds: the rest of fin_info is fin_fit.setup's, which finalize_checkpoint works out again
+    stage = {**{k: fin_info[k] for k in ("flights", "flights_at_speed", "flight_s")}, "plain": [line]}
+    return _flight_fit(config, loaded_spec, train_runs, first, fin_info, stopped, "Fins", FIN_STAGE_FILE, stage)
 
 
-def _flight_fit(config, loaded_spec, train_runs, first, info: dict, stopped, who: str):
+FIN_STAGE_FILE = "fin_flights.json"             # written next to the checkpoint when a flight stage starts, for
+ATTITUDE_STAGE_FILE = "attitude_flights.json"   # finalize_checkpoint: the checkpoint itself doesn't say its stage
+STAGE_FILES = (FIN_STAGE_FILE, ATTITUDE_STAGE_FILE)
+
+
+def _stage_dir(config) -> Path:
+    ck = getattr(config, "checkpoint_path", None)
+    return Path(ck).parent if ck else Path(config.output_dir)
+
+
+def _write_stage(config, name: str, stage: dict, **flight_stage) -> None:
+    try:
+        _stage_dir(config).mkdir(parents=True, exist_ok=True)
+        with open(_stage_dir(config) / name, "w", encoding="utf-8") as f:
+            json.dump(_jsonable({**stage, "flight_stage": {"converged": False, "started": True, **flight_stage}}), f)
+    except OSError:
+        pass
+
+
+def clear_stage_files(config) -> None:
+    """A fit starting in a folder an earlier one used: that one's stage files aren't this fit's."""
+    for name in STAGE_FILES:
+        try:
+            (_stage_dir(config) / name).unlink()
+        except OSError:
+            pass
+
+
+def read_stage(checkpoint: str, name: str) -> Optional[dict]:
+    """A flight stage's file next to this checkpoint, or None if that stage didn't start (or predates the file)."""
+    try:
+        return json.loads(Path(checkpoint).with_name(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _flight_fit(config, loaded_spec, train_runs, first, info: dict, stopped, who: str, stage_file: str, stage: dict):
     """The second fit, with the flights plan_flights put on train_runs scored as well: on from the first stage's values,
-    one start, at most fin_fit.FLIGHT_MAX_NFEV evaluations. Records info["flight_stage"] and clears the flights."""
+    one start, at most fin_fit.FLIGHT_MAX_NFEV evaluations. Records info["flight_stage"] and clears the flights. stage
+    goes to stage_file as it starts: if it runs out of budget too, the fit is finished from its checkpoint, which then
+    says it got here."""
     import fin_fit
     from dataclasses import replace as _replace
     cc = config.calibration_config
@@ -303,12 +344,15 @@ def _flight_fit(config, loaded_spec, train_runs, first, info: dict, stopped, who
     second = _replace(cc, x0_override=start, n_restarts=1, initialization_strategy="fixed",
                       max_nfev=min(cc.max_nfev, fin_fit.FLIGHT_MAX_NFEV) if cc.max_nfev else fin_fit.FLIGHT_MAX_NFEV,
                       on_iteration=make_checkpoint_callback(config.checkpoint_path) if cc.on_iteration and config.checkpoint_path else cc.on_iteration)
+    _write_stage(config, stage_file, stage)
     try:
         result = calibrate_parallel(loaded_spec, train_runs, second, max_workers=config.max_workers) if config.parallel else calibrate(loaded_spec, train_runs, second)
         info["flight_stage"] = {"converged": True, "nfev": int(result.n_iterations)}
+        _write_stage(config, stage_file, stage, **info["flight_stage"])
         return result
     except RestartsFailed as e:
         info["flight_stage"] = {"converged": False, "nfev": int(e.restarts[0].nfev)}
+        _write_stage(config, stage_file, stage, **info["flight_stage"])
         if first is None:      # neither stage converged: finished from the checkpoint, as any fit out of budget is
             raise
         # it starts from a converged fit and its budget is deliberately short, so stopping there is how it usually ends, not a failed fit
@@ -317,9 +361,6 @@ def _flight_fit(config, loaded_spec, train_runs, first, info: dict, stopped, who
         return result_from_restarts([_replace(best, success=True)], second, train_runs, loaded_spec.vehicle, 0.0)
     finally:
         fin_fit.clear_flights(train_runs)
-
-
-ATTITUDE_STAGE_FILE = "attitude_flights.json"   # written when the stage starts; finalize_checkpoint reads it
 
 
 def attitude_flight_stage(config, loaded_spec, train_runs, first, stopped=None):
@@ -340,13 +381,8 @@ def attitude_flight_stage(config, loaded_spec, train_runs, first, stopped=None):
     logger.info("Attitude: fitting on, with %d flights of %.0f s on the model's own attitude scored as well", count, fin_fit.FLIGHT_S)
     info["plain"].append(f"After fitting on the logged attitude, the fit went on with {count} flights of {fin_fit.FLIGHT_S:.0f} s, "
                          f"where the model flies its own attitude.")
-    try:   # if this stage runs out of budget too, the fit is finished from its checkpoint: say it got here
-        Path(config.output_dir).mkdir(parents=True, exist_ok=True)
-        with open(Path(config.output_dir) / ATTITUDE_STAGE_FILE, "w", encoding="utf-8") as f:
-            json.dump({**info, "flight_stage": {"converged": False, "started": True}}, f)
-    except OSError:
-        pass
-    return _flight_fit(config, loaded_spec, train_runs, first, info, stopped, "Attitude"), info
+    return _flight_fit(config, loaded_spec, train_runs, first, info, stopped, "Attitude", ATTITUDE_STAGE_FILE,
+                       dict(info)), info
 
 
 def fit_with_retry(loaded_spec, train_runs, cc: CalibrationConfig, default_params, vehicle,
@@ -1182,6 +1218,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
                 config.calibration_config.n_restarts, config.calibration_config.loss,
                 config.calibration_config.seed)
     t_cal = time.monotonic()
+    clear_stage_files(config)
     stopped = None
     try:
         if config.parallel:
@@ -1642,7 +1679,7 @@ def main() -> None:
     import time as _time
     _output_dir = Path(checkpoint_path).parent
     _backup_tag = _time.strftime("%Y%m%d_%H%M%S")
-    for _fname in ("calibrated_parameters.yaml", "checkpoint.yaml", "metrics.json"):
+    for _fname in ("calibrated_parameters.yaml", "checkpoint.yaml", "metrics.json", *STAGE_FILES):
         _existing = _output_dir / _fname
         if _existing.exists():
             _backup_path = _output_dir / f"{_existing.stem}_backup_{_backup_tag}{_existing.suffix}"
