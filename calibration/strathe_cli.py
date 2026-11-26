@@ -560,6 +560,11 @@ def cmd_check(args, runner=None) -> int:
             print(f"✅ {pip_name} (optional: {what})")
         except Exception:
             print(f"➖ {pip_name} not installed (optional: {what})")
+            continue
+        if mod == "lcm":   # lcm imports but its lcm-gen can't start: reading LCM logs would fail
+            import lcm_reader
+            runs, said = lcm_reader.lcm_gen_status()
+            print(f"✅ lcm-gen runs ({said})" if runs else f"➖ lcm is installed but lcm-gen can't run: {said}")
     if os.path.isdir(REFERENCE_DATA):
         print(f"✅ reference BlueROV2 dataset found ({REFERENCE_DATA})")
     else:

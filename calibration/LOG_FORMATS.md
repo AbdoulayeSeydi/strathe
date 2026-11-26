@@ -24,7 +24,7 @@ which aren't on Windows' DLL search path. Strathe finds `lcm-gen.exe` next to th
 be activated) and runs it with both folders first on its PATH, so there's nothing to set up. If lcm-gen still can't
 start, Strathe says a DLL is missing (0xC0000135): reinstall lcm in that Python (`pip install --force-reinstall lcm`).
 
-`python strathe.py check` says whether `pyulog` and `lcm` are installed. On the web page (`python strathe.py web`),
+`python strathe.py check` says whether `pyulog` and `lcm` are installed, and whether lcm-gen runs. On the web page (`python strathe.py web`),
 "Convert logs" takes your spec, and "Calibrate a vehicle" takes it as the ingestion spec.
 
 ## Fin-steered vehicles

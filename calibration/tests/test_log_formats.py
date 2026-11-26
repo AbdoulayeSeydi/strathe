@@ -316,3 +316,62 @@ def test_lcm_gen_silent_failure_gives_its_exit_code(monkeypatch, tmp_path):
     assert "exited with code 1 and printed nothing" in _run_lcm_gen(monkeypatch, tmp_path, 1)
     assert _run_lcm_gen(monkeypatch, tmp_path, 1, "t.lcm:1 syntax error").endswith(
         "couldn't read your type files: t.lcm:1 syntax error")
+
+
+def test_lcm_gen_next_to_this_python_beats_another_on_path(monkeypatch, tmp_path):
+    """Its DLLs are the ones put on PATH, so another Python's lcm-gen (e.g. Python314\\Scripts on PATH) must not win."""
+    lr = _windows(monkeypatch)
+    scripts = tmp_path / "venv" / "Scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "lcm-gen.exe").write_bytes(b"MZ")
+    monkeypatch.setattr(lr.sys, "executable", str(scripts / "python.exe"))
+    monkeypatch.setattr(lr.shutil, "which", lambda *a, **k: "C:/Python314/Scripts/lcm-gen.EXE")
+    assert lr._lcm_gen() == str(scripts / "lcm-gen.exe")
+    (scripts / "lcm-gen.exe").unlink()
+    monkeypatch.setattr(lr.sysconfig, "get_path", lambda *a, **k: str(scripts))
+    assert lr._lcm_gen() == "C:/Python314/Scripts/lcm-gen.EXE"   # PATH is still the fallback
+
+
+def _one_type_file(monkeypatch, tmp_path):
+    import lcm_reader as lr
+    monkeypatch.setattr(lr, "CACHE", str(tmp_path / "cache"))
+    (tmp_path / "t.lcm").write_text("package p; struct s { double x; }")
+    return lr, str(tmp_path / "t.lcm")
+
+
+def test_no_lcm_gen_leaves_nothing_in_the_cache(monkeypatch, tmp_path):
+    lr, f = _one_type_file(monkeypatch, tmp_path)
+
+    def missing():
+        raise lr.LcmLogError("reading LCM logs needs lcm-gen, which comes with the lcm package: pip install lcm")
+    monkeypatch.setattr(lr, "_lcm_gen", missing)
+    with pytest.raises(lr.LcmLogError, match="pip install lcm"):
+        lr.load_types([f])
+    assert not os.path.exists(tmp_path / "cache") or not os.listdir(tmp_path / "cache")
+
+
+def test_lcm_gen_that_cant_be_launched_is_a_plain_error(monkeypatch, tmp_path):
+    lr, f = _one_type_file(monkeypatch, tmp_path)
+    monkeypatch.setattr(lr, "_lcm_gen", lambda: "C:/venv/Scripts/lcm-gen.exe")
+
+    def run(cmd, **kw):
+        raise OSError(193, "%1 is not a valid Win32 application")
+    monkeypatch.setattr(lr.subprocess, "run", run)
+    with pytest.raises(lr.LcmLogError, match=r"couldn't start: .*not a valid Win32 application"):
+        lr.load_types([f])
+    assert not os.listdir(tmp_path / "cache")
+
+
+def test_check_says_whether_lcm_gen_runs(monkeypatch, tmp_path):
+    import subprocess
+    lr = _windows(monkeypatch)
+    _fake_wheel(monkeypatch, tmp_path)
+    monkeypatch.setattr(lr, "_lcm_gen", lambda: "C:/venv/Scripts/lcm-gen.exe")
+    rc = {"v": 0}
+    monkeypatch.setattr(lr.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, rc["v"], "lcm-gen 1.5", ""))
+    assert lr.lcm_gen_status() == (True, "C:/venv/Scripts/lcm-gen.exe")
+    rc["v"] = 3221225781
+    runs, why = lr.lcm_gen_status()
+    assert not runs and "0xC0000135" in why
+    monkeypatch.setattr(lr, "_lcm_gen", lambda: (_ for _ in ()).throw(lr.LcmLogError("needs lcm-gen")))
+    assert lr.lcm_gen_status() == (False, "needs lcm-gen")
