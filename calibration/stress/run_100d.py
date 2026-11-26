@@ -16,7 +16,7 @@ Each case is fitted three ways, same data, seed and budget:
 Scored on the held-out recording against the truth's hidden velocity (synthetic_96.truth_skill, 3 s windows), and
 on how far the hull values ended from the truth (median share of their range).
 
-Rows (3 seeds each):
+Rows (2 seeds each; 3 in the plan, cut on 24 Nov before any row was scored):
   D-tau        time constants 0.08-0.22 s, a different one per thruster; wrong: each doubled
   D-slew       a 60 N/s slew limit on every thruster (and 0.1 s lag); wrong: 120 N/s
   D-deadzone   2 N dead zone on every thruster; wrong: 4 N
@@ -52,7 +52,7 @@ WORK = os.path.expanduser("~/strathe_sensor_data/r100d")
 NOISE = {"dvl": {"noise": 0.02}, "gyro": {"noise": 0.003}}
 HELD = ("19-02-2024",)
 HELD_FILE = "odom-19-02-2024-run1.csv"
-SEEDS = (1, 2, 3)
+SEEDS = (1, 2)   # 3 until 24 Nov: the user cut it to the first two before any score was seen (not in the bars' hash)
 BASE = {"thrusters": {"preset": "bluerov2_heavy", "frame": "reference"},
         "columns": [f"thrust{i}" for i in range(1, 9)]}
 TAU = [0.08, 0.12, 0.16, 0.20, 0.10, 0.14, 0.18, 0.22]

@@ -4168,6 +4168,39 @@ code reused in place rather than moved into flight_fit.py.
 
 Decision: stays opt-in (two of four real vehicles fail the velocity bar).
 
+**Part 4: per-thruster actuator dynamics** (`calibration/actuator_dynamics.py`; a top-level `thruster_dynamics:` block
+in the vehicle description, lab-given, a `source` required). For logs with per-thruster thrust next to the wrench
+(the reference BlueROV2's thrust1..8): each thruster's own time constant, slew limit, dead zone and scale act on its
+own logged thrust, then the allocation turns the thrusts into the wrench. Without the block, today's single lag on
+the whole wrench (`thruster_time_constant_s`, under `calibration_targets: thruster_dynamics:`, #66) is unchanged.
+With every time constant equal and nothing else set, the two are the same (tests/test_actuator_dynamics.py). The
+arena simulator, and so fleet and escort, step the same per-thruster dynamics, and the simulator commands' "Strathe's
+own model" uses them when given the description. Part 0: 8 different time constants were recovered within 1% with
+everything else known, so they are given, not fitted.
+
+Known truth (interior truth with per-thruster dynamics, driven by the reference BlueROV2's logged thrust, 4 recordings,
+19 Feb held out), each fit three ways: left out (today's shared lag fitted), given right, given wrong. Bars
+`cf7505cee643`. **Two seeds, not three:** cut on 24 Nov (the user's decision, before any Part 4 score was seen; seeds 1
+and 2, the first two). "Every seed" is 2 of 2, so a row that passes by luck is about twice as likely as with 3, no
+interval can be given, and the rows describe two truths, not a population: read them as preliminary. Seed 3's data
+and truth are seeded, so it can be added.
+
+| Row | Truth | Wrong | Held-out skill: left out / right / wrong | Hull values off (share of range) | Row |
+|---|---|---|---|---|---|
+| D-tau | 0.08-0.22 s, one per thruster | each doubled | PENDING | PENDING | PENDING |
+| D-slew | 60 N/s, 0.1 s lag | 120 N/s | PENDING | PENDING | PENDING |
+| D-deadzone | 2 N | 4 N | PENDING | PENDING | PENDING |
+| D-worn | thruster 4 at 60% | thruster 1 given as worn | PENDING | PENDING | PENDING |
+
+R-wrench-only (bars `2949d16d7e63`, scored once 23 Nov): pass. The tank without the block, calibrated with main's code
+(bdc07740) and the branch's (0310996): every value the same (largest relative difference 0.0), nothing per-thruster
+in metrics.json or the report, ArenaCore's 400 steps the same within 1e-12.
+
+**Cut from the plan:** no forward/reverse asymmetry or saturation rows (the plan's misspecification rows), no
+real-vehicle row (no bench test of the tank's thrusters exists), 2 seeds.
+
+Decision: stays opt-in and lab-given (it needs per-thruster thrust in the logs and a bench test).
+
 **Part 5: restoring forces** (`dynamics_model.righting_weight`, `hydrostatics: {restoring, source}` in the vehicle
 description; merged ahead of Parts 2 and 4, rebuilt on Part 1 without their code). Part 0 cut it down: a lateral CG
 offset improved DFKI's objective 0.03-0.19% and the tank's not at all, so there's no y offset. The equations are about
