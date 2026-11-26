@@ -2224,7 +2224,8 @@ hurt (#74, #75).
     Velocity errors are identical; pitch 11.2° against 10.9°, yaw 7.2° against 7.2°.
   - So the patched export carries Strathe's model, and the pond's gap was the density setting.
   - **Later (#100 Part 5):** these exports used the old CG − CB conversion, with a righting moment 9.1% (pond) and 6.5%
-    (bay) too strong. Not rerun.
+    (bay) too strong. Re-exported with the fix: 33.3 m (pond) and 17.4 m (bay) after 60 s, and 29.1 m on the pond
+    without the flag, so the conclusions hold.
 - **So:** export with the patch for a model that behaves like Strathe's; `fit-stonefish` when the best over a minute
   matters on a hard mission (pond: 21.6 m).
 - **Tests:** the exact export (values unconverted, the mesh coefficients untouched, attributes written) and the
@@ -2534,6 +2535,8 @@ calibrations, with every option varied. The writeup is `~/strathe_uri_lab_v3/URI
 - **Exports reproduce Strathe's model** when scored in the calibration's own water: Gazebo B0 on the pond 1.75 / 10.7 /
   27.1 m against Strathe's 1.74 / 10.3 / 26.4, with identical velocity errors and pitch 11.0° against 10.9°; Stonefish
   (patched) 1.74 / 6.6 / 30.1 m, pitch 11.2°.
+  - **Later (#100 Part 5):** these used the old CG − CB conversion. Re-exported with the fix: Gazebo 1.74 / 10.3 /
+    26.5 m, Stonefish 1.73 / 6.2 / 29.1 m.
   - The pond's earlier extra pitch drift (about 19°, #80) was `--density-by-date`: in fresh water the bay-calibrated
     vehicle is 2.3% less buoyant in the simulator, and URI almost certainly re-trimmed it.
   - The guides now say to use the flag only when the ballast was the same in both waters.
@@ -4178,9 +4181,10 @@ is. A neutral vehicle's export is unchanged.
   Stonefish without `--buoyancy-part`, or with one that would have to shrink under 5%, keeps its own volume, so W / B
   would be the wrong ratio: the offset goes in as it is, and the notes say what its righting moment comes to.
 - **The report's "CG − CB" rows** show the converted target, and a note says so.
-- **Published numbers that used the old conversion** are left as they were, and weren't rerun: #74's, #75's, #80's and
-  #88's ALPHA RISE exports, and the `--from-strathe` fits among them. Where they carried the net buoyancy, the B0 ones
-  righted too strongly by 9.1% (pond held out, +29.5 N) and 6.5% (bay held out, +21.1 N), not 7.4%: that is a later fit.
+- **Published numbers that used the old conversion** are left as they were: #74's, #75's, #80's and #88's ALPHA RISE
+  exports, and the `--from-strathe` fits among them; #80's and #88's B0 exports are re-exported below. Where they
+  carried the net buoyancy, the B0 ones righted too strongly by 9.1% (pond held out, +29.5 N) and 6.5% (bay held out,
+  +21.1 N), not 7.4%: that is a later fit.
   #74's "every converted value is exact" was true of the offset, not of the moment.
 - **Tests:** `test_hydrostatics.py` and `test_stonefish_export.py`: the exported moment against Strathe's by r x F, both
   modes, sinking, neutral and floating; the golden export files changed by the conversion only.
@@ -4191,8 +4195,41 @@ is. A neutral vehicle's export is unchanged.
     off-diagonal added mass (Xq_dot, Zq_dot), which Stonefish can't carry and the notes say so. Against Strathe's model
     with those two at zero, the pitch rates after 0.2, 0.5 and 1 s are within 1.6% (before, 1.9-9.7%): the too-strong
     righting had been hiding part of that gap.
-  - Not run: real Gazebo (its Linux build needs a VM here), so Gazebo is checked from the values written; and no
-    held-out drift was rescored, in either simulator.
+  - Not run before merging: real Gazebo, so Gazebo was checked from the values written, and the held-out drifts.
+    Both are below.
+
+**Re-exported after merging (25-26 Nov).** #80's and #88's B0 exports were rerun with the code from before (`ee14241`)
+and after (`f617c1a`) the fix. Everything else was as published: URI's scenario, the same calibrations and the same
+replay builds (Gazebo 8.10 built natively, #88's patched Stonefish). Position error after 10 / 30 / 60 s on the unseen
+mission:
+
+| Export | Held out | Before the fix | After it | Strathe's own model |
+|---|---|---|---|---|
+| Gazebo | Pond | 1.75 / 10.7 / 27.1 m | **1.74 / 10.3 / 26.5 m** | 1.74 / 10.3 / 26.4 m |
+| Gazebo | Bay | 1.47 / 9.2 / 31.7 m | **1.47 / 9.1 / 30.7 m** | 1.47 / 9.1 / 30.6 m |
+| Stonefish (patched) | Pond | 1.74 / 6.6 / 30.1 m | 1.73 / 6.2 / 29.1 m | 1.74 / 10.3 / 26.4 m |
+| Stonefish (patched) | Bay | 1.48 / 6.6 / 23.2 m | 1.48 / 6.6 / 23.2 m | 1.47 / 9.1 / 30.6 m |
+| *With `--density-by-date`:* | | | | |
+| Gazebo | Pond | 1.87 / 14.1 / 31.1 m | 1.86 / 13.9 / 30.8 m | 1.74 / 10.3 / 26.4 m |
+| Gazebo | Bay | 1.44 / 6.8 / 18.9 m | 1.44 / 6.7 / 19.0 m | 1.47 / 9.1 / 30.6 m |
+| Stonefish (patched) | Pond | 1.85 / 10.1 / 36.0 m | 1.86 / 9.9 / 33.3 m | 1.74 / 10.3 / 26.4 m |
+| Stonefish (patched) | Bay | 1.44 / 5.6 / 17.6 m | 1.44 / 5.7 / 17.4 m | 1.47 / 9.1 / 30.6 m |
+
+- **Each "before" run reproduces its published number** to the last digit (all six that were published), so the
+  differences are the fix's.
+- **Gazebo, scored in the calibration's own water, now carries Strathe's model.** After 60 s it is 5 cm (pond) and 3 cm
+  (bay) from it, against 63 cm and 1.08 m before. Its roll and pitch errors after 10 s are within 0.1 degrees of
+  Strathe's; before, they were up to 0.2 degrees off.
+- **Stonefish moves less.** The pond is 0.9 m closer after 60 s but still 2.7 m from Strathe's model, and the bay is
+  unchanged. The likely cause is the off-diagonal added mass that Stonefish can't carry: in the free-release check above,
+  it is the gap left in pitch. This wasn't tested here.
+- **With the density flag,** every change is 0.3 m or less except Stonefish on the pond (36.0 to 33.3 m, -7.6%).
+  - The bay exports still beat Strathe's own model after 60 s (17.4 and 19.0 m, against 30.6 m).
+  - The pond's extra pitch (19 degrees, against Strathe's 11 degrees) is unchanged: it is the water density, as #88
+    found, not the conversion.
+- **Velocity errors** change by at most 0.0003 m/s, since the fix moves only the centre of buoyancy.
+- **So #80's and #88's conclusions hold.** Not rerun: #74's drag-converted exports, #75's exports and the
+  `--from-strathe` fits. Their replay builds predate `--features`.
 
 **Cut from the plan:** no y offset, no free-decay or gripper rows.
 
