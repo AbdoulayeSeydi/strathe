@@ -154,6 +154,10 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
         "success": False,
     }
     if fin_info is not None:
+        from run_calibration import FIN_STAGE_FILE, read_stage
+        stage = read_stage(checkpoint, FIN_STAGE_FILE)   # the flight stage started, so this checkpoint is that stage's
+        if stage:   # (a fin fit made before its stage file existed doesn't say which stage this is)
+            fin_info.update(stage, plain=fin_info["plain"] + stage["plain"])
         metrics["fins"] = _jsonable(fin_info)
     if sensor_info is not None:
         metrics["sensor_suite"] = _jsonable(sensor_info)

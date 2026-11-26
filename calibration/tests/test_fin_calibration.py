@@ -497,3 +497,71 @@ def test_flights_split_across_workers_give_the_same_residuals(tmp_path):
         assert np.array_equal(pool(x, [run], spec.vehicle, None, True, None, 20), serial)
     finally:
         pool.close()
+
+
+def _budget_spent(tmp_path):
+    """A fin fit that runs out of budget in both stages, as strathe calibrate runs it: its folder and its checkpoint."""
+    import run_calibration as rc
+    from optimizer import RestartsFailed
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    cfg = _stage_config(tmp_path, nfev=1)
+    cfg.output_dir, cfg.checkpoint_path = str(out), str(out / "checkpoint.yaml")
+    start, free = initial_parameters(SPEC), {"fin_lift_slope_a", "Nr"}   # few values: the stage is what's tested
+    cfg.calibration_config = replace(cfg.calibration_config, horizon_samples=50, n_restarts=1,
+                                     fixed_params={n: float(getattr(start, n)) for n in start.param_names if n not in free},
+                                     on_iteration=rc.make_checkpoint_callback(cfg.checkpoint_path))
+    with pytest.raises(RestartsFailed):
+        run_pipeline(cfg)
+    return out, cfg
+
+
+def _finalize(out, cfg, *more):
+    import finalize_checkpoint
+    assert finalize_checkpoint.main(["--checkpoint", cfg.checkpoint_path, "--data-dir", cfg.data_dir, "--spec", str(TEMPLATE), "--heldout-dates", DATES[1],
+                                     "--torque-reference-offset-m", "0", "0", "0", "--prediction-horizon-samples", "50", *more]) == 0
+    return json.load(open(out / "metrics.json"))
+
+
+def test_a_fit_out_of_budget_in_its_flight_stage_says_it_flew(tmp_path, monkeypatch):
+    """Finished from its checkpoint, it lost the flights: how many, how many at speed, and the line saying the fit went on with them (R-remus-regression, #100)."""
+    import calibration_report as cr
+    from run_calibration import FIN_STAGE_FILE
+    monkeypatch.setattr(fin_fit, "MIN_FLIGHTS_AT_SPEED", 2)   # these short recordings would keep the first stage
+    out, cfg = _budget_spent(tmp_path)
+    stage = json.load(open(out / FIN_STAGE_FILE))
+    assert stage["flights"] >= stage["flights_at_speed"] >= 2 and stage["flight_s"] == fin_fit.FLIGHT_S
+    assert stage["flight_stage"] == {"converged": False, "started": True, "nfev": 1}
+    m = _finalize(out, cfg)
+    assert all(m["fins"][k] == stage[k] for k in ("flights", "flights_at_speed", "flight_s", "flight_stage"))
+    # what fin_fit.setup works out is still there, with the stage's line after it
+    assert m["fins"]["envelope"]["speed_mps"] and m["fins"]["plain"][0].startswith("Trained at") and m["fins"]["plain"][-1:] == stage["plain"]
+    text = "".join(cr.fins_section(m))
+    assert f"went on with {stage['flights']} flights" in text and "whole budget (1 evaluations)" in text
+    # written somewhere else, as --finish does with a current round's checkpoint: the stage is the checkpoint's
+    (tmp_path / "elsewhere").mkdir()
+    assert _finalize(tmp_path / "elsewhere", cfg, "--output-dir", str(tmp_path / "elsewhere"))["fins"]["flights"] == stage["flights"]
+    # interrupted in the stage: its file only says it started
+    json.dump({**stage, "flight_stage": {"converged": False, "started": True}}, open(out / FIN_STAGE_FILE, "w"))
+    text = "".join(cr.fins_section(_finalize(out, cfg)))
+    assert "started but didn't finish" in text and "None" not in text
+
+
+def test_the_stage_file_starts_with_the_stage_and_an_earlier_fits_is_not_believed(tmp_path, monkeypatch):
+    import run_calibration as rc
+    monkeypatch.setattr(fin_fit, "MIN_FLIGHTS_AT_SPEED", 2)
+    seen, real = [], rc.calibrate
+
+    def spy(spec, runs, cc):
+        f = tmp_path / "out" / rc.FIN_STAGE_FILE
+        seen.append(json.load(open(f))["flight_stage"] if f.exists() else None)
+        return real(spec, runs, cc)
+    monkeypatch.setattr(rc, "calibrate", spy)
+    _budget_spent(tmp_path)
+    assert seen[-1] == {"converged": False, "started": True} and set(map(str, seen[:-1])) == {"None"}
+    # the same folder again, this time with too few flights at speed for the stage: the earlier fit's file is gone
+    monkeypatch.setattr(fin_fit, "MIN_FLIGHTS_AT_SPEED", 10 ** 6)
+    out, cfg = _budget_spent(tmp_path)
+    assert not (out / rc.FIN_STAGE_FILE).exists()
+    m = _finalize(out, cfg)
+    assert "flights" not in m["fins"] and "attitude" not in m["objective"]
