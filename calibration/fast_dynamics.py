@@ -270,9 +270,12 @@ class FastCore:
 
 def simulate_velocity_teacher_forced(params: CalibrationParameters, vehicle: VehicleConstants,
                                      n_substeps: int, sub_dt: float, nu0, forces_torques,
-                                     roll_pitch_series, current_body_series=None, control_series=None) -> np.ndarray:
+                                     roll_pitch_series, current_body_series=None, control_series=None,
+                                     hold: str = "sample") -> np.ndarray:
     """dynamics_model.simulate_trajectory's integration loop (teacher-forced
-    roll/pitch, Forward Euler sub-steps), on FastDynamics. Returns (N, 6)."""
+    roll/pitch, Forward Euler sub-steps), on FastDynamics. Returns (N, 6).
+    hold (VehicleConstants.attitude_hold): "sample" holds each sample's roll/pitch across its step (the original loop,
+    unchanged); "linear" interpolates them to each sub-step's start."""
     dyn = FastDynamics(params, vehicle)
     acc = dyn.acceleration_trig
     n = forces_torques.shape[0]
@@ -283,6 +286,8 @@ def simulate_velocity_teacher_forced(params: CalibrationParameters, vehicle: Veh
     RP = roll_pitch_series.tolist()
     CB = None if current_body_series is None else np.asarray(current_body_series, dtype=float).tolist()
     CT = None if control_series is None else np.asarray(control_series, dtype=float).tolist()
+    if hold == "linear":
+        return _teacher_forced_linear(acc, n, out, v, F, RP, CB, CT, n_substeps, sub_dt)
     for k in range(n - 1):
         tau = F[k]
         roll, pitch = RP[k]
@@ -291,6 +296,24 @@ def simulate_velocity_teacher_forced(params: CalibrationParameters, vehicle: Veh
         sr, cr, sp, cp = math.sin(roll), math.cos(roll), math.sin(pitch), math.cos(pitch)
         for _ in range(n_substeps):
             vd = acc(v, tau, sr, cr, sp, cp, cb, ctl)
+            v = [v[0] + vd[0] * sub_dt, v[1] + vd[1] * sub_dt, v[2] + vd[2] * sub_dt,
+                 v[3] + vd[3] * sub_dt, v[4] + vd[4] * sub_dt, v[5] + vd[5] * sub_dt]
+        out[k + 1] = v
+    return out
+
+
+def _teacher_forced_linear(acc, n, out, v, F, RP, CB, CT, n_substeps, sub_dt) -> np.ndarray:
+    """simulate_velocity_teacher_forced with the logged roll/pitch interpolated linearly to each sub-step's start."""
+    for k in range(n - 1):
+        tau = F[k]
+        r0, p0 = RP[k]
+        r1, p1 = RP[k + 1]
+        cb = None if CB is None else CB[k]
+        ctl = None if CT is None else CT[k]
+        for j in range(n_substeps):
+            t = j / n_substeps
+            roll, pitch = r0 + t * (r1 - r0), p0 + t * (p1 - p0)
+            vd = acc(v, tau, math.sin(roll), math.cos(roll), math.sin(pitch), math.cos(pitch), cb, ctl)
             v = [v[0] + vd[0] * sub_dt, v[1] + vd[1] * sub_dt, v[2] + vd[2] * sub_dt,
                  v[3] + vd[3] * sub_dt, v[4] + vd[4] * sub_dt, v[5] + vd[5] * sub_dt]
         out[k + 1] = v

@@ -293,6 +293,9 @@ class CalibrationParameters:
         return _PARAM_ORDER
 
 
+ATTITUDE_HOLDS = ("sample", "linear")   # VehicleConstants.attitude_hold
+
+
 @dataclass
 class VehicleConstants:
     """Truly known/measured quantities — NOT touched by calibration.
@@ -302,12 +305,20 @@ class VehicleConstants:
     mass_kg: float
     actuators: Optional[Actuators] = None  # fin_force.py; None: the logged forces are everything that drives it
     restoring: str = "simplified"   # simplified | exact: the righting moment's weight (righting_weight, #100 Part 5)
+    # How the teacher-forced replay uses the logged roll and pitch between two samples (ATTITUDE_HOLDS). "sample", the
+    # default and every Strathe model before it: each sample's attitude is held until the next. "linear": interpolated
+    # across the step, as a vehicle's attitude changes. The truth's own flight isn't the sample hold's minimum on a fin
+    # vehicle (triage 28 Nov: Strathe's own model, clean logs, 1.46e-4 at the truth vs 9.0e-5 at a fit 4% off its fin
+    # lift; linear 4.8e-8 at the truth).
+    attitude_hold: str = "sample"
 
     def validate(self) -> None:
         if self.mass_kg <= 0:
             raise ValueError(f"mass_kg must be positive, got {self.mass_kg}")
         if self.restoring not in ("simplified", "exact"):
             raise ValueError(f"restoring must be simplified or exact, got {self.restoring!r}")
+        if self.attitude_hold not in ATTITUDE_HOLDS:
+            raise ValueError(f"attitude_hold must be one of {', '.join(ATTITUDE_HOLDS)}, got {self.attitude_hold!r}")
 
 
 def righting_weight(mass_kg: float, net_buoyancy_z: float, restoring: str = "simplified", g: float = 9.81) -> float:
@@ -851,13 +862,15 @@ def simulate_trajectory(
         nu = simulate_velocity_teacher_forced(params, vehicle, n_substeps, sub_dt, trajectory.nu0,
                                               np.asarray(trajectory.forces_torques, dtype=float),
                                               np.asarray(trajectory.roll_pitch_series, dtype=float),
-                                              trajectory.current_body_series, trajectory.control_series)
+                                              trajectory.current_body_series, trajectory.control_series,
+                                              hold=vehicle.attitude_hold)
         n_steps = 0  # skip the reference loop
 
     for k in range(n_steps - 1):
         v = nu[k]
         tau = trajectory.forces_torques[k]
         roll, pitch = trajectory.roll_pitch_series[k]
+        roll1, pitch1 = trajectory.roll_pitch_series[k + 1]
         cb = None if trajectory.current_body_series is None else trajectory.current_body_series[k]
         ctl = None if trajectory.control_series is None else trajectory.control_series[k]
 
@@ -867,8 +880,13 @@ def simulate_trajectory(
         # sub-step's values are recorded for debug_info, matching this
         # function's existing per-external-sample debug granularity.
         damping_force = g_eta = v_dot = None
-        for _ in range(n_substeps):
-            v_dot, damping_force, g_eta = compute_acceleration(params, vehicle, v, tau, roll, pitch, cb, ctl)
+        for j in range(n_substeps):
+            if vehicle.attitude_hold == "linear":   # the attitude at this sub-step's start, between the two samples
+                t = j / n_substeps
+                r_, p_ = roll + t * (roll1 - roll), pitch + t * (pitch1 - pitch)
+            else:
+                r_, p_ = roll, pitch
+            v_dot, damping_force, g_eta = compute_acceleration(params, vehicle, v, tau, r_, p_, cb, ctl)
             v = v + v_dot * sub_dt
 
         nu[k + 1] = v

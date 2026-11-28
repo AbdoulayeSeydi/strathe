@@ -534,6 +534,7 @@ class ReproducibilitySummary:
     vehicle_mass_kg: Optional[float] = None  # the spec's mass, so tools reading the calibration (export-stonefish) have it
     seed: Optional[int] = None  # the starting point's random seed: --seed N repeats this fit exactly (#76)
     vehicle_restoring: str = "simplified"  # the spec's hydrostatics block, for the same tools (#100 Part 5)
+    vehicle_attitude_hold: str = "sample"  # the spec's attitude_hold (dynamics_model.VehicleConstants)
 
 
 @dataclass
@@ -940,6 +941,8 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
             "vehicle_mass_kg": report.reproducibility.vehicle_mass_kg,
             **({"vehicle_restoring": report.reproducibility.vehicle_restoring}
                if report.reproducibility.vehicle_restoring != "simplified" else {}),
+            **({"vehicle_attitude_hold": report.reproducibility.vehicle_attitude_hold}
+               if report.reproducibility.vehicle_attitude_hold != "sample" else {}),
             "seed": report.reproducibility.seed,
             **({"vehicle_type": report.vehicle_type} if report.vehicle_type else {}),
             "parameters": params_dict,
@@ -1293,6 +1296,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         vehicle_mass_kg=float(loaded_spec.vehicle.mass_kg),
         seed=config.calibration_config.seed,
         vehicle_restoring=loaded_spec.vehicle.restoring,
+        vehicle_attitude_hold=loaded_spec.vehicle.attitude_hold,
     )
 
     report = CalibrationReport(
