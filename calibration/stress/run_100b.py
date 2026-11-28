@@ -73,7 +73,9 @@ REMUS = (("CP05MOAS-A6264_R00008", 3), ("CP05MOAS-A6264_R00006", 1))   # (missio
 REMUS_NFEV = 20
 
 SMALL_SEEDS = tuple(range(1, 11))
-LARGE_SEEDS = tuple(range(21, 26))
+# K-large cut from 5 seeds to 3 on the user's word, for time: 21 and 25 were already fitting, 22 is the next;
+# chosen before any K-large score was looked at (PROJECT_STATUS #100 Part 2)
+LARGE_SEEDS = (21, 22, 25)
 FLIGHT_S, EVERY_S, REPORT_S = 30.0, 10.0, (3, 10, 30)
 BOOT = 2000
 REAL = {   # row: (data, spec, held-out date: the #100 final-evaluation date, so the fit trains on the rest)

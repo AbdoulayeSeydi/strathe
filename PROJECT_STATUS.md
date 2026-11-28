@@ -4157,7 +4157,42 @@ recording each, so their intervals resample its flights and say nothing about ot
 wanted the drift ratio's CI under +10%; the committed bar is on the ratio itself (KTH's CI reaches 1.21).
 
 Known truth (upright interior truth that flies its own attitude, logged-attitude fit against flights fit on the same
-data): K-small and K-large **PENDING**.
+data, held out on the final-evaluation recordings), bars `0e1d72970c22` (10 s geodesic ratio <= 0.75 with its CI's
+upper end under 1; velocity skill change CI lower >= -0.01; no more divergences), each scored once on 27 Nov:
+
+| Row | 10 s attitude error, logged -> flights | Geodesic ratio [95% CI] | Velocity skill, logged -> flights (change [95% CI]) | 10 s drift ratio [95% CI] | Diverged | Row |
+|---|---|---|---|---|---|---|
+| K-small (10 seeds x 4 recordings, 570 flights) | 11.2 deg -> 5.5 deg | 0.49 [0.38, 0.73] | 0.901 -> 0.909 (+0.008 [+0.003, +0.014]) | 0.56 [0.45, 0.86] | 0 / 0 | pass |
+| K-large (3 seeds x 12 recordings, 684 flights) | 5.7 -> 4.8 | 0.84 [0.64, 1.09] | 0.846 -> 0.845 (-0.0006 [-0.003, +0.0005]) | 0.86 [0.69, 1.32] | 0 / 0 | **fail** (ratio and CI) |
+
+**What the rows' "recordings" are:** the number of source recordings the dataset takes, before the date split holds
+out 19 Feb. K-small trains on 4 (14 Feb) and is scored on 1 (19 Feb run1); K-large's twelve are all nine 14 Feb
+recordings and three 19 Feb ones, so it trains on 9 and is scored on 4. The two rows are scored on different
+held-out recordings.
+
+**K-large fails, and is a finding:** with nine training recordings the logged-attitude fit already holds the attitude
+to 5.7 deg at 10 s (against 11.2 with four), so flying its own attitude gains less: 16% rather than 51%, and with
+three seeds the interval reaches 1.09, so it can't even show a gain. Velocity is unchanged either way. So the flights
+stage helps most when the data are few, and on known truth it never made velocity worse.
+
+**After the score (27 Nov, a diagnosis, not a row; it looked at the K rows' held-out flights):** the true values,
+flown on the same held-out flights by the same code, hold attitude at 10 s to 0.43 deg (K-small) and 0.45 (K-large),
+against the fits' 5.0 and 3.5: the method leaves most of the error. Nearly all of it is heading: roll and pitch stay
+within 0.1 to 1.9 deg on every seed checked, heading misses by 2 to 27 (the yaw damping 10-16% off). The cause is the
+first stage's objective: replaying the logged roll and pitch, the true values fit the training recordings worse than
+the fit does (small-s7: heave 0.098 against 0.047 m/s, pitch rate 0.244 against 0.112 rad/s), so it settles on wrong
+values; the flights stage adds attitude errors but keeps that replay, and ran out of budget on 3 of 13 seeds (small-s8,
+large-s22, large-s25). On the model's own 10 s flights over the training recordings, the truth scores best on both
+velocity (e.g. 0.040 against 0.091) and heading (0.4 against 9 deg). So #100 Part 2b scores velocity and attitude on
+the model's own flights instead, with new rows on new seeds; these rows stand as they are.
+
+How they ran: every fit at da448f0, scored at c5174fa (main merged in, 551a6cd: Part 5's `restoring` defaults to the
+old `simplified` and these specs don't set it, so the physics is the same). K-small's 20 fits all ran on the Mac.
+K-large's 6 all ran on the user's PC (Windows 10, i9-9900K, the Mac's Python 3.13.5 and package versions; the BLAS
+and CPU differ: OpenBLAS on x86 against Accelerate on arm64), both modes of each seed on the same machine. Seeds 21's
+and 25's logged fits had started on the Mac; those partial fits were abandoned and the fits restarted from zero on the
+PC. The PC lost power twice on 26 Nov (Windows then restarted it to finish installing), and its running fits were
+restarted from zero each time; a fit can't resume, so no result mixes two runs.
 
 **R-remus-regression: fails, and is a finding, not a regression** (bars `1c389995d991`). Main's code (bdc07740) and the
 branch's (da448f0) on OOI's REMUS 600 (3 recordings of R00008, 24 Apr 2018 of R00006 held out; 20 evaluations, seed 7,
@@ -4170,7 +4205,8 @@ main). Main's side ran under an orchestrator that was stopped, so its exit was r
 cut from 5 seeds to 3 on 23 Nov: 21, 22 and 25, kept because 21 and 25 had started and 22 was next); the fin flight
 code reused in place rather than moved into flight_fit.py.
 
-Decision: stays opt-in (two of four real vehicles fail the velocity bar).
+Decision: stays opt-in (two of four real vehicles fail the velocity bar, and on known truth it gains little attitude
+with nine training recordings: K-large fails).
 
 **Part 4: per-thruster actuator dynamics** (`calibration/actuator_dynamics.py`; a top-level `thruster_dynamics:` block
 in the vehicle description, lab-given, a `source` required). For logs with per-thruster thrust next to the wrench
