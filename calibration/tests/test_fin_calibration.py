@@ -533,6 +533,7 @@ def test_a_fit_out_of_budget_in_its_flight_stage_says_it_flew(tmp_path, monkeypa
     assert stage["flights"] >= stage["flights_at_speed"] >= 2 and stage["flight_s"] == fin_fit.FLIGHT_S
     assert stage["flight_stage"] == {"converged": False, "started": True, "nfev": 1}
     m = _finalize(out, cfg)
+    assert m["objective"]["attitude"] == "flights"
     assert all(m["fins"][k] == stage[k] for k in ("flights", "flights_at_speed", "flight_s", "flight_stage"))
     # what fin_fit.setup works out is still there, with the stage's line after it
     assert m["fins"]["envelope"]["speed_mps"] and m["fins"]["plain"][0].startswith("Trained at") and m["fins"]["plain"][-1:] == stage["plain"]

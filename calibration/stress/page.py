@@ -287,7 +287,7 @@ def all_rows(feature: str, rows: list) -> str:
 
 
 def render() -> str:
-    feats = {f: report._latest(load_rows(f)) for f in ("93", "94", "95", "96", "97", "98", "100a", "100e")}
+    feats = {f: report._latest(load_rows(f)) for f in ("93", "94", "95", "96", "97", "98", "100a", "100b", "100e")}
     rows95 = {r["row"]: r for r in feats["95"]}
     try:
         import run_95
@@ -303,6 +303,7 @@ def render() -> str:
                     ("97", "Fin-steered vehicles: fin force worked out in the physics, every simulator, the full mass matrix."),
                     ("98", "A position or depth sensor that reports late by 0.1 to 0.5 s: found from every recording together, and taken off."),
                     ("100a", "Each calibrated value with a 95% interval and a plain label, and lab-measured values given with their source."),
+                    ("100b", "A hover vehicle fitted on its own attitude as well as the logged one: does it fly its attitude better?"),
                     ("100e", "Every restoring-force sign checked by hand, one formula everywhere, and the exact righting moment as an option.")):
         rows = feats[f]
         ok = sum(_status(r, f)[0] in ("pass", "wrong", "old") for r in rows)
@@ -400,7 +401,7 @@ footer {{ color: var(--muted); font-size: .82rem; border-top: 1px solid var(--ru
 <section id="rows"><p class="eyebrow">Every row</p><h2>The stress tests, row by row</h2>
 <p class="muted">The last result of each row; a row re-run after a fix replaces the earlier one. Rows kept on record
 from before a fix say which row shows it.</p>
-{"".join(f'<h3>#{f}. {E(report.TITLES[f])}</h3>' + all_rows(f, feats[f]) for f in ("100e", "100a", "98", "97", "96", "95", "93", "94"))}
+{"".join(f'<h3>#{f}. {E(report.TITLES[f])}</h3>' + all_rows(f, feats[f]) for f in ("100e", "100b", "100a", "98", "97", "96", "95", "93", "94"))}
 </section>
 <footer>Written by <code>calibration/stress/page.py</code> from <code>stress/results_93.csv</code>, <code>_94</code> and
 <code>_95</code>, <code>_96</code>, <code>_97</code>; the same rows as <code>STRESS_TEST_93_95.md</code>. Details: PROJECT_STATUS.md #93–#97.</footer>

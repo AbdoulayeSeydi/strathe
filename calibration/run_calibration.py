@@ -108,6 +108,7 @@ class PipelineConfig:
         # measured in free-decay tank tests, held fixed instead of fitted from the mission logs
     checkpoint_path: Optional[str] = None  # where a retried fit's record is noted, for a not-converged finish (#93)
     fin_flights: bool = True                # a fin vehicle's second stage (fin_fit.py); False only keeps unit tests quick
+    attitude: str = "logged"                # logged | flights: a vehicle without fins also fits on its own flights (#100)
     # the sensor suite (PROJECT_STATUS.md #96, SENSORS.md): which sensors to fit to (objective.DatasetConfig.sensors),
     # the accelerometer as a channel, how many times to re-estimate the windows' starting velocities with the fitted
     # values and refit, and the state smoother's process noise (None: chosen from the data)
@@ -289,37 +290,14 @@ def fin_flight_stage(config, loaded_spec, train_runs, first, fin_info: dict, sto
     logger.info("Fins: fitting on, with %d flights of %.0f s scored as well", count, fin_fit.FLIGHT_S)
     line = f"After fitting short windows, the fit went on with {count} flights of {fin_fit.FLIGHT_S:.0f} s, where the model flies itself."
     fin_info["plain"].append(line)
-    # only what this stage adds: the rest of fin_info is fin_fit.setup's, which finalize_checkpoint works out again.
-    # Written as the stage starts: if it runs out of budget too, the fit is finished from its checkpoint, which then
-    # says it got here
+    # only what this stage adds: the rest of fin_info is fin_fit.setup's, which finalize_checkpoint works out again
     stage = {**{k: fin_info[k] for k in ("flights", "flights_at_speed", "flight_s")}, "plain": [line]}
-    cc = config.calibration_config
-    start = first.parameters.to_vector() if first is not None else min(stopped.restarts, key=lambda r: r.cost).x
-    # costs of the two stages can't be compared, so this stage's checkpoint starts afresh
-    second = _replace(cc, x0_override=start, n_restarts=1, initialization_strategy="fixed",
-                      max_nfev=min(cc.max_nfev, fin_fit.FLIGHT_MAX_NFEV) if cc.max_nfev else fin_fit.FLIGHT_MAX_NFEV,
-                      on_iteration=make_checkpoint_callback(config.checkpoint_path) if cc.on_iteration and config.checkpoint_path else cc.on_iteration)
-    _write_stage(config, FIN_STAGE_FILE, stage)
-    try:
-        result = calibrate_parallel(loaded_spec, train_runs, second, max_workers=config.max_workers) if config.parallel else calibrate(loaded_spec, train_runs, second)
-        fin_info["flight_stage"] = {"converged": True, "nfev": int(result.n_iterations)}
-        _write_stage(config, FIN_STAGE_FILE, stage, **fin_info["flight_stage"])
-        return result
-    except RestartsFailed as e:
-        fin_info["flight_stage"] = {"converged": False, "nfev": int(e.restarts[0].nfev)}
-        _write_stage(config, FIN_STAGE_FILE, stage, **fin_info["flight_stage"])
-        if first is None:      # neither stage converged: finished from the checkpoint, as any fit out of budget is
-            raise
-        # it starts from a converged fit and its budget is deliberately short, so stopping there is how it usually ends, not a failed fit
-        logger.info("Fins: the flight stage used its %d-step budget; keeping where it got to", second.max_nfev)
-        best = min(e.restarts, key=lambda r: r.cost)
-        return result_from_restarts([_replace(best, success=True)], second, train_runs, loaded_spec.vehicle, 0.0)
-    finally:
-        fin_fit.clear_flights(train_runs)
+    return _flight_fit(config, loaded_spec, train_runs, first, fin_info, stopped, "Fins", FIN_STAGE_FILE, stage)
 
 
-FIN_STAGE_FILE = "fin_flights.json"   # written next to the checkpoint when the flight stage starts, for
-STAGE_FILES = (FIN_STAGE_FILE,)       # finalize_checkpoint: the checkpoint itself doesn't say its stage
+FIN_STAGE_FILE = "fin_flights.json"             # written next to the checkpoint when a flight stage starts, for
+ATTITUDE_STAGE_FILE = "attitude_flights.json"   # finalize_checkpoint: the checkpoint itself doesn't say its stage
+STAGE_FILES = (FIN_STAGE_FILE, ATTITUDE_STAGE_FILE)
 
 
 def _stage_dir(config) -> Path:
@@ -351,6 +329,60 @@ def read_stage(checkpoint: str, name: str) -> Optional[dict]:
         return json.loads(Path(checkpoint).with_name(name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _flight_fit(config, loaded_spec, train_runs, first, info: dict, stopped, who: str, stage_file: str, stage: dict):
+    """The second fit, with the flights plan_flights put on train_runs scored as well: on from the first stage's values,
+    one start, at most fin_fit.FLIGHT_MAX_NFEV evaluations. Records info["flight_stage"] and clears the flights. stage
+    goes to stage_file as it starts: if it runs out of budget too, the fit is finished from its checkpoint, which then
+    says it got here."""
+    import fin_fit
+    from dataclasses import replace as _replace
+    cc = config.calibration_config
+    start = first.parameters.to_vector() if first is not None else min(stopped.restarts, key=lambda r: r.cost).x
+    # costs of the two stages can't be compared, so this stage's checkpoint starts afresh
+    second = _replace(cc, x0_override=start, n_restarts=1, initialization_strategy="fixed",
+                      max_nfev=min(cc.max_nfev, fin_fit.FLIGHT_MAX_NFEV) if cc.max_nfev else fin_fit.FLIGHT_MAX_NFEV,
+                      on_iteration=make_checkpoint_callback(config.checkpoint_path) if cc.on_iteration and config.checkpoint_path else cc.on_iteration)
+    _write_stage(config, stage_file, stage)
+    try:
+        result = calibrate_parallel(loaded_spec, train_runs, second, max_workers=config.max_workers) if config.parallel else calibrate(loaded_spec, train_runs, second)
+        info["flight_stage"] = {"converged": True, "nfev": int(result.n_iterations)}
+        _write_stage(config, stage_file, stage, **info["flight_stage"])
+        return result
+    except RestartsFailed as e:
+        info["flight_stage"] = {"converged": False, "nfev": int(e.restarts[0].nfev)}
+        _write_stage(config, stage_file, stage, **info["flight_stage"])
+        if first is None:      # neither stage converged: finished from the checkpoint, as any fit out of budget is
+            raise
+        # it starts from a converged fit and its budget is deliberately short, so stopping there is how it usually ends, not a failed fit
+        logger.info("%s: the flight stage used its %d-step budget; keeping where it got to", who, second.max_nfev)
+        best = min(e.restarts, key=lambda r: r.cost)
+        return result_from_restarts([_replace(best, success=True)], second, train_runs, loaded_spec.vehicle, 0.0)
+    finally:
+        fin_fit.clear_flights(train_runs)
+
+
+def attitude_flight_stage(config, loaded_spec, train_runs, first, stopped=None):
+    """`--attitude flights` for a vehicle without fins (#100 Part 2): after the usual fit, which replays the logged
+    roll and pitch, a second stage with the model's own flights scored as well, as a fin vehicle's is (fin_fit.py:
+    FLIGHT_S flights scored every FLIGHT_SAMPLE_S on roll, pitch and heading, each in units of what holding the
+    starting attitude gets wrong). first: the first stage's result, or None with stopped, its RestartsFailed: it goes
+    on from where that stopped, as a fin vehicle's does. Returns (result, info)."""
+    import fin_fit
+    count = fin_fit.plan_flights(train_runs)
+    info = {"flights": count, "flight_s": fin_fit.FLIGHT_S, "plain": []}
+    if not count:
+        logger.warning("Attitude: these recordings are too short to fly %.0f s, so the fit kept the logged attitude", fin_fit.FLIGHT_S)
+        info["plain"].append(f"These recordings are too short to fly {fin_fit.FLIGHT_S:.0f} s, so the fit kept the logged attitude only.")
+        if first is None:
+            raise stopped
+        return first, info
+    logger.info("Attitude: fitting on, with %d flights of %.0f s on the model's own attitude scored as well", count, fin_fit.FLIGHT_S)
+    info["plain"].append(f"After fitting on the logged attitude, the fit went on with {count} flights of {fin_fit.FLIGHT_S:.0f} s, "
+                         f"where the model flies its own attitude.")
+    return _flight_fit(config, loaded_spec, train_runs, first, info, stopped, "Attitude", ATTITUDE_STAGE_FILE,
+                       dict(info)), info
 
 
 def fit_with_retry(loaded_spec, train_runs, cc: CalibrationConfig, default_params, vehicle,
@@ -556,6 +588,8 @@ class CalibrationReport:
     objective_held_parameters: Optional[dict] = None
     objective_drag: Optional[dict] = None
     objective_priors: Optional[dict] = None   # prior_stage's info: the measured values used, the noise they weigh against
+    objective_attitude: str = "logged"        # "flights": the fit scored the model's own attitude too (fins, or --attitude)
+    attitude_flights: Optional[dict] = None   # attitude_flight_stage's info (#100 Part 2)
     objective_free_decay: Optional[dict] = None
     objective_sampling_rate_hz: float = 10.0
     objective_current_by_file: Optional[tuple] = None
@@ -990,6 +1024,7 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
                       "held_parameters": report.objective_held_parameters,
                       "drag": report.objective_drag,
                       "priors": report.objective_priors,
+                      "attitude": report.objective_attitude,
                       "free_decay": report.objective_free_decay,
                       "sampling_rate_hz": report.objective_sampling_rate_hz,
                       "current_by_file": (None if not report.objective_current_by_file else
@@ -1004,6 +1039,8 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
     }
     if report.fins is not None:
         metrics["fins"] = _jsonable(report.fins)
+    if report.attitude_flights is not None:
+        metrics["attitude_flights"] = report.attitude_flights
     if report.sensor_suite is not None:
         metrics["sensor_suite"] = _jsonable(report.sensor_suite)
         # what validation, finishing a checkpoint and the report reload the logs with
@@ -1191,9 +1228,9 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
             cal_result, auto_restart = fit_with_retry(loaded_spec, train_runs, config.calibration_config,
                                                       default_params, vehicle, config.checkpoint_path)
     except RestartsFailed as e:
-        if fin_info is None:
+        if fin_info is None and config.attitude != "flights":
             raise
-        cal_result, stopped = None, e
+        cal_result, stopped = None, e   # a flight stage goes on from where it stopped
     if sensor_info is not None and config.anchor_rounds > 1 and cal_result is not None:
         cal_result = sensor_anchor_rounds(config, loaded_spec, train_runs, heldout_runs, cal_result, vehicle,
                                           sensor_info)
@@ -1201,8 +1238,11 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         cal_result = fin_flight_stage(config, loaded_spec, train_runs, cal_result, fin_info, stopped) if config.fin_flights else cal_result
         if cal_result is None:
             raise stopped
+    attitude_info = None
+    if fin_info is None and config.attitude == "flights":
+        cal_result, attitude_info = attitude_flight_stage(config, loaded_spec, train_runs, cal_result, stopped)
     cal_result, prior_info = prior_stage(config, loaded_spec, train_runs, cal_result,
-                                         flights=bool(fin_info and fin_info.get("flight_stage")))
+                                         flights=bool((fin_info or attitude_info or {}).get("flight_stage")))
     calibration_s = time.monotonic() - t_cal
     logger.info("Calibration converged: %s (%d/%d restarts), cost=%.6g (%.2fs)",
                 cal_result.converged, cal_result.stability["n_converged"],
@@ -1321,6 +1361,9 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         objective_held_parameters=config.calibration_config.fixed_params,
         objective_drag=drag_info,
         objective_priors=_jsonable(prior_info) if prior_info else None,
+        objective_attitude=("flights" if (attitude_info and attitude_info.get("flight_stage")) or
+                            (fin_info and fin_info.get("flight_stage")) else "logged"),
+        attitude_flights=_jsonable(attitude_info) if attitude_info else None,
         objective_free_decay=free_decay_info,
         objective_sampling_rate_hz=config.sampling_rate_hz,
         objective_current_by_file=config.current_by_file,
@@ -1470,6 +1513,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
                         help="published drag values for --drag (drag_reference.REFERENCES)")
     parser.add_argument("--drag-prior-weight", type=float, default=0.1,
                         help="with --drag prior: weight of the pull toward the published values")
+    parser.add_argument("--attitude", choices=["logged", "flights"], default="logged",
+                        help="logged (default): replay the logged roll and pitch. flights: then fit on as well with "
+                             "10 s flights on the model's own attitude, as a fin vehicle's second stage does "
+                             "(PROJECT_STATUS.md #100). A fin vehicle always flies")
     parser.add_argument("--free-decay", default=None,
                         help="free_decay.yaml from free_decay.py (`strathe free-decay`): hold the roll/pitch damping "
                              "and righting arm measured in free-decay tank tests instead of fitting them")
@@ -1689,7 +1736,7 @@ def main() -> None:
         axis_scaling=args.axis_scaling,
         exclude_axes=tuple(args.exclude_axes),
         drag=args.drag, drag_reference=args.drag_reference, drag_prior_weight=args.drag_prior_weight,
-        free_decay=args.free_decay,
+        free_decay=args.free_decay, attitude=args.attitude,
         torque_reference_offset_m=(None if args.torque_reference_offset_m is None
                                    else tuple(args.torque_reference_offset_m)),
         current_world_mps=None if args.current_world_mps is None else tuple(args.current_world_mps),

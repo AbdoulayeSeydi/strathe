@@ -53,7 +53,7 @@ def test_the_results_page_lists_every_row():
     import page
     from common import load_rows
     text = page.render()
-    for feature in ("93", "94", "95", "96", "97", "98", "100a", "100e"):
+    for feature in ("93", "94", "95", "96", "97", "98", "100a", "100b", "100e"):
         missing = [r["row"] for r in load_rows(feature) if f"<code>{page.E(r['row'])}</code>" not in text]
         assert not missing, f"#{feature} rows missing from the page: {missing[:5]}"
 
@@ -133,6 +133,6 @@ def test_100as_failing_rows_are_written_down():
     """A failure is a finding (#100 Part 1): every failing row is in LIMITS, with what it means for a lab."""
     from common import load_rows
     limits = open(os.path.join(os.path.dirname(HERE), "..", "LIMITS.md"), encoding="utf-8").read()
-    rows = {r["row"]: r for f in ("100a", "100e") for r in load_rows(f)}
+    rows = {r["row"]: r for f in ("100a", "100b", "100e") for r in load_rows(f)}
     missing = [k for k, r in rows.items() if r["passed"] != "pass" and k not in limits]
     assert not missing, f"failing rows with no LIMITS.md entry: {missing}"

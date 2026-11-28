@@ -714,6 +714,8 @@ def cmd_calibrate(args, runner=None) -> int:
             argv += ["--resume-from-checkpoint", warm]
         if args.drag != "free":
             argv += ["--drag", args.drag]
+        if getattr(args, "attitude", "logged") != "logged":
+            argv += ["--attitude", args.attitude]
         return argv
 
     if args.estimate_current:
@@ -1567,6 +1569,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--drag", choices=["free", "prior"], default="free",
                    help="advanced, when the report says linear and quadratic drag can't be told apart: prior pulls "
                         "every drag term gently toward published BlueROV2 values (calibration/drag_reference.py)")
+    c.add_argument("--attitude", choices=["logged", "flights"], default="logged",
+                   help="flights: after the usual fit on the logged roll and pitch, fit on with 10 s flights on the "
+                        "model's own attitude (a fin vehicle always does). Opt-in until its proof passes (#100)")
     c.add_argument("--free-decay", metavar="FREE_DECAY_YAML",
                    help="hold the roll/pitch damping and righting measured in free-decay tank tests (the "
                         "free_decay.yaml `strathe free-decay` writes) instead of fitting them from these logs")

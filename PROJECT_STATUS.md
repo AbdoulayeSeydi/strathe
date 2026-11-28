@@ -4138,6 +4138,76 @@ deleted its folder and refit it from scratch (22 Nov, about 14 h of fitting lost
 first fit's log was overwritten). The refit is the one used. The known-truth identifiability reports (labels) were
 computed on 22 Nov, before the last fits ended, against the plan's order; no row was scored and no bar changed.
 
+**Part 2: hover vehicles fit on their own attitude** (`strathe calibrate --attitude flights`, opt-in;
+`fast_dynamics.simulate_own_attitude` is now the one own-attitude simulator for the fit, validation and fit-sim).
+
+Real vehicles, held out on their #100 final-evaluation dates, both fits flying their own attitude (30 s flights every
+10 s, scored at 10 s), bars `0e1d72970c22`, scored once on 21 Nov:
+
+| Vehicle | 10 s attitude error, logged -> flights (geodesic, heading included) | Velocity skill change [95% CI] (bar: CI lower >= -0.01) | 10 s drift ratio (bar 1.10) | Row |
+|---|---|---|---|---|
+| DFKI (8 recordings, 81 flights) | 113 deg -> 33 deg | +1.93 [+1.75, +2.06] | 0.37 | pass |
+| KTH (1, 119) | 110 -> 93 | +0.086 [+0.075, +0.097] | 1.098 [0.97, 1.21] | pass, narrowly |
+| Tank (3, 151) | 52 -> 47 | -0.013 [-0.092, +0.014] | 0.99 | **fail** (CI) |
+| URI (1, 108) | 21 -> 16 | -0.052 [-0.081, -0.025] | 0.97 | **fail** |
+
+Attitude improved on all four and no flight diverged either way, but 16 to 93 degrees after 10 s is still far from
+useful. KTH and URI have one held-out
+recording each, so their intervals resample its flights and say nothing about other recordings. The plan
+wanted the drift ratio's CI under +10%; the committed bar is on the ratio itself (KTH's CI reaches 1.21).
+
+Known truth (upright interior truth that flies its own attitude, logged-attitude fit against flights fit on the same
+data, held out on the final-evaluation recordings), bars `0e1d72970c22` (10 s geodesic ratio <= 0.75 with its CI's
+upper end under 1; velocity skill change CI lower >= -0.01; no more divergences), each scored once on 27 Nov:
+
+| Row | 10 s attitude error, logged -> flights | Geodesic ratio [95% CI] | Velocity skill, logged -> flights (change [95% CI]) | 10 s drift ratio [95% CI] | Diverged | Row |
+|---|---|---|---|---|---|---|
+| K-small (10 seeds x 4 recordings, 570 flights) | 11.2 deg -> 5.5 deg | 0.49 [0.38, 0.73] | 0.901 -> 0.909 (+0.008 [+0.003, +0.014]) | 0.56 [0.45, 0.86] | 0 / 0 | pass |
+| K-large (3 seeds x 12 recordings, 684 flights) | 5.7 -> 4.8 | 0.84 [0.64, 1.09] | 0.846 -> 0.845 (-0.0006 [-0.003, +0.0005]) | 0.86 [0.69, 1.32] | 0 / 0 | **fail** (ratio and CI) |
+
+**What the rows' "recordings" are:** the number of source recordings the dataset takes, before the date split holds
+out 19 Feb. K-small trains on 4 (14 Feb) and is scored on 1 (19 Feb run1); K-large's twelve are all nine 14 Feb
+recordings and three 19 Feb ones, so it trains on 9 and is scored on 4. The two rows are scored on different
+held-out recordings.
+
+**K-large fails, and is a finding:** with nine training recordings the logged-attitude fit already holds the attitude
+to 5.7 deg at 10 s (against 11.2 with four), so flying its own attitude gains less: 16% rather than 51%, and with
+three seeds the interval reaches 1.09, so it can't even show a gain. Velocity is unchanged either way. So the flights
+stage helps most when the data are few, and on known truth it never made velocity worse.
+
+**After the score (27 Nov, a diagnosis, not a row; it looked at the K rows' held-out flights):** the true values,
+flown on the same held-out flights by the same code, hold attitude at 10 s to 0.43 deg (K-small) and 0.45 (K-large),
+against the fits' 5.0 and 3.5: the method leaves most of the error. Nearly all of it is heading: roll and pitch stay
+within 0.1 to 1.9 deg on every seed checked, heading misses by 2 to 27 (the yaw damping 10-16% off). The cause is the
+first stage's objective: replaying the logged roll and pitch, the true values fit the training recordings worse than
+the fit does (small-s7: heave 0.098 against 0.047 m/s, pitch rate 0.244 against 0.112 rad/s), so it settles on wrong
+values; the flights stage adds attitude errors but keeps that replay, and ran out of budget on 3 of 13 seeds (small-s8,
+large-s22, large-s25). On the model's own 10 s flights over the training recordings, the truth scores best on both
+velocity (e.g. 0.040 against 0.091) and heading (0.4 against 9 deg). So #100 Part 2b scores velocity and attitude on
+the model's own flights instead, with new rows on new seeds; these rows stand as they are.
+
+How they ran: every fit at da448f0, scored at c5174fa (main merged in, 551a6cd: Part 5's `restoring` defaults to the
+old `simplified` and these specs don't set it, so the physics is the same). K-small's 20 fits all ran on the Mac.
+K-large's 6 all ran on the user's PC (Windows 10, i9-9900K, the Mac's Python 3.13.5 and package versions; the BLAS
+and CPU differ: OpenBLAS on x86 against Accelerate on arm64), both modes of each seed on the same machine. Seeds 21's
+and 25's logged fits had started on the Mac; those partial fits were abandoned and the fits restarted from zero on the
+PC. The PC lost power twice on 26 Nov (Windows then restarted it to finish installing), and its running fits were
+restarted from zero each time; a fit can't resume, so no result mixes two runs.
+
+**R-remus-regression: fails, and is a finding, not a regression** (bars `1c389995d991`). Main's code (bdc07740) and the
+branch's (da448f0) on OOI's REMUS 600 (3 recordings of R00008, 24 Apr 2018 of R00006 held out; 20 evaluations, seed 7,
+one worker) gave identical values (largest relative difference 0.0) and identical 30 s fin errors (heading 23.70,
+pitch 3.17 deg, depth 1.11 m). The row fails its third condition, that metrics.json records the fin flight stage: both
+fits ran out of budget in that stage and were finished from their checkpoint, which doesn't record it (the same on
+main). Main's side ran under an orchestrator that was stopped, so its exit was read from its outputs (recorded).
+
+**Cut from the plan:** known truth 10 seeds x 4 recordings and 3 x 12 (plan: 10 x 16; the twelve-recording set was
+cut from 5 seeds to 3 on 23 Nov: 21, 22 and 25, kept because 21 and 25 had started and 22 was next); the fin flight
+code reused in place rather than moved into flight_fit.py.
+
+Decision: stays opt-in (two of four real vehicles fail the velocity bar, and on known truth it gains little attitude
+with nine training recordings: K-large fails).
+
 **Part 5: restoring forces** (`dynamics_model.righting_weight`, `hydrostatics: {restoring, source}` in the vehicle
 description; merged ahead of Parts 2 and 4, rebuilt on Part 1 without their code). Part 0 cut it down: a lateral CG
 offset improved DFKI's objective 0.03-0.19% and the tank's not at all, so there's no y offset. The equations are about
