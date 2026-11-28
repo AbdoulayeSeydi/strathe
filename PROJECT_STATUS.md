@@ -4157,7 +4157,26 @@ recording each, so their intervals resample its flights and say nothing about ot
 wanted the drift ratio's CI under +10%; the committed bar is on the ratio itself (KTH's CI reaches 1.21).
 
 Known truth (upright interior truth that flies its own attitude, logged-attitude fit against flights fit on the same
-data): K-small and K-large **PENDING**.
+data, held out on the final-evaluation recordings), bars `0e1d72970c22` (10 s geodesic ratio <= 0.75 with its CI's
+upper end under 1; velocity skill change CI lower >= -0.01; no more divergences), each scored once on 27 Nov:
+
+| Row | 10 s attitude error, logged -> flights | Geodesic ratio [95% CI] | Velocity skill, logged -> flights (change [95% CI]) | 10 s drift ratio [95% CI] | Diverged | Row |
+|---|---|---|---|---|---|---|
+| K-small (10 seeds x 4 recordings, 570 flights) | 11.2 deg -> 5.5 deg | 0.49 [0.38, 0.73] | 0.901 -> 0.909 (+0.008 [+0.003, +0.014]) | 0.56 [0.45, 0.86] | 0 / 0 | pass |
+| K-large (3 seeds x 12 recordings, 684 flights) | 5.7 -> 4.8 | 0.84 [0.64, 1.09] | 0.846 -> 0.845 (-0.0006 [-0.003, +0.0005]) | 0.86 [0.69, 1.32] | 0 / 0 | **fail** (ratio and CI) |
+
+**K-large fails, and is a finding:** with twelve recordings the logged-attitude fit already holds the attitude to
+5.7 deg at 10 s (half of four recordings' 11.2), so flying its own attitude gains less: 16% rather than 51%, and with
+three seeds the interval reaches 1.09, so it can't even show a gain. Velocity is unchanged either way. So the flights
+stage helps most when the data are few, and on known truth it never made velocity worse.
+
+How they ran: every fit at da448f0, scored at c5174fa (main merged in, 551a6cd: Part 5's `restoring` defaults to the
+old `simplified` and these specs don't set it, so the physics is the same). K-small's 20 fits all ran on the Mac.
+K-large's 6 all ran on the user's PC (Windows 10, i9-9900K, the Mac's Python 3.13.5 and package versions; the BLAS
+and CPU differ: OpenBLAS on x86 against Accelerate on arm64), both modes of each seed on the same machine. Seeds 21's
+and 25's logged fits had started on the Mac; those partial fits were abandoned and the fits restarted from zero on the
+PC. The PC lost power twice on 26 Nov (Windows then restarted it to finish installing), and its running fits were
+restarted from zero each time; a fit can't resume, so no result mixes two runs.
 
 **R-remus-regression: fails, and is a finding, not a regression** (bars `1c389995d991`). Main's code (bdc07740) and the
 branch's (da448f0) on OOI's REMUS 600 (3 recordings of R00008, 24 Apr 2018 of R00006 held out; 20 evaluations, seed 7,
@@ -4170,7 +4189,8 @@ main). Main's side ran under an orchestrator that was stopped, so its exit was r
 cut from 5 seeds to 3 on 23 Nov: 21, 22 and 25, kept because 21 and 25 had started and 22 was next); the fin flight
 code reused in place rather than moved into flight_fit.py.
 
-Decision: stays opt-in (two of four real vehicles fail the velocity bar).
+Decision: stays opt-in (two of four real vehicles fail the velocity bar, and on known truth it gains little attitude
+with twelve recordings: K-large fails).
 
 **Part 5: restoring forces** (`dynamics_model.righting_weight`, `hydrostatics: {restoring, source}` in the vehicle
 description; merged ahead of Parts 2 and 4, rebuilt on Part 1 without their code). Part 0 cut it down: a lateral CG

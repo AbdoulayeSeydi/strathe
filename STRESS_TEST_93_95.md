@@ -1,6 +1,6 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-25 16:24. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-27 21:03. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
@@ -35,8 +35,15 @@ Written by `calibration/stress/report.py` on 2026-11-25 16:24. Every variable ea
 
 ## #100b. Hover vehicles fit on their own attitude
 
-**2 of 5 rows pass** (21 variables found in the code, each with a row).
+**3 of 7 rows pass** (21 variables found in the code, each with a row).
 
+
+### Known truth that flies its own attitude: fitted on the logged attitude and on its own flights
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| K-small | attitude = flights vs logged | 10 seeds x 4 recordings, own-attitude truth | upright interior known truth, final-evaluation recordings | ✅ | {"bars": "0e1d72970c22", "flights": 570, "geodesic_10s_median_deg": [11.151752384749258, 5.470593512283937], "geodesic_ratio": 0.49055909094299177, "geodesic_ra... | 2 min |
+| K-large | attitude = flights vs logged | 3 seeds x 12 recordings, own-attitude truth | upright interior known truth, final-evaluation recordings | ❌ | {"bars": "0e1d72970c22", "flights": 684, "geodesic_10s_median_deg": [5.672790406536482, 4.790954181486604], "geodesic_ratio": 0.8445498314138699, "geodesic_rati... | 2 min |
 
 ### Real vehicles, held out: the same two fits, flown on their own attitude
 
