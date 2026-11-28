@@ -1,6 +1,6 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-28 01:08. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-28 01:09. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
@@ -57,8 +57,17 @@ Written by `calibration/stress/report.py` on 2026-11-28 01:08. Every variable ea
 
 ## #100d. Each thruster's own dynamics: lag, slew limit, dead zone, a worn thruster
 
-**1 of 1 rows pass** (13 variables found in the code, each with a row).
+**5 of 5 rows pass** (13 variables found in the code, each with a row).
 
+
+### Known truth with per-thruster dynamics: left out, given right, given wrong
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| D-tau | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.7777, "skill": [0.8801, 0.7639, 0.854, 0.638, 0.8222, 0.7082], "hull_error_median": 0.02... | 0 min |
+| D-slew | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.7647, "skill": [0.8522, 0.7747, 0.8454, 0.6583, 0.7906, 0.6673], "hull_error_median": 0.... | 0 min |
+| D-deadzone | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.8681, "skill": [0.9262, 0.8539, 0.9136, 0.7569, 0.8665, 0.8913], "hull_error_median": 0.... | 0 min |
+| D-worn | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.6575, "skill": [0.7891, 0.5743, 0.8066, 0.6888, 0.6819, 0.4044], "hull_error_median": 0.... | 0 min |
 
 ### Other rows (R)
 

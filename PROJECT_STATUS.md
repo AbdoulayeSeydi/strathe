@@ -4227,10 +4227,20 @@ and truth are seeded, so it can be added.
 
 | Row | Truth | Wrong | Held-out skill: left out / right / wrong | Hull values off (share of range) | Row |
 |---|---|---|---|---|---|
-| D-tau | 0.08-0.22 s, one per thruster | each doubled | PENDING | PENDING | PENDING |
-| D-slew | 60 N/s, 0.1 s lag | 120 N/s | PENDING | PENDING | PENDING |
-| D-deadzone | 2 N | 4 N | PENDING | PENDING | PENDING |
-| D-worn | thruster 4 at 60% | thruster 1 given as worn | PENDING | PENDING | PENDING |
+| D-tau | 0.08-0.22 s, one per thruster | each doubled | 0.778 / **1.000** / 0.784 (seed 1); 0.798 / **1.000** / 0.854 (seed 2) | 0.024 / 0.000 / 0.043; 0.029 / 0.000 / 0.013 | pass |
+| D-slew | 60 N/s, 0.1 s lag | 120 N/s | 0.765 / **1.000** / 0.883; 0.758 / **1.000** / 0.864 | 0.052 / 0.000 / 0.021; 0.031 / 0.000 / 0.024 | pass |
+| D-deadzone | 2 N | 4 N | 0.868 / **0.997** / 0.798; 0.804 / **0.980** / 0.711 | 0.022 / 0.001 / 0.014; 0.034 / 0.003 / 0.033 | pass |
+| D-worn | thruster 4 at 60% | thruster 1 given as worn | 0.657 / **1.000** / 0.497; 0.592 / **1.000** / 0.447 | 0.070 / 0.000 / 0.046; 0.068 / 0.000 / 0.104 | pass |
+
+All four pass (scored once, 28 Nov, at 9c41ba9; fits at 0310996): given right, held-out skill is 0.98 to 1.000 on
+every seed, against 0.59 to 0.87 left out, and the hull values land on the truth. Given wrong costs something every
+time but varies: a wrongly doubled time constant or slew rate still beats leaving the block out (0.78 to 0.88), while
+a wrong dead zone (0.71 to 0.80) or the wrong thruster worn (0.45 to 0.50) is worse than leaving it out. So a bench
+test that's wrong can hurt more than no bench test.
+
+Where they ran: 15 fits on the user's PC (tau and slew, both seeds; worn seed 1) and 9 on the Mac (deadzone, both
+seeds; worn seed 2), every variant of a case and seed on one machine (the environment matched: the Mac's Python 3.13.5
+and package versions; BLAS and CPU differ). The PC's power losses on 26 Nov restarted its running fits from zero.
 
 R-wrench-only (bars `2949d16d7e63`, scored once 23 Nov): pass. The tank without the block, calibrated with main's code
 (bdc07740) and the branch's (0310996): every value the same (largest relative difference 0.0), nothing per-thruster
