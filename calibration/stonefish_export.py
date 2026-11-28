@@ -262,6 +262,8 @@ def export_settings(params, mass: float, measure: Callable, part: str, buoyancy_
         e.notes.append("Hull lift (Zuw, Muw, Muq) not carried: Stonefish has no hull-lift term.")
     if params.thruster_time_constant_s:
         e.notes.append(f"Thruster lag ({params.thruster_time_constant_s:.2f} s) not carried: set it on your thrusters.")
+    if params.thrust_roll_arm:
+        e.notes.append(f"Propeller reaction torque ({params.thrust_roll_arm:+.4f} m of roll moment per N of surge) not carried: set the propeller's torque in your simulator.")
     from dynamics_model import MASS_COUPLINGS
     coupled = [n for _, _, n in MASS_COUPLINGS if getattr(params, n)]
     if coupled:

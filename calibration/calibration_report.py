@@ -70,13 +70,14 @@ PLAIN = {
     "fin_drag0": "fin drag at zero lift", "fin_bias_roll": "fins' zero offset in roll",
     "fin_bias_pitch": "fins' zero offset in pitch", "fin_bias_yaw": "fins' zero offset in yaw",
     "fin_servo_T": "how fast the fins reach a new command", "thrust_scale": "the propeller curve's true scale",
+    "thrust_roll_arm": "the propeller's reaction torque in roll, per newton of surge thrust",
 }
 from steering import banner  # noqa: E402  the line every report opens with
 
 # which parameters mainly drive each axis (for "why" and "what next")
 AXIS_PARAMS = {"u": ["Xu", "Xuu", "Xu_dot", "Xq_dot", "fin_drag0", "thrust_scale"], "v": ["Yv", "Yvv", "Yv_dot", "Zuw", "Yr_dot", "Yp_dot"],
                "w": ["Zw", "Zww", "Zw_dot", "net_buoyancy_z", "Zuw", "Zq_dot"],
-               "p": ["Ieff_roll", "Kp", "Kpp", "cg_cb_offset_z", "Yp_dot", "Kr_dot", "fin_bias_roll"],
+               "p": ["Ieff_roll", "Kp", "Kpp", "cg_cb_offset_z", "Yp_dot", "Kr_dot", "fin_bias_roll", "thrust_roll_arm"],
                "q": ["Ieff_pitch", "Mq", "Mqq", "cg_cb_offset_z", "cg_cb_offset_x", "Muw", "Muq", "Xq_dot", "Zq_dot",
                      "fin_lift_slope_b", "fin_inflow_b", "fin_bias_pitch"],
                "r": ["Ieff_yaw", "Nr", "Nrr", "Muw", "Muq", "Yr_dot", "Kr_dot", "fin_lift_slope_a", "fin_inflow_a", "fin_bias_yaw"]}

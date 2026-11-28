@@ -138,6 +138,7 @@ _PARAM_ORDER = (
     "Zp_dot", "Zr_dot", "Kq_dot", "Kr_dot", "Mr_dot",
     "fin_lift_slope_a", "fin_lift_slope_b", "fin_inflow_a", "fin_inflow_b", "fin_drag0",
     "fin_bias_roll", "fin_bias_pitch", "fin_bias_yaw", "fin_servo_T", "thrust_scale",
+    "thrust_roll_arm",
 )
 
 # Every off-diagonal entry of the symmetric mass matrix, by name: (row, column, name) over u, v, w, p, q, r. M[i, j] and
@@ -256,6 +257,12 @@ class CalibrationParameters:
     fin_bias_yaw: float = 0.0
     fin_servo_T: float = 0.0       # the fins' first-order lag, s; commanded angles only
     thrust_scale: float = 1.0      # the propeller curve's true scale
+    # A propeller's reaction torque, lumped: roll moment per newton of logged surge force, m (Tx += thrust_roll_arm * Fx).
+    # A single stern propeller rolls the vehicle against its spin, in proportion to its thrust (Q/T = (KQ/KT) D), and a
+    # thruster layout on the centreline gives no roll torque at all (triage 28 Nov: URI's ALPHA RISE logs Tx = 0 in every
+    # sample while it heels 0.08-0.11 deg per newton of surge thrust, one sign on both days). Held at 0 unless the vehicle
+    # description lists it: 0 is every model before it, and counter-rotating pairs (a BlueROV2) cancel it.
+    thrust_roll_arm: float = 0.0
 
     def validate(self) -> None:
         """Cheap sanity checks — called once per construction, not per
@@ -660,6 +667,15 @@ def _actuator_force(params, vehicle, v, controls, sr, cr, sp, cp) -> Optional[np
     return np.array(actuator_wrench(act, prepare(act, params), params, [float(x) for x in v], controls, sr, cr, sp, cp))
 
 
+def _with_thrust_roll(params, tau):
+    """tau with the propeller reaction torque added to roll (thrust_roll_arm): tau unchanged when it's 0."""
+    if not params.thrust_roll_arm:
+        return tau
+    tau = np.array(tau, dtype=float)
+    tau[3] += params.thrust_roll_arm * tau[0]
+    return tau
+
+
 def compute_acceleration(
     params: CalibrationParameters,
     vehicle: VehicleConstants,
@@ -712,7 +728,7 @@ def compute_acceleration(
     # division, is required. Reduces to exactly the same answer as the
     # old division when M is diagonal (confirmed: solving a diagonal
     # system is mathematically identical to elementwise division).
-    v_dot = np.linalg.solve(M, tau + damping_force - g_eta - coriolis_force)
+    v_dot = np.linalg.solve(M, _with_thrust_roll(params, tau) + damping_force - g_eta - coriolis_force)
     if transport is not None:
         v_dot = v_dot + transport
     return v_dot, damping_force, g_eta
@@ -793,7 +809,7 @@ def compute_acceleration_from_rotation_matrix(
                                                    cg_cb_offset_x=params.cg_cb_offset_x,
                                                    restoring=getattr(vehicle, "restoring", "simplified"))
     coriolis_force = _coriolis_centripetal_force(M, v)
-    v_dot = np.linalg.solve(M, tau + damping_force - g_eta - coriolis_force)
+    v_dot = np.linalg.solve(M, _with_thrust_roll(params, tau) + damping_force - g_eta - coriolis_force)
     if transport is not None:
         v_dot = v_dot + transport
     return v_dot, damping_force, g_eta

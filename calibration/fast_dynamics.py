@@ -65,6 +65,7 @@ class FastDynamics:
                                   GRAVITY)   # the righting moments' weight (#100 Part 5)
         self._zg = params.cg_cb_offset_z
         self._xg = params.cg_cb_offset_x  # hull terms (#71); all 0 for vehicles without them
+        self._kx = params.thrust_roll_arm  # a propeller's reaction torque per newton of surge force (dynamics_model)
         self._lift = (params.Zuw, params.Muw, params.Muq) if (params.Zuw or params.Muw or params.Muq) else None
         self._act = vehicle.actuators  # fins and a propeller (fin_force.py, #97); None for most vehicles
         self._params = params
@@ -120,7 +121,7 @@ class FastDynamics:
             tau[0] + (lin[0] + quad[0] * abs(u)) * u - g0 - cv0,
             tau[1] + (lin[1] + quad[1] * abs(vv)) * vv - g1 - cv1,
             tau[2] + (lin[2] + quad[2] * abs(w)) * w - g2 - cv2,
-            tau[3] + (lin[3] + quad[3] * abs(a)) * a - g3 - cv3,
+            tau[3] + self._kx * tau[0] + (lin[3] + quad[3] * abs(a)) * a - g3 - cv3,
             tau[4] + (lin[4] + quad[4] * abs(b)) * b - g4 - cv4,
             tau[5] + (lin[5] + quad[5] * abs(c)) * c - g5 - cv5,
         ]

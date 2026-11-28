@@ -109,6 +109,13 @@ for _i, _j, _name in MASS_COUPLINGS:
             "source": "default", "confidence": "assumed"}
 
 
+# a propeller's reaction torque in roll (triage 28 Nov): held at 0 unless the spec lists it (any calibration_targets section)
+OPTIONAL_CALIBRATION_TARGETS["thrust_roll_arm"] = {
+    "unit": "m", "initial_guess": 0.0, "bounds": [0.0, 0.0],
+    "bounds_rationale": "not in this vehicle_spec.yaml: no propeller reaction torque (single-propeller vehicles: templates)",
+    "source": "default", "confidence": "assumed"}
+
+
 # fins and a propeller (#97): held unless the spec lists them under calibration_targets.fins
 for _name, _unit, _value in (("fin_lift_slope_a", "per rad", 0.0), ("fin_lift_slope_b", "per rad", 0.0), ("fin_inflow_a", "-", 0.0),
                              ("fin_inflow_b", "-", 0.0), ("fin_drag0", "-", 0.0), ("fin_bias_roll", "rad", 0.0),

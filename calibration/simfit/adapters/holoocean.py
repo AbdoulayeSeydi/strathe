@@ -299,6 +299,8 @@ class HolooceanAdapter:
                  "at the logs' reference point, as in Strathe's model."]
         if params.thruster_time_constant_s:
             notes.append(f"Thruster lag ({params.thruster_time_constant_s:.2f} s) not carried.")
+        if params.thrust_roll_arm:
+            notes.append(f"Propeller reaction torque ({params.thrust_roll_arm:+.4f} m of roll moment per N of surge) not carried: set the propeller's torque in your simulator.")
         return {"__fossen_class__": src}, notes
 
 
