@@ -344,8 +344,22 @@ def variables_100b() -> list:
     return rows
 
 
+def variables_100d() -> list:
+    """Per-thruster actuator dynamics (#100 Part 4): the thruster_dynamics: keys, each kind of dynamics, and the three
+    ways a fit can have them."""
+    import actuator_dynamics as ad
+    rows = [("100d", f"spec:thruster_dynamics.{k}", "a vehicle description key", k)
+            for k in ("thrusters", "columns", "time_constant_s", "slew_n_per_s", "dead_zone_n", "scale", "source")]
+    rows += [("100d", f"const:{k}", "a constant that decides something", getattr(ad, k))
+             for k in ("SLEW_SUBSTEPS", "ALLOCATION_TOLERANCE")]
+    rows += [("100d", f"given:{k}", "how the fit has the dynamics", k) for k in ("left_out", "right", "wrong")]
+    rows += [("100d", "given:no block", "a vehicle without thruster_dynamics: wrench-only logs", "none")]
+    return rows
+
+
 FEATURES = {"93": variables_93, "94": variables_94, "95": variables_95, "96": variables_96, "97": variables_97,
-            "98": variables_98, "100a": variables_100a, "100e": variables_100e, "100b": variables_100b}
+            "98": variables_98, "100a": variables_100a, "100e": variables_100e, "100b": variables_100b,
+            "100d": variables_100d}
 
 
 def inventory(features=None) -> list:

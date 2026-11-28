@@ -1,6 +1,6 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-27 21:03. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-28 01:09. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
@@ -54,6 +54,26 @@ Written by `calibration/stress/report.py` on 2026-11-27 21:03. Every variable ea
 | R-kth | real vehicle = kth | flights vs logged, flying its own attitude on held-out recordings | v | ✅ | {"bars": "0e1d72970c22", "flights": 119, "geodesic_10s_median_deg": [110.05707636556406, 93.38085168016572], "geodesic_ratio": 0.8484765792795838, "geodesic_rat... | 0 min |
 | R-uri | real vehicle = uri | flights vs logged, flying its own attitude on held-out recordings | uri_v | ❌ | {"bars": "0e1d72970c22", "flights": 108, "geodesic_10s_median_deg": [21.23070317457008, 15.86316125043128], "geodesic_ratio": 0.7471802097177832, "geodesic_rati... | 0 min |
 | R-remus-regression | regression = remus600 | a fin fit: main's code against this branch's | remus-data | ❌ | {"bars": "1c389995d991", "main_commit": "bdc07740bc20c8b710be59188b9f3ab90ce5f514", "branch_commit": "da448f0be48e7e2bd96d9bbe800662b3fb49f280", "main": {"dir":... | 0 min |
+
+## #100d. Each thruster's own dynamics: lag, slew limit, dead zone, a worn thruster
+
+**5 of 5 rows pass** (13 variables found in the code, each with a row).
+
+
+### Known truth with per-thruster dynamics: left out, given right, given wrong
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| D-tau | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.7777, "skill": [0.8801, 0.7639, 0.854, 0.638, 0.8222, 0.7082], "hull_error_median": 0.02... | 0 min |
+| D-slew | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.7647, "skill": [0.8522, 0.7747, 0.8454, 0.6583, 0.7906, 0.6673], "hull_error_median": 0.... | 0 min |
+| D-deadzone | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.8681, "skill": [0.9262, 0.8539, 0.9136, 0.7569, 0.8665, 0.8913], "hull_error_median": 0.... | 0 min |
+| D-worn | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.6575, "skill": [0.7891, 0.5743, 0.8066, 0.6888, 0.6819, 0.4044], "hull_error_median": 0.... | 0 min |
+
+### Other rows (R)
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| R-wrench-only | regression = tank | no thruster_dynamics: main's code against this branch's | tank-data | ✅ | {"bars": "2949d16d7e63", "main_commit": "bdc07740bc20c8b710be59188b9f3ab90ce5f514", "branch_commit": "03109963a1941288e81eae62458340ecc866cf59", "main": {"dir":... | 62 min |
 
 ## #100e. Restoring forces: every sign checked, and the exact righting moment
 
