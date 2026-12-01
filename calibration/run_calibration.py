@@ -157,6 +157,7 @@ class OptimizerSummary:
     convergence_rate: float
     restart_costs: Optional[list] = None  # each starting point's training cost, in order (#79)
     auto_restart: Optional[dict] = None   # a failed single-start fit retried from more starting points (#93)
+    description_start: Optional[dict] = None   # --also-from-description: both training costs, and which was kept
 
 
 AUTO_RESTART_GAIN = 0.9   # a fit must end below this fraction of the starting description's training error
@@ -383,6 +384,30 @@ def attitude_flight_stage(config, loaded_spec, train_runs, first, stopped=None):
                          f"where the model flies its own attitude.")
     return _flight_fit(config, loaded_spec, train_runs, first, info, stopped, "Attitude", ATTITUDE_STAGE_FILE,
                        dict(info)), info
+
+
+def from_description_too(loaded_spec, train_runs, cc: CalibrationConfig, result) -> tuple:
+    """--also-from-description (CalibrationConfig.also_from_description): one more fit from the description's own
+    values, unperturbed, and the lower training cost of the two kept. Returns (result, a record or None). Nothing
+    changes without the option, for a warm start, or when the fit already started unperturbed."""
+    from dataclasses import replace as _replace
+    if not cc.also_from_description or cc.x0_override is not None or cc.initialization_strategy == "fixed":
+        return result, None
+    logger.info("Also fitting from the vehicle description's own values, unperturbed (--also-from-description)")
+    t0 = time.monotonic()
+    try:
+        second = calibrate(loaded_spec, train_runs, _replace(cc, initialization_strategy="fixed", n_restarts=1))
+        restarts = list(second.restarts)
+    except RestartsFailed as e:
+        restarts = list(e.restarts)
+    pooled = list(result.restarts) + restarts
+    best = result_from_restarts(pooled, cc, train_runs, loaded_spec.vehicle, time.monotonic() - t0)
+    record = {"first_cost": float(result.cost), "description_cost": float(min(r.cost for r in restarts)),
+              "kept": "description" if best.cost < result.cost else "first"}
+    logger.info("Training cost: %.6g from the first start, %.6g from the description's values; kept the %s",
+                record["first_cost"], record["description_cost"],
+                "description's" if record["kept"] == "description" else "first")
+    return (best if best.cost < result.cost else result), record
 
 
 def fit_with_retry(loaded_spec, train_runs, cc: CalibrationConfig, default_params, vehicle,
@@ -990,7 +1015,7 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
                     if report.dataset.split_mode != "dates" or k not in ("split_mode", "split_warning")},
         "timing": asdict(report.timing),
         "optimizer": {k: v for k, v in asdict(report.optimizer).items()
-                      if not (k == "auto_restart" and v is None)},   # only when a failed fit was retried (#93)
+                      if not (k in ("auto_restart", "description_start") and v is None)},   # only when used (#93)
         "rmse": {
             "default_train": report.rmse.default_train,
             "default_heldout": report.rmse.default_heldout,
@@ -1226,6 +1251,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
     t_cal = time.monotonic()
     clear_stage_files(config)
     stopped = None
+    description_start = None
     try:
         if config.parallel:
             cal_result = calibrate_parallel(loaded_spec, train_runs, config.calibration_config,
@@ -1233,6 +1259,8 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
         else:
             cal_result, auto_restart = fit_with_retry(loaded_spec, train_runs, config.calibration_config,
                                                       default_params, vehicle, config.checkpoint_path)
+            cal_result, description_start = from_description_too(loaded_spec, train_runs, config.calibration_config,
+                                                                 cal_result)
     except RestartsFailed as e:
         if fin_info is None and config.attitude != "flights":
             raise
@@ -1302,6 +1330,7 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
             convergence_rate=cal_result.stability["convergence_rate"],
             restart_costs=[float(r.cost) for r in cal_result.restarts],
             auto_restart=auto_restart,
+            description_start=description_start,
         )
     else:
         # calibrate_parallel() (config.parallel=True) never populates
@@ -1488,6 +1517,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--heldout-dates", "--heldout-recordings", dest="heldout_dates", nargs="*", default=None,
                          help='e.g. --heldout-dates 16-02-2024 19-02-2024; or recordings (one session, #93)')
     parser.add_argument("--heldout-fraction", type=float, default=DEFAULT_HELDOUT_FRACTION)
+    parser.add_argument("--also-from-description", action="store_true",
+                        help="also fit from the vehicle description's own values, unperturbed, and keep the lower "
+                             "training cost (twice the time; triage E2)")
     parser.add_argument("--n-restarts", type=int, default=1)
     parser.add_argument("--eval-workers", type=int, default=1,
                         help="evaluate the training runs in this many worker processes per optimizer "
@@ -1714,6 +1746,7 @@ def main() -> None:
         args.seed = secrets.randbelow(2**31 - 1)
     calibration_config = CalibrationConfig(
         loss=args.loss, n_restarts=args.n_restarts, seed=args.seed, max_nfev=args.max_nfev,
+        also_from_description=bool(getattr(args, "also_from_description", False)),
         diff_step=args.jacobian_step,
         initialization_strategy=args.initialization_strategy,
         perturbation_frac=args.perturbation_frac,

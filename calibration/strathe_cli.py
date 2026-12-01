@@ -708,6 +708,8 @@ def cmd_calibrate(args, runner=None) -> int:
                               extra + ["--seed", str(seed)], rate)  # every round starts from the same recorded seed
         if restarts > 1 and not warm:  # the first fit chooses where to start; later rounds start from its result
             argv += ["--n-restarts", str(restarts)]
+        if getattr(args, "also_from_description", False) and not warm:
+            argv += ["--also-from-description"]
         if currents:
             argv += ["--currents-file", currents]
         if warm and os.path.exists(warm):
@@ -1529,6 +1531,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--max-nfev", type=int, default=100, help="optimizer budget (default 100)")
     c.add_argument("--seed", type=int, help="the starting point's random seed (default: a new one, printed and "
                                             "recorded); give a calibration's seed to repeat it exactly")
+    c.add_argument("--also-from-description", action="store_true",
+                   help="also fit from your vehicle description's own values, unperturbed, and keep the lower training "
+                        "cost: a fit that converged in a wrong minimum from its random start is caught (twice the time)")
     c.add_argument("--restarts", type=int, default=1,
                    help="start the fit from this many points and keep the lowest training cost (default 1). A hard "
                         "calibration can land in a different place from each start; 3-4 makes that much less likely, "
