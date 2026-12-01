@@ -4309,6 +4309,38 @@ is. A neutral vehicle's export is unchanged.
 
 **Cut from the plan:** no y offset, no free-decay or gripper rows.
 
+### 101. Every failure and every limit checked: which were limits and which were ours (2026-11-27 to 2026-12-01)
+
+**Why:** before selling, every failed stress row (81, as their latest results on 6670cd0), the unit suite and all 134
+LIMITS.md rows were checked, treating each "limit" as our own engineering until the data showed otherwise. The working
+report is `~/strathe_triage/TRIAGE.md` (scripts, raw numbers and NOTES.md beside it). Unit suite on main: 1694 passed.
+
+**How each claim was checked, cheapest first:** the fit's own objective rebuilt exactly (`fitted_objective`, training
+recordings only, reproduced to 1e-12 of the recorded cost) and scored at the truth and at the fit; the truth flown on the
+same flights; one modelling choice changed at a time; the logged inputs looked at. Then fits, with bars committed and
+pushed before any of them ran.
+
+| Item | Was called | Found | Now |
+|---|---|---|---|
+| #97's 19 recovery rows (P-, PW-) 2-13% off fin lift | a short log | **Ours.** The windows held each logged roll/pitch for the whole step; on clean logs the truth scored 1.46e-4 against 9.0e-5 at a fit 4% off. Interpolated: 4.8e-8 at the truth | `attitude_hold: linear` (opt-in, fin template and FINS.md recommend it). Proof on new recordings (bars `9213c3b096cb`): 61 of 65 pass against 42 with today's hold, median 0.013% against 2.5%, nothing breaks. Still failing either way: three noisy rows and P-position-fixes |
+| #100 K-cover-small, K-labels | wrong minima, a property of the fit | **Ours (optimizer).** Training cost at the truth 0.0086, 0.0124, 0.0090, 0.027 against the fits' 0.186, 0.139, 0.214, 0.046; the retry never ran | `--also-from-description` (opt-in): from the description's own values the three small fits reached the truth's cost; one more random start rescued 2 of 3 |
+| #96's low-turning guard (U-3i, 8 IMA rows) | the vehicle must turn | **Half.** Known truth at 0.085 rad/s inferred perfectly (0.999 against -0.216 held). ALPHA RISE at 0.046: the no-DVL objective itself prefers sway at -3 (1.57 against 3.75 for the DVL fit's values) | Guard kept; LIMITS says what it is for |
+| #95 ALPHA RISE roll inertia | the logs don't hold it | **Ours.** Its logged roll torque is exactly 0 (thrusters on the centreline) while it heels 0.08-0.11 deg per newton of surge thrust | `thrust_roll_arm`, held at 0 unless listed; its URI proof (bars `ce528302df82`) is below |
+| #95 describe-stonefish, bay day (0.123) | logs, a hard fit | **Budget:** the fit never converged (1,697 calls, cost 2.207 against 2.038 and 2.168) | Refit with more budget: below |
+| #98 D-pos-0.3-rate0.2 | fixes 5 s apart show nothing | **Not through calibrate:** with the true values the scan reads 0.3 s; a calibration took 0.3 s off in its second round, skill 0.993 | LIMITS corrected |
+| #97 T-prestero-slow (10.4 deg) | a slow log | **Not the data:** Prestero's equations fly its held-out flights to 0.08 and 0.02 deg | Open (form across speeds, or the fit) |
+| #97 CV-mujoco, -first-turn | cause unknown | **Ours (converter):** the hull 21% short and MuJoCo's hull lift added; the first swing is an instant fin step | PR 95: 0.006 to 0.028 rad/s (Stonefish 0.109); the rest open |
+| #96 B-applied-1, -fresh-1, B-given-0 | - | Harness: bars from rows that now apply the correction | Left as found |
+| #97 T-prestero open loop (14), S-solaqua, P-position-fixes, H-real-uri | limits | **Real**, each checked: the truth itself misses 68 and 146 deg; fixes made from the DVL's own track score 0.01; 10 minutes passes; six fits agree on +15 to +24 N | LIMITS keeps them, with the evidence |
+| FS-mujoco, U-1, U-1b, E-paths, G-gyro-0.2-given, D-real-dfki, R-3, D-3, K-3, B-set-depth | - | Bars or rows overtaken (drift with 0-4 windows; old default; the judge) | Left as found |
+| K-1 (KTH sway), D-3i | not established | K-1 sits at its own objective's minimum; D-3i's Bar30 timing varies by recording | Open |
+
+**What changed in the code:** PRs for the converter (95), the fin attitude hold, the description start and the roll
+torque; a docs PR for the rest. Every default is unchanged, bit for bit (tested); each new behaviour is opt-in until a
+proof on new seeds says otherwise. **Disclosures:** T-prestero-slow's and the CV rows' checks flew held-out flights; the
+roll-torque check and proof use URI's 27-03-2026 recording, #100's final-evaluation day for URI (outside #100; none of its
+rows change). The drive was unplugged during part of the fits (28-29 Nov); what failed from that was rerun.
+
 ## Honest open items
 
 - **Physics dead reckoning only ties last-beacon in still water** (#48, #54). It pulls ahead in a current it knows about (#55). Predicting a teammate means predicting its future commands. An optical link gives high-rate state sharing (#59), which isn't intent. Intent in the beacon (the heading and depth orders) was measured in the escort study (#99): +18 points for a calibrated model at 60% loss, 3 s, +2 for a generic one; it isn't in `strathe fleet` yet.
