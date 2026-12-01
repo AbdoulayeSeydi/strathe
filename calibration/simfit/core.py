@@ -109,41 +109,15 @@ def score(runs_wins: list, preds: list, horizons=HORIZONS_S) -> dict:
 
 
 def strathe_free_run(params, vehicle, run, a: int, n: int):
-    """Strathe's own model over the same window: its physics step, its own attitude, its thruster lag and the logged
-    water current (as validation.free_run)."""
-    from dynamics_model import SimulationConfig
-    from fast_dynamics import FastDynamics
-    from validation import _lagged, control_at, current_in_body, world_current
+    """Strathe's own model over the same window: fast_dynamics.simulate_own_attitude (its physics step, its own
+    attitude) with its thruster lag and the logged water current, as validation.free_run. (V, Q), NaN from where it
+    diverged."""
+    from fast_dynamics import simulate_own_attitude
+    from validation import _lagged
     run = _lagged(run, params)
-    acc = FastDynamics(params, vehicle).acceleration_trig
-    cfg = SimulationConfig(dt=run.dt)
-    sub, h = cfg.n_substeps, cfg.sub_dt
-    qx, qy, qz, qw = (float(x) for x in run.orientation_quat[a])
-    v = [float(x) for x in _nu(run)[a]]
-    V, Q = np.full((n, 6), np.nan), np.full((n, 4), np.nan)
-    for k in range(n):
-        V[k], Q[k] = v, (qx, qy, qz, qw)
-        if k + 1 == n:
-            break
-        tau = run.forces_torques[a + k].tolist()
-        cw = world_current(run, a + k)
-        ctl = control_at(run, a + k)
-        for _ in range(sub):
-            r20, r21, r22 = 2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)
-            cb = None if cw is None else current_in_body(cw, qx, qy, qz, qw)
-            vd = acc(v, tau, r21, r22, -r20, 1.0, cb, ctl)
-            v = [v[j] + vd[j] * h for j in range(6)]
-            if not all(math.isfinite(x) and abs(x) < 1e3 for x in v):
-                return V, Q
-            wx, wy, wz = v[3] * h, v[4] * h, v[5] * h
-            th = math.sqrt(wx * wx + wy * wy + wz * wz)
-            if th > 1e-12:
-                c, s_ = math.cos(th / 2), math.sin(th / 2) / th
-                dx, dy, dz = wx * s_, wy * s_, wz * s_
-                qw, qx, qy, qz = (qw * c - qx * dx - qy * dy - qz * dz, qw * dx + qx * c + qy * dz - qz * dy,
-                                  qw * dy - qx * dz + qy * c + qz * dx, qw * dz + qx * dy - qy * dx + qz * c)
-        nq = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-        qx, qy, qz, qw = qx / nq, qy / nq, qz / nq, qw / nq
+    Q, V, _, bad = simulate_own_attitude(params, vehicle, run, a, n, _nu(run)[a])
+    if bad is not None and bad + 1 < n:
+        V[bad + 1:], Q[bad + 1:] = np.nan, np.nan
     return V, Q
 
 
@@ -356,6 +330,20 @@ def actuators_of(spec_path: Optional[str], columns) -> Optional[object]:
         raise SimFitError(str(e))
 
 
+def thruster_dynamics_of(spec_path: Optional[str]) -> Optional[object]:
+    """Per-thruster dynamics from the description --spec gives (#100 Part 4), so Strathe's own model is replayed with them.
+    The simulator still gets the logged wrench, as it does with the shared thruster lag."""
+    if spec_path is None:
+        return None
+    import yaml
+    import actuator_dynamics
+    raw = yaml.safe_load(open(spec_path, encoding="utf-8")) or {}
+    try:
+        return actuator_dynamics.from_spec(raw, os.path.dirname(os.path.abspath(spec_path)))
+    except ValueError as e:
+        raise SimFitError(str(e))
+
+
 def load_runs(data_dir: str, heldout_dates: Optional[list], spec_path: Optional[str] = None):
     from data_split import discover_csv_files, split_by_date
     from objective import DatasetConfig, load_run
@@ -370,8 +358,14 @@ def load_runs(data_dir: str, heldout_dates: Optional[list], spec_path: Optional[
         rate = json.load(open(rp, encoding="utf-8")).get("sampling_rate_hz")
     with open(files[0], encoding="utf-8") as f:
         act = actuators_of(spec_path, f.readline().strip().split(","))
-    cfg = DatasetConfig(float(rate or 10.0), (0.0, 0.0, 0.0), None, None, actuators=act)  # torques as logged, about the reference
-    train, held = [load_run(f, cfg) for f in split.train_files], [load_run(f, cfg) for f in split.heldout_files]
+    cfg = DatasetConfig(float(rate or 10.0), (0.0, 0.0, 0.0), None, None, actuators=act,  # torques as logged, about the reference
+                        thruster_dynamics=thruster_dynamics_of(spec_path))
+    try:
+        train, held = [load_run(f, cfg) for f in split.train_files], [load_run(f, cfg) for f in split.heldout_files]
+    except ValueError as e:
+        if cfg.thruster_dynamics is None:
+            raise
+        raise SimFitError(str(e))   # the logs lack its thrust columns, or don't match its layout
     if len({getattr(r, "channels", None) is not None for r in train + held}) > 1:   # one objective for all, as calibrate does
         from dataclasses import replace as _replace
         cfg = _replace(cfg, sensors=("all",))

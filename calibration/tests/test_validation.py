@@ -84,6 +84,7 @@ def test_the_model_replaying_its_own_recording_has_near_zero_error_and_the_basel
     for name in ("roll", "pitch", "yaw"):
         assert ori["calibrated"][name][-1]["p90"] < 0.01, (name, ori["calibrated"][name])
     assert ori["hold_start"]["yaw"][-1]["median"] > 10
+    assert ori["calibrated"]["geodesic"][-1]["p90"] < 0.01 and ori["hold_start"]["geodesic"][-1]["median"] > 10
     resp = V.response_error(models, [RUN], SPEC.vehicle)
     sk = np.array(resp["calibrated"]["skill_vs_same_velocity"])
     assert (sk[[0, 1, 2, 5]] > 0.9).all(), sk
