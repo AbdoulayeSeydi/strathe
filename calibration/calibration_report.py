@@ -114,7 +114,7 @@ def per_axis_heldout(metrics: Optional[dict], params, spec, data_dir: Optional[s
         by_file = ((metrics or {}).get("objective") or {}).get("current_by_file")
         by_file = None if not by_file else tuple((f, tuple(c)) for f, c in by_file)
         runs = [load_run(f, DatasetConfig(float(rate), tuple(offset), None if current is None else tuple(current),
-                                          by_file, actuators=spec.vehicle.actuators)) for f in split.heldout_files]
+                                          by_file, actuators=spec.vehicle.actuators, thruster_dynamics=spec.vehicle.thruster_dynamics)) for f in split.heldout_files]
         z = zero_baseline_rmse(runs)
         if c is None:
             d = np.mean([rmse_by_dof(initial_parameters(spec), r, spec.vehicle) for r in runs], axis=0)
@@ -621,6 +621,9 @@ def validation_section(v: dict) -> list:
         c, h = o["calibrated"][name][last]["median"], o["hold_start"][name][last]["median"]
         if c is not None and h is not None:
             (better if c < h else worse).append(name)
+    if all("geodesic" in o[k] for k in ("calibrated", "default", "hold_start")):   # #100 Part 2
+        cells = [" / ".join(_m(x, "°", 1) for x in o[k]["geodesic"]) for k in ("calibrated", "default", "hold_start")]
+        L.append("| All three (the angle between the attitudes) | " + " | ".join(cells) + " |")
     L.append("")
     if better:
         L.append(f"- **{', '.join(better).capitalize()}:** the simulation tracks the real vehicle better than holding "
@@ -682,6 +685,19 @@ def _unfinished_flight_stage(st: Optional[dict]) -> list:
     if st.get("nfev") is None:
         return ["The flight stage started but didn't finish: these are its best values so far, from its checkpoint.\n"]
     return [f"The flight stage used its whole budget ({st['nfev']} evaluations) and kept where it got to.\n"]
+
+
+def attitude_section(metrics: Optional[dict]) -> list:
+    """`--attitude flights` (#100 Part 2): what the second stage did, in plain words."""
+    at = (metrics or {}).get("attitude_flights")
+    if not at:
+        return []
+    L = ["## Fitted on its own attitude too\n"]
+    L += [line + "\n" for line in at.get("plain", [])]
+    L += _unfinished_flight_stage(at.get("flight_stage"))
+    L.append("This is opt-in (`--attitude flights`) until its proof passes (PROJECT_STATUS.md #100). Compare the "
+             "orientation table above with a calibration made without it.\n")
+    return L
 
 
 def fins_section(metrics: Optional[dict]) -> list:
@@ -1072,7 +1088,7 @@ def build_report(result_dir: str, spec_path: str = "vehicle_spec.yaml", identifi
                  ((metrics or {}).get("reproducibility") or {}).get("seed"), restart_costs(result_dir, metrics),
                  whole_fit_starts(result_dir), os.path.isdir(os.path.join(result_dir, "current_round1")),
                  ((metrics or {}).get("dataset") or {}).get("split_warning"), fit_note(metrics),
-                 sensors_section(metrics), banner(spec.raw), fins_section(metrics))
+                 sensors_section(metrics), banner(spec.raw), fins_section(metrics) + attitude_section(metrics))
     return {"report": out, "verdicts": verdicts, "pinned": pinned, "implausible": implausible,
             "generalization_ratio": gen_gap, "next_steps": steps, "vehicle_note": vehicle_note}
 

@@ -296,3 +296,53 @@ def simulate_velocity_teacher_forced(params: CalibrationParameters, vehicle: Veh
                  v[3] + vd[3] * sub_dt, v[4] + vd[4] * sub_dt, v[5] + vd[5] * sub_dt]
         out[k + 1] = v
     return out
+
+
+def simulate_own_attitude(params: CalibrationParameters, vehicle: VehicleConstants, run, a: int, n: int, v0,
+                          physics_dt: Optional[float] = None) -> tuple:
+    """The model flying its own attitude for n samples from sample a (#100 Part 2): the one copy that the fit's flight
+    stage, validation (validation.free_run) and fit-sim (simfit.core.strathe_free_run) all use.
+
+    `run` is a recording with any thruster lag already applied (validation._lagged); v0 the starting body velocity.
+    Each sample's logged forces (and water current, fin angles) drive FastDynamics.acceleration_trig, fed the model's
+    own attitude, in Forward Euler sub-steps of physics_dt (SimulationConfig's by default). The attitude is a unit
+    quaternion advanced by the body rates each sub-step (an exact rotation for that sub-step's rates) and normalised
+    each sample.
+
+    Returns (quat (n,4) xyzw, velocity (n,6), sink (n,) depth change, bad): bad is None, or the sample k whose
+    steps diverged (|value| over 1e3 or not finite), after which every row is NaN. n steps are taken, so the step
+    after the last sample counts too."""
+    from validation import control_at, current_in_body, world_current
+    acc = FastDynamics(params, vehicle).acceleration_trig
+    cfg = SimulationConfig(dt=run.dt) if physics_dt is None else SimulationConfig(dt=run.dt, physics_dt=physics_dt)
+    sub, h = cfg.n_substeps, cfg.sub_dt
+    qx, qy, qz, qw = (float(x) for x in run.orientation_quat[a])
+    v = [float(x) for x in v0]
+    Q, V, Z = np.full((n, 4), np.nan), np.full((n, 6), np.nan), np.full(n, np.nan)
+    z = 0.0
+    for k in range(n):
+        Q[k], V[k], Z[k] = (qx, qy, qz, qw), v, z
+        i = a + k
+        tau = run.forces_torques[i].tolist()
+        cw = world_current(run, i)
+        ctl = control_at(run, i)
+        for _ in range(sub):
+            # world-down in body axes = -(third row of R): exactly what the logged roll/pitch give the fit
+            r20, r21, r22 = 2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)
+            cb = None if cw is None else current_in_body(cw, qx, qy, qz, qw)
+            # acceleration_trig uses sin(pitch), cos(pitch)*sin(roll), cos(pitch)*cos(roll): pass them with cp = 1
+            vd = acc(v, tau, r21, r22, -r20, 1.0, cb, ctl)
+            v = [v[j] + vd[j] * h for j in range(6)]
+            if not all(math.isfinite(x) and abs(x) < 1e3 for x in v):
+                return Q, V, Z, k
+            z += (r20 * v[0] + r21 * v[1] + r22 * v[2]) * h
+            wx, wy, wz = v[3] * h, v[4] * h, v[5] * h
+            th = math.sqrt(wx * wx + wy * wy + wz * wz)
+            if th > 1e-12:
+                c, s_ = math.cos(th / 2), math.sin(th / 2) / th
+                dx, dy, dz = wx * s_, wy * s_, wz * s_
+                qw, qx, qy, qz = (qw * c - qx * dx - qy * dy - qz * dz, qw * dx + qx * c + qy * dz - qz * dy,
+                                  qw * dy - qx * dz + qy * c + qz * dx, qw * dz + qx * dy - qy * dx + qz * c)
+        norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        qx, qy, qz, qw = qx / norm, qy / norm, qz / norm, qw / norm
+    return Q, V, Z, None
