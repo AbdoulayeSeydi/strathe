@@ -244,7 +244,7 @@ def main(argv=None) -> int:
                                                     or {}).items() if "applied_s" in d}
     dc = DatasetConfig(float(rate), tuple(offset), None, sensors=tuple(args.sensors), lever_arms=_sensor_mounts(spec),
                        sensor_noise=noise, fix_delays=tuple((k, v) for k, v in sorted(late.items()) if v) or None,
-                       actuators=spec.vehicle.actuators)
+                       actuators=spec.vehicle.actuators, thruster_dynamics=spec.vehicle.thruster_dynamics)
     print(f"Estimating the current in {len(files)} recording(s) at {rate:g} Hz with {label}...", flush=True)
     rows = estimate_currents(files, params, spec.vehicle, dc, args.workers)
     for r in rows:

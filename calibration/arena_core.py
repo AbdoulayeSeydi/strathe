@@ -72,6 +72,10 @@ class ArenaCore:
         self.sim_config = sim_config
         self.state = ArenaState.initial()
         self._lag = ThrusterLag()  # thruster spin-up (params.thruster_time_constant_s; none at 0)
+        dyn = getattr(vehicle, "thruster_dynamics", None)   # per-thruster dynamics instead (#100 Part 4)
+        if dyn is not None:
+            from actuator_dynamics import ThrusterStepper
+        self._thrusters = None if dyn is None else ThrusterStepper(dyn)
         # Water current in WORLD axes (m/s), or None for still water
         # (dynamics_model._relative_to_water). Set before each step().
         self.current_world = None
@@ -83,6 +87,8 @@ class ArenaCore:
 
     def reset(self, position: np.ndarray = None, nu: np.ndarray = None) -> ArenaState:
         self._lag.reset()
+        if self._thrusters is not None:
+            self._thrusters.reset()
         self.state = ArenaState(
             nu=np.zeros(6) if nu is None else np.array(nu, dtype=float),
             position=np.zeros(3) if position is None else np.array(position, dtype=float),
@@ -106,8 +112,11 @@ class ArenaCore:
 
         tau is the commanded wrench; with a thruster lag (params.thruster_time_constant_s) the wrench applied over
         this step lags it (dynamics_model.ThrusterLag)."""
-        tau = np.asarray(self._lag.step(np.asarray(tau, dtype=float), self.params.thruster_time_constant_s,
-                                        self.sim_config.dt), dtype=float)
+        if self._thrusters is not None:
+            tau = self._thrusters.step(tau, self.sim_config.dt)
+        else:
+            tau = np.asarray(self._lag.step(np.asarray(tau, dtype=float), self.params.thruster_time_constant_s,
+                                            self.sim_config.dt), dtype=float)
         v = self.state.nu.copy()
         position = self.state.position.copy()
         orientation = self.state.orientation
