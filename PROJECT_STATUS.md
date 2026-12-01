@@ -2224,7 +2224,8 @@ hurt (#74, #75).
     Velocity errors are identical; pitch 11.2° against 10.9°, yaw 7.2° against 7.2°.
   - So the patched export carries Strathe's model, and the pond's gap was the density setting.
   - **Later (#100 Part 5):** these exports used the old CG − CB conversion, with a righting moment 9.1% (pond) and 6.5%
-    (bay) too strong. Not rerun.
+    (bay) too strong. Re-exported with the fix: 33.3 m (pond) and 17.4 m (bay) after 60 s, and 29.1 m on the pond
+    without the flag, so the conclusions hold.
 - **So:** export with the patch for a model that behaves like Strathe's; `fit-stonefish` when the best over a minute
   matters on a hard mission (pond: 21.6 m).
 - **Tests:** the exact export (values unconverted, the mesh coefficients untouched, attributes written) and the
@@ -2534,6 +2535,8 @@ calibrations, with every option varied. The writeup is `~/strathe_uri_lab_v3/URI
 - **Exports reproduce Strathe's model** when scored in the calibration's own water: Gazebo B0 on the pond 1.75 / 10.7 /
   27.1 m against Strathe's 1.74 / 10.3 / 26.4, with identical velocity errors and pitch 11.0° against 10.9°; Stonefish
   (patched) 1.74 / 6.6 / 30.1 m, pitch 11.2°.
+  - **Later (#100 Part 5):** these used the old CG − CB conversion. Re-exported with the fix: Gazebo 1.74 / 10.3 /
+    26.5 m, Stonefish 1.73 / 6.2 / 29.1 m.
   - The pond's earlier extra pitch drift (about 19°, #80) was `--density-by-date`: in fresh water the bay-calibrated
     vehicle is 2.3% less buoyant in the simulator, and URI almost certainly re-trimmed it.
   - The guides now say to use the flag only when the ballast was the same in both waters.
@@ -4138,6 +4141,119 @@ deleted its folder and refit it from scratch (22 Nov, about 14 h of fitting lost
 first fit's log was overwritten). The refit is the one used. The known-truth identifiability reports (labels) were
 computed on 22 Nov, before the last fits ended, against the plan's order; no row was scored and no bar changed.
 
+**Part 2: hover vehicles fit on their own attitude** (`strathe calibrate --attitude flights`, opt-in;
+`fast_dynamics.simulate_own_attitude` is now the one own-attitude simulator for the fit, validation and fit-sim).
+
+Real vehicles, held out on their #100 final-evaluation dates, both fits flying their own attitude (30 s flights every
+10 s, scored at 10 s), bars `0e1d72970c22`, scored once on 21 Nov:
+
+| Vehicle | 10 s attitude error, logged -> flights (geodesic, heading included) | Velocity skill change [95% CI] (bar: CI lower >= -0.01) | 10 s drift ratio (bar 1.10) | Row |
+|---|---|---|---|---|
+| DFKI (8 recordings, 81 flights) | 113 deg -> 33 deg | +1.93 [+1.75, +2.06] | 0.37 | pass |
+| KTH (1, 119) | 110 -> 93 | +0.086 [+0.075, +0.097] | 1.098 [0.97, 1.21] | pass, narrowly |
+| Tank (3, 151) | 52 -> 47 | -0.013 [-0.092, +0.014] | 0.99 | **fail** (CI) |
+| URI (1, 108) | 21 -> 16 | -0.052 [-0.081, -0.025] | 0.97 | **fail** |
+
+Attitude improved on all four and no flight diverged either way, but 16 to 93 degrees after 10 s is still far from
+useful. KTH and URI have one held-out
+recording each, so their intervals resample its flights and say nothing about other recordings. The plan
+wanted the drift ratio's CI under +10%; the committed bar is on the ratio itself (KTH's CI reaches 1.21).
+
+Known truth (upright interior truth that flies its own attitude, logged-attitude fit against flights fit on the same
+data, held out on the final-evaluation recordings), bars `0e1d72970c22` (10 s geodesic ratio <= 0.75 with its CI's
+upper end under 1; velocity skill change CI lower >= -0.01; no more divergences), each scored once on 27 Nov:
+
+| Row | 10 s attitude error, logged -> flights | Geodesic ratio [95% CI] | Velocity skill, logged -> flights (change [95% CI]) | 10 s drift ratio [95% CI] | Diverged | Row |
+|---|---|---|---|---|---|---|
+| K-small (10 seeds x 4 recordings, 570 flights) | 11.2 deg -> 5.5 deg | 0.49 [0.38, 0.73] | 0.901 -> 0.909 (+0.008 [+0.003, +0.014]) | 0.56 [0.45, 0.86] | 0 / 0 | pass |
+| K-large (3 seeds x 12 recordings, 684 flights) | 5.7 -> 4.8 | 0.84 [0.64, 1.09] | 0.846 -> 0.845 (-0.0006 [-0.003, +0.0005]) | 0.86 [0.69, 1.32] | 0 / 0 | **fail** (ratio and CI) |
+
+**What the rows' "recordings" are:** the number of source recordings the dataset takes, before the date split holds
+out 19 Feb. K-small trains on 4 (14 Feb) and is scored on 1 (19 Feb run1); K-large's twelve are all nine 14 Feb
+recordings and three 19 Feb ones, so it trains on 9 and is scored on 4. The two rows are scored on different
+held-out recordings.
+
+**K-large fails, and is a finding:** with nine training recordings the logged-attitude fit already holds the attitude
+to 5.7 deg at 10 s (against 11.2 with four), so flying its own attitude gains less: 16% rather than 51%, and with
+three seeds the interval reaches 1.09, so it can't even show a gain. Velocity is unchanged either way. So the flights
+stage helps most when the data are few, and on known truth it never made velocity worse.
+
+**After the score (27 Nov, a diagnosis, not a row; it looked at the K rows' held-out flights):** the true values,
+flown on the same held-out flights by the same code, hold attitude at 10 s to 0.43 deg (K-small) and 0.45 (K-large),
+against the fits' 5.0 and 3.5: the method leaves most of the error. Nearly all of it is heading: roll and pitch stay
+within 0.1 to 1.9 deg on every seed checked, heading misses by 2 to 27 (the yaw damping 10-16% off). The cause is the
+first stage's objective: replaying the logged roll and pitch, the true values fit the training recordings worse than
+the fit does (small-s7: heave 0.098 against 0.047 m/s, pitch rate 0.244 against 0.112 rad/s), so it settles on wrong
+values; the flights stage adds attitude errors but keeps that replay, and ran out of budget on 3 of 13 seeds (small-s8,
+large-s22, large-s25). On the model's own 10 s flights over the training recordings, the truth scores best on both
+velocity (e.g. 0.040 against 0.091) and heading (0.4 against 9 deg). So #100 Part 2b scores velocity and attitude on
+the model's own flights instead, with new rows on new seeds; these rows stand as they are.
+
+How they ran: every fit at da448f0, scored at c5174fa (main merged in, 551a6cd: Part 5's `restoring` defaults to the
+old `simplified` and these specs don't set it, so the physics is the same). K-small's 20 fits all ran on the Mac.
+K-large's 6 all ran on the user's PC (Windows 10, i9-9900K, the Mac's Python 3.13.5 and package versions; the BLAS
+and CPU differ: OpenBLAS on x86 against Accelerate on arm64), both modes of each seed on the same machine. Seeds 21's
+and 25's logged fits had started on the Mac; those partial fits were abandoned and the fits restarted from zero on the
+PC. The PC lost power twice on 26 Nov (Windows then restarted it to finish installing), and its running fits were
+restarted from zero each time; a fit can't resume, so no result mixes two runs.
+
+**R-remus-regression: fails, and is a finding, not a regression** (bars `1c389995d991`). Main's code (bdc07740) and the
+branch's (da448f0) on OOI's REMUS 600 (3 recordings of R00008, 24 Apr 2018 of R00006 held out; 20 evaluations, seed 7,
+one worker) gave identical values (largest relative difference 0.0) and identical 30 s fin errors (heading 23.70,
+pitch 3.17 deg, depth 1.11 m). The row fails its third condition, that metrics.json records the fin flight stage: both
+fits ran out of budget in that stage and were finished from their checkpoint, which doesn't record it (the same on
+main). Main's side ran under an orchestrator that was stopped, so its exit was read from its outputs (recorded).
+
+**Cut from the plan:** known truth 10 seeds x 4 recordings and 3 x 12 (plan: 10 x 16; the twelve-recording set was
+cut from 5 seeds to 3 on 23 Nov: 21, 22 and 25, kept because 21 and 25 had started and 22 was next); the fin flight
+code reused in place rather than moved into flight_fit.py.
+
+Decision: stays opt-in (two of four real vehicles fail the velocity bar, and on known truth it gains little attitude
+with nine training recordings: K-large fails).
+
+**Part 4: per-thruster actuator dynamics** (`calibration/actuator_dynamics.py`; a top-level `thruster_dynamics:` block
+in the vehicle description, lab-given, a `source` required). For logs with per-thruster thrust next to the wrench
+(the reference BlueROV2's thrust1..8): each thruster's own time constant, slew limit, dead zone and scale act on its
+own logged thrust, then the allocation turns the thrusts into the wrench. Without the block, today's single lag on
+the whole wrench (`thruster_time_constant_s`, under `calibration_targets: thruster_dynamics:`, #66) is unchanged.
+With every time constant equal and nothing else set, the two are the same (tests/test_actuator_dynamics.py). The
+arena simulator, and so fleet and escort, step the same per-thruster dynamics, and the simulator commands' "Strathe's
+own model" uses them when given the description. Part 0: 8 different time constants were recovered within 1% with
+everything else known, so they are given, not fitted.
+
+Known truth (interior truth with per-thruster dynamics, driven by the reference BlueROV2's logged thrust, 4 recordings,
+19 Feb held out), each fit three ways: left out (today's shared lag fitted), given right, given wrong. Bars
+`cf7505cee643`. **Two seeds, not three:** cut on 24 Nov (the user's decision, before any Part 4 score was seen; seeds 1
+and 2, the first two). "Every seed" is 2 of 2, so a row that passes by luck is about twice as likely as with 3, no
+interval can be given, and the rows describe two truths, not a population: read them as preliminary. Seed 3's data
+and truth are seeded, so it can be added.
+
+| Row | Truth | Wrong | Held-out skill: left out / right / wrong | Hull values off (share of range) | Row |
+|---|---|---|---|---|---|
+| D-tau | 0.08-0.22 s, one per thruster | each doubled | 0.778 / **1.000** / 0.784 (seed 1); 0.798 / **1.000** / 0.854 (seed 2) | 0.024 / 0.000 / 0.043; 0.029 / 0.000 / 0.013 | pass |
+| D-slew | 60 N/s, 0.1 s lag | 120 N/s | 0.765 / **1.000** / 0.883; 0.758 / **1.000** / 0.864 | 0.052 / 0.000 / 0.021; 0.031 / 0.000 / 0.024 | pass |
+| D-deadzone | 2 N | 4 N | 0.868 / **0.997** / 0.798; 0.804 / **0.980** / 0.711 | 0.022 / 0.001 / 0.014; 0.034 / 0.003 / 0.033 | pass |
+| D-worn | thruster 4 at 60% | thruster 1 given as worn | 0.657 / **1.000** / 0.497; 0.592 / **1.000** / 0.447 | 0.070 / 0.000 / 0.046; 0.068 / 0.000 / 0.104 | pass |
+
+All four pass (scored once, 28 Nov, at 9c41ba9; fits at 0310996): given right, held-out skill is 0.98 to 1.000 on
+every seed, against 0.59 to 0.87 left out, and the hull values land on the truth. Given wrong costs something every
+time but varies: a wrongly doubled time constant or slew rate still beats leaving the block out (0.78 to 0.88), while
+a wrong dead zone (0.71 to 0.80) or the wrong thruster worn (0.45 to 0.50) is worse than leaving it out. So a bench
+test that's wrong can hurt more than no bench test.
+
+Where they ran: 15 fits on the user's PC (tau and slew, both seeds; worn seed 1) and 9 on the Mac (deadzone, both
+seeds; worn seed 2), every variant of a case and seed on one machine (the environment matched: the Mac's Python 3.13.5
+and package versions; BLAS and CPU differ). The PC's power losses on 26 Nov restarted its running fits from zero.
+
+R-wrench-only (bars `2949d16d7e63`, scored once 23 Nov): pass. The tank without the block, calibrated with main's code
+(bdc07740) and the branch's (0310996): every value the same (largest relative difference 0.0), nothing per-thruster
+in metrics.json or the report, ArenaCore's 400 steps the same within 1e-12.
+
+**Cut from the plan:** no forward/reverse asymmetry or saturation rows (the plan's misspecification rows), no
+real-vehicle row (no bench test of the tank's thrusters exists), 2 seeds.
+
+Decision: stays opt-in and lab-given (it needs per-thruster thrust in the logs and a bench test).
+
 **Part 5: restoring forces** (`dynamics_model.righting_weight`, `hydrostatics: {restoring, source}` in the vehicle
 description; merged ahead of Parts 2 and 4, rebuilt on Part 1 without their code). Part 0 cut it down: a lateral CG
 offset improved DFKI's objective 0.03-0.19% and the tank's not at all, so there's no y offset. The equations are about
@@ -4178,9 +4294,10 @@ is. A neutral vehicle's export is unchanged.
   Stonefish without `--buoyancy-part`, or with one that would have to shrink under 5%, keeps its own volume, so W / B
   would be the wrong ratio: the offset goes in as it is, and the notes say what its righting moment comes to.
 - **The report's "CG − CB" rows** show the converted target, and a note says so.
-- **Published numbers that used the old conversion** are left as they were, and weren't rerun: #74's, #75's, #80's and
-  #88's ALPHA RISE exports, and the `--from-strathe` fits among them. Where they carried the net buoyancy, the B0 ones
-  righted too strongly by 9.1% (pond held out, +29.5 N) and 6.5% (bay held out, +21.1 N), not 7.4%: that is a later fit.
+- **Published numbers that used the old conversion** are left as they were: #74's, #75's, #80's and #88's ALPHA RISE
+  exports, and the `--from-strathe` fits among them; #80's and #88's B0 exports are re-exported below. Where they
+  carried the net buoyancy, the B0 ones righted too strongly by 9.1% (pond held out, +29.5 N) and 6.5% (bay held out,
+  +21.1 N), not 7.4%: that is a later fit.
   #74's "every converted value is exact" was true of the offset, not of the moment.
 - **Tests:** `test_hydrostatics.py` and `test_stonefish_export.py`: the exported moment against Strathe's by r x F, both
   modes, sinking, neutral and floating; the golden export files changed by the conversion only.
@@ -4191,8 +4308,41 @@ is. A neutral vehicle's export is unchanged.
     off-diagonal added mass (Xq_dot, Zq_dot), which Stonefish can't carry and the notes say so. Against Strathe's model
     with those two at zero, the pitch rates after 0.2, 0.5 and 1 s are within 1.6% (before, 1.9-9.7%): the too-strong
     righting had been hiding part of that gap.
-  - Not run: real Gazebo (its Linux build needs a VM here), so Gazebo is checked from the values written; and no
-    held-out drift was rescored, in either simulator.
+  - Not run before merging: real Gazebo, so Gazebo was checked from the values written, and the held-out drifts.
+    Both are below.
+
+**Re-exported after merging (25-26 Nov).** #80's and #88's B0 exports were rerun with the code from before (`ee14241`)
+and after (`f617c1a`) the fix. Everything else was as published: URI's scenario, the same calibrations and the same
+replay builds (Gazebo 8.10 built natively, #88's patched Stonefish). Position error after 10 / 30 / 60 s on the unseen
+mission:
+
+| Export | Held out | Before the fix | After it | Strathe's own model |
+|---|---|---|---|---|
+| Gazebo | Pond | 1.75 / 10.7 / 27.1 m | **1.74 / 10.3 / 26.5 m** | 1.74 / 10.3 / 26.4 m |
+| Gazebo | Bay | 1.47 / 9.2 / 31.7 m | **1.47 / 9.1 / 30.7 m** | 1.47 / 9.1 / 30.6 m |
+| Stonefish (patched) | Pond | 1.74 / 6.6 / 30.1 m | 1.73 / 6.2 / 29.1 m | 1.74 / 10.3 / 26.4 m |
+| Stonefish (patched) | Bay | 1.48 / 6.6 / 23.2 m | 1.48 / 6.6 / 23.2 m | 1.47 / 9.1 / 30.6 m |
+| *With `--density-by-date`:* | | | | |
+| Gazebo | Pond | 1.87 / 14.1 / 31.1 m | 1.86 / 13.9 / 30.8 m | 1.74 / 10.3 / 26.4 m |
+| Gazebo | Bay | 1.44 / 6.8 / 18.9 m | 1.44 / 6.7 / 19.0 m | 1.47 / 9.1 / 30.6 m |
+| Stonefish (patched) | Pond | 1.85 / 10.1 / 36.0 m | 1.86 / 9.9 / 33.3 m | 1.74 / 10.3 / 26.4 m |
+| Stonefish (patched) | Bay | 1.44 / 5.6 / 17.6 m | 1.44 / 5.7 / 17.4 m | 1.47 / 9.1 / 30.6 m |
+
+- **Each "before" run reproduces its published number** to the last digit (all six that were published), so the
+  differences are the fix's.
+- **Gazebo, scored in the calibration's own water, now carries Strathe's model.** After 60 s it is 5 cm (pond) and 3 cm
+  (bay) from it, against 63 cm and 1.08 m before. Its roll and pitch errors after 10 s are within 0.1 degrees of
+  Strathe's; before, they were up to 0.2 degrees off.
+- **Stonefish moves less.** The pond is 0.9 m closer after 60 s but still 2.7 m from Strathe's model, and the bay is
+  unchanged. The likely cause is the off-diagonal added mass that Stonefish can't carry: in the free-release check above,
+  it is the gap left in pitch. This wasn't tested here.
+- **With the density flag,** every change is 0.3 m or less except Stonefish on the pond (36.0 to 33.3 m, -7.6%).
+  - The bay exports still beat Strathe's own model after 60 s (17.4 and 19.0 m, against 30.6 m).
+  - The pond's extra pitch (19 degrees, against Strathe's 11 degrees) is unchanged: it is the water density, as #88
+    found, not the conversion.
+- **Velocity errors** change by at most 0.0003 m/s, since the fix moves only the centre of buoyancy.
+- **So #80's and #88's conclusions hold.** Not rerun: #74's drag-converted exports, #75's exports and the
+  `--from-strathe` fits. Their replay builds predate `--features`.
 
 **Cut from the plan:** no y offset, no free-decay or gripper rows.
 

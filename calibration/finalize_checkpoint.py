@@ -77,7 +77,7 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
     from run_calibration import _sensor_mounts
     dc = DatasetConfig(sampling_rate_hz, offset, current_world, current_by_file, sensors=tuple(sensors),
                        use_accelerometer=use_accelerometer, lever_arms=_sensor_mounts(spec),
-                       actuators=spec.vehicle.actuators)
+                       actuators=spec.vehicle.actuators, thruster_dynamics=spec.vehicle.thruster_dynamics)
     split = split_by_date(discover_csv_files(data_dir)[0], heldout_dates=heldout_dates)
     train = [load_run(f, dc) for f in split.train_files]
     held = [load_run(f, dc) for f in split.heldout_files]
@@ -153,12 +153,19 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
                             "timestamp_utc": datetime.now(timezone.utc).isoformat()},
         "success": False,
     }
+    from run_calibration import ATTITUDE_STAGE_FILE, FIN_STAGE_FILE, read_stage
+    # a second stage that started, so this checkpoint is that stage's: a fin vehicle's flights, or `--attitude flights`
+    stage = read_stage(checkpoint, FIN_STAGE_FILE if fin_info is not None else ATTITUDE_STAGE_FILE)
     if fin_info is not None:
-        from run_calibration import FIN_STAGE_FILE, read_stage
-        stage = read_stage(checkpoint, FIN_STAGE_FILE)   # the flight stage started, so this checkpoint is that stage's
-        if stage:   # (a fin fit made before its stage file existed doesn't say which stage this is)
+        if stage:
             fin_info.update(stage, plain=fin_info["plain"] + stage["plain"])
         metrics["fins"] = _jsonable(fin_info)
+    elif stage:
+        metrics["attitude_flights"] = stage
+    if stage:
+        metrics["objective"]["attitude"] = "flights"
+    elif fin_info is None:   # (a fin fit made before its stage file existed doesn't say which stage this is)
+        metrics["objective"]["attitude"] = "logged"
     if sensor_info is not None:
         metrics["sensor_suite"] = _jsonable(sensor_info)
         metrics["objective"]["sensors"] = sensor_info["sensors_asked"]

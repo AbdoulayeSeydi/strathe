@@ -164,6 +164,7 @@ class DatasetConfig:
     sensor_noise: Optional[dict] = None  # {sensor name: reading std} for the state smoother (measurements.smoother_noise)
     actuators: Optional[object] = None   # fin_force.Actuators from the vehicle description: mixes logged fin channels per fin
     fix_delays: Optional[tuple] = None   # ((sensor, s), ...): a calibration's delay off a late position/depth sensor
+    thruster_dynamics: Optional[object] = None   # actuator_dynamics.ThrusterDynamics: per-thruster thrust columns (#100)
 
     def current_for(self, filepath: str) -> Optional[tuple]:
         if self.current_by_file:
@@ -212,6 +213,8 @@ class RunData:
     servo: Optional[object] = None             # fin_force.Actuators when the fin angles are commanded, not measured
     actuators: Optional[object] = None         # fin_force.Actuators: what controls' columns mean (simulators need this)
     sensor_scales: Optional[dict] = None       # {channel-axis: still RMS on the training runs} (measurements.py)
+    thrusts: Optional[np.ndarray] = None       # (N, n) logged per-thruster thrust, N (actuator_dynamics.py, #100)
+    thruster_dynamics: Optional[object] = None  # its ThrusterDynamics, torques about the same point as forces_torques
     n_samples: int = field(init=False)
 
     def __post_init__(self):
@@ -336,6 +339,16 @@ def convert_run_dataframe(df: pd.DataFrame, filepath: str, dataset_config: Datas
     except ValueError:
         date = None  # best-effort metadata — not fatal if the filename doesn't match
 
+    thrusts, dyn = None, dataset_config.thruster_dynamics
+    if dyn is not None:
+        missing = [c for c in dyn.columns if c not in df.columns]
+        if missing:
+            raise ValueError(f"{filepath}: thruster_dynamics names thrust column(s) {missing} this recording doesn't have")
+        from actuator_dynamics import check_allocation
+        thrusts = df[list(dyn.columns)].to_numpy(dtype=float)
+        check_allocation(dyn, thrusts, df[["Fx", "Fy", "Fz", "Tx", "Ty", "Tz"]].to_numpy(dtype=float), filepath)
+        dyn = dyn.shifted(dataset_config.torque_reference_offset_m)
+
     controls, servo = None, None
     act = dataset_config.actuators
     if act is not None:
@@ -359,6 +372,8 @@ def convert_run_dataframe(df: pd.DataFrame, filepath: str, dataset_config: Datas
         controls=controls,
         servo=servo,
         actuators=act,
+        thrusts=thrusts,
+        thruster_dynamics=None if thrusts is None else dyn,
     )
 
 
@@ -426,6 +441,8 @@ def with_thruster_lag(run: RunData, params: CalibrationParameters) -> RunData:
     if getattr(run, "servo", None) is not None:
         from fin_force import servo_angles
         run = replace(run, controls=servo_angles(run.servo, run.controls, float(params.fin_servo_T), run.dt), servo=None)
+    if getattr(run, "thrusts", None) is not None:   # per-thruster dynamics (#100 Part 4) replace the shared lag
+        return replace(run, forces_torques=run.thruster_dynamics.wrench(run.thrusts, run.dt))
     T = float(getattr(params, "thruster_time_constant_s", 0.0) or 0.0)
     if T <= 0:
         return run

@@ -137,51 +137,30 @@ def current_in_body(cw, qx, qy, qz, qw) -> list:
 
 def free_run(params, vehicle, run, a: int, n: int, step_s=None, full: bool = False):
     """Roll, pitch, yaw (n,3, rad) with the model integrating its own orientation from the real state at a, driven
-    by the logged forces. The calibration's own physics and step: FastDynamics.acceleration_trig (what the fit
-    integrates, fed the model's own attitude instead of the logged one) in Forward Euler steps of
-    SimulationConfig.physics_dt. The attitude is a quaternion, advanced by the body rates each step. None if it
-    diverges. full: also (n,6) velocities and (n,) depth change, with the model's own attitude turning its velocity."""
-    from fast_dynamics import FastDynamics
+    by the logged forces: fast_dynamics.simulate_own_attitude (the calibration's own physics and step, fed the
+    model's own attitude), with the model's thruster lag. None if it diverges. full: also (n,6) velocities and (n,)
+    depth change, with the model's own attitude turning its velocity."""
+    from fast_dynamics import simulate_own_attitude
     run = _lagged(run, params)
-    acc = FastDynamics(params, vehicle).acceleration_trig
-    cfg = SimulationConfig(dt=run.dt) if step_s is None else SimulationConfig(dt=run.dt, physics_dt=step_s)
-    sub, h = cfg.n_substeps, cfg.sub_dt
-    qx, qy, qz, qw = (float(x) for x in run.orientation_quat[a])
-    v = [float(x) for x in start_velocity(run, a)]
-    out = np.empty((n, 4))
-    vel, sink, z = np.empty((n, 6)), np.empty(n), 0.0
-    for k in range(n):
-        out[k] = (qx, qy, qz, qw)
-        vel[k], sink[k] = v, z
-        i = a + k
-        tau = run.forces_torques[i].tolist()
-        cw = world_current(run, i)
-        ctl = control_at(run, i)
-        for _ in range(sub):
-            # world-down in body axes = -(third row of R): exactly what the logged roll/pitch give the fit
-            r20, r21, r22 = 2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)
-            cb = None if cw is None else current_in_body(cw, qx, qy, qz, qw)
-            # acceleration_trig uses sin(pitch), cos(pitch)*sin(roll), cos(pitch)*cos(roll): pass them with cp = 1
-            vd = acc(v, tau, r21, r22, -r20, 1.0, cb, ctl)
-            v = [v[j] + vd[j] * h for j in range(6)]
-            if not all(math.isfinite(x) and abs(x) < 1e3 for x in v):
-                return None
-            z += (r20 * v[0] + r21 * v[1] + r22 * v[2]) * h
-            wx, wy, wz = v[3] * h, v[4] * h, v[5] * h
-            th = math.sqrt(wx * wx + wy * wy + wz * wz)
-            if th > 1e-12:
-                c, s_ = math.cos(th / 2), math.sin(th / 2) / th
-                dx, dy, dz = wx * s_, wy * s_, wz * s_
-                qw, qx, qy, qz = (qw * c - qx * dx - qy * dy - qz * dz, qw * dx + qx * c + qy * dz - qz * dy,
-                                  qw * dy - qx * dz + qy * c + qz * dx, qw * dz + qx * dy - qy * dx + qz * c)
-        norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-        qx, qy, qz, qw = qx / norm, qy / norm, qz / norm, qw / norm
-    rpy = Rotation.from_quat(out).as_euler("xyz")
+    q, vel, sink, bad = simulate_own_attitude(params, vehicle, run, a, n, start_velocity(run, a), physics_dt=step_s)
+    if bad is not None:
+        return None
+    rpy = Rotation.from_quat(q).as_euler("xyz")
     return (rpy, vel, sink) if full else rpy
 
 
 def _wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+def geodesic_deg(q_pred, q_true) -> np.ndarray:
+    """The angle of the rotation from one attitude to another (#100 Part 2), in degrees, per sample: arccos of
+    (tr(R_pred' R_true) - 1) / 2, clipped to [-1, 1]. Quaternions (n,4) xyzw. Unlike roll/pitch/yaw differences it
+    has no gimbal lock and doesn't depend on the angle order."""
+    Rp = Rotation.from_quat(np.atleast_2d(q_pred)).as_matrix()
+    Rt = Rotation.from_quat(np.atleast_2d(q_true)).as_matrix()
+    tr = np.einsum("nji,nji->n", Rp, Rt)
+    return np.degrees(np.arccos(np.clip((tr - 1.0) / 2.0, -1.0, 1.0)))
 
 
 def _summary(x) -> dict:
@@ -269,8 +248,9 @@ def trajectory_drift(models: dict, runs: list, vehicle, horizons_s=DRIFT_HORIZON
 
 def orientation_error(models: dict, runs: list, vehicle, window_s=ORIENT_WINDOW_S, report_s=ORIENT_REPORT_S) -> dict:
     """Roll/pitch/yaw error (deg) after report_s seconds of free-running replay, per model, plus holding the
-    starting attitude."""
+    starting attitude; and the geodesic error (the angle between the two attitudes, #100 Part 2)."""
     errs = {m: {s: [] for s in report_s} for m in (*models, "hold_start")}
+    geo = {m: {s: [] for s in report_s} for m in (*models, "hold_start")}
     div = {m: 0 for m in models}
     windows = 0
     for run in runs:
@@ -282,6 +262,7 @@ def orientation_error(models: dict, runs: list, vehicle, window_s=ORIENT_WINDOW_
             for s in report_s:
                 k = int(round(s * run.sample_rate_hz))
                 errs["hold_start"][s].append(np.degrees(np.abs(_wrap(real[k] - real[0]))))
+                geo["hold_start"][s].append(float(geodesic_deg(run.orientation_quat[a], run.orientation_quat[a + k])[0]))
             for m, p in models.items():
                 ang = free_run(p, vehicle, run, a, n)
                 if ang is None:
@@ -290,10 +271,13 @@ def orientation_error(models: dict, runs: list, vehicle, window_s=ORIENT_WINDOW_
                 for s in report_s:
                     k = int(round(s * run.sample_rate_hz))
                     errs[m][s].append(np.degrees(np.abs(_wrap(ang[k] - real[k]))))
+                    geo[m][s].append(float(geodesic_deg(Rotation.from_euler("xyz", ang[k]).as_quat(),
+                                                        run.orientation_quat[a + k])[0]))
     out = {"window_s": window_s, "report_s": list(report_s), "windows": windows, "diverged": div}
     for m, by_s in errs.items():
         out[m] = {name: [_summary([e[i] for e in by_s[s]]) for s in report_s]
                   for i, name in enumerate(("roll", "pitch", "yaw"))}
+        out[m]["geodesic"] = [_summary(geo[m][s]) for s in report_s]
     return out
 
 
@@ -978,7 +962,7 @@ def plot_steps(plt, steps: dict, rate: float, path):
 
 # ------------------------------------------------------------------ driver
 
-def dataset_config_from_metrics(metrics: dict, rate_override=None, actuators=None) -> DatasetConfig:
+def dataset_config_from_metrics(metrics: dict, rate_override=None, actuators=None, thruster_dynamics=None) -> DatasetConfig:
     obj = metrics.get("objective") or {}
     rate = rate_override or obj.get("sampling_rate_hz") or 10.0
     offset = tuple(obj.get("torque_reference_offset_m") or (0.0, 0.0, 0.0))
@@ -987,7 +971,8 @@ def dataset_config_from_metrics(metrics: dict, rate_override=None, actuators=Non
     return DatasetConfig(float(rate), offset, None if not cur or not any(cur) else tuple(cur),
                          None if not by_file else tuple((f, tuple(c)) for f, c in by_file),
                          sensors=tuple(obj.get("sensors") or ("auto",)),
-                         use_accelerometer=bool(obj.get("use_accelerometer", False)), actuators=actuators)
+                         use_accelerometer=bool(obj.get("use_accelerometer", False)), actuators=actuators,
+                         thruster_dynamics=thruster_dynamics)
 
 
 def sensor_anchors(metrics: dict, runs: list, params, vehicle) -> Optional[dict]:
@@ -1005,7 +990,7 @@ def validate(result_dir: str, data_dir: str, spec_path: str, rate=None, plots: b
         params = CalibrationParameters(**yaml.safe_load(f)["parameters"])
     spec = load_vehicle_spec(spec_path)
     vehicle = spec.vehicle
-    dc = dataset_config_from_metrics(metrics, rate, spec.vehicle.actuators)
+    dc = dataset_config_from_metrics(metrics, rate, spec.vehicle.actuators, spec.vehicle.thruster_dynamics)
     from dataclasses import replace as _replace
     from run_calibration import _sensor_mounts
     dc = _replace(dc, lever_arms=_sensor_mounts(spec))   # the sensors' mounts (#96)
