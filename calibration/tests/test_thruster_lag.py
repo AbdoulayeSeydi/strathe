@@ -113,7 +113,8 @@ def test_a_spec_without_thruster_dynamics_holds_no_lag(tmp_path):
     assert held == {"thruster_time_constant_s": 0.0, "cg_cb_offset_x": 0.0, "Zuw": 0.0, "Muw": 0.0, "Muq": 0.0,
                     **{n: 0.0 for _, _, n in MASS_COUPLINGS if n not in ("Xq_dot", "Zq_dot")},
                     **{n: 0.0 for n in ("fin_lift_slope_a", "fin_lift_slope_b", "fin_inflow_a", "fin_inflow_b", "fin_drag0",
-                                        "fin_bias_roll", "fin_bias_pitch", "fin_bias_yaw", "fin_servo_T")}, "thrust_scale": 1.0}
+                                        "fin_bias_roll", "fin_bias_pitch", "fin_bias_yaw", "fin_servo_T")}, "thrust_scale": 1.0,
+                    "thrust_roll_arm": 0.0}   # a propeller's reaction torque, held unless listed (triage 28 Nov)
     raw = yaml.safe_load(open(os.path.join(CAL, "vehicle_spec.yaml"), encoding="utf-8"))
     raw["calibration_targets"].pop("thruster_dynamics", None)
     (tmp_path / "old_spec.yaml").write_text(yaml.safe_dump(raw))
