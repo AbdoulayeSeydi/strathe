@@ -305,6 +305,7 @@ class VehicleConstants:
     mass_kg: float
     actuators: Optional[Actuators] = None  # fin_force.py; None: the logged forces are everything that drives it
     restoring: str = "simplified"   # simplified | exact: the righting moment's weight (righting_weight, #100 Part 5)
+    thruster_dynamics: Optional[object] = None   # actuator_dynamics.ThrusterDynamics (#100 Part 4), or None
     # How the teacher-forced replay uses the logged roll and pitch between two samples (ATTITUDE_HOLDS). "sample", the
     # default and every Strathe model before it: each sample's attitude is held until the next. "linear": interpolated
     # across the step, as a vehicle's attitude changes. The truth's own flight isn't the sample hold's minimum on a fin

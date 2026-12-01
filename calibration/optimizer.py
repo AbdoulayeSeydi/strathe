@@ -60,6 +60,7 @@ parameter; if it changes meaningfully, something else is going on.
 from __future__ import annotations
 
 import itertools
+import os
 import json
 import logging
 import time
@@ -255,12 +256,14 @@ def load_vehicle_spec(yaml_path: str) -> LoadedVehicleSpec:
     _check_mass_couplings(raw, flat)
 
     from steering import actuators_from
+    import actuator_dynamics
     hydro = raw.get("hydrostatics") or {}
     if hydro and (set(hydro) - {"restoring", "source"} or not str(hydro.get("source") or "").strip()):
         raise ValueError("hydrostatics: takes restoring (simplified | exact) and a source saying why (#100)")
     vehicle = VehicleConstants(mass_kg=raw["fixed_parameters"]["mass_kg"]["value"], actuators=actuators_from(raw),
                                restoring=str(hydro.get("restoring", "simplified")),
-                               attitude_hold=str(raw.get("attitude_hold", "sample")))
+                               attitude_hold=str(raw.get("attitude_hold", "sample")),
+                               thruster_dynamics=actuator_dynamics.from_spec(raw, os.path.dirname(os.path.abspath(yaml_path))))
     vehicle.validate()
     if worst_mass_margin(flat, vehicle.mass_kg) <= 0:
         logger.warning("Some values inside this description's limits make a non-physical mass matrix (the couplings under "

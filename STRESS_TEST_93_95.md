@@ -1,6 +1,6 @@
 # Stress test: #93-#96
 
-Written by `calibration/stress/report.py` on 2026-11-24 19:36. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
+Written by `calibration/stress/report.py` on 2026-11-28 01:09. Every variable each feature has is listed by `stress/inventory.py` from the code, and `tests/test_stress_coverage.py` fails if one has no row here.
 
 ## #100a. How sure the fit is about each value: intervals, labels and measured priors
 
@@ -32,6 +32,48 @@ Written by `calibration/stress/report.py` on 2026-11-24 19:36. Every variable ea
 | R-dfki | real vehicle = dfki | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 5 min |
 | R-kth | real vehicle = kth | two fits (seeds 7, 8): the same label | v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 9 min |
 | R-uri | real vehicle = uri | two fits (seeds 7, 8): the same label | uri_v | ✅ | {"bars": "c5c4a77fecb1", "agreement": 1.0, "labels": {"Ieff_roll": ["at a limit", "at a limit"], "Ieff_pitch": ["at a limit", "at a limit"], "Ieff_yaw": ["ident... | 3 min |
+
+## #100b. Hover vehicles fit on their own attitude
+
+**3 of 7 rows pass** (21 variables found in the code, each with a row).
+
+
+### Known truth that flies its own attitude: fitted on the logged attitude and on its own flights
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| K-small | attitude = flights vs logged | 10 seeds x 4 recordings, own-attitude truth | upright interior known truth, final-evaluation recordings | ✅ | {"bars": "0e1d72970c22", "flights": 570, "geodesic_10s_median_deg": [11.151752384749258, 5.470593512283937], "geodesic_ratio": 0.49055909094299177, "geodesic_ra... | 2 min |
+| K-large | attitude = flights vs logged | 3 seeds x 12 recordings, own-attitude truth | upright interior known truth, final-evaluation recordings | ❌ | {"bars": "0e1d72970c22", "flights": 684, "geodesic_10s_median_deg": [5.672790406536482, 4.790954181486604], "geodesic_ratio": 0.8445498314138699, "geodesic_rati... | 2 min |
+
+### Real vehicles, held out: the same two fits, flown on their own attitude
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| R-tank | real vehicle = tank | flights vs logged, flying its own attitude on held-out recordings | rV | ❌ | {"bars": "0e1d72970c22", "flights": 151, "geodesic_10s_median_deg": [52.1637701989489, 47.29809095216544], "geodesic_ratio": 0.9067230143023384, "geodesic_ratio... | 0 min |
+| R-dfki | real vehicle = dfki | flights vs logged, flying its own attitude on held-out recordings | v | ✅ | {"bars": "0e1d72970c22", "flights": 81, "geodesic_10s_median_deg": [112.56473816675995, 33.48970144188347], "geodesic_ratio": 0.29751502990456813, "geodesic_rat... | 0 min |
+| R-kth | real vehicle = kth | flights vs logged, flying its own attitude on held-out recordings | v | ✅ | {"bars": "0e1d72970c22", "flights": 119, "geodesic_10s_median_deg": [110.05707636556406, 93.38085168016572], "geodesic_ratio": 0.8484765792795838, "geodesic_rat... | 0 min |
+| R-uri | real vehicle = uri | flights vs logged, flying its own attitude on held-out recordings | uri_v | ❌ | {"bars": "0e1d72970c22", "flights": 108, "geodesic_10s_median_deg": [21.23070317457008, 15.86316125043128], "geodesic_ratio": 0.7471802097177832, "geodesic_rati... | 0 min |
+| R-remus-regression | regression = remus600 | a fin fit: main's code against this branch's | remus-data | ❌ | {"bars": "1c389995d991", "main_commit": "bdc07740bc20c8b710be59188b9f3ab90ce5f514", "branch_commit": "da448f0be48e7e2bd96d9bbe800662b3fb49f280", "main": {"dir":... | 0 min |
+
+## #100d. Each thruster's own dynamics: lag, slew limit, dead zone, a worn thruster
+
+**5 of 5 rows pass** (13 variables found in the code, each with a row).
+
+
+### Known truth with per-thruster dynamics: left out, given right, given wrong
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| D-tau | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.7777, "skill": [0.8801, 0.7639, 0.854, 0.638, 0.8222, 0.7082], "hull_error_median": 0.02... | 0 min |
+| D-slew | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.7647, "skill": [0.8522, 0.7747, 0.8454, 0.6583, 0.7906, 0.6673], "hull_error_median": 0.... | 0 min |
+| D-deadzone | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.8681, "skill": [0.9262, 0.8539, 0.9136, 0.7569, 0.8665, 0.8913], "hull_error_median": 0.... | 0 min |
+| D-worn | thruster dynamics = left out / right / wrong | 2 seeds, 4 recordings | interior known truth with per-thruster dynamics, final-evaluation recordings | ✅ | {"bars": "cf7505cee643", "by_seed": {"1": {"left_out": {"mean_skill": 0.6575, "skill": [0.7891, 0.5743, 0.8066, 0.6888, 0.6819, 0.4044], "hull_error_median": 0.... | 0 min |
+
+### Other rows (R)
+
+| Row | Varied | What | Data | Result | Numbers | Time |
+|---|---|---|---|---|---|---|
+| R-wrench-only | regression = tank | no thruster_dynamics: main's code against this branch's | tank-data | ✅ | {"bars": "2949d16d7e63", "main_commit": "bdc07740bc20c8b710be59188b9f3ab90ce5f514", "branch_commit": "03109963a1941288e81eae62458340ecc866cf59", "main": {"dir":... | 62 min |
 
 ## #100e. Restoring forces: every sign checked, and the exact righting moment
 

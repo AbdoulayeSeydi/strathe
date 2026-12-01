@@ -14,6 +14,12 @@ Sensors, as a dict:
      "position": {"name": "usbl", "rate_hz": 1.0, "noise": 0.17, "dropout": 0.065, "delay_s": 0.0, "axes": "ned"},
      "depth": {"name": "main", "rate_hz": 16, "noise": 0.0024},
      "gyro": {"noise": 0.0, "bias": 0.0}}          (or "derived": True: no gyro, the rates from the orientation)
+     "attitude": "own"      the truth flies its own attitude from the recording's first sample (#100 Part 2), so its
+                            rates and its logged orientation agree; the default, "logged", replays the recording's
+                            roll and pitch (teacher-forced) and logs the recording's own orientation
+     "lateral_still": True  no sway force, roll or yaw torque, level roll, no starting v, p, r (#100 K-not-seen)
+     "thruster_dynamics": {...}  a thruster_dynamics: block without its source (#100 Part 4): the truth's wrench is
+                            each logged thrust through its own dynamics, allocated; the thrust columns are written
 Leaving a sensor out leaves it out of the vehicle.
 """
 from __future__ import annotations
@@ -79,6 +85,11 @@ def truth_dataset(out: str, sources: list, truth_path: str = TRUTH_BLUEROV2, spe
             run = run_with_current(run, current_world)
         n = run.n_samples
         ft = run.forces_torques.copy()
+        td = sensors.get("thruster_dynamics")
+        if td:   # #100 Part 4: each truth thruster has its own dynamics, driven by the logged per-thruster thrust
+            import actuator_dynamics as ad
+            tdyn = ad.from_spec({"thruster_dynamics": {"source": "known truth", **td}})
+            ft = tdyn.shifted(dc.torque_reference_offset_m).wrench(raw[list(tdyn.columns)].to_numpy(dtype=float), run.dt)
         ft[:, 5] *= sensors.get("turn_scale", 1.0)   # a vehicle that turns less (the yaw torque scaled)
         nu0, roll_pitch, q_true = run.nu0, run.roll_pitch, run.orientation_quat
         still = sensors.get("lateral_still", False)
@@ -91,13 +102,27 @@ def truth_dataset(out: str, sources: list, truth_path: str = TRUTH_BLUEROV2, spe
             ypr = Rotation.from_quat(q_true).as_euler("ZYX")
             ypr[:, 2] = 0.0
             q_true = Rotation.from_euler("ZYX", ypr).as_quat()
-        traj = TrajectoryInputs(nu0=nu0, forces_torques=ft, roll_pitch_series=roll_pitch,
-                                current_body_series=run.current_body)
-        nu = simulate_trajectory(truth, spec.vehicle, SimulationConfig(dt=run.dt), traj).nu
+        if sensors.get("attitude", "logged") == "own":   # #100 Part 2: the truth flies its own attitude
+            if current_world is not None:
+                raise ValueError("attitude: own with a water current isn't supported")
+            from types import SimpleNamespace
+            from fast_dynamics import simulate_own_attitude
+            fly = SimpleNamespace(dt=run.dt, orientation_quat=q_true, forces_torques=ft, current_body=None,
+                                  controls=getattr(run, "controls", None))
+            q_true, nu, _, bad = simulate_own_attitude(truth, spec.vehicle, fly, 0, n, nu0)
+            if bad is not None:
+                raise ValueError(f"{os.path.basename(src)}: the truth flying its own attitude diverged at sample {bad}")
+        else:
+            traj = TrajectoryInputs(nu0=nu0, forces_torques=ft, roll_pitch_series=roll_pitch,
+                                    current_body_series=run.current_body)
+            nu = simulate_trajectory(truth, spec.vehicle, SimulationConfig(dt=run.dt), traj).nu
         R = Rotation.from_quat(q_true).as_matrix()
         vw = np.einsum("nij,nj->ni", R, nu[:, :3])
         path = np.vstack([np.zeros(3), np.cumsum(vw[:-1] * run.dt, axis=0)]) + np.array([2.0, -1.0, 3.0])
         df = pd.DataFrame({c: raw[c].to_numpy(dtype=float) for c in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz")})
+        if td:   # the logged (commanded) thrusts, for a fit given per-thruster dynamics
+            for c in tdyn.columns:
+                df[c] = raw[c].to_numpy(dtype=float)
         df["Tz"] *= sensors.get("turn_scale", 1.0)
         if still:
             df["Fy"], df["Tx"], df["Tz"] = 0.0, 0.0, 0.0
@@ -230,7 +255,8 @@ def truth_skill(cal, spec_path: str, data_dir: str, truth_dir: str, files: list,
     from run_calibration import spec_torque_reference_offset
     spec = load_vehicle_spec(spec_path)
     off = spec_torque_reference_offset(spec) if torque_offset is None else tuple(torque_offset)
-    dc = DatasetConfig(sampling_rate_hz=rate_hz, torque_reference_offset_m=off, sensors=("none",))
+    dc = DatasetConfig(sampling_rate_hz=rate_hz, torque_reference_offset_m=off, sensors=("none",),
+                       thruster_dynamics=spec.vehicle.thruster_dynamics)   # the fit's own (#100 Part 4), or None
     H = max(2, int(round(horizon_s * rate_hz)))
     sq, zq = [], []
     for f in files:
