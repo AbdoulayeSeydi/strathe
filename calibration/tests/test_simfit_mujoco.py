@@ -212,3 +212,66 @@ def test_starts_from_and_from_strathe_together_is_refused(tmp_path, capsys):
                    "--heldout-dates", "02-01-2030", "--starts-from", str(cal), "--from-strathe", str(cal),
                    "--out", str(tmp_path / "o")])
     assert rc == 2 and "not both" in capsys.readouterr().out
+
+
+def _rudder_turn(tmp_path, angle, armature=None):
+    """A fin vehicle on a held rudder angle in MuJoCo, through fit-sim's replay: yaw rate over 30 s."""
+    pytest.importorskip("mujoco")
+    import pandas as pd
+    import steering
+    from simfit import fin_models as fm
+    from simfit.core import FinRows
+    raw = yaml.safe_load(open(os.path.join(HERE, "..", "templates", "vehicle_spec_fin_template.yaml"), encoding="utf-8"))
+    raw.pop("propeller")   # the wrench carries the thrust, as in the stress rows
+    act = steering.actuators_from(raw)
+    fins = fm.mjcf_fins(act)
+    if armature is not None:
+        fins = fins.replace('type="hinge"', f'type="hinge" armature="{armature:g}"')
+    p = tmp_path / f"auv_{angle:g}_{armature}.xml"
+    p.write_text(f"""<mujoco><option timestep="0.002" density="1000" viscosity="0.0009" integrator="implicitfast" gravity="0 0 0"/>
+  <worldbody><body name="auv" pos="0 0 -3"><freejoint/><inertial pos="0 0 0" mass="30" diaginertia="0.45 0.45 0.45"/>
+    <geom name="hull" type="ellipsoid" size="0.19 0.19 0.19" fluidshape="ellipsoid" fluidcoef="0.5 0.25 1.5 0 0" mass="0" contype="0" conaffinity="0"/>
+{fins}
+  </body></worldbody></mujoco>""")
+    n = 300
+    ctl, _ = steering.controls_from_frame(pd.DataFrame({"fin_rudder": np.full(n, angle), "fin_elevator": np.zeros(n)}), act)
+    rows = FinRows([np.c_[np.tile([1.5, 0, 0, 0, 0, 0, 0, 0, 0, 1.0], (n, 1)), np.tile([40.0, 0, 0, 0, 0, 0], (n, 1)),
+                          ctl[:, :len(act.fins)]]])
+    rows.fins = tuple(f"fin_{f.name}" for f in act.fins)
+    rows.actuators = act
+    ad = MujocoAdapter(str(p), "auv")
+    ad.dt = .1
+    (V, _), = ad.replay(ad.write_runnable(None, str(tmp_path / f"w_{angle:g}_{armature}")), rows, str(tmp_path / "w"))
+    return V[:, 5]
+
+
+def test_a_held_fin_stays_held_through_each_step(tmp_path):
+    """Triage, 1 Dec (CV-mujoco, -first-turn): the hinge was set to the logged angle before each step but swung free
+    during it, so a converted vehicle's first 0.1 s turned the wrong way and twice the rudder turned it less."""
+    r2, r1 = _rudder_turn(tmp_path, .2), _rudder_turn(tmp_path, .1)
+    steady2, steady1 = np.mean(r2[100:]), np.mean(r1[100:])
+    assert r2[1] * steady2 > 0, "the first 0.1 s turns the other way"
+    assert steady2 / steady1 == pytest.approx(2.0, rel=.15), "twice the rudder should turn it about twice as fast"
+    held = _rudder_turn(tmp_path, .2, armature=100.0)
+    assert np.allclose(r2, held, atol=1e-6), "a model's own heavier hinge must change nothing"
+
+
+def test_every_fins_lift_is_one_value(tmp_path):
+    """Triage, 1 Dec (C-rudder_only-*-mujoco): tuned one fin at a time, a fin above the hull and one below roll the
+    vehicle apart, the fit's slopes said each step was tiny, and it crept to 2.36 of a true 2.0 in its budget."""
+    pytest.importorskip("mujoco")
+    import steering
+    from simfit import fin_models as fm
+    from simfit.knobs import Knobs
+    raw = yaml.safe_load(open(os.path.join(HERE, "..", "templates", "vehicle_spec_fin_template.yaml"), encoding="utf-8"))
+    raw.pop("propeller")
+    act = steering.actuators_from(raw)
+    p = tmp_path / "auv.xml"
+    p.write_text(f"""<mujoco><option timestep="0.002" density="1000"/><worldbody><body name="auv"><freejoint/>
+  <inertial pos="0 0 0" mass="30" diaginertia="1 10 10"/>{fm.mjcf_fins(act)}</body></worldbody></mujoco>""")
+    ad = MujocoAdapter(str(p), "auv")
+    k = Knobs(ad.knob_specs(ad.info(), ("fins",), False))
+    assert len(k.names()) == 1, k.names()
+    v = k.values(np.array([np.log(0.5)]))
+    assert sorted(v) == sorted(f"fin_{f.name}_geom_lift" for f in act.fins)
+    assert all(x == pytest.approx(1.0) for x in v.values())

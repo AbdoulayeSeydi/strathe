@@ -13,8 +13,8 @@ tuned, found in the file:
   buoyancy    the body's gravcomp (1 = neutral; above 1 floats; acts at the centre of mass: no righting moment)
   cg          the body's <inertial pos> x and z
   mass        its <inertial mass>
-  fins        each hinged fin's Kutta lift coefficient (fluidcoef 4): a child body with a hinge joint named fin_<name> and an ellipsoid
-              geom. The replay holds each hinge at the logged angle and MuJoCo's fluid model makes the force. It isn't a foil: lift is
+  fins        the hinged fins' Kutta lift coefficient (fluidcoef 4), one value for all of them as in Gazebo and Stonefish: each fin a child body with a hinge joint named fin_<name> and an ellipsoid
+              geom. The replay holds each hinge at the logged angle, through each step too, and MuJoCo's fluid model makes the force. It isn't a foil: lift is
               weak below about 3 degrees and not linear (FINS.md)
 export-sim isn't possible: MuJoCo has no per-axis linear damping, no buoyancy force and doesn't apply the part of added
 mass that resists acceleration, so Strathe's model can't be written into it. For Strathe's own model inside MuJoCo,
@@ -27,6 +27,8 @@ import os
 import numpy as np
 
 from simfit.core import SimFitError
+
+FIN_HOLD_ARMATURE = 1.0   # kg m^2 on each fin hinge in the replay: 1 and 100 give the same flights (triage, 1 Dec)
 from simfit.editors import XmlFile, _parse_xml, fmt_number
 from simfit.knobs import KnobSpec
 
@@ -175,7 +177,10 @@ class MujocoAdapter:
                 if v <= 1e-3:
                     if_zero = (next((d for c, d in COEF_DEFAULTS if name.endswith("_" + c)), None)
                                or {"water_density": 1000.0, "water_viscosity": 0.0009}.get(name))
+                # every fin's lift is one value, as in Gazebo and Stonefish: tuned one fin at a time, a fin above the hull
+                # and one below roll the vehicle apart, and the fit crept (triage, 1 Dec: C-rudder_only-*-mujoco)
                 specs.append(KnobSpec(name, group, v, "log_factor", floor=1e-3, if_zero=if_zero,
+                                      tie="fin_lift" if group == "fins" else None,
                                       note=f"0 in your model; tuned from {if_zero:g} (MuJoCo's default)" if if_zero else ""))
         return specs
 
@@ -233,6 +238,11 @@ class MujocoAdapter:
                 raise SimFitError(f"the model has no hinge joint named {name}: each fin needs one, on a child body with an ellipsoid "
                                   f"geom (FINS.md)")
             hinges.append((j, m.jnt_qposadr[h], m.jnt_dofadr[h]))
+            # The hinge is set to the logged angle before each step, but during the step it is free: a fin of a few grams
+            # swung under its own fluid torque, which slowed a converted vehicle's turn to a quarter and turned its first
+            # 0.1 s the wrong way (triage, 1 Dec: CV-mujoco, -first-turn). A heavy armature holds it through the step,
+            # as a servo does; the fin's force still reaches the body through the hinge.
+            m.dof_armature[m.jnt_dofadr[h]] = max(float(m.dof_armature[m.jnt_dofadr[h]]), FIN_HOLD_ARMATURE)
         sub = int(round(self.dt / m.opt.timestep))
         if sub < 1 or abs(sub * m.opt.timestep - self.dt) > 1e-9 * max(1.0, self.dt):
             raise SimFitError(f"the logs' sample time ({self.dt:g} s) isn't a whole number of the model's timestep "
