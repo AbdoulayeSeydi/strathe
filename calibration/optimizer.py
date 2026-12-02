@@ -262,6 +262,7 @@ def load_vehicle_spec(yaml_path: str) -> LoadedVehicleSpec:
         raise ValueError("hydrostatics: takes restoring (simplified | exact) and a source saying why (#100)")
     vehicle = VehicleConstants(mass_kg=raw["fixed_parameters"]["mass_kg"]["value"], actuators=actuators_from(raw),
                                restoring=str(hydro.get("restoring", "simplified")),
+                               attitude_hold=str(raw.get("attitude_hold", "sample")),
                                thruster_dynamics=actuator_dynamics.from_spec(raw, os.path.dirname(os.path.abspath(yaml_path))))
     vehicle.validate()
     if worst_mass_margin(flat, vehicle.mass_kg) <= 0:
