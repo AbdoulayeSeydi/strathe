@@ -4370,7 +4370,7 @@ pushed before any of them ran.
 | #96 B-applied-1, -fresh-1, B-given-0 | - | Harness: bars from rows that now apply the correction | Left as found |
 | #97 T-prestero open loop (14), S-solaqua, P-position-fixes, H-real-uri | limits | **Real**, each checked: the truth itself misses 68 and 146 deg; fixes made from the DVL's own track score 0.01; 10 minutes passes; six fits agree on +15 to +24 N | LIMITS keeps them, with the evidence |
 | FS-mujoco, U-1, U-1b, E-paths, G-gyro-0.2-given, D-real-dfki, R-3, D-3, K-3, B-set-depth | - | Bars or rows overtaken (drift with 0-4 windows; old default; the judge) | Left as found |
-| K-1 (KTH sway), D-3i | not established | K-1 sits at its own objective's minimum; D-3i's Bar30 timing varies by recording | Open |
+| K-1 (KTH sway), D-3i | not established | **Real, information:** each sits at its own objective's minimum (K-1: the velocity fit's values 4.4% worse on it; D-3i: 1.8% worse). D-3i isn't the Bar30's timing (per-recording delays: 0.4016 against 0.4015, #98b) | LIMITS says so; K-1 also waits on #100 Part 2b's check of values pinned at limits |
 
 **What changed in the code:** PRs 95 (the converter), 97 (the fin attitude hold) and 98 (the description start), each
 merged after Windows CI passed on its exact head; the roll torque's PR follows its proof; a docs PR for the rest. Every default is unchanged, bit for bit (tested); each new behaviour is opt-in until a
