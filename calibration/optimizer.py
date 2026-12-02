@@ -262,6 +262,7 @@ def load_vehicle_spec(yaml_path: str) -> LoadedVehicleSpec:
         raise ValueError("hydrostatics: takes restoring (simplified | exact) and a source saying why (#100)")
     vehicle = VehicleConstants(mass_kg=raw["fixed_parameters"]["mass_kg"]["value"], actuators=actuators_from(raw),
                                restoring=str(hydro.get("restoring", "simplified")),
+                               attitude_hold=str(raw.get("attitude_hold", "sample")),
                                thruster_dynamics=actuator_dynamics.from_spec(raw, os.path.dirname(os.path.abspath(yaml_path))))
     vehicle.validate()
     if worst_mass_margin(flat, vehicle.mass_kg) <= 0:
@@ -359,6 +360,11 @@ class CalibrationConfig:
     max_nfev: Optional[int] = None          # None = scipy's own size-based default
     diff_step: Optional[float] = None       # finite-difference step for the Jacobian, relative (least_squares'
         # diff_step); None = scipy's ~1.5e-8. See PROJECT_STATUS.md #93 on stuck fits.
+    # Also fit from the description's own values, unperturbed, and keep the lower training cost (triage 28 Nov,
+    # TRIAGE.md E2): 3 of #100's 30 known-truth fits converged at 14-25x the truth's training cost from their perturbed
+    # start; from the unperturbed one all 3 reached it (0.0086, 0.0123, 0.0090 against the truth's 0.0086, 0.0124,
+    # 0.0090), where one more random start rescued 2 of 3. Twice the time; it can only lower the training cost.
+    also_from_description: bool = False
     measure_roughness: bool = False         # probe where each start ended (end_roughness): 3 more evaluations
     use_bounds_width_x_scale: bool = True   # scale each param by (ub-lb) unless x_scale given
     x_scale: Optional[np.ndarray] = None
