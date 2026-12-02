@@ -386,6 +386,8 @@ def _platform_spec(path: str, o: dict) -> dict:
     if o.get("param"):
         name, _, lo, hi = o["param"]
         spec["calibration_targets"].setdefault("fins", {})[name] = {"unit": "-", "initial_guess": (lo + hi) / 2 if lo >= 0 else 0.0, "bounds": [lo, hi], "bounds_rationale": "row", "source": "row", "confidence": "assumed"}
+    if o.get("hold"):   # stress/run_hold.py: the replay's attitude hold (VehicleConstants.attitude_hold)
+        spec["attitude_hold"] = o["hold"]
     open(path, "w").write(yaml.safe_dump(spec, sort_keys=False))
     return spec
 
@@ -420,7 +422,7 @@ def _own_truth(spec_path: str, out: str, o: dict, truth_a: float, truth_b: float
     for date in ("01-10-2026", "02-10-2026"):
         for run in (1, 2):
             k += 1
-            rng = np.random.default_rng(k)
+            rng = np.random.default_rng(k + o.get("stream", 0))   # stream: other recordings (stress/run_hold.py)
             rud = np.repeat(rng.uniform(-.2, .2, n // 15 + 1), 15)[:n]
             ele = np.repeat(rng.uniform(-.12, .12, n // 15 + 1), 15)[:n]
             cols = {"fincmd_rudder" if o.get("commanded") else "fin_rudder": rud, "fincmd_elevator" if o.get("commanded") else "fin_elevator": ele}
@@ -459,7 +461,7 @@ def run_recover_row(row: str) -> bool:
     from run_calibration import PipelineConfig, run_pipeline
     o = RECOVER[row]
     t0 = time.time()
-    W = _bars().WORK
+    W = o.get("work", _bars().WORK)
     d = os.path.join(W, row)
     os.makedirs(d + "/data", exist_ok=True)
     spec = d + "/spec.yaml"
@@ -481,7 +483,7 @@ def run_recover_row(row: str) -> bool:
         run_pipeline(cfg)
     except Exception as e:
         if "converge" not in str(e):
-            return record(F, row, "recover", o["platform"], "own model", str(o), {"error": str(e)[:200], "bars": _bars().BARS_HASH}, "recover fin lift", False, time.time() - t0)
+            return record(o.get("feature", F), row, "recover", o["platform"], "own model", str(o), {"error": str(e)[:200], "bars": o.get("bars_hash", _bars().BARS_HASH)}, "recover fin lift", False, time.time() - t0)
     p = yaml.safe_load(open(d + "/fit/calibrated_parameters.yaml"))["parameters"]
     errs = {}
     if o.get("param"):
@@ -491,7 +493,7 @@ def run_recover_row(row: str) -> bool:
     if "fin_lift_slope_b" in free:
         errs["b"] = abs(p["fin_lift_slope_b"] / tb - 1)
     bar = _bars().RECOVER_NOISY if o.get("noise") or o.get("fixes") else _bars().RECOVER_CLEAN
-    return record(F, row, "recover", o["platform"], "Strathe's own model as the truth: plumbing, not physics", str(o), {**errs, "bars": _bars().BARS_HASH},
+    return record(o.get("feature", F), row, "recover", o["platform"], "Strathe's own model as the truth: plumbing, not physics", str(o), {**errs, "bars": o.get("bars_hash", _bars().BARS_HASH)},
                   f"{o['param'][0] if o.get('param') else 'fin lift'} within {bar:.0%}", bool(errs) and max(errs.values()) <= bar, time.time() - t0)
 
 

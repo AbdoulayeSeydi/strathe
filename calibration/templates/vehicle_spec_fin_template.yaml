@@ -68,6 +68,11 @@ thruster_model:
   note: "Layout and thrust curve are in the ingestion spec's thrusters block."
   future_calibration_targets: {}
 
+# How the fit's short windows use your logged roll and pitch between two samples. Recommended for fin vehicles: linear
+# (on Strathe's own fin model with clean logs it took fin lift from 2.5% off to 0.013%, 61 of 65 recovery rows passing
+# against 42: FINS.md). Left out it's "sample", each sample held until the next, which is every fit before 28 Nov 2026.
+# attitude_hold: linear
+
 fixed_parameters:
   mass_kg:
     value: 33.0                               # weigh it, in the configuration you logged
