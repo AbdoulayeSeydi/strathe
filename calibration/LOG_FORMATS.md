@@ -19,7 +19,12 @@ python strathe.py ingest --spec my_vehicle.yaml --out converted/            # or
 | MOOS-IvP (`.alog`, pLogger) | `templates/ingest_moos_alog.yaml` | nothing: it's text |
 | LCM (lcm-logger's logs) | `templates/ingest_lcm.yaml` | `pip install lcm` (it ships lcm-gen). It has no wheel for Intel Macs: there, export to CSV or use another machine |
 
-`python strathe.py check` says whether `pyulog` and `lcm` are installed. On the web page (`python strathe.py web`),
+On Windows, the lcm wheel's `lcm-gen.exe` needs DLLs that pip puts in `site-packages\lcm` and `site-packages\bin`,
+which aren't on Windows' DLL search path. Strathe finds `lcm-gen.exe` next to the Python running it (so the venv needn't
+be activated) and runs it with both folders first on its PATH, so there's nothing to set up. If lcm-gen still can't
+start, Strathe says a DLL is missing (0xC0000135): reinstall lcm in that Python (`pip install --force-reinstall lcm`).
+
+`python strathe.py check` says whether `pyulog` and `lcm` are installed, and whether lcm-gen runs. On the web page (`python strathe.py web`),
 "Convert logs" takes your spec, and "Calibrate a vehicle" takes it as the ingestion spec.
 
 ## Fin-steered vehicles

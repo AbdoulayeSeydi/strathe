@@ -22,11 +22,13 @@ from __future__ import annotations
 import glob
 import hashlib
 import importlib
+import importlib.util
 import os
 import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 from typing import Optional, Sequence
 
 from rosbag_reader import series_to_grid
@@ -40,11 +42,86 @@ class LcmLogError(ValueError):
     pass
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+# Windows' "a DLL it needs wasn't found" (STATUS_DLL_NOT_FOUND), as Python reports the exit code, unsigned and signed
+_DLL_NOT_FOUND = (0xC0000135, 0xC0000135 - 2 ** 32)
+
+
 def _lcm_gen() -> str:
-    exe = shutil.which("lcm-gen") or os.path.join(os.path.dirname(sys.executable), "lcm-gen")
-    if not os.path.exists(exe):
-        raise LcmLogError("reading LCM logs needs lcm-gen, which comes with the lcm package: pip install lcm")
-    return exe
+    """lcm-gen's path: the one the running Python's lcm installed (its own folder, then its scripts folder: a venv that
+    isn't activated still has it there), else whichever is on PATH. This Python's own comes first because its DLLs are
+    the ones put on PATH on Windows, and a different Python's lcm-gen on PATH may not match them. On Windows it's
+    lcm-gen.exe, which a plain lcm-gen path misses."""
+    names = ("lcm-gen.exe", "lcm-gen") if _is_windows() else ("lcm-gen",)
+    for d in dict.fromkeys([os.path.dirname(sys.executable), sysconfig.get_path("scripts")]):
+        for name in names:
+            if d and os.path.isfile(os.path.join(d, name)):
+                return os.path.join(d, name)
+    found = shutil.which("lcm-gen")
+    if found:
+        return found
+    raise LcmLogError("reading LCM logs needs lcm-gen, which comes with the lcm package: pip install lcm")
+
+
+def _run_lcm_gen(exe: str, args: Sequence[str], **kw):
+    try:
+        return subprocess.run([exe, *args], capture_output=True, text=True, env=_lcm_gen_env(), **kw)
+    except OSError as e:   # not an executable, blocked, removed since it was found
+        raise LcmLogError(f"lcm-gen ({exe}) couldn't start: {e}") from e
+
+
+def _lcm_dll_dirs() -> list:
+    """The folders the PyPI lcm wheel keeps lcm-gen.exe's DLLs in on Windows: the lcm package's own folder (glib, iconv,
+    intl, pcre2) and site-packages\\bin (lcm.dll). Neither is on the DLL search path, so lcm-gen.exe can't start unless
+    they're put on its PATH."""
+    try:
+        spec = importlib.util.find_spec("lcm")
+    except (ImportError, ValueError):
+        spec = None
+    dirs = []
+    for pkg in (getattr(spec, "submodule_search_locations", None) or []):
+        dirs += [pkg, os.path.join(os.path.dirname(pkg), "bin")]
+    return [d for d in dict.fromkeys(dirs) if os.path.isdir(d)]
+
+
+def _lcm_gen_env() -> Optional[dict]:
+    """The environment to run lcm-gen in: on Windows, PATH starts with the lcm wheel's DLL folders; elsewhere None
+    (inherit this one)."""
+    if not _is_windows():
+        return None
+    env = dict(os.environ)
+    dirs = _lcm_dll_dirs()
+    if dirs:
+        env["PATH"] = os.pathsep.join(dirs + ([env["PATH"]] if env.get("PATH") else []))
+    return env
+
+
+def _lcm_gen_failed(r, exe: str, doing: str = "couldn't read your type files") -> str:
+    if r.returncode in _DLL_NOT_FOUND:
+        where = ", ".join(_lcm_dll_dirs()) or "none found: is lcm installed in this Python?"
+        return (f"lcm-gen ({exe}) couldn't start: Windows couldn't find a DLL it needs (0xC0000135). Strathe puts the "
+                f"lcm package's DLL folders on its PATH ({where}); if this persists, reinstall lcm in the Python that "
+                f"runs Strathe (pip install --force-reinstall lcm)")
+    said = (r.stderr or r.stdout or "").strip()[-600:]
+    return f"lcm-gen {doing}: {said or f'it exited with code {r.returncode} and printed nothing'}"
+
+
+def lcm_gen_status() -> tuple:
+    """(True, lcm-gen's path) when lcm-gen runs, else (False, why): for `strathe.py check`, since lcm importing
+    doesn't mean lcm-gen can start (on Windows its DLLs aren't found unless Strathe puts them on PATH)."""
+    try:
+        exe = _lcm_gen()
+        r = _run_lcm_gen(exe, ["--version"], timeout=60)
+    except LcmLogError as e:
+        return False, str(e)
+    except subprocess.TimeoutExpired:
+        return False, "lcm-gen --version didn't finish in 60 s"
+    if r.returncode:
+        return False, _lcm_gen_failed(r, exe, doing="--version failed")
+    return True, exe
 
 
 def load_types(type_files: Sequence[str]) -> dict:
@@ -56,13 +133,18 @@ def load_types(type_files: Sequence[str]) -> dict:
     h = hashlib.sha256(b"".join(open(p, "rb").read() for p in paths)).hexdigest()[:16]
     out = os.path.join(CACHE, h)
     if not os.path.isdir(out):
+        exe = _lcm_gen()   # before the folder is made, so a missing lcm-gen leaves nothing half-made in the cache
         tmp = out + ".tmp"
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp)
-        r = subprocess.run([_lcm_gen(), "--python", "--ppath", tmp, *paths], capture_output=True, text=True)
+        try:
+            r = _run_lcm_gen(exe, ["--python", "--ppath", tmp, *paths])
+        except LcmLogError:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
         if r.returncode:
             shutil.rmtree(tmp, ignore_errors=True)
-            raise LcmLogError(f"lcm-gen couldn't read your type files: {(r.stderr or r.stdout).strip()[-600:]}")
+            raise LcmLogError(_lcm_gen_failed(r, exe))
         os.replace(tmp, out)
     # generated modules are imported by their package names: a type set imported before with the same names (another
     # vehicle's, or an edited .lcm file) must not be reused, so those modules are dropped and this set's folder comes
