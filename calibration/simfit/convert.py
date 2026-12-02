@@ -107,7 +107,16 @@ def write_gazebo(f: dict, out: str, step: float = 0.01) -> str:
     return p
 
 
+def hull_semi_length(f: dict) -> float:
+    """The MuJoCo hull ellipsoid's semi-axis along x, so its side area pi*a*(D/2) is the source model's side area,
+    length x diameter (facts_from_stonefish's length is that area over the diameter). Half the length, as before
+    the triage of 28 Nov, made every converted hull 21% too short (pi/4 of the length) (a sphere became 0.30 x 0.39 m)."""
+    return 2.0 * f["length"] / math.pi
+
+
 def write_mujoco(f: dict, out: str, timestep: float = 0.002) -> str:
+    # The hull's fluid model: drag terms only. MuJoCo's Kutta and Magnus lift (the last two fluidcoef) are off: Stonefish,
+    # where these models come from, has no hull lift, and with them on the converted vehicle turned much less (triage, 28 Nov).
     cg, cb = _flu(f["cg"]), _flu(f["cb"])
     Ir = f["inertia_rigid"]
     float_mass = 0.01  # a tiny body at the centre of buoyancy carries the buoyancy: a righting moment, as in water
@@ -124,7 +133,7 @@ def write_mujoco(f: dict, out: str, timestep: float = 0.002) -> str:
         <inertial pos="0 0 0" mass="{float_mass:g}" diaginertia="1e-6 1e-6 1e-6"/>
       </body>
       <inertial pos="{fmt_number(cg[0])} {fmt_number(cg[1])} {fmt_number(cg[2])}" mass="{fmt_number(f["mass"])}" diaginertia="{fmt_number(Ir[0])} {fmt_number(Ir[1])} {fmt_number(Ir[2])}"/>
-      <geom name="hull" type="ellipsoid" pos="{fmt_number(cb[0])} {fmt_number(cb[1])} {fmt_number(cb[2])}" size="{fmt_number(f["length"] / 2)} {fmt_number(f["diameter"] / 2)} {fmt_number(f["diameter"] / 2)}" fluidshape="ellipsoid" fluidcoef="0.5 0.25 1.5 1.0 1.0" mass="0" contype="0" conaffinity="0"/>
+      <geom name="hull" type="ellipsoid" pos="{fmt_number(cb[0])} {fmt_number(cb[1])} {fmt_number(cb[2])}" size="{fmt_number(hull_semi_length(f))} {fmt_number(f["diameter"] / 2)} {fmt_number(f["diameter"] / 2)}" fluidshape="ellipsoid" fluidcoef="0.5 0.25 1.5 0 0" mass="0" contype="0" conaffinity="0"/>
     </body>
   </worldbody>
 </mujoco>

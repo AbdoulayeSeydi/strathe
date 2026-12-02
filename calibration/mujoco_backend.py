@@ -438,6 +438,9 @@ def simulate_trajectory_mujoco(
     vehicle.validate()
     sim_config.validate()
     trajectory.validate()
+    if teacher_forced and vehicle.attitude_hold != "sample":
+        raise ValueError(f"attitude_hold: {vehicle.attitude_hold} is the stand-in's replay only; the MuJoCo backend "
+                         "holds each sample's attitude. Leave attitude_hold out to calibrate on MuJoCo.")
 
     qpos_adr, dof_adr = _body_qpos_dof_addr(model, body_id)
 

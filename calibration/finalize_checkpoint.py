@@ -178,6 +178,7 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
                    "git_commit": metrics["reproducibility"]["git_commit"],
                    "vehicle_mass_kg": float(spec.vehicle.mass_kg),
                    **({"vehicle_restoring": spec.vehicle.restoring} if spec.vehicle.restoring != "simplified" else {}),
+                   **({"vehicle_attitude_hold": spec.vehicle.attitude_hold} if spec.vehicle.attitude_hold != "sample" else {}),
                    "note": metrics["optimizer"]["message"] + (f" ({n_evals} evaluations)" if n_evals else ""),
                    "parameters": {n: float(getattr(params, n)) for n in params.param_names},
                    **({"sensors": {"channels": sensor_info["channels"],

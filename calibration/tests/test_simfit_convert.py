@@ -54,3 +54,17 @@ def test_strathe_convert_sim_passes_options_through(tmp_path, monkeypatch):
     assert strathe_cli.main(["convert-sim", "--to", "gazebo", "--scenario", "w.scn", "--robot", "r",
                              "--reference-point", "0", "0", "0", "--out", "o"], runner=lambda c: calls.append(c) or 0) == 0
     assert calls[0][1:3] == ["-m", "simfit.convert"] and str(tmp_path / "w.scn") in calls[0]
+
+
+def test_the_mujoco_hull_keeps_the_source_side_area_and_adds_no_lift(tmp_path):
+    """Triage 28 Nov: the ellipsoid took half the area-equivalent length (4/pi too short) and MuJoCo's hull lift, which
+    Stonefish doesn't have."""
+    import math
+    import xml.etree.ElementTree as ET
+    for parts in (INFO["parts"], [{**INFO["parts"][0], "projected_area": [0.117, 0.117, 0.117]}]):   # a torpedo; a sphere
+        f = convert.facts_from_stonefish({**INFO, "parts": parts}, (0, 0, 0))
+        hull = ET.parse(convert.write_mujoco(f, str(tmp_path))).getroot().find(".//geom[@name='hull']")
+        a, b, c = (float(x) for x in hull.get("size").split())
+        assert math.pi * a * b == pytest.approx(max(parts[0]["projected_area"][1:]), rel=1e-6)
+        assert b == c and [float(x) for x in hull.get("fluidcoef").split()][3:] == [0.0, 0.0]
+    assert a == pytest.approx(b, rel=1e-6)   # a sphere stays a sphere
