@@ -13,7 +13,7 @@ tuned, found in the file:
   buoyancy    the body's gravcomp (1 = neutral; above 1 floats; acts at the centre of mass: no righting moment)
   cg          the body's <inertial pos> x and z
   mass        its <inertial mass>
-  fins        each hinged fin's Kutta lift coefficient (fluidcoef 4): a child body with a hinge joint named fin_<name> and an ellipsoid
+  fins        the hinged fins' Kutta lift coefficient (fluidcoef 4), one value for all of them as in Gazebo and Stonefish: each fin a child body with a hinge joint named fin_<name> and an ellipsoid
               geom. The replay holds each hinge at the logged angle, through each step too, and MuJoCo's fluid model makes the force. It isn't a foil: lift is
               weak below about 3 degrees and not linear (FINS.md)
 export-sim isn't possible: MuJoCo has no per-axis linear damping, no buoyancy force and doesn't apply the part of added
@@ -177,7 +177,10 @@ class MujocoAdapter:
                 if v <= 1e-3:
                     if_zero = (next((d for c, d in COEF_DEFAULTS if name.endswith("_" + c)), None)
                                or {"water_density": 1000.0, "water_viscosity": 0.0009}.get(name))
+                # every fin's lift is one value, as in Gazebo and Stonefish: tuned one fin at a time, a fin above the hull
+                # and one below roll the vehicle apart, and the fit crept (triage, 1 Dec: C-rudder_only-*-mujoco)
                 specs.append(KnobSpec(name, group, v, "log_factor", floor=1e-3, if_zero=if_zero,
+                                      tie="fin_lift" if group == "fins" else None,
                                       note=f"0 in your model; tuned from {if_zero:g} (MuJoCo's default)" if if_zero else ""))
         return specs
 

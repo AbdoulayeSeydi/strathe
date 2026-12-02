@@ -254,3 +254,24 @@ def test_a_held_fin_stays_held_through_each_step(tmp_path):
     assert steady2 / steady1 == pytest.approx(2.0, rel=.15), "twice the rudder should turn it about twice as fast"
     held = _rudder_turn(tmp_path, .2, armature=100.0)
     assert np.allclose(r2, held, atol=1e-6), "a model's own heavier hinge must change nothing"
+
+
+def test_every_fins_lift_is_one_value(tmp_path):
+    """Triage, 1 Dec (C-rudder_only-*-mujoco): tuned one fin at a time, a fin above the hull and one below roll the
+    vehicle apart, the fit's slopes said each step was tiny, and it crept to 2.36 of a true 2.0 in its budget."""
+    pytest.importorskip("mujoco")
+    import steering
+    from simfit import fin_models as fm
+    from simfit.knobs import Knobs
+    raw = yaml.safe_load(open(os.path.join(HERE, "..", "templates", "vehicle_spec_fin_template.yaml"), encoding="utf-8"))
+    raw.pop("propeller")
+    act = steering.actuators_from(raw)
+    p = tmp_path / "auv.xml"
+    p.write_text(f"""<mujoco><option timestep="0.002" density="1000"/><worldbody><body name="auv"><freejoint/>
+  <inertial pos="0 0 0" mass="30" diaginertia="1 10 10"/>{fm.mjcf_fins(act)}</body></worldbody></mujoco>""")
+    ad = MujocoAdapter(str(p), "auv")
+    k = Knobs(ad.knob_specs(ad.info(), ("fins",), False))
+    assert len(k.names()) == 1, k.names()
+    v = k.values(np.array([np.log(0.5)]))
+    assert sorted(v) == sorted(f"fin_{f.name}_geom_lift" for f in act.fins)
+    assert all(x == pytest.approx(1.0) for x in v.values())
