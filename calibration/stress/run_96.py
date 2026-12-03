@@ -208,6 +208,9 @@ SWEEP.update({
                               "the USBL's noise given as 5 mm: the smoother trusts the fixes far too much"),
 })
 # the delay rows' recordings: the earlier row's, unchanged, and the recordings with the fixes on time
+# NB (triage, 1 Dec): B-latency-1 and B-latency-fresh-1 were rerun after calibrate began taking a clear delay off, so
+# their latest numbers are already corrected and the applied rows' "before" below is too: B-applied-1,
+# B-applied-fresh-1 and B-given-0 can't meet their bars. stress/run_delaybase.py fits its "before" in the same run.
 SAME_DATA = {"B-applied-1": "B-latency-1", "B-applied-fresh-1": "B-latency-fresh-1",
              "B-applied-fresh-2": "B-latency-fresh-2", "B-applied-fresh-0": "B-latency-fresh-0",
              "B-applied-0.3": "B-latency-0.3", "B-applied-nominal": "B-set-nominal", "B-given-1": "B-latency-1",
