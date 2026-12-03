@@ -338,3 +338,31 @@ def test_a_dvl_that_disagrees_with_the_depth_sensor_is_said():
          **{m: {k: s for k in ("heading_deg", "pitch_deg", "depth_m", "turn_rate_rad_s")} for m in ("calibrated", "default", "straight_on")}}
     assert "disagree" in "\n".join(fin_flight_section({"fin_free_run": f, "dvl_vs_depth": bad}))
     assert "disagree" not in "\n".join(fin_flight_section({"fin_free_run": f, "dvl_vs_depth": good}))
+
+
+def test_a_slow_vehicle_is_flown_as_it_came():
+    """Triage, 2 Dec (T-prestero-slow): under fin_fit.MIN_SPEED_MPS the re-trim read noise as trims of 4-8 degrees and the sideways
+    flow read the vehicle's own sideslip as a current, on a truth with neither. There the flights are the fit's own, and it says so."""
+    from fin_fit import MIN_SPEED_MPS
+    r = flown()
+    nu = r.real_nu.copy()
+    nu[:, 0] = 0.8 * MIN_SPEED_MPS
+    slow = replace(r, real_nu=nu)
+    res = val.fin_flights(P, {"calibrated": P}, [slow, slow], V)
+    assert res["fin_retrim"] == {} and res["sideways_offsets_mps"] == {} and "fin_free_run_as_trained" not in res
+    assert res["fin_slow"]["below_m_s"] == MIN_SPEED_MPS
+    plain = val.fin_free_run({"calibrated": P}, [slow, slow], V)
+    assert res["fin_free_run"]["calibrated"]["heading_deg"] == plain["calibrated"]["heading_deg"]
+
+
+def test_a_vehicle_at_speed_is_flown_as_before():
+    """The gate changes nothing above MIN_SPEED_MPS: the re-trim and the sideways flow run as they did."""
+    r = flown()
+    runs = [r, r]
+    res = val.fin_flights(P, {"calibrated": P}, runs, V)
+    flown_runs, offsets = val.with_sideways_offsets(runs)
+    trimmed, notes = val.retrim_by_deployment(P, V, flown_runs)
+    per = {"calibrated": trimmed} if any(v["retrimmed"] for v in notes.values()) else None
+    before = val.fin_free_run({"calibrated": P}, runs, V, run_params=per, flow=True)
+    assert "fin_slow" not in res and res["sideways_offsets_mps"] == offsets and res["fin_retrim"] == notes
+    assert res["fin_free_run"]["calibrated"]["heading_deg"] == before["calibrated"]["heading_deg"]

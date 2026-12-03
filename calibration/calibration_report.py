@@ -510,6 +510,11 @@ def fin_flight_section(v: dict) -> list:
     if dvl.get("warning"):
         L.append(f"> ⚠️ **The DVL and the depth sensor disagree on these recordings:** {dvl['warning']}. Each window starts from the DVL's "
                  f"velocity, so its flights start wrong too.\n")
+    slow = v.get("fin_slow") or {}
+    if slow:
+        L.append(f"The unseen recordings were flown as the fit came, with no re-trim and no sideways water flow: at {slow['speed_m_s']:.2f} m/s "
+                 f"(under {slow['below_m_s']:g}) the fins have too little authority for either to be read, and noise would read as a trim of "
+                 f"several degrees.\n")
     trims = {d: t for d, t in (v.get("fin_retrim") or {}).items() if t.get("retrimmed")}
     if trims:
         said = "; ".join(f"{d}: " + ", ".join(f"{w} {t[f'{w}_deg']:+.2f}°" for w in ("roll", "pitch", "yaw") if t.get(f"{w}_deg") is not None)

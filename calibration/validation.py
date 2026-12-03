@@ -663,6 +663,31 @@ def retrim_by_deployment(params, vehicle, runs: list) -> tuple:
 TURNED_DEG = 30.0
 
 
+def fin_flights(params, models: dict, runs: list, vehicle) -> dict:
+    """The fin flights validation reports: each unseen deployment at its own trim (retrim_by_deployment), each flight in the
+    sideways flow just before it (flight_from), and the fit as it came beside them. Under fin_fit.MIN_SPEED_MPS (the held-out
+    recordings' median speed) neither is read: the fins have so little authority that the noise in a recording reads as a
+    trim of several degrees, and a vehicle's own sideslip as a current. On Prestero's REMUS at 0.26 m/s, with no current and
+    no change of trim, they invented trims of 4-8 degrees and took 30 s heading from 2.8 to 6.0 degrees (triage, 2 Dec:
+    T-prestero-slow). Those flights are flown as the fit came, and the result says why."""
+    from fin_fit import MIN_SPEED_MPS
+    speed = float(np.nanmedian(np.concatenate([r.real_nu[:, 0] for r in runs])))
+    if np.isfinite(speed) and speed < MIN_SPEED_MPS:
+        return {"sideways_offsets_mps": {}, "fin_retrim": {},
+                "fin_slow": {"speed_m_s": round(speed, 3), "below_m_s": MIN_SPEED_MPS},
+                "fin_free_run": fin_free_run(models, runs, vehicle),
+                "fin_free_run_short": fin_free_run(models, runs, vehicle, window_s=FIN_SHORT_WINDOW_S)}
+    out = {}
+    flown, out["sideways_offsets_mps"] = with_sideways_offsets(runs)
+    trimmed, out["fin_retrim"] = retrim_by_deployment(params, vehicle, flown)
+    per = {"calibrated": trimmed} if any(v["retrimmed"] for v in out["fin_retrim"].values()) else None
+    out["fin_free_run"] = fin_free_run(models, runs, vehicle, run_params=per, flow=True)
+    out["fin_free_run_short"] = fin_free_run(models, runs, vehicle, window_s=FIN_SHORT_WINDOW_S, run_params=per, flow=True)
+    if per or out["sideways_offsets_mps"]:
+        out["fin_free_run_as_trained"] = fin_free_run(models, runs, vehicle)   # the fit as it came: no trim, no offset
+    return out
+
+
 def fin_free_run(models: dict, runs: list, vehicle, window_s: float = FIN_WINDOW_S, run_params: Optional[dict] = None,
                  flow: bool = False) -> dict:
     """A fin vehicle flying itself from each window's real start, on the logged fin angles: heading, pitch, depth and turn rate at
@@ -1019,13 +1044,7 @@ def validate(result_dir: str, data_dir: str, spec_path: str, rate=None, plots: b
     steps = step_responses(models, runs, vehicle)
     res["steps"] = steps["summary"]
     if vehicle.actuators is not None and vehicle.actuators.fins:
-        flown, res["sideways_offsets_mps"] = with_sideways_offsets(runs)
-        trimmed, res["fin_retrim"] = retrim_by_deployment(params, vehicle, flown)
-        per = {"calibrated": trimmed} if any(v["retrimmed"] for v in res["fin_retrim"].values()) else None
-        res["fin_free_run"] = fin_free_run(models, runs, vehicle, run_params=per, flow=True)
-        res["fin_free_run_short"] = fin_free_run(models, runs, vehicle, window_s=FIN_SHORT_WINDOW_S, run_params=per, flow=True)
-        if per or res["sideways_offsets_mps"]:
-            res["fin_free_run_as_trained"] = fin_free_run(models, runs, vehicle)   # the fit as it came: no trim, no offset
+        res.update(fin_flights(params, models, runs, vehicle))
         speed = float(np.nanmedian(np.concatenate([r.real_nu[:, 0] for r in runs])))
         if "calibrated" in models and np.isfinite(speed):
             res["fin_stability"] = fin_stability(models["calibrated"], vehicle, speed)
