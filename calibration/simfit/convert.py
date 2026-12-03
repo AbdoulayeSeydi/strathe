@@ -13,6 +13,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -114,12 +115,42 @@ def hull_semi_length(f: dict) -> float:
     return 2.0 * f["length"] / math.pi
 
 
+# MuJoCo's Kutta lift on a fin (fin_models.mjcf_fins' ellipsoid), measured: lift coefficient per radian per unit of its
+# coefficient, 1.86 at 0.1 rad and 1.60 at 0.2 rad (it isn't a foil: FINS.md); the mean over a usual rudder's range
+MJ_LIFT_PER_KUTTA = 1.73
+MJ_FIN_KUTTA_DEFAULT = 2.0   # fin_models.mjcf_fins' own, when the source gives no lift for a fin
+
+
+def mujoco_hull_drag(f: dict, cruise: float = CRUISE) -> tuple:
+    """MuJoCo's hull (C_blunt, C_slender), so its drag at cruise is the source model's along each axis. MuJoCo's
+    ellipsoid drag is rho |v| v [C_blunt A_proj + C_slender (A_max - A_proj)] (measured; no 1/2): side-on, A_proj is
+    A_max, so sway sets C_blunt; head-on, surge then sets C_slender. Stonefish's is a viscous term linear in speed plus a
+    quadratic one that grows with speed cubed; a fixed 0.5 kept only the second, and the converted vehicle ran 13-17%
+    faster than in Stonefish (triage, 2 Dec)."""
+    rho, a, r = f["rho"], hull_semi_length(f), f["diameter"] / 2
+    front, side = math.pi * r * r, math.pi * a * r
+
+    def drag(i):   # the source's drag at cruise along axis i, N (quadratic_damping is matched at cruise already)
+        return abs(f["linear_damping"][i]) * cruise + abs(f["quadratic_damping"][i]) * cruise * cruise
+    q = rho * cruise * cruise
+    if side - front < 1e-3 * side:          # a sphere: one coefficient, from surge
+        return drag(0) / (q * front), 0.25
+    blunt = drag(1) / (q * side)
+    # negative for a hull more streamlined head-on than blunt side-on: MuJoCo takes it, and the drag at every angle
+    # stays between the head-on and side-on values (it is linear in A_proj, measured)
+    slender = (drag(0) / q - blunt * front) / (side - front)
+    return blunt, slender
+
+
 def write_mujoco(f: dict, out: str, timestep: float = 0.002) -> str:
-    # The hull's fluid model: drag terms only. MuJoCo's Kutta and Magnus lift (the last two fluidcoef) are off: Stonefish,
-    # where these models come from, has no hull lift, and with them on the converted vehicle turned much less (triage, 28 Nov).
+    # The hull's fluid model: drag terms only, matched to the source's (mujoco_hull_drag). MuJoCo's Kutta and Magnus lift
+    # (the last two fluidcoef) are off: Stonefish, where these models come from, has no hull lift, and with them on the
+    # converted vehicle turned much less (triage, 28 Nov).
+    blunt, slender = mujoco_hull_drag(f)
     cg, cb = _flu(f["cg"]), _flu(f["cb"])
     Ir = f["inertia_rigid"]
-    float_mass = 0.01  # a tiny body at the centre of buoyancy carries the buoyancy: a righting moment, as in water
+    float_mass = 0.01  # a tiny body at the centre of buoyancy carries the buoyancy: a righting moment, as in water.
+    # With no fluid geom MuJoCo gives it its inertia-box drag: 1e-6 inertia added 1.6% to the hull's at cruise (triage)
     gravcomp = f["rho"] * f["volume"] / float_mass
     xml = f"""<mujoco model="converted_vehicle">
   <!-- Converted by strathe convert-sim: origin at the logs' reference point (use reference point 0 0 0). MuJoCo has
@@ -130,10 +161,10 @@ def write_mujoco(f: dict, out: str, timestep: float = 0.002) -> str:
     <body name="vehicle" pos="0 0 -3">
       <freejoint/>
       <body name="buoyancy" pos="{fmt_number(cb[0])} {fmt_number(cb[1])} {fmt_number(cb[2])}" gravcomp="{fmt_number(gravcomp)}">
-        <inertial pos="0 0 0" mass="{float_mass:g}" diaginertia="1e-6 1e-6 1e-6"/>
+        <inertial pos="0 0 0" mass="{float_mass:g}" diaginertia="1e-12 1e-12 1e-12"/>
       </body>
       <inertial pos="{fmt_number(cg[0])} {fmt_number(cg[1])} {fmt_number(cg[2])}" mass="{fmt_number(f["mass"])}" diaginertia="{fmt_number(Ir[0])} {fmt_number(Ir[1])} {fmt_number(Ir[2])}"/>
-      <geom name="hull" type="ellipsoid" pos="{fmt_number(cb[0])} {fmt_number(cb[1])} {fmt_number(cb[2])}" size="{fmt_number(hull_semi_length(f))} {fmt_number(f["diameter"] / 2)} {fmt_number(f["diameter"] / 2)}" fluidshape="ellipsoid" fluidcoef="0.5 0.25 1.5 0 0" mass="0" contype="0" conaffinity="0"/>
+      <geom name="hull" type="ellipsoid" pos="{fmt_number(cb[0])} {fmt_number(cb[1])} {fmt_number(cb[2])}" size="{fmt_number(hull_semi_length(f))} {fmt_number(f["diameter"] / 2)} {fmt_number(f["diameter"] / 2)}" fluidshape="ellipsoid" fluidcoef="{fmt_number(blunt)} {fmt_number(slender)} 1.5 0 0" mass="0" contype="0" conaffinity="0"/>
     </body>
   </worldbody>
 </mujoco>
@@ -165,7 +196,28 @@ def write_holoocean(f: dict, out: str) -> str:
 WRITERS = {"gazebo": write_gazebo, "mujoco": write_mujoco, "holoocean": write_holoocean}
 
 
-def add_fins(path: str, sim: str, spec_path: str, rho: float) -> None:
+def stonefish_fin_lifts(scenario_text: str) -> dict:
+    """Each rudder actuator's lift_coeff in a Stonefish scenario, by fin name (its actuator's name without fin_)."""
+    out = {}
+    for m in re.finditer(r'<actuator\b[^>]*name="([^"]+)"[^>]*type="rudder"[^>]*>(?:(?!</actuator>).)*?<specs\b[^>]*\blift_coeff="([^"]+)"',
+                         scenario_text, re.S):
+        out[m.group(1)[4:] if m.group(1).startswith("fin_") else m.group(1)] = float(m.group(2))
+    return out
+
+
+def mujoco_fins_like_stonefish(act, lifts: dict) -> str:
+    """mjcf_fins with each fin as Stonefish's rudder is: its lift from the rudder's lift_coeff (MJ_LIFT_PER_KUTTA) and no
+    drag (Stonefish's rudder never uses drag_coeff), held through each step by the replay (PR 100)."""
+    from simfit import fin_models as fm
+    text = fm.mjcf_fins(act)
+    for fin in act.fins:
+        ck = lifts[fin.name] / MJ_LIFT_PER_KUTTA if fin.name in lifts else MJ_FIN_KUTTA_DEFAULT
+        text = re.sub(rf'(<geom name="fin_{re.escape(fin.name)}_geom"[^>]*?fluidcoef=")[^"]+(")',
+                      lambda m: f"{m.group(1)}0 0 0 {ck:.6g} 0{m.group(2)}", text)
+    return text
+
+
+def add_fins(path: str, sim: str, spec_path: str, rho: float, scenario_text: str = "") -> None:
     """A fin vehicle's fins, written into a converted model in that simulator's own terms."""
     import yaml
     import steering
@@ -179,7 +231,7 @@ def add_fins(path: str, sim: str, spec_path: str, rho: float) -> None:
         text = text.replace("    </model>", links + "\n" + plugins + "\n    </model>", 1)
     elif sim == "mujoco":
         i = text.rindex("    </body>\n  </worldbody>")
-        text = text[:i] + fm.mjcf_fins(act) + "\n" + text[i:]
+        text = text[:i] + mujoco_fins_like_stonefish(act, stonefish_fin_lifts(scenario_text)) + "\n" + text[i:]
     else:   # HoloOcean's torpedo has its own fins: a scenario sets their lift and area
         sc = json.loads(text)
         f = act.fins[0]
@@ -219,7 +271,7 @@ def main(argv=None) -> int:
         os.makedirs(a.out, exist_ok=True)
         path = WRITERS[a.to](f, a.out)
         if a.spec:
-            add_fins(path, a.to, a.spec, float(f["rho"]))
+            add_fins(path, a.to, a.spec, float(f["rho"]), open(a.scenario, encoding="utf-8").read())
         json.dump(f, open(os.path.join(a.out, "converted_from.json"), "w"), indent=2)
         print(f"Wrote {path} from {os.path.basename(a.scenario)} ({f['mass']:g} kg, hull {f['length']:.2f} x "
               f"{f['diameter']:.2f} m). Its origin is the logs' reference point: use --reference-point 0 0 0 with it.")

@@ -68,3 +68,41 @@ def test_the_mujoco_hull_keeps_the_source_side_area_and_adds_no_lift(tmp_path):
         assert math.pi * a * b == pytest.approx(max(parts[0]["projected_area"][1:]), rel=1e-6)
         assert b == c and [float(x) for x in hull.get("fluidcoef").split()][3:] == [0.0, 0.0]
     assert a == pytest.approx(b, rel=1e-6)   # a sphere stays a sphere
+
+
+def test_the_mujoco_hull_drags_as_the_source_does_at_cruise(tmp_path):
+    """Triage 2 Dec: a fixed 0.5 kept only Stonefish's quadratic drag and dropped its viscous one, so a converted vehicle
+    ran 13-17% faster than in Stonefish. MuJoCo's own drag on the converted hull, measured, is now the source's at cruise,
+    head-on and side-on."""
+    mujoco = pytest.importorskip("mujoco")
+    for parts in (INFO["parts"], [{**INFO["parts"][0], "projected_area": [0.117, 0.117, 0.117]}]):   # a torpedo; a sphere
+        f = convert.facts_from_stonefish({**INFO, "parts": parts}, (0, 0, 0))
+        m = mujoco.MjModel.from_xml_path(convert.write_mujoco(f, str(tmp_path)))
+        m.opt.viscosity, m.opt.gravity[:] = 0.0, 0.0
+        axes = (0, 1) if parts is INFO["parts"] else (0,)
+        for i in axes:
+            d = mujoco.MjData(m)
+            d.qvel[i] = (1, -1, -1)[i] * convert.CRUISE      # forward-left-up in MuJoCo; the facts are forward-right-down
+            mujoco.mj_forward(m, d)
+            want = abs(f["linear_damping"][i]) * convert.CRUISE + abs(f["quadratic_damping"][i]) * convert.CRUISE ** 2
+            assert abs(d.qfrc_fluid[i]) == pytest.approx(want, rel=1e-3), (i, d.qfrc_fluid[:3])
+
+
+def test_converted_mujoco_fins_are_stonefishs_rudders(tmp_path):
+    """Triage 2 Dec: each fin's lift from its rudder's lift_coeff (MuJoCo's Kutta lift, per unit, gives 1.73 per radian
+    over a rudder's usual range), and no drag: Stonefish's rudder never uses drag_coeff."""
+    import xml.etree.ElementTree as ET
+    import yaml
+    import steering
+    from simfit import fin_models as fm
+    raw = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "templates", "vehicle_spec_fin_template.yaml"),
+                              encoding="utf-8"))
+    act = steering.actuators_from(raw)
+    scn = fm.stonefish_fins(act, "Hull").replace('lift_coeff="', 'lift_coeff="', 1)
+    lifts = convert.stonefish_fin_lifts(scn)
+    assert sorted(lifts) == sorted(f.name for f in act.fins)
+    lifts = {k: 3.46 for k in lifts}
+    root = ET.fromstring(f"<b>{convert.mujoco_fins_like_stonefish(act, lifts)}</b>")
+    coefs = [[float(x) for x in g.get("fluidcoef").split()] for g in root.iter("geom")]
+    assert len(coefs) == len(act.fins)
+    assert all(c[:3] == [0.0, 0.0, 0.0] and c[3] == pytest.approx(3.46 / convert.MJ_LIFT_PER_KUTTA) for c in coefs)
