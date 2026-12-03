@@ -105,6 +105,8 @@ Before the first lab pilots (PROJECT_STATUS.md #61–63):
 - **`strathe calibrate ... --restarts 3`** starts the fit from three points and keeps the lowest training cost, so a hard
   calibration doesn't depend on one random start. With `--estimate-current`, `--restart-whole-fit` runs the whole
   multi-round fit from each start and keeps the lowest final training cost.
+- **`strathe calibrate ... --also-from-description`** also fits from the vehicle description's own values, unperturbed, and
+  keeps the lower training cost: on known truth it caught every fit that stopped in a wrong minimum, at twice the time.
 - **Clearer messages:** a lab with only one recording session is told what to do.
 - **Cleanup:** 402 unused research scripts and stale outputs were removed. Tag `research-archive-2026-10` keeps them.
 
