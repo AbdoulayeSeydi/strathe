@@ -132,6 +132,7 @@ assert set(CANONICAL_COLUMNS) == set(REQUIRED_COLUMNS), "keep in step with objec
 MAX_PLAUSIBLE_LINEAR_MPS = 5.0
 MAX_PLAUSIBLE_ANGULAR_RADPS = 6.0
 MAX_PLAUSIBLE_ORIENTATION_JUMP_DEG = 45.0  # per sample; ~450 deg/s at 10 Hz
+JUMP_GYRO_TOLERANCE = 0.5   # a jump the gyro matches within this fraction is a fast turn, not a glitch
 
 
 class IngestError(ValueError):
@@ -1227,11 +1228,20 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
     if spec.exclude_samples:
         out[DROP_COLUMN] = drop
     Rq = Rotation.from_quat(out[["qx", "qy", "qz", "qw"]].values)
-    jumps = int(np.sum(np.degrees((Rq[1:] * Rq[:-1].inv()).magnitude()) > MAX_PLAUSIBLE_ORIENTATION_JUMP_DEG))
+    step = (Rq[1:] * Rq[:-1].inv()).magnitude()
+    big = np.degrees(step) > MAX_PLAUSIBLE_ORIENTATION_JUMP_DEG
+    if ang is not None and big.any():
+        # a fast turn logged slowly steps that far too (TUM's 2 Hz telemetry: turns of 90 deg/s, 145 of 146 such steps,
+        # triage 3 Dec): a step counts as a glitch only when the gyro, over that step, doesn't account for it
+        w = out[["Bp", "Bq", "Br"]].to_numpy(dtype=float)
+        turned = np.linalg.norm(0.5 * (w[1:] + w[:-1]), axis=1) * np.diff(np.asarray(t, dtype=float))
+        big &= ~(np.abs(turned - step) <= JUMP_GYRO_TOLERANCE * step)
+    jumps = int(big.sum())
     if jumps:
         report["warnings"].append(f"orientation jumps by more than {MAX_PLAUSIBLE_ORIENTATION_JUMP_DEG:g} deg between "
-                                  f"consecutive samples {jumps} time(s): likely sensor glitches or heading resets; "
-                                  f"they add error to the calibration")
+                                  f"consecutive samples {jumps} time(s)"
+                                  + (" that the gyro doesn't account for" if ang is not None else "")
+                                  + ": likely sensor glitches or heading resets; they add error to the calibration")
 
     # unit sanity: the silent errors that ruin a calibration
     has_lin = "Bu" in out.columns

@@ -541,12 +541,18 @@ def cmd_setup_sim(args, runner=None) -> int:
     return 0 if line.startswith("✅") else 2
 
 
+# The oldest Python requirements.txt installs on: numpy 2.5 and scipy 1.18 need 3.12 (pandas, matplotlib, networkx and
+# contourpy 3.11). Strathe's own code parses as 3.10. "3.10 or newer" let 3.10 and 3.11 pass a check the install then
+# failed (triage, 3 Dec).
+MIN_PYTHON = (3, 12)
+
+
 def cmd_check(args, runner=None) -> int:
     ok = True
     print(f"Python {sys.version.split()[0]} ({sys.executable})")
-    if sys.version_info < (3, 10):
+    if sys.version_info < MIN_PYTHON:
         ok = False
-        print("❌ Python 3.10 or newer is required")
+        print(f"❌ Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer is required (requirements.txt's numpy and scipy need it)")
     for mod, pip_name in REQUIRED_PACKAGES:
         try:
             importlib.import_module(mod)

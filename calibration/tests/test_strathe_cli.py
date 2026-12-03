@@ -134,6 +134,37 @@ def test_check_reports_readiness(capsys):
     assert "numpy" in out and "shipped fleet policies (3/3)" in out and rc == 0
 
 
+def test_check_refuses_a_python_requirements_txt_cant_install_on(capsys, monkeypatch):
+    """Triage, 3 Dec: numpy 2.5 and scipy 1.18 need Python 3.12; check said 3.10 was enough."""
+    import sys
+    monkeypatch.setattr(sys, "version_info", (3, 11, 9, "final", 0))
+    rc = cli.main(["check"])
+    out = capsys.readouterr().out
+    assert rc != 0 and "Python 3.12 or newer is required" in out
+
+
+def test_python_floor_matches_requirements():
+    """The floor `check` enforces is the highest Requires-Python among requirements.txt's pins that are installed here."""
+    import importlib.metadata as md
+    import os
+    from packaging.specifiers import SpecifierSet
+    req = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "requirements.txt")
+    floors = []
+    for line in open(req, encoding="utf-8"):
+        name = line.split(";")[0].split("==")[0].strip()
+        if not name or name.startswith("#"):
+            continue
+        try:
+            spec = SpecifierSet(md.distribution(name).metadata.get("Requires-Python") or "")
+        except md.PackageNotFoundError:
+            continue
+        for minor in range(8, 20):
+            if f"3.{minor}.0" in spec or f"3.{minor}.99" in spec:
+                floors.append((3, minor))
+                break
+    assert floors and max(floors) == cli.MIN_PYTHON
+
+
 # ----------------------------------------------------------------- web
 
 class FakeProc:
