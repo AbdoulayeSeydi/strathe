@@ -11,7 +11,7 @@ pip install -r requirements.txt
 python strathe.py check
 ```
 
-`check` says what's missing, if anything. Python 3.10 or newer; macOS, Linux or Windows.
+`check` says what's missing, if anything. Python 3.12 or newer (the pinned numpy and scipy need it); macOS, Linux or Windows.
 
 ## 2. What to record
 
