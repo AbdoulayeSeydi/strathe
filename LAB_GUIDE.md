@@ -204,6 +204,9 @@ fleet policy before running `fleet` on another vehicle: the shipped policies wer
 - **A hard calibration:** add `--restarts 3` (or 4). The fit starts from that many points and keeps the one that fits
   your training recordings best; the first fit takes that many times as long. The report lists each start's result,
   so you can see whether the starting point mattered.
+  - **Also from your description's own values:** add `--also-from-description`. Besides its random start, the fit starts
+    from the values in your vehicle description, unperturbed, and keeps the lower training cost. On known truth that
+    caught every fit that had stopped in a wrong minimum; it takes about twice as long.
   - **With `--estimate-current`,** only the first round restarts, and the start with the lowest round-1 cost isn't
     always the one that ends best. Add `--restart-whole-fit` to run the whole fit, every round, from each starting
     point and keep the lowest *final* training cost. It takes that many times as long; each start's result is kept
