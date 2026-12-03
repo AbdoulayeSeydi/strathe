@@ -230,3 +230,42 @@ def test_a_rotated_sensor_mount_is_undone(foreign_logs):
             np.testing.assert_allclose(got[c].values[:n], original[c].values[:n], atol=1e-6, err_msg=c)
     with pytest.raises(Exception, match="three angles"):
         load_ingest_spec(_spec(tmp, body_velocity={**bv, "linear_mount_rpy_deg": [180, 0]}))
+
+
+def _turning_log(path, rate_hz=2.0, n=120, glitch_at=None):
+    """A vehicle yawing back and forth at up to 1.6 rad/s, logged at rate_hz with its gyro: at 2 Hz one step turns over
+    45 deg, as TUM's telemetry does (triage, 3 Dec). glitch_at: one sample whose roll jumps 60 deg with no gyro rate."""
+    t = np.arange(n) / rate_hz
+    yaw = 1.6 / 0.4 * np.sin(0.4 * t)
+    r = 1.6 * np.cos(0.4 * t)
+    roll = np.zeros(n)
+    if glitch_at is not None:
+        roll[glitch_at] = np.radians(60.0)
+    df = pd.DataFrame({"stamp_ms": t * 1000, "vel_x": np.full(n, 50.0), "vel_y": 0.0, "vel_z": 0.0,
+                       "rate_x": 0.0, "rate_y": 0.0, "rate_z": -np.degrees(r),     # FLU: z up, so yaw rate flips
+                       "roll_deg": np.degrees(roll), "pitch_deg": 0.0, "yaw_deg": -np.degrees(yaw)})
+    for k in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz"):
+        df[f"force_{k}"] = 0.0
+    df["force_Fx"] = 10.0
+    df.to_csv(path, index=False)
+
+
+def _jump_warnings(tmp_path, glitch_at):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    _turning_log(raw / "2024-01-12_turns.csv", glitch_at=glitch_at)
+    spec = _spec(tmp_path, wrench={"columns": {k: f"force_{k}" for k in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz")}},
+                 resample_hz=2)
+    ingest(load_ingest_spec(spec), str(tmp_path / "out"))
+    rep = json.loads((tmp_path / "out" / "ingest_report.json").read_text(encoding="utf-8"))
+    return [w for f in rep["files"] for w in f.get("warnings", []) if "orientation jumps" in w]
+
+
+def test_a_fast_turn_logged_slowly_isnt_called_a_glitch(tmp_path):
+    """Steps over 45 deg that the gyro accounts for are turns, not glitches: no warning."""
+    assert _jump_warnings(tmp_path, None) == []
+
+
+def test_a_jump_the_gyro_doesnt_see_is_still_warned_about(tmp_path):
+    w = _jump_warnings(tmp_path, 40)
+    assert len(w) == 1 and "the gyro doesn't account for" in w[0] and "2 time(s)" in w[0]   # into the glitch and out
