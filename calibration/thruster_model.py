@@ -84,6 +84,20 @@ KGF = 9.80665
 # Blue Robotics T200 (R2) published maximum thrust, kgf (forward, reverse),
 # from the product page's technical details.
 T200_PUBLISHED_MAX_KGF = {12.0: (3.71, 2.92), 16.0: (5.25, 4.10), 20.0: (6.70, 5.05)}
+# Blue Robotics T500 published maximum thrust, kgf (forward, reverse), from its product page's specifications table
+# (read 3 Dec 2026). Only these maxima are published as figures; the full performance tables carry no licence, so no
+# T500 curve is shipped: `curve: t500` is the T200 dataset curve's shape scaled to these (ThrustCurve.t500).
+T500_PUBLISHED_MAX_KGF = {12.0: (6.0, 4.0), 16.0: (9.3, 6.2), 20.0: (13.0, 8.5), 24.0: (16.1, 10.5)}
+T500_REFERENCE_VOLTAGE = 16.0   # the voltage `curve: t500` is built at when no voltage: is given (rescaled from there)
+
+
+def maxima_table_n(kgf_table: dict) -> tuple:
+    """{volts: (forward kgf, reverse kgf)} -> ((volts, forward N, reverse N), ...), sorted by voltage."""
+    return tuple((float(v), float(f) * KGF, float(r) * KGF) for v, (f, r) in sorted(kgf_table.items()))
+
+
+T200_MAXIMA_N = maxima_table_n(T200_PUBLISHED_MAX_KGF)
+T500_MAXIMA_N = maxima_table_n(T500_PUBLISHED_MAX_KGF)
 
 # BlueROV2 Heavy allocation (rows Fx, Fy, Fz, Tx, Ty, Tz; columns thrusters 1-8),
 # recovered exactly from the dataset (see module docstring), in the dataset's own ROS FLU frame.
@@ -108,13 +122,40 @@ BLUEROV2_HEAVY_ALLOCATION = FLU_TO_FRD_WRENCH @ BLUEROV2_HEAVY_ALLOCATION_REFERE
 BLUEROV2_HEAVY_TORQUE_OFFSET_M = (0.0, 0.0, 0.085)  # the same point, 8.5 cm below, with z down
 
 
-def _published_max_n(voltage: float) -> tuple:
-    vs = sorted(T200_PUBLISHED_MAX_KGF)
+def _published_max_n(voltage: float, maxima: Optional[tuple] = None, name: str = "T200") -> tuple:
+    """(forward N, reverse N) at this voltage, interpolated in a maxima table ((volts, fwd N, rev N), ...); the T200's
+    published one when maxima is None (every Strathe model before named curves)."""
+    if maxima is None:
+        vs = sorted(T200_PUBLISHED_MAX_KGF)
+        if not vs[0] <= voltage <= vs[-1]:
+            raise ValueError(f"T200 published data covers {vs[0]}-{vs[-1]} V, got {voltage} V")
+        fwd = np.interp(voltage, vs, [T200_PUBLISHED_MAX_KGF[v][0] for v in vs])
+        rev = np.interp(voltage, vs, [T200_PUBLISHED_MAX_KGF[v][1] for v in vs])
+        return fwd * KGF, rev * KGF
+    vs = [m[0] for m in maxima]
     if not vs[0] <= voltage <= vs[-1]:
-        raise ValueError(f"T200 published data covers {vs[0]}-{vs[-1]} V, got {voltage} V")
-    fwd = np.interp(voltage, vs, [T200_PUBLISHED_MAX_KGF[v][0] for v in vs])
-    rev = np.interp(voltage, vs, [T200_PUBLISHED_MAX_KGF[v][1] for v in vs])
-    return fwd * KGF, rev * KGF
+        raise ValueError(f"{name} maximum-thrust data covers {vs[0]:g}-{vs[-1]:g} V, got {voltage} V")
+    return float(np.interp(voltage, vs, [m[1] for m in maxima])), float(np.interp(voltage, vs, [m[2] for m in maxima]))
+
+
+def maxima_from_block(table, where: str = "max_thrust_by_voltage") -> tuple:
+    """A thrusters block's max_thrust_by_voltage: {volts: [forward N, reverse N]} (at least two voltages) -> the
+    maxima table ThrustCurve uses for voltage rescaling."""
+    if not isinstance(table, dict) or len(table) < 2:
+        raise ValueError(f"{where} needs at least two voltages, as {{volts: [forward N, reverse N]}}, e.g. "
+                         f"{{12: [36.4, 28.6], 16: [51.5, 40.2]}}")
+    out = []
+    for v, fr in table.items():
+        try:
+            v = float(v)
+            f, r = (float(x) for x in fr)
+        except (TypeError, ValueError):
+            raise ValueError(f"{where}: each entry is volts: [forward N, reverse N], got {v}: {fr}") from None
+        if not (v > 0 and f > 0 and r > 0):
+            raise ValueError(f"{where}: volts and both thrusts must be positive (reverse as a magnitude), got "
+                             f"{v:g}: [{f:g}, {r:g}]")
+        out.append((v, f, r))
+    return tuple(sorted(out))
 
 
 def voltage_matching(max_forward_n: float) -> float:
@@ -137,6 +178,11 @@ class ThrustCurve:
     # the battery voltage a lab's own T200 table was measured at (thruster block's curve_voltage:), which lets it be
     # rescaled to other voltages; None for the built-in dataset curve, which is rescaled from its own maxima
     reference_voltage: Optional[float] = None
+    # The maximum thrust at each supply voltage this thruster's voltage rescaling follows, ((volts, fwd N, rev N), ...):
+    # None = Blue Robotics' published T200 maxima (every Strathe model before named curves); the T500's for
+    # `curve: t500`; a lab's own (max_thrust_by_voltage:) for any other thruster. maxima_name names it in messages.
+    maxima: Optional[tuple] = None
+    maxima_name: str = "T200"
 
     def __post_init__(self):
         if len(self.pwm_us) < 2 or np.any(np.diff(self.pwm_us) <= 0):
@@ -158,6 +204,28 @@ class ThrustCurve:
     def t200_bluerov2_dataset(cls) -> "ThrustCurve":
         return cls.from_csv(T200_DATASET_CURVE, "T200 @ ~15 V (BlueROV2 dataset)")
 
+    @classmethod
+    def t500(cls, voltage: Optional[float] = None) -> "ThrustCurve":
+        """`curve: t500`: APPROXIMATE. The T200 dataset curve's shape (same ESC command range and dead band assumed),
+        forward and reverse scaled separately to the T500's published maxima at `voltage` (default
+        T500_REFERENCE_VOLTAGE). Blue Robotics publishes the T500's maxima as figures but its full tables carry no
+        licence, so no measured T500 table ships; a lab's bollard-pull table (curve_csv) beats this."""
+        v = float(T500_REFERENCE_VOLTAGE if voltage is None else voltage)
+        base = cls.t200_bluerov2_dataset()
+        f, r = _published_max_n(v, T500_MAXIMA_N, "T500")
+        t = np.where(base.thrust_n >= 0, base.thrust_n * (f / base.max_forward_n),
+                     base.thrust_n * (r / base.max_reverse_n))
+        return cls(base.pwm_us.copy(), t, f"T500 @ {v:g} V (approximate: T200 shape scaled to the T500's published "
+                                          f"maxima)", "pwm_us", v, T500_MAXIMA_N, "T500")
+
+    @property
+    def voltage_range(self) -> tuple:
+        """The supply voltages this curve's rescaling covers (its maxima table's ends)."""
+        if self.maxima is None:
+            vs = sorted(T200_PUBLISHED_MAX_KGF)
+            return float(vs[0]), float(vs[-1])
+        return self.maxima[0][0], self.maxima[-1][0]
+
     def __call__(self, pwm) -> np.ndarray:
         return np.interp(np.asarray(pwm, dtype=float), self.pwm_us, self.thrust_n)
 
@@ -174,19 +242,24 @@ class ThrustCurve:
         maxima (12-20 V). A lab's own T200 table (reference_voltage set): published(V) / published(reference), so
         the table keeps its shape and its own level at the voltage it was measured at (#69). The built-in dataset
         curve (no reference_voltage): published(V) / its own maxima, as before."""
-        fwd, rev = np.vectorize(_published_max_n)(np.asarray(volts, dtype=float))
+        if self.maxima is None:
+            fwd, rev = np.vectorize(_published_max_n)(np.asarray(volts, dtype=float))
+        else:
+            fwd, rev = np.vectorize(lambda v: _published_max_n(v, self.maxima, self.maxima_name))(
+                np.asarray(volts, dtype=float))
         if self.reference_voltage is None:
             return fwd / self.max_forward_n, rev / self.max_reverse_n
-        f0, r0 = _published_max_n(self.reference_voltage)
+        f0, r0 = _published_max_n(self.reference_voltage, self.maxima, self.maxima_name)
         return fwd / f0, rev / r0
 
     def at_voltage(self, voltage: float) -> "ThrustCurve":
         """Rescale positive and negative thrust separately to `voltage` (shape assumed unchanged): to the
-        published T200 maxima for the built-in curve, by the published ratio for a lab's own table."""
+        published T200 maxima for the built-in curve, by the maxima table's ratio for a table measured at a known
+        voltage (a lab's own, or `curve: t500`)."""
         fs, rs = self.voltage_scales(voltage)
         t = np.where(self.thrust_n >= 0, self.thrust_n * fs, self.thrust_n * rs)
         return ThrustCurve(self.pwm_us.copy(), t, f"{self.label} rescaled to {voltage:g} V", self.unit,
-                           None if self.reference_voltage is None else float(voltage))
+                           None if self.reference_voltage is None else float(voltage), self.maxima, self.maxima_name)
 
     def for_normalized_commands(self, lo: float, hi: float) -> "ThrustCurve":
         """This PWM curve for commands logged on [lo, hi] instead: lo..hi maps linearly onto the ESC's
@@ -195,7 +268,7 @@ class ThrustCurve:
             return self
         x = lo + (self.pwm_us - 1100.0) / 800.0 * (hi - lo)
         return ThrustCurve(x, self.thrust_n.copy(), f"{self.label}, commands {lo:g}..{hi:g} mapped to 1100-1900 us",
-                           "command", self.reference_voltage)
+                           "command", self.reference_voltage, self.maxima, self.maxima_name)
 
 
 @dataclass(frozen=True)
@@ -295,8 +368,9 @@ class ThrusterConfig:
     def wrench_at_voltage(self, pwm, volts) -> np.ndarray:
         """(N, n) commands and (N,) supply voltage per sample -> (N, 6). Each sample's thrust is rescaled as
         ThrustCurve.at_voltage does for one voltage, forward and reverse separately (ThrustCurve.voltage_scales;
-        12-20 V, callers clip). The base curve must not be one already rescaled: the built-in T200 dataset curve
-        (PROJECT_STATUS.md #63), or a lab's own T200 table with its curve_voltage (#69)."""
+        within the curve's voltage_range, callers clip). The base curve must not be one already rescaled: the
+        built-in T200 dataset curve (PROJECT_STATUS.md #63), a lab's own table with its curve_voltage (#69, and
+        max_thrust_by_voltage for other thrusters), or `curve: t500` at its reference voltage."""
         volts = np.asarray(volts, dtype=float)
         if self.curves is not None and any(c is not None for c in self.curves):
             raise ValueError("a thruster with its own curve_csv can't be rescaled by battery voltage (that uses "
@@ -389,7 +463,7 @@ def thruster_config_from_layout(layout: Sequence[dict], curve: ThrustCurve, labe
 # ----------------------------------------------------------------- YAML block
 
 THRUSTER_BLOCK_KEYS = {"preset", "layout", "allocation_csv", "directions", "curve", "curve_csv", "curve_voltage",
-                       "voltage", "command", "command_range"}
+                       "max_thrust_by_voltage", "voltage", "command", "command_range"}
 COMMAND_UNITS = ("pwm_us", "normalized")
 
 
@@ -478,8 +552,8 @@ def _thruster_block_body(block: dict, base_dir: str) -> ThrusterConfig:
         if block["preset"] != "bluerov2_heavy":
             raise ValueError(f"unknown thrusters preset {block['preset']!r}; the only preset is bluerov2_heavy "
                              "(use layout: for any other vehicle)")
-        extra = {"layout", "allocation_csv", "directions", "curve", "curve_csv", "curve_voltage"} & {
-            k for k, v in block.items() if v is not None}
+        extra = {"layout", "allocation_csv", "directions", "curve", "curve_csv", "curve_voltage",
+                 "max_thrust_by_voltage"} & {k for k, v in block.items() if v is not None}
         if extra:
             raise ValueError(f"a thrusters preset fixes the layout and curve; remove {sorted(extra)}")
         return bluerov2_heavy(voltage)
@@ -488,24 +562,36 @@ def _thruster_block_body(block: dict, base_dir: str) -> ThrusterConfig:
         raise ValueError("give curve: t200 or curve_csv, not both")
     curve_voltage = block.get("curve_voltage")
     if curve_voltage is not None and block.get("curve_csv") is None:
-        raise ValueError("curve_voltage is the battery voltage your own curve_csv was measured at; the built-in T200 "
-                         "curve knows its own")
+        raise ValueError("curve_voltage is the battery voltage your own curve_csv was measured at; the built-in "
+                         f"{'T500' if block.get('curve') == 't500' else 'T200'} curve knows its own")
+    maxima = block.get("max_thrust_by_voltage")
+    if maxima is not None and block.get("curve_csv") is None:
+        raise ValueError("max_thrust_by_voltage is your own thrusters' maximum thrust at each voltage, for rescaling "
+                         "your own curve_csv; the built-in curves know their own")
     if block.get("curve_csv") is not None:
         from dataclasses import replace
         curve = ThrustCurve.from_csv(_path(block["curve_csv"]))
+        if maxima is not None:
+            if curve_voltage is None:
+                raise ValueError("max_thrust_by_voltage needs curve_voltage: the battery voltage your curve_csv was "
+                                 "measured at, the point the rescaling starts from")
+            curve = replace(curve, maxima=maxima_from_block(maxima), maxima_name="your thrusters'")
         if curve_voltage is not None:
             cv = float(curve_voltage)
-            _published_max_n(cv)  # raises outside the published 12-20 V
+            _published_max_n(cv, curve.maxima, curve.maxima_name)  # raises outside the maxima table's voltages
             curve = replace(curve, reference_voltage=cv, label=f"{curve.label} (measured at {cv:g} V)")
         if voltage is not None:
             if curve_voltage is None:
                 raise ValueError("voltage rescaling uses Blue Robotics' published T200 data: for your own curve_csv "
                                  "of T200 thrusters, give curve_voltage (the battery voltage it was measured at); "
-                                 "for other thrusters, put the curve at the right voltage in curve_csv instead")
+                                 "for other thrusters, give curve_voltage and max_thrust_by_voltage (their maximum "
+                                 "thrust at two or more voltages), or put the curve at the right voltage in curve_csv")
             curve = curve.at_voltage(voltage)
+    elif block.get("curve") == "t500":
+        curve = ThrustCurve.t500(voltage)
     else:
         if block.get("curve", "t200") != "t200":
-            raise ValueError(f"unknown curve {block.get('curve')!r}: use t200 or curve_csv")
+            raise ValueError(f"unknown curve {block.get('curve')!r}: use t200, t500 or curve_csv")
         curve = ThrustCurve.t200_bluerov2_dataset()
         if voltage is not None:
             curve = curve.at_voltage(voltage)

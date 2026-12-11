@@ -110,6 +110,10 @@ added mass"). `vehicle_spec_fin_template.yaml` has the same section.
   (`allocation_template.csv`).
 - `curve: t200` (default), optionally with `voltage:` (12–20 V). Or give your own
   `curve_csv:` (`thrust_curve_template.csv`: PWM in µs → thrust in N).
+- `curve: t500` (Blue Robotics T500), optionally with `voltage:` (12–24 V; default 16 V). **Approximate:**
+  the T200 curve's shape scaled to the T500's published maximum thrust, forward and reverse separately; no
+  measured T500 table ships (Blue Robotics' tables carry no licence). A bollard-pull table of your own
+  (`curve_csv:`) is better.
 - **Normalized commands** (logged as e.g. −1..1 or 0..1 rather than µs): add
   `command: normalized` and `command_range: [low, high]`; stopped is the middle of
   the range. Give your command → thrust table in the same units as `curve_csv:`
@@ -131,7 +135,10 @@ vehicle's commands in `strathe arena`, `strathe fleet` and `strathe train-fleet`
   from 15.3 to 13.1 V loses 17% of its maximum thrust (Blue Robotics' published T200 data), so this matters
   for long sessions. T200 thrusters: the built-in curve, or your own `curve_csv` table with `curve_voltage:`
   (the battery voltage it was measured at): it keeps its shape and is rescaled from that voltage by the
-  published T200 ratio, forward and reverse separately (#69).
+  published T200 ratio, forward and reverse separately (#69). `curve: t500` is rescaled the same way, from
+  the T500's published maxima (12–24 V). Any other thruster: your `curve_csv` with `curve_voltage:` and
+  `max_thrust_by_voltage: {12: [fwd N, rev N], 16: [fwd N, rev N], ...}` (its maximum thrust at two or more
+  voltages, from its datasheet), which the rescaling then follows instead of the T200's.
 - `position: {x: ..., y: ..., z: ..., unit: m}`: world positions (motion capture, USBL, odometry), in the
   spec's world frame. By default (`use: check`) only to check the orientation (below).
 - **Your vehicle's own sensors (#96, `../SENSORS.md`):** `depth:` (a depth reading, or a pressure in Pa, hPa,
