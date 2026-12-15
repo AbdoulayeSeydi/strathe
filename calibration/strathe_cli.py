@@ -1349,7 +1349,7 @@ def cmd_fin_check(args, runner=None) -> int:
 def cmd_payload(args, runner=None) -> int:
     import payload
     for what, path in (("calibration", args.params), ("payload file", args.payload)) + (
-            (("thrusters", args.thrusters),) if args.thrusters else ()):
+            (("thrusters", args.thrusters),) if args.thrusters else ()) + ((("gains", args.gains),) if args.gains else ()):
         if not os.path.exists(_abs(path)):
             print(f"❌ {what} not found: {_abs(path)}")
             return 2
@@ -1357,12 +1357,22 @@ def cmd_payload(args, runner=None) -> int:
     spec = spec if os.path.isabs(spec) else os.path.join(CAL_DIR, spec)   # a shipped description, in calibration/
     try:
         report = payload.write_loaded(_abs(args.params), spec, _abs(args.payload), _abs(args.out),
-                                      _abs(args.thrusters) if args.thrusters else None)
+                                      _abs(args.thrusters) if args.thrusters else None,
+                                      _abs(args.gains) if args.gains else None)
     except ValueError as e:
         print(f"❌ {e}")
         return 2
     print(payload.describe(report))
-    out = _abs(args.out)
+    out, fx = _abs(args.out), report["effects"]
+    b, a = fx["before"], fx["after"]
+    print(f"Top speed forward {b['top_speed_forward_mps']:.2f} -> {a['top_speed_forward_mps']:.2f} m/s; holding depth takes "
+          f"{b['hold_depth_share']:.0%} -> {a['hold_depth_share']:.0%} of the vertical thrust.")
+    for p in fx["problems"]:
+        print(f"⚠️  {p}")
+    changed = [k for k, n in fx["notes"].items() if n.startswith("changed")]
+    print(f"Controller: set the constant vertical force to {fx['hold_n'][1]:+.1f} N (+ down; it was {fx['hold_n'][0]:+.1f}); "
+          f"{'new gains for ' + ', '.join(changed) if changed else 'keep your gains: nothing tried did better'} "
+          f"(gains.yaml). The full before-and-after is in {os.path.join(out, 'payload_report.md')}")
     print(f"\nWritten to {out}: use --params {os.path.join(out, 'calibrated_parameters.yaml')} --spec "
           f"{os.path.join(out, 'vehicle_spec.yaml')}"
           + (f" --thrusters {os.path.join(out, 'thrusters.yaml')}" if args.thrusters else "")
@@ -1948,6 +1958,8 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--payload", required=True, help="the payload file: items with mass, position, buoyancy, ...")
     pl.add_argument("--thrusters", help="the vehicle's thrusters block (or ingest spec): re-taken about the loaded "
                                         "vehicle's centre of gravity, for --thrusters in arena and fleet")
+    pl.add_argument("--gains", help="your position-hold gains (x, y, z, yaw: kp, ki, kd), to see what the payload does to "
+                                    "them and retune them (payload_effects.py)")
     pl.add_argument("--out", required=True, help="output folder: calibrated_parameters.yaml, vehicle_spec.yaml "
                                                  "(and thrusters.yaml) for the loaded vehicle")
     pl.set_defaults(fn=cmd_payload)

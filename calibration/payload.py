@@ -34,11 +34,13 @@ its new one):
   weight and buoyancy about the new centre of gravity, turned back into cg_cb_offset_x/z for the new righting weight.
 - roll, pitch and yaw inertia: the parallel-axis terms of the old vehicle and each item about the new centre of
   gravity, plus each item's own inertia.
-- drag and added mass: only the item's own, when given (otherwise unchanged, and the report says so).
+- drag and added mass: each item's own, when given, acting at the item; the hull's keep acting at the hull, which is now
+  away from the centre of gravity, so driving pitches, rolls or yaws the loaded vehicle (loaded_terms.py).
+- a sideways centre of gravity heels it.
+What the parameters can't hold goes in the loaded description's `loaded:` block, which every Strathe engine reads.
 
-Not modelled: a sideways shift of the centre of gravity (the model has no y offset: a heel up to MAX_HEEL_DEG is
-reported and left out, beyond it the payload is refused); products of inertia; the payload's drag acting at its
-own position (its moments); the hull's added mass moving with the reference point; a payload that moves.
+Not modelled: an item's own products of inertia (its box is taken as square to the vehicle); the payload's shadow on the hull's drag or the thrusters' flow; a
+payload that moves. Simulator exports can't carry the `loaded:` block and say so.
 """
 from __future__ import annotations
 
@@ -52,10 +54,11 @@ from typing import Optional
 import numpy as np
 import yaml
 
-from dynamics_model import CalibrationParameters, righting_weight
+from dynamics_model import MASS_COUPLINGS, CalibrationParameters, righting_weight
+from loaded_terms import LoadedTerms
 
 G = 9.81
-MAX_HEEL_DEG = 2.0          # a lateral CG shift heeling the vehicle more than this is refused (the model has no y offset)
+MAX_HEEL_DEG = 45.0         # a payload that heels the vehicle further than this at rest is refused: balance it
 ITEM_KEYS = {"name", "mass_kg", "position_m", "volume_m3", "buoyancy_n", "buoyancy_centre_m", "size_m",
              "inertia_kg_m2", "drag_area_m2", "drag_coefficient", "added_mass_kg", "remove"}
 
@@ -165,15 +168,28 @@ def _perp2(r: np.ndarray) -> np.ndarray:
     return np.array([y * y + z * z, x * x + z * z, x * x + y * y])
 
 
+def _skew(r) -> np.ndarray:
+    return np.array([[0, -r[2], r[1]], [r[2], 0, -r[0]], [-r[1], r[0], 0]], dtype=float)
+
+
+def _moved(M6: np.ndarray, r) -> np.ndarray:
+    """A 6x6 added mass about its own point, about a centre of gravity it sits at r from: the point moves at v + omega x r."""
+    J = np.eye(6)
+    J[:3, 3:] = -_skew(r)
+    return J.T @ M6 @ J
+
+
 def apply_payload(params: CalibrationParameters, mass_kg: float, items, rho: Optional[float] = None,
-                  restoring: str = "simplified") -> tuple:
+                  restoring: str = "simplified", loaded: Optional[LoadedTerms] = None) -> tuple:
     """(params, mass, items) -> (loaded params, loaded mass, the new centre of gravity in the old frame, report).
+    report["loaded"] is the new LoadedTerms (or None); `loaded`: the vehicle's own, if it already carries a payload.
     The old vehicle's frame has its centre of gravity at the origin (the model's convention)."""
     m0 = float(mass_kg)
     W0 = m0 * G
     nb0 = float(params.net_buoyancy_z)
     # the old vehicle's restoring moment arm, as the model applies it: P = sum(W r) - sum(B r_b) = offset * righting
-    P = np.array([params.cg_cb_offset_x, 0.0, params.cg_cb_offset_z]) * righting_weight(m0, nb0, restoring, G)
+    was = loaded or LoadedTerms()
+    P = np.array([params.cg_cb_offset_x, was.cg_cb_offset_y, params.cg_cb_offset_z]) * righting_weight(m0, nb0, restoring, G)
     m, mr, nb = m0, np.zeros(3), nb0
     for it in items:
         s = it.sign
@@ -192,9 +208,8 @@ def apply_payload(params: CalibrationParameters, mass_kg: float, items, rho: Opt
     heel = math.degrees(math.atan2(abs(oy), oz)) if oz > 0 else (90.0 if oy else 0.0)
     if oy and heel > MAX_HEEL_DEG:
         raise ValueError(f"the payload moves the centre of gravity {abs(oy) * 1000:.1f} mm sideways from the centre of "
-                         f"buoyancy, which would heel the vehicle about {heel:.1f} deg; Strathe's model has no sideways "
-                         f"offset (up to {MAX_HEEL_DEG:g} deg is reported and left out). Balance it, or add trim to the "
-                         f"payload file as an item")
+                         f"buoyancy, which would heel the vehicle about {heel:.1f} deg. Balance it, or add trim to the payload "
+                         f"file as an item")
     if not oz > 0:
         raise ValueError(f"with this payload the centre of gravity is {-oz * 1000:.1f} mm above the centre of buoyancy: "
                          f"the vehicle would turn over. Check position_m (z is down) and the buoyancy")
@@ -202,15 +217,30 @@ def apply_payload(params: CalibrationParameters, mass_kg: float, items, rho: Opt
     dI = m0 * _perp2(-rg)
     for it in items:
         dI = dI + it.sign * (it.inertia_kg_m2 + it.mass_kg * _perp2(it.position_m - rg))
+    # added mass: the hull's (its couplings too) moves with the hull, each item's sits at the item
+    A = np.zeros((6, 6))
+    A[0, 0], A[1, 1], A[2, 2] = params.Xu_dot, params.Yv_dot, params.Zw_dot
+    for i, j, name in MASS_COUPLINGS:
+        A[i, j] = A[j, i] = getattr(params, name)
+    M = _moved(A, -rg)
+    for it in items:
+        if np.any(it.added_mass_kg):
+            M = M + it.sign * _moved(np.diag([*it.added_mass_kg, 0.0, 0.0, 0.0]), it.position_m - rg)
+    dI = dI + np.diag(M)[3:]
+    # the masses' products of inertia: a payload ahead and to one side couples roll, pitch and yaw
+    for mass, d in [(m0, -rg)] + [(it.sign * it.mass_kg, it.position_m - rg) for it in items]:
+        M[3:, 3:] -= mass * (np.outer(d, d) - np.diag(d * d))
     new = {"Ieff_roll": params.Ieff_roll + dI[0], "Ieff_pitch": params.Ieff_pitch + dI[1],
            "Ieff_yaw": params.Ieff_yaw + dI[2], "net_buoyancy_z": nb, "cg_cb_offset_x": ox, "cg_cb_offset_z": oz}
     added = sum(it.sign * it.added_mass_kg for it in items)
-    area_cd = sum(it.sign * it.drag_area_m2 * it.drag_coefficient for it in items)
-    if np.any(added):
-        new.update(Xu_dot=params.Xu_dot + added[0], Yv_dot=params.Yv_dot + added[1], Zw_dot=params.Zw_dot + added[2])
-    if np.any(area_cd):
-        q = -0.5 * float(rho) * area_cd
-        new.update(Xuu=params.Xuu + q[0], Yvv=params.Yvv + q[1], Zww=params.Zww + q[2])
+    new.update(Xu_dot=M[0, 0], Yv_dot=M[1, 1], Zw_dot=M[2, 2], **{name: M[i, j] for i, j, name in MASS_COUPLINGS})
+    drag = [(tuple((np.array(r) - rg).tolist()), k) for r, k in was.drag]
+    for it in items:
+        if np.any(it.drag_area_m2):
+            k = it.sign * 0.5 * float(rho) * it.drag_coefficient * it.drag_area_m2
+            drag.append((tuple((it.position_m - rg).tolist()), tuple(k.tolist())))
+    terms = LoadedTerms(oy, tuple((np.array(was.hull_at_m) - rg).tolist()), tuple(drag))
+    terms = None if terms == LoadedTerms() else terms
     for k in ("Ieff_roll", "Ieff_pitch", "Ieff_yaw"):
         if not new[k] > 0:
             raise ValueError(f"{k} would be {new[k]:.4g} after the payload: check its inertia and remove: flags")
@@ -219,10 +249,11 @@ def apply_payload(params: CalibrationParameters, mass_kg: float, items, rho: Opt
     report = {
         "mass_kg": [m0, m], "net_buoyancy_n": [nb0, nb], "centre_of_gravity_shift_m": rg.tolist(),
         "cg_cb_offset_x_m": [params.cg_cb_offset_x, ox], "cg_cb_offset_z_m": [params.cg_cb_offset_z, oz],
-        "lateral_offset_left_out_m": oy, "heel_left_out_deg": heel if oy else 0.0,
+        "cg_cb_offset_y_m": [was.cg_cb_offset_y, oy], "heel_deg": math.copysign(heel, oy) if oy else 0.0,
+        "loaded": terms,
         "inertia_added_kg_m2": dI.tolist(), "added_mass_added_kg": np.asarray(added, dtype=float).tolist()
         if np.ndim(added) else [0.0, 0.0, 0.0],
-        "quadratic_drag_added": (-0.5 * float(rho) * area_cd).tolist() if np.any(area_cd) else [0.0, 0.0, 0.0],
+        "quadratic_drag_added": [-float(sum(k[a] for _, k in drag[len(was.drag):])) for a in range(3)],
         "restoring": restoring,
         "items": [{"name": it.name, "remove": it.remove, "mass_kg": it.mass_kg, "buoyancy_n": it.buoyancy_n,
                    "position_m": it.position_m.tolist()} for it in items],
@@ -273,7 +304,7 @@ def shift_thruster_block(block, base_dir: str, rg: np.ndarray, out_dir: str) -> 
 
 
 def write_loaded(params_path: str, spec_path: str, payload_path: str, out_dir: str,
-                 thrusters: Optional[str] = None) -> dict:
+                 thrusters: Optional[str] = None, gains: Optional[str] = None) -> dict:
     """The `strathe payload` command: read, apply, write the three files and a short report."""
     from build_two_agent_cores import load_calibrated_parameters
     from optimizer import load_vehicle_spec
@@ -282,11 +313,14 @@ def write_loaded(params_path: str, spec_path: str, payload_path: str, out_dir: s
     params = load_calibrated_parameters(params_path, quiet=True)
     spec = load_vehicle_spec(spec_path)
     items, rho = load_payload(payload_path)
-    loaded, mass, rg, report = apply_payload(params, spec.vehicle.mass_kg, items, rho, spec.vehicle.restoring)
+    loaded, mass, rg, report = apply_payload(params, spec.vehicle.mass_kg, items, rho, spec.vehicle.restoring,
+                                             spec.vehicle.loaded)
+    terms = report.pop("loaded")
     os.makedirs(out_dir, exist_ok=True)
     pdoc = dict(pdoc)
     pdoc["parameters"] = {**pdoc["parameters"], **{k: getattr(loaded, k) for k in pdoc["parameters"]},
-                          **{k: getattr(loaded, k) for k in ("cg_cb_offset_x",) if getattr(loaded, k)}}
+                          **{f.name: getattr(loaded, f.name) for f in dataclasses.fields(loaded)
+                             if f.name not in pdoc["parameters"] and getattr(loaded, f.name) != f.default}}
     pdoc["payload_applied"] = {"from_params": os.path.abspath(params_path), "payload": os.path.abspath(payload_path),
                                **report}
     with open(os.path.join(out_dir, "calibrated_parameters.yaml"), "w", encoding="utf-8") as f:
@@ -297,12 +331,45 @@ def write_loaded(params_path: str, spec_path: str, payload_path: str, out_dir: s
                                                     f"({os.path.basename(payload_path)}, strathe payload)").strip()
     raw["payload"] = {"description": "applied by strathe payload", "file": os.path.abspath(payload_path),
                       "centre_of_gravity_shift_m": report["centre_of_gravity_shift_m"]}
+    raw.pop("loaded", None)
+    if terms is not None:
+        raw["loaded"] = {**terms.to_dict(), "source": f"strathe payload ({os.path.basename(payload_path)})"}
     with open(os.path.join(out_dir, "vehicle_spec.yaml"), "w", encoding="utf-8") as f:
         yaml.safe_dump(raw, f, sort_keys=False)
     if thrusters:
         blk = shift_thruster_block(thrusters, os.getcwd(), rg, out_dir)
         with open(os.path.join(out_dir, "thrusters.yaml"), "w", encoding="utf-8") as f:
             yaml.safe_dump({"thrusters": blk}, f, sort_keys=False)
+    import payload_effects as pe
+    cfg = None
+    if thrusters:
+        from thruster_model import thruster_block
+        cfg = (thruster_block(thrusters).for_simulation(),
+               thruster_block(os.path.join(out_dir, "thrusters.yaml")).for_simulation())
+    bare = pe.Vehicle(params, spec.vehicle, cfg and cfg[0])
+    full = pe.Vehicle(loaded, dataclasses.replace(spec.vehicle, mass_kg=mass, loaded=terms), cfg and cfg[1])
+    wrong = []
+    for f in (1 - pe.WRONG, 1 + pe.WRONG):   # the same payload, its weight and drag off
+        off = [dataclasses.replace(it, mass_kg=it.mass_kg * f, drag_area_m2=it.drag_area_m2 * f) for it in items]
+        try:
+            p2, m2, _, r2 = apply_payload(params, spec.vehicle.mass_kg, off, rho, spec.vehicle.restoring, spec.vehicle.loaded)
+            wrong.append(pe.Vehicle(p2, dataclasses.replace(spec.vehicle, mass_kg=m2, loaded=r2["loaded"]), cfg and cfg[1]))
+        except ValueError:
+            pass   # that far off, it wouldn't float upright: nothing to fly
+    mine = None
+    if gains:
+        with open(gains, encoding="utf-8") as f:
+            mine = yaml.safe_load(f) or {}
+        mine = mine.get("gains", mine)
+    study = pe.study(bare, full, wrong, mine)
+    with open(os.path.join(out_dir, "payload_report.md"), "w", encoding="utf-8") as f:
+        f.write(pe.report(study, describe(report), bool(thrusters)))
+    with open(os.path.join(out_dir, "gains.yaml"), "w", encoding="utf-8") as f:
+        f.write("# position and heading gains for the loaded vehicle (strathe payload; see payload_report.md)\n"
+                "# force or torque = kp * error + ki * integral(error) - kd * velocity, body axes, N and N*m\n"
+                "# plus hold_n on the vertical axis (constant, + down): it carries the net buoyancy\n")
+        yaml.safe_dump({"hold_n": round(study["hold_n"][1], 3), "gains": study["gains"]}, f, sort_keys=False)
+    report["effects"] = study
     return report
 
 
@@ -325,9 +392,9 @@ def describe(report: dict) -> str:
                      f"moment is weak and the trim above is sensitive to it. A fitted offset is often not measured "
                      f"(LIMITS.md); measure it (strathe free-decay) or hold a value you trust before relying on the "
                      f"payload's trim.")
-    if report["heel_left_out_deg"]:
-        lines.append(f"Left out: a sideways CG offset of {report['lateral_offset_left_out_m'] * 1000:+.1f} mm "
-                     f"(about {report['heel_left_out_deg']:.1f} deg of heel); the model has no y offset.")
+    if abs(report["heel_deg"]) > 0.05:
+        lines.append(f"It heels about {report['heel_deg']:+.1f} deg at rest (+ right side down): the centre of gravity is "
+                     f"{report['cg_cb_offset_y_m'][1] * 1000:+.1f} mm to the side of the centre of buoyancy.")
     if not any(report["quadratic_drag_added"]):
         lines.append("Drag unchanged: the payload's own drag isn't included (give drag_area_m2 to add it).")
     if not any(report["added_mass_added_kg"]):
