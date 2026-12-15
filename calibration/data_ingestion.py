@@ -381,6 +381,13 @@ class ExcludeRule(BaseModel):
             raise ValueError(f"exclude_samples rule for {self.column!r} needs above: and/or below:")
         return self
 
+    def label(self, rules) -> str:
+        """Its name in the report: the column, and the limits too where several rules use that column."""
+        if sum(r.column == self.column for r in rules) == 1:
+            return self.column
+        return f"{self.column} " + " or ".join(f"{side} {x:g}" for side, x in (("below", self.below), ("above", self.above))
+                                               if x is not None)
+
 
 SENSOR_NAME = r"^[a-z][a-z0-9_]*$"
 
@@ -1151,7 +1158,7 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
             hit |= x > rule.above
         if rule.below is not None:
             hit |= x < rule.below
-        report.setdefault("excluded_by_rule", {})[rule.column] = int(hit.sum())
+        report.setdefault("excluded_by_rule", {})[rule.label(spec.exclude_samples)] = int(hit.sum())
         drop |= hit | ~np.isfinite(x)
     t_rows = t
     finite = np.all(np.isfinite(data), axis=1)
@@ -1544,7 +1551,7 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             kept = sum(len(p) for p in pieces)
             rep0["kept_after_exclusions"] = f"{kept} of {len(df_all)} samples, in {len(pieces)} piece(s)"
         for j, df in enumerate(pieces):
-            rep = dict(rep0) if len(pieces) == 1 else {**rep0, "piece": j + 1, "rows_out": int(len(df))}
+            rep = {**rep0, "rows_out": int(len(df)), **({"piece": j + 1} if len(pieces) > 1 else {})}
             frames.append(df)
             date = rep["session_date"]
             counters[date] = counters.get(date, 0) + 1
@@ -1554,7 +1561,7 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             reports.append(rep)
             rates.append(rep["sampling_rate_hz"])
         if not pieces:
-            rep0["output"] = None
+            rep0["output"], rep0["rows_out"] = None, 0
             rep0["warnings"].append(f"nothing left after exclude_samples (no stretch of {spec.min_segment_s:g} s)")
             reports.append(rep0)
     if not frames:
