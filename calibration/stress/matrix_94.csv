@@ -84,6 +84,7 @@ px4|thrusters:command_range,V-px4-actuation-norm_range01,the thruster block's co
 px4|thrusters:curve,V-px4-actuation-pwm_t200_layout,the thruster block's curve
 px4|thrusters:curve_csv,V-px4-actuation-norm_custom V-px4-actuation-pwm_curve_voltage,the thruster block's curve_csv
 px4|thrusters:curve_voltage,V-px4-actuation-pwm_curve_voltage,the thruster block's curve_voltage
+px4|thrusters:max_thrust_by_voltage,X-px4-max_thrust_by_voltage,the thruster block's max_thrust_by_voltage
 px4|thrusters:directions,V-px4-actuation-pwm_allocation,the thruster block's directions
 px4|thrusters:layout,V-px4-actuation-pwm_layout,the thruster block's layout
 px4|thrusters:preset,V-px4-actuation-pwm_preset,the thruster block's preset
@@ -182,6 +183,7 @@ moos|thrusters:command_range,V-moos-actuation-norm_range01,the thruster block's 
 moos|thrusters:curve,V-moos-actuation-pwm_t200_layout,the thruster block's curve
 moos|thrusters:curve_csv,V-moos-actuation-norm_custom V-moos-actuation-pwm_curve_voltage,the thruster block's curve_csv
 moos|thrusters:curve_voltage,V-moos-actuation-pwm_curve_voltage,the thruster block's curve_voltage
+moos|thrusters:max_thrust_by_voltage,X-moos-max_thrust_by_voltage,the thruster block's max_thrust_by_voltage
 moos|thrusters:directions,V-moos-actuation-pwm_allocation,the thruster block's directions
 moos|thrusters:layout,V-moos-actuation-pwm_layout,the thruster block's layout
 moos|thrusters:preset,V-moos-actuation-pwm_preset,the thruster block's preset
@@ -280,6 +282,7 @@ lcm|thrusters:command_range,V-lcm-actuation-norm_range01,the thruster block's co
 lcm|thrusters:curve,V-lcm-actuation-pwm_t200_layout,the thruster block's curve
 lcm|thrusters:curve_csv,V-lcm-actuation-norm_custom V-lcm-actuation-pwm_curve_voltage,the thruster block's curve_csv
 lcm|thrusters:curve_voltage,V-lcm-actuation-pwm_curve_voltage,the thruster block's curve_voltage
+lcm|thrusters:max_thrust_by_voltage,X-lcm-max_thrust_by_voltage,the thruster block's max_thrust_by_voltage
 lcm|thrusters:directions,V-lcm-actuation-pwm_allocation,the thruster block's directions
 lcm|thrusters:layout,V-lcm-actuation-pwm_layout,the thruster block's layout
 lcm|thrusters:preset,V-lcm-actuation-pwm_preset,the thruster block's preset

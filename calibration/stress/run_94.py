@@ -129,7 +129,7 @@ def values(r: Rec, v: dict) -> dict:
         cmd = ((r.pwm - 1100) / 800 if a == "norm_range01" else (r.pwm - 1500) / 400 if a.startswith("norm")
                else r.pwm)
         out.update({f"m{i}": cmd[:, i] for i in range(8)})
-        if a in ("pwm_voltage", "pwm_curve_voltage"):
+        if a in ("pwm_voltage", "pwm_curve_voltage", "pwm_max_by_voltage"):
             out["volt"] = 15.6 - 1.4 * np.arange(r.n) / r.n   # a battery sagging over the run
     if v["position"] != "none":
         s = {"m": 1, "cm": 100, "mm": 1000}[v["position"]]
@@ -470,6 +470,14 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
             p = os.path.join(os.path.dirname(folder), "curve_pwm.csv")   # next to the logs, not among them
             pd.DataFrame({"pwm_us": c.pwm_us, "thrust_n": c.thrust_n}).to_csv(p, index=False)
             th.update({"layout": _layout(cfg), "curve_csv": p, "curve_voltage": 16.0, "voltage_column": col("volt")})
+        elif a == "pwm_max_by_voltage":   # a lab's own table at 16 V, rescaled by its own maxima table (not an OPTION:
+            # adding one would reshuffle the seeded pairwise rows; it has its own X rows instead)
+            c = tm.ThrustCurve.t200_bluerov2_dataset()
+            p = os.path.join(os.path.dirname(folder), "curve_pwm_max.csv")
+            pd.DataFrame({"pwm_us": c.pwm_us, "thrust_n": c.thrust_n}).to_csv(p, index=False)
+            mx = {v: [f * tm.KGF, r * tm.KGF] for v, (f, r) in tm.T200_PUBLISHED_MAX_KGF.items()}
+            th.update({"layout": _layout(cfg), "curve_csv": p, "curve_voltage": 16.0, "max_thrust_by_voltage": mx,
+                       "voltage_column": col("volt")})
         elif a in ("pwm_layout", "pwm_t200_layout"):
             th["layout"] = _layout(cfg)
             if a == "pwm_t200_layout":
@@ -1034,6 +1042,16 @@ def x_spec_rules() -> None:
                    {"message": msg}, "a plain refusal naming the key", ok)
 
 
+def x_max_thrust_by_voltage() -> None:
+    """max_thrust_by_voltage (a thruster's own maxima, for voltage rescaling) through each format vs the CSV route."""
+    for fmt in FORMATS:
+        v = {**BASE, "actuation": "pwm_max_by_voltage"}
+        res = round_trip(fmt, recordings("pwm")[:2], v, f"X-{fmt}-max_thrust_by_voltage")
+        record(F, f"X-{fmt}-max_thrust_by_voltage", "actuation", "pwm_max_by_voltage",
+               f"{fmt}: a lab table rescaled by its own max_thrust_by_voltage", "bluerov sample", res,
+               f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
+
+
 def c_check() -> None:
     """`strathe check` lists pyulog and lcm: present, and (with an import that fails) missing, with the pip line."""
     rc, secs = strathe(["check"], os.path.join(DATA, "check.log"))
@@ -1062,7 +1080,7 @@ def all_rows() -> set:
         rows |= {f"S-{f}", f"I-{f}", f"EP-{f}-ingest", f"EP-{f}-web", f"EP-{f}-calibrate", f"DF-{f}"}
         rows |= {f"X-{f}-{x}" for x in ("time_block", "no_resample", "message_types",
                                        *(("stamp", "lcm_types_elsewhere") if f != "lcm" else ("lcm_without_types",)))}
-        rows |= {f"E-bluerov-{f}", f"E-uri-{f}"}
+        rows |= {f"E-bluerov-{f}", f"E-uri-{f}", f"X-{f}-max_thrust_by_voltage"}
         rows |= {f"SN-{f}-{c}" for c in SENSOR_CASES}   # the sensor suite (#96)
     rows |= {"D-moos-string_value", "D-lcm-wrong_types", "K-px4-multi_instance", "K-moos-keyvalue", "K-moos-source",
              "K-lcm-nested", "M-frame_sign_flipped", "M-PX4_time_unit_wrong_by_1000", "M-array_index_dropped",
@@ -1217,7 +1235,7 @@ def e_mujoco_routes() -> None:
 def fast() -> int:
     os.makedirs(DATA, exist_ok=True)
     for step in (r_full, v_one_at_a_time, p_pairwise, k_field_kinds, d_damage, d_fuzz, s_size, x_spec_rules, i_independent,
-                 e_entry_points, c_check, s_sensors):
+                 e_entry_points, c_check, s_sensors, x_max_thrust_by_voltage):
         print(f"--- {step.__name__} ({time.strftime('%H:%M')})", flush=True)
         try:
             step()

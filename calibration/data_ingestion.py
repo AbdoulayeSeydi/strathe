@@ -282,12 +282,12 @@ class ThrusterSpec(BaseModel):
     def _voltage(self):
         extra = self.model_extra or {}
         if self.voltage_column is not None:
-            if extra.get("curve") not in (None, "t200"):
-                raise ValueError(f"unknown curve {extra.get('curve')!r}: use t200 or curve_csv")
+            if extra.get("curve") not in (None, "t200", "t500"):
+                raise ValueError(f"unknown curve {extra.get('curve')!r}: use t200, t500 or curve_csv")
             if extra.get("curve_csv") is not None and extra.get("curve_voltage") is None:
                 raise ValueError("voltage_column with your own curve_csv needs curve_voltage: the battery voltage "
                                  "your table was measured at. The scaling uses Blue Robotics' published T200 data, "
-                                 "so it's for T200 thrusters")
+                                 "so it's for T200 thrusters (other thrusters: add max_thrust_by_voltage)")
         return self
 
     def block(self) -> dict:
@@ -1077,11 +1077,14 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
             volts = _col(df, th.voltage_column, path)
             if not np.all(np.isfinite(volts)):
                 raise IngestError(f"{path}: {th.voltage_column!r} has missing or non-numeric values")
-            clipped = int(np.sum((volts < 12.0) | (volts > 20.0)))
+            vlo, vhi = cfg.curve.voltage_range   # 12-20 V for the T200 (its published range), as before
+            clipped = int(np.sum((volts < vlo) | (volts > vhi)))
             if clipped:
-                report["warnings"].append(f"{clipped} sample(s) of {th.voltage_column!r} outside 12-20 V (the "
-                                          f"published T200 range) were clipped to it")
-            wrench = cfg.wrench_at_voltage(pwm, np.clip(volts, 12.0, 20.0))
+                rng = (f"the published {cfg.curve.maxima_name} range" if cfg.curve.maxima_name in ("T200", "T500")
+                       else "the range of your max_thrust_by_voltage")
+                report["warnings"].append(f"{clipped} sample(s) of {th.voltage_column!r} outside {vlo:g}-{vhi:g} V "
+                                          f"({rng}) were clipped to it")
+            wrench = cfg.wrench_at_voltage(pwm, np.clip(volts, vlo, vhi))
             report["voltage_v"] = {"min": round(float(volts.min()), 2), "median": round(float(np.median(volts)), 2),
                                    "max": round(float(volts.max()), 2)}
             report["wrench_source"] = (f"computed from {what} ({cfg.label}, curve: {cfg.curve.label}, rescaled to "
