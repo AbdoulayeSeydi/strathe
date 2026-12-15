@@ -63,9 +63,9 @@ payload:
   description: "Baseline vehicle configuration, no additional payload."
   additional_mass_kg: 0.0
   note: >
-    Payload changes mass, buoyancy, CG, and CB simultaneously. A future
-    revision should model payload as a structured addition that
-    propagates to all four together, not just mass alone.
+    Payload changes mass, buoyancy, CG, and CB simultaneously. Not read
+    from here: `strathe payload` (calibration/payload.py) applies a payload
+    to a calibration and writes the loaded vehicle's files.
 
 thruster_model:
   calibrated: false

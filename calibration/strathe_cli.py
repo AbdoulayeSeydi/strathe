@@ -12,6 +12,7 @@ strathe_cli.py -- one command for everything a lab does with Strathe.
     python strathe.py train-fleet --params <calibration> train a fleet policy (PPO, SAC or TD3) for your vehicle
     python strathe.py fit-noise --data <logs> --out n.yaml  how noisy your vehicle's sensors are, for --noise
     python strathe.py free-decay --data <tank tests> --out <folder>  roll and pitch from free-decay tank tests
+    python strathe.py payload --params <calibration> --payload p.yaml --out <folder>  add or remove a fixed payload
     python strathe.py fit-link --log <messages.csv> --out <folder>  the acoustic/optical link from message logs
     python strathe.py fit-stonefish --scenario my_world.scn ...  calibrate your own Stonefish vehicle model
     python strathe.py export-stonefish --calibration DIR ...      put a Strathe calibration into your Stonefish model
@@ -1345,6 +1346,30 @@ def cmd_fin_check(args, runner=None) -> int:
     return 1 if any("problem" in r for r in res["channels"].values()) else 0
 
 
+def cmd_payload(args, runner=None) -> int:
+    import payload
+    for what, path in (("calibration", args.params), ("payload file", args.payload)) + (
+            (("thrusters", args.thrusters),) if args.thrusters else ()):
+        if not os.path.exists(_abs(path)):
+            print(f"❌ {what} not found: {_abs(path)}")
+            return 2
+    spec = spec_path(args.spec)
+    spec = spec if os.path.isabs(spec) else os.path.join(CAL_DIR, spec)   # a shipped description, in calibration/
+    try:
+        report = payload.write_loaded(_abs(args.params), spec, _abs(args.payload), _abs(args.out),
+                                      _abs(args.thrusters) if args.thrusters else None)
+    except ValueError as e:
+        print(f"❌ {e}")
+        return 2
+    print(payload.describe(report))
+    out = _abs(args.out)
+    print(f"\nWritten to {out}: use --params {os.path.join(out, 'calibrated_parameters.yaml')} --spec "
+          f"{os.path.join(out, 'vehicle_spec.yaml')}"
+          + (f" --thrusters {os.path.join(out, 'thrusters.yaml')}" if args.thrusters else "")
+          + " with arena, fleet or the exports.")
+    return 0
+
+
 def cmd_free_decay(args, runner=None) -> int:
     if bool(args.data) == bool(args.ingest_spec):
         print("❌ give either --data <folder of Strathe CSVs> or --ingest-spec <your ingestion YAML>")
@@ -1915,6 +1940,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("export-sim", add_help=False,
                    help="put your Strathe calibration into your own simulator model, where it has the same physics "
                         "(--sim ...; calibration/simulators/README.md)")
+
+    pl = sub.add_parser("payload", help="a calibrated vehicle with a fixed payload added or removed, without "
+                                        "recalibrating (calibration/payload.py)")
+    pl.add_argument("--params", required=True, help="the calibration (calibrated_parameters.yaml)")
+    pl.add_argument("--spec", default=DEFAULT_SPEC, help="the vehicle description it was calibrated with")
+    pl.add_argument("--payload", required=True, help="the payload file: items with mass, position, buoyancy, ...")
+    pl.add_argument("--thrusters", help="the vehicle's thrusters block (or ingest spec): re-taken about the loaded "
+                                        "vehicle's centre of gravity, for --thrusters in arena and fleet")
+    pl.add_argument("--out", required=True, help="output folder: calibrated_parameters.yaml, vehicle_spec.yaml "
+                                                 "(and thrusters.yaml) for the loaded vehicle")
+    pl.set_defaults(fn=cmd_payload)
 
     d = sub.add_parser("free-decay", help="roll and pitch from free-decay tank tests (calibration/FREE_DECAY_PROTOCOL.md)")
     d.add_argument("--data", help="the tank-test logs in Strathe's CSV layout")
