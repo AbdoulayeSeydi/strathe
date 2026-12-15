@@ -277,6 +277,23 @@ solution) says so, since its noise can't be measured from the log. `strathe fit-
 and depth channels too. For a sensor the vehicle doesn't have (no DVL), it writes the `typical` preset's value
 and says it wasn't measured: the simulators model a DVL and a depth sensor on every vehicle.
 
+### A DVL away from the reference point
+
+A DVL at `position_m` also reads the vehicle's turning: its own swing round the reference point, rate × distance.
+By default the prediction adds that swing with the **simulated** rates, so the DVL helps fit roll, pitch and yaw too.
+Where roll and pitch are predicted badly, which is usual on an ROV (LIMITS.md), their error then shows up as surge, sway
+and heave error, and giving the right position can score worse than giving none.
+
+`rates: logged` takes the swing off the readings with your gyro instead:
+
+```yaml
+sensors:
+  dvl: {position_m: [-0.08, -0.13, 0.26], rates: logged}
+```
+
+The skill numbers then describe the reference point's motion, not the DVL's. `position_m` is only as good as the drawing
+it came from.
+
 ### The noise the calibration assumes
 
 Where a window has no DVL reading, its starting velocity comes from a state smoother that weighs each sensor by
