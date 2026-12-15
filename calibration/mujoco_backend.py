@@ -682,6 +682,9 @@ class MuJoCoArenaCore:
         # calibrated forces act on the velocity relative to it
         # (dynamics_model._relative_to_water). Set before each step().
         self.current_world = None
+        # A tether (tether.Tether), or None. Its pull is worked out from the vehicle's position and attitude at the
+        # start of every sub-step and added after the thrusters' lag: it's a force on the vehicle, not a command.
+        self.tether = None
 
     def set_params(self, params: CalibrationParameters) -> None:
         """Swap the parameter set between episodes (e.g. a buoyancy change, buoyancy.py)."""
@@ -697,6 +700,8 @@ class MuJoCoArenaCore:
         nu = np.zeros(6) if nu is None else np.array(nu, dtype=float)
         orientation = Rotation.identity()
         self._lag.reset()
+        if self.tether is not None:
+            self.tether.x = None   # laid out again from the new start at the next step
 
         set_body_pose(self._model, self._data, _BODY_ID, position, orientation)
         self._data.qvel[self._dof_adr:self._dof_adr + 3] = orientation.apply(nu[:3])
@@ -717,8 +722,11 @@ class MuJoCoArenaCore:
             for _ in range(self.sim_config.n_substeps):
                 R = _current_rotation_matrix(self._data, self._qpos_adr)
                 v = _extract_body_velocity_mujoco(self._data, R, self._dof_adr)
+                pulled = tau if self.tether is None else tau + self.tether.wrench(
+                    self._data.qpos[self._qpos_adr:self._qpos_adr + 3].copy(), R, v, self.sim_config.sub_dt,
+                    self.current_world)
                 v_dot, _damping, _restoring = compute_acceleration_from_rotation_matrix(
-                    self.params, self.vehicle, v, tau, R, current_world=self.current_world)
+                    self.params, self.vehicle, v, pulled, R, current_world=self.current_world)
                 _inject_full_override_wrench(self._model, self._data, v_dot, R, _BODY_ID, self._dof_adr,
                                              self_integrating_orientation=True)
                 mujoco.mj_step(self._model, self._data)

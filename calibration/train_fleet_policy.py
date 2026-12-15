@@ -185,6 +185,7 @@ def main():
                          "noise costs in the fleet (PROJECT_STATUS.md #60)")
     ap.add_argument("--buoyancy", type=float, nargs="+", metavar="N",
                     help="net buoyancy change from the calibration in N (- = heavier), or MIN MAX drawn per episode")
+    ap.add_argument("--tether", metavar="FILE", help="a YAML file with a tether: block, or one entry per vehicle (TETHER.md)")
     ap.add_argument("--buoyancy-known-to-beliefs", action="store_true",
                     help="physics teammate models know the buoyancy change (default: they don't)")
     ap.add_argument("--disturbance", default=None,
@@ -231,6 +232,9 @@ def main():
         fleet_kwargs["sensor_noise"] = noise
     if buoy is not None:
         fleet_kwargs["buoyancy"] = buoy
+    if args.tether:
+        from tether import load_tether
+        fleet_kwargs["tethers"] = load_tether(args.tether, 2)
     if args.thrusters:
         from fleet_experiment_schema import resolve_thrusters
         fleet_kwargs["thrusters"] = resolve_thrusters(args.thrusters)
@@ -307,6 +311,8 @@ def main():
                                                     "start_fix_error_m": args.start_fix_error,
                                                     "described": noise.describe()}),
                                   "buoyancy": None if buoy is None else buoy.to_dict(),
+                                  "tethers": ([None if t is None else t.to_dict() for t in fleet_kwargs["tethers"]]
+                                              if "tethers" in fleet_kwargs else None),
                                   "link": {"link": "acoustic"} if link is None else link.to_dict()},
         "git_commit": get_git_commit(), "git_uncommitted_changes": get_git_dirty(),
         "python": platform.python_version(),

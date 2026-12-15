@@ -496,6 +496,15 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
                 del th["preset"]
                 th.update({"layout": _layout(cfg), "curve_csv": p})
         s["wrench"] = {"thrusters": th}
+    kind = v.get("tether")   # the velocity columns stand in for the pull and the tension: numbers every format carries
+    if kind in ("pull_world", "pull_body"):
+        s["tether"] = {"pull": {"x": col("u"), "y": col("v"), "z": col("w"), "frame": kind[5:]},
+                       "attach_m": [-0.2, 0.0, 0.05]}
+    elif kind:
+        s["tether"] = {"position": {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]},
+                       "anchor_m": [0.0, 0.0, -2.0], "attach_m": [-0.2, 0.0, 0.05],
+                       **({"tension_column": col("u"), "tension_delay_s": 0.3} if kind == "tension" else
+                          {"files": ".", "cable": {"length_m": "from_positions", "anchor_stiffness_n_per_m": 100}})}
     if v["position"] != "none":
         s["position"] = {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]}
     if v["exclude"] != "none":   # a speed glitch rule; with min_segment_s, shorter pieces are discarded
@@ -1052,6 +1061,19 @@ def x_max_thrust_by_voltage() -> None:
                f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
 
 
+TETHER_ROWS = {"pull_world": "none", "pull_body": "none", "tension": "cm", "cable": "mm", "tension_m": "m"}
+
+
+def x_tether() -> None:
+    """The tether: block (a logged pull, a logged tension, or the cable model) through each format vs the CSV route."""
+    for fmt in FORMATS:
+        for kind, pos in TETHER_ROWS.items():
+            v = {**BASE, "tether": kind.replace("_m", "") if kind == "tension_m" else kind, "position": pos}
+            res = round_trip(fmt, recordings("sample")[:1], v, f"X-{fmt}-tether_{kind}")
+            record(F, f"X-{fmt}-tether_{kind}", "tether", kind, f"{fmt}: the tether's pull from {kind}", "bluerov sample",
+                   res, f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
+
+
 def c_check() -> None:
     """`strathe check` lists pyulog and lcm: present, and (with an import that fails) missing, with the pip line."""
     rc, secs = strathe(["check"], os.path.join(DATA, "check.log"))
@@ -1081,6 +1103,7 @@ def all_rows() -> set:
         rows |= {f"X-{f}-{x}" for x in ("time_block", "no_resample", "message_types",
                                        *(("stamp", "lcm_types_elsewhere") if f != "lcm" else ("lcm_without_types",)))}
         rows |= {f"E-bluerov-{f}", f"E-uri-{f}", f"X-{f}-max_thrust_by_voltage"}
+        rows |= {f"X-{f}-tether_{k}" for k in TETHER_ROWS}
         rows |= {f"SN-{f}-{c}" for c in SENSOR_CASES}   # the sensor suite (#96)
     rows |= {"D-moos-string_value", "D-lcm-wrong_types", "K-px4-multi_instance", "K-moos-keyvalue", "K-moos-source",
              "K-lcm-nested", "M-frame_sign_flipped", "M-PX4_time_unit_wrong_by_1000", "M-array_index_dropped",
@@ -1235,7 +1258,7 @@ def e_mujoco_routes() -> None:
 def fast() -> int:
     os.makedirs(DATA, exist_ok=True)
     for step in (r_full, v_one_at_a_time, p_pairwise, k_field_kinds, d_damage, d_fuzz, s_size, x_spec_rules, i_independent,
-                 e_entry_points, c_check, s_sensors, x_max_thrust_by_voltage):
+                 e_entry_points, c_check, s_sensors, x_max_thrust_by_voltage, x_tether):
         print(f"--- {step.__name__} ({time.strftime('%H:%M')})", flush=True)
         try:
             step()

@@ -188,6 +188,9 @@ class FastCore:
         # Water current in WORLD axes (m/s), or None for still water. Set it
         # before each step() (fleet_env / current.py update it per tick).
         self.current_world = None
+        # A tether (tether.Tether), or None. Its pull is worked out from the vehicle's position and attitude at the
+        # start of every sub-step and added after the thrusters' lag: it's a force on the vehicle, not a command.
+        self.tether = None
         self.reset()
 
     def set_params(self, params: CalibrationParameters) -> None:
@@ -200,6 +203,8 @@ class FastCore:
         """applied_wrench: what the thrusters are producing at the start (default: stopped). Only matters with a
         thruster lag."""
         self._lag.reset(applied_wrench)
+        if self.tether is not None:
+            self.tether.x = None   # laid out again from the new start at the next step
         self.nu = [0.0] * 6 if nu is None else [float(x) for x in nu]
         self.pos = [0.0] * 3 if position is None else [float(x) for x in position]
         if orientation is None:
@@ -217,12 +222,16 @@ class FastCore:
         R = self.R
         dt = self._sub_dt
         acc = self.dyn.acceleration
+        thrust, tether = tau, self.tether
         Vc = self.current_world
         if Vc is not None and not (Vc[0] or Vc[1] or Vc[2]):
             Vc = None
         try:
             for _ in range(self._n_sub):
                 roll, pitch = roll_pitch_from_matrix(R)
+                if tether is not None:
+                    pull = tether.wrench(pos, R, v, dt, Vc)
+                    tau = [thrust[i] + float(pull[i]) for i in range(6)]
                 u, vv, w = v[0], v[1], v[2]
                 pos = [pos[i] + (R[i][0] * u + R[i][1] * vv + R[i][2] * w) * dt for i in range(3)]
                 if Vc is None:

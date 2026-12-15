@@ -79,6 +79,9 @@ class ArenaCore:
         # Water current in WORLD axes (m/s), or None for still water
         # (dynamics_model._relative_to_water). Set before each step().
         self.current_world = None
+        # A tether (tether.Tether), or None. Its pull is worked out from the vehicle's position and attitude at the
+        # start of every sub-step and added after the thrusters' lag: it's a force on the vehicle, not a command.
+        self.tether = None
 
     def set_params(self, params: CalibrationParameters) -> None:
         """Swap the parameter set between episodes (e.g. a buoyancy change, buoyancy.py)."""
@@ -87,6 +90,8 @@ class ArenaCore:
 
     def reset(self, position: np.ndarray = None, nu: np.ndarray = None) -> ArenaState:
         self._lag.reset()
+        if self.tether is not None:
+            self.tether.x = None   # laid out again from the new start at the next step
         if self._thrusters is not None:
             self._thrusters.reset()
         self.state = ArenaState(
@@ -123,8 +128,12 @@ class ArenaCore:
 
         n_substeps = self.sim_config.n_substeps
         sub_dt = self.sim_config.sub_dt
+        thrust = tau
 
         for _ in range(n_substeps):
+            if self.tether is not None:
+                tau = np.asarray(thrust, dtype=float) + self.tether.wrench(position, orientation.as_matrix(), v, sub_dt,
+                                                                           self.current_world)
             roll, pitch, _yaw = orientation.as_euler("xyz")
             current_body = (None if self.current_world is None
                             else orientation.inv().apply(np.asarray(self.current_world, dtype=float)))

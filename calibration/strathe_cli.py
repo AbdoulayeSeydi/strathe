@@ -1054,7 +1054,17 @@ def simulation_argv(args, known_flag: bool = False) -> list:
         argv += ["--buoyancy", *map(str, args.buoyancy)]
         if known_flag and getattr(args, "buoyancy_known_to_beliefs", False):
             argv.append("--buoyancy-known-to-beliefs")
+    if getattr(args, "tether", None):
+        argv += ["--tether", tether_file(args.tether, 2 if known_flag else 1)]
     return argv
+
+
+def tether_file(path: str, n: int = 1) -> str:
+    """--tether FILE -> its absolute path, with the block checked."""
+    from tether import load_tether
+    p = _file_arg(path, "tether file")
+    load_tether(p, n)
+    return p
 
 
 def policy_entries(values) -> list:
@@ -1164,6 +1174,8 @@ def fleet_setting_overrides(args) -> dict:
         o.setdefault("sensor_noise", {})["start_fix_error_m"] = start_fix_arg(args.start_fix_error)
     if args.buoyancy:
         o["buoyancy"] = buoyancy_block(args.buoyancy, args.buoyancy_known_to_beliefs)
+    if args.tether:
+        o["tether"] = tether_file(args.tether, 2)
     if args.name:
         o["name"] = safe_name(args.name)
     return o
@@ -1701,6 +1713,9 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--start-fix-error", type=float, metavar="M", help="error of each vehicle's starting position fix, m per axis, for dead reckoning (default: the noise preset's; open_water 0.17, typical 0.2). In the fleet it is most of what sensor noise costs (PROJECT_STATUS.md #60)")
     g.add_argument("--buoyancy", type=float, nargs="+", metavar="N",
                    help="net buoyancy change from the calibration in N (- = heavier), or MIN MAX drawn per episode")
+    g.add_argument("--tether", metavar="FILE",
+                   help="tethers pulling on the true vehicles: a YAML file with a tether: block, or one entry per "
+                        "vehicle (calibration/TETHER.md)")
     g.add_argument("--buoyancy-known-to-beliefs", action="store_true",
                    help="physics teammate models know the buoyancy change (default: they don't)")
     g.add_argument("--disturbance", help="roll/pitch disturbance: none, fitted, or a fit file")
@@ -1740,6 +1755,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--start-fix-error", type=float, metavar="M", help="error of each vehicle's starting position fix, m per axis, for dead reckoning (default: the noise preset's; open_water 0.17, typical 0.2). In the fleet it is most of what sensor noise costs (PROJECT_STATUS.md #60)")
     a.add_argument("--buoyancy", type=float, nargs="+", metavar="N",
                    help="net buoyancy change from the calibration in N (- = heavier), or MIN MAX drawn per episode")
+    a.add_argument("--tether", metavar="FILE",
+                   help="a tether pulling on the vehicle: a YAML file with a tether: block (calibration/TETHER.md)")
     a.add_argument("--compare-clean-training", action="store_true",
                    help="with noise or disturbance on: also train on a clean simulation and compare on your test")
     a.add_argument("--current-speed", type=float, nargs="+", metavar="MPS")
@@ -1785,6 +1802,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--buoyancy", type=float, nargs="+", metavar="N",
                    help="net buoyancy change in N, or MIN MAX drawn per episode (train across trims)")
     t.add_argument("--buoyancy-known-to-beliefs", action="store_true")
+    t.add_argument("--tether", metavar="FILE", help="train with tethers pulling on the vehicles: a YAML file with a "
+                                                    "tether: block, or one entry per vehicle (calibration/TETHER.md)")
     sim_mode.add_link_args(t)
     t.add_argument("--out", required=True, help="policy path without .zip")
     tg = t.add_argument_group("task geometry (default: sized for a BlueROV2; set it for a bigger vehicle)")

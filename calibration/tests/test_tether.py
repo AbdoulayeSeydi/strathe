@@ -1,0 +1,219 @@
+"""
+The tether (tether.py): a cable that drives the vehicle. Its statics and drag against hand calculations, that all three
+engines feel the same pull inside their sub-steps (position, attitude, outside the thrusters' lag), that arena and
+fleet take it from a file, and that nothing changes without one.
+"""
+import math
+
+import numpy as np
+import pytest
+import yaml
+from scipy.spatial.transform import Rotation
+
+from arena_core import ArenaCore
+from dynamics_model import CalibrationParameters, SimulationConfig, VehicleConstants
+from fast_dynamics import FastCore
+from tether import Tether, TetherConfig, load_tether
+
+I3 = np.eye(3)
+
+
+def params(**kw):
+    d = dict(Ieff_roll=0.3, Ieff_pitch=0.35, Ieff_yaw=0.4, Xu=-10, Yv=-20, Zw=-25, Kp=-3, Mq=-3, Nr=-3, Xuu=-20, Yvv=-40,
+             Zww=-50, Kpp=-1, Mqq=-1, Nrr=-1, Xu_dot=5, Yv_dot=10, Zw_dot=15, net_buoyancy_z=0.0, cg_cb_offset_z=0.03)
+    d.update(kw)
+    return CalibrationParameters(**d)
+
+
+def core(cls, p=None, tether=None, **sim):
+    c = cls(p or params(), VehicleConstants(mass_kg=11.2), SimulationConfig(**{"dt": 0.1, "physics_dt": 0.005, **sim}))
+    if tether is not None:
+        c.tether = Tether(tether)
+    c.reset()
+    return c
+
+
+def engines():
+    out = [FastCore, ArenaCore]
+    try:
+        from mujoco_backend import MuJoCoArenaCore
+        out.append(MuJoCoArenaCore)
+    except ImportError:
+        pass
+    return out
+
+
+def state(c):
+    return np.asarray(c.state.position), np.asarray(c.state.nu), c.state.orientation
+
+
+# ---- the cable itself
+
+def test_a_taut_cable_stretches_by_its_stiffness_and_carries_its_weight():
+    t = Tether(TetherConfig((0, 0, 0), 5.0, weight_in_water_n_per_m=2.0, axial_stiffness_n=43000))
+    end = np.array([0, 0, 5.01])
+    t.reset(end, I3)
+    for _ in range(4000):
+        f = t.step(end, 0.005)
+    assert (t.tension_n + t.anchor_tension_n) / 2 == pytest.approx(43000 * 0.01 / 5, rel=1e-3)
+    assert t.anchor_tension_n - t.tension_n == pytest.approx(2.0 * 5 * 11 / 12, rel=1e-3)   # 11 of 12 spans hang free
+    assert f[2] == pytest.approx(-t.tension_n) and abs(f[0]) < 1e-9
+
+
+def test_a_slack_neutral_cable_at_rest_does_not_pull():
+    t = Tether(TetherConfig((0, 0, -5), 9.0))
+    for _ in range(400):
+        f = t.wrench(np.zeros(3), I3, np.zeros(6), 0.005)
+    assert np.allclose(f, 0, atol=1e-9)
+
+
+def test_a_current_bows_a_held_cable_to_the_tension_drag_gives():
+    """A nearly straight cable across a steady flow is a parabola: T = q L^2 / (8 sag), sag from its spare length."""
+    c = TetherConfig((0, 0, 0), 10.05, drag_normal=1.2, segments=40)
+    t = Tether(c)
+    end = np.array([10.0, 0, 0])
+    t.reset(end, I3)
+    U = 0.5
+    for _ in range(12000):
+        t.step(end, 0.005, np.array([0.0, U, 0.0]))
+    q = 0.5 * c.water_density * c.drag_normal * c.diameter_m * U ** 2
+    sag = math.sqrt(3 * 10.0 * 0.05 / 8)
+    assert t.x[:, 1].max() == pytest.approx(sag, rel=0.05)
+    assert t.tension_n == pytest.approx(q * 10.0 ** 2 / (8 * sag), rel=0.06)
+
+
+def test_the_answer_does_not_depend_on_the_step():
+    out = []
+    for dt in (0.01, 0.005, 0.0025):
+        t = Tether(TetherConfig((0, 0, -4), 6.0))
+        t.reset(np.array([2.0, 0, 0]), I3)
+        pull = 0.0
+        for k in range(int(round(12 / dt))):
+            s = k * dt
+            pull += dt * t.step(np.array([2 + 2.35 * math.sin(0.5 * s), 0, 0]), dt)[0]
+        out.append(pull)
+    assert out[0] == pytest.approx(out[2], rel=0.05) and out[1] == pytest.approx(out[2], rel=0.03)
+
+
+# ---- it drives the vehicle, the same in every engine
+
+@pytest.mark.parametrize("cls", engines())
+def test_the_vehicle_is_stopped_where_the_cable_runs_out(cls):
+    cfg = TetherConfig((0, 0, 0), 3.0)
+    free, held = core(cls), core(cls, tether=cfg)
+    for _ in range(300):
+        free.step([20, 0, 0, 0, 0, 0])
+        held.step([20, 0, 0, 0, 0, 0])
+    assert state(free)[0][0] > 10
+    assert state(held)[0][0] == pytest.approx(3.0, abs=0.03)
+    assert held.tether.tension_n == pytest.approx(20, abs=0.5)      # it balances the thrust
+    assert np.linalg.norm(state(held)[1][:3]) < 0.02
+
+
+@pytest.mark.parametrize("cls", engines())
+def test_the_pull_turns_the_vehicle_until_its_attachment_faces_the_anchor(cls):
+    """Attached at the stern and pulled sideways, it weathervanes: the stern ends up towards the anchor."""
+    cfg = TetherConfig((0, -2.0, 0), 1.9, attach_m=(-0.2, 0, 0))
+    c = core(cls, tether=cfg)
+    for _ in range(600):
+        c.step([0.0] * 6)
+        c.tether._anchor = c.tether._anchor + np.array([0, -0.01, 0])   # drawn in steadily
+    pos, _, R = state(c)
+    stern = R.apply([-1, 0, 0])
+    to_anchor = c.tether._anchor - pos
+    assert stern @ to_anchor / np.linalg.norm(to_anchor) > 0.98
+
+
+def test_every_engine_gives_the_same_tethered_motion():
+    cfg = TetherConfig((0, 0, -2), 3.0, attach_m=(-0.15, 0.05, 0))
+    rng = np.random.default_rng(0)
+    cs = [core(k, tether=cfg) for k in engines()]
+    for _ in range(120):
+        tau = np.array([18, 4, 2, 0, 0, 0.4]) * rng.uniform(0.3, 1.0, 6)
+        for c in cs:
+            c.step(tau)
+    p0, v0, R0 = state(cs[0])
+    for c in cs[1:]:
+        p, v, R = state(c)
+        assert np.allclose(p, p0, atol=0.02) and np.allclose(v, v0, atol=0.03)
+        assert (R.inv() * R0).magnitude() < math.radians(1.5)
+
+
+@pytest.mark.parametrize("cls", engines())
+def test_the_pull_is_not_lagged_with_the_thrusters(cls):
+    """A long thruster lag delays commands, not the cable: from rest with no thrust, a stretched cable accelerates the
+    vehicle the same with and without it."""
+    cfg = TetherConfig((-2.0, 0, 0), 1.99, axial_stiffness_n=2000)
+    a, b = core(cls, tether=cfg), core(cls, params(thruster_time_constant_s=5.0), tether=cfg)
+    for _ in range(5):
+        a.step([0.0] * 6)
+        b.step([0.0] * 6)
+    assert state(a)[0][0] < -1e-4
+    assert np.allclose(state(a)[0], state(b)[0], atol=1e-12)
+
+
+@pytest.mark.parametrize("cls", engines())
+def test_a_very_stiff_cable_stays_stable(cls):
+    c = core(cls, tether=TetherConfig((0, 0, 0), 2.0, axial_stiffness_n=5e5))
+    for k in range(400):
+        c.step([60 if k % 40 < 25 else -40, 10, 0, 0, 0, 0])
+        assert np.linalg.norm(state(c)[0]) < 2.1
+
+
+@pytest.mark.parametrize("cls", engines())
+def test_reset_lays_the_cable_out_again(cls):
+    c = core(cls, tether=TetherConfig((0, 0, 0), 3.0))
+    runs = []
+    for _ in range(2):
+        c.reset()
+        for _ in range(80):
+            c.step([20, 3, 0, 0, 0, 0])
+        runs.append(np.concatenate(state(c)[:2]))
+    assert np.array_equal(runs[0], runs[1])
+
+
+# ---- arena and fleet
+
+def test_arena_takes_a_tether_and_reports_the_pull():
+    from arena import Arena
+    veh = VehicleConstants(mass_kg=11.2)
+    env = Arena(params(), veh, task="waypoint", fixed_waypoint=(6, 0, 0), tether=TetherConfig((0, 0, 0), 2.0))
+    env.reset(seed=0)
+    for _ in range(200):
+        _, _, _, _, info = env.step(np.array([0.6, 0, 0, 0, 0, 0]))
+    assert info["position"][0] < 2.05 and info["tether_tension_n"] > 10
+    free = Arena(params(), veh, task="waypoint", fixed_waypoint=(6, 0, 0))
+    free.reset(seed=0)
+    assert "tether_tension_n" not in free.step(np.zeros(6))[4]
+
+
+@pytest.mark.parametrize("backend", ["stand_in", "mujoco"])
+def test_fleet_tethers_only_the_vehicle_that_has_one(backend):
+    if backend == "mujoco":
+        pytest.importorskip("mujoco")
+    from fleet_env import FleetConfig, FleetSim
+    cfg = FleetConfig(dynamics_backend=backend, initial_separation_range=(4.0, 4.0),
+                      initial_closing_speed_range=(0.0, 0.0), tethers=[TetherConfig((0, 0, 0), 1.0), None])
+    sim = FleetSim(params(), VehicleConstants(mass_kg=11.2), cfg)
+    sim.reset(1, initial_separation=4.0, closing_speed=0.0)
+    for _ in range(60):
+        sim.step([np.array([-0.6, 0, 0, 0, 0, 0]), np.array([0.6, 0, 0, 0, 0, 0])])
+    assert np.linalg.norm(sim.cores[0].position_array()) < 1.05
+    assert sim.cores[1].tether is None and sim.cores[1].position_array()[0] > 6
+
+
+def test_files_and_mistakes(tmp_path):
+    f = tmp_path / "t.yaml"
+    f.write_text(yaml.safe_dump({"tether": [None, {"anchor_m": [0, 0, -5], "length_m": 12}]}))
+    a, b = load_tether(str(f), 2)
+    assert a is None and b.length_m == 12 and TetherConfig.from_dict(b.to_dict()) == b
+    assert load_tether(None, 2) == [None, None]
+    assert load_tether({"anchor_m": [0, 0, 0], "length_m": 3}, 2)[1].length_m == 3
+    for bad, msg in (({"length_m": 3}, "needs anchor_m"), ({"anchor_m": [0, 0], "length_m": 3}, "3 finite numbers"),
+                     ({"anchor_m": [0, 0, 0], "length_m": -1}, "above 0"),
+                     ({"anchor_m": [0, 0, 0], "length_m": 3, "colour": 1}, "unknown tether key"),
+                     ({"anchor_m": [0, 0, 0], "length_m": 3, "segments": 1}, "from 2 to 60")):
+        with pytest.raises(ValueError, match=msg):
+            TetherConfig.from_dict(bad)
+    with pytest.raises(ValueError, match="one entry per vehicle"):
+        load_tether([None], 2)
