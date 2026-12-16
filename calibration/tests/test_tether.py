@@ -282,3 +282,84 @@ def test_a_loaded_vehicle_on_a_tether_moves_the_same_in_every_engine():
             assert np.linalg.norm(c.tether.x[-1]) < 3.01
         ends.append(state(c)[0])
     assert all(np.allclose(e, ends[0], atol=0.02) for e in ends)
+
+
+def _held_log(mass, hold, push, length=6.0, dt=0.1, seed=3, tethered=True):
+    """A vehicle pushing out along x and back on a give-y cable, 1 cm of position noise: (t, end, thrust)."""
+    rng, h = np.random.default_rng(seed), 0.005
+    x, v, f, rows, drag = 4.0, 0.0, 0.0, [], push / 0.8 ** 2
+    for k in range(int(120 / h)):
+        if k % int(8 / h) == 0:
+            f = push * rng.uniform(0.4, 1.0) * (1 if rng.random() < 0.75 else -0.5)
+        pull = hold * max(x - length, 0.0) if tethered else 0.0
+        go = f if tethered else push * (0.5 - 0.25 * (x - 4.0))   # free: it hovers about a point
+        v += h * (go - drag * abs(v) * v - pull) / mass
+        x += h * v
+        if k % int(dt / h) == 0:
+            rows.append([k * h, x, go])
+    a = np.array(rows)
+    end = np.zeros((len(a), 3))
+    end[:, 0] = a[:, 1]
+    thrust = np.zeros_like(end)
+    thrust[:, 0] = a[:, 2]
+    return a[:, 0], end + rng.normal(0, 0.01, end.shape), thrust
+
+
+@pytest.mark.parametrize("mass, hold, push", [(20, 100, 40), (60, 160, 70), (400, 800, 350)])
+def test_claim_6_the_length_and_the_give_are_read_from_the_thrust(mass, hold, push):
+    from tether import read_cable
+    t, end, thrust = _held_log(mass, hold, push)
+    free = read_cable(t, end, np.zeros(3), thrust, axial_stiffness_n=1e9)
+    assert abs(free["length_m"] - 6.0) < 0.08
+    assert 0.75 < free["anchor_stiffness_n_per_m"] / hold < 1.3
+    told = read_cable(t, end, np.zeros(3), thrust, hold_n_per_m=hold, axial_stiffness_n=1e9)
+    assert abs(told["length_m"] - 6.0) < 0.06 and told["anchor_stiffness_n_per_m"] == hold
+    sized = read_cable(t, end, np.zeros(3), thrust, length_m=6.0, axial_stiffness_n=1e9)
+    assert sized["length_m"] == 6.0 and 0.8 < sized["anchor_stiffness_n_per_m"] / hold < 1.25
+    # the furthest point less a constant, which this replaced, isn't good enough on a vehicle that pulls harder
+    assert free["furthest_m"] - 6.0 > 0.25
+
+
+def test_a_cable_that_never_went_taut_is_refused_not_guessed():
+    from tether import read_cable
+    t, end, thrust = _held_log(60, 160, 70, tethered=False)
+    with pytest.raises(ValueError):
+        read_cable(t, end, np.zeros(3), thrust)
+    with pytest.raises(ValueError, match="too short"):
+        read_cable(t[:50], end[:50], np.zeros(3), thrust[:50])
+
+
+def test_ingest_reads_the_cable_from_the_log_or_says_why_it_cannot(tmp_path):
+    import pandas as pd
+    from data_ingestion import IngestError, IngestSpec, convert_file
+    zero = {c: "zero" for c in ("Fy", "Fz", "Tx", "Ty", "Tz")}
+    spec = IngestSpec(**{
+        "vehicle": "x", "source": {"files": "*.csv"}, "time": {"column": "t", "unit": "s"}, "resample_hz": 10,
+        "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})", "format": "%Y-%m-%d"},
+        "body_velocity": {"columns": {"u": "u", **{c: "zero" for c in "vwpqr"}}},
+        "orientation": {"quaternion": {"x": "zero", "y": "zero", "z": "zero", "w": "one"}},
+        "wrench": {"columns": {"Fx": "fx", **zero}}, "skip_checks": ["force_direction", "orientation_vs_position"],
+        "tether": {"cable": {"length_m": "from_positions"}, "position": {"x": "x", "y": "y", "z": "z"},
+                   "anchor_m": [0, 0, 0], "attach_m": [-0.2, 0, 0]}})
+    for tethered in (True, False):
+        t, end, thrust = _held_log(60, 160, 70, tethered=tethered)
+        path = str(tmp_path / f"2025-01-0{1 + tethered}.csv")
+        pd.DataFrame({"t": t, "x": end[:, 0] + 0.2, "y": end[:, 1], "z": end[:, 2], "u": np.gradient(end[:, 0], t),
+                      "fx": thrust[:, 0], "zero": 0.0, "one": 1.0}).to_csv(path, index=False)
+        known = spec.model_copy(deep=True)
+        known.tether.cable = {"length_m": 6.0}
+        told = convert_file(known, path)[1]
+        if tethered:
+            assert 110 < told["tether"]["hold_n_per_m"] < 220
+        else:
+            assert any("taken as rigid" in w for w in told["warnings"])
+        if tethered:
+            report = convert_file(spec, path)[1]
+            got = report["tether"]
+            assert abs(got["length_from_positions_m"] - 6.0) < 0.08 and 110 < got["hold_n_per_m"] < 220
+            pull = 160 * np.maximum(end[:, 0] - 6.0, 0)
+            assert abs(got["mean_pull_n"] / pull.mean() - 1) < 0.25
+            assert any("what holds it as giving" in w for w in report["warnings"])
+        else:
+            with pytest.raises(IngestError, match="can't be read from this recording"):
+                convert_file(spec, path)

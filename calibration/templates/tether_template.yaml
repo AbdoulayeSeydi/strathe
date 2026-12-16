@@ -1,0 +1,15 @@
+# A cable tied to your vehicle in simulation. Copy it, put in your own values, then:
+#   python strathe.py arena --params <calibration>/calibrated_parameters.yaml --tether my_tether.yaml
+#   python strathe.py fleet --tether my_tether.yaml          (the same block for both vehicles; or a list, one block each)
+# To take a cable's pull OUT of your logs when you calibrate, use the ingest spec's tether: block instead.
+# Guide: calibration/TETHER.md
+tether:
+  anchor_m: [0, 0, -5]               # where the cable is held: world frame, metres, z down (-5 is 5 m above z = 0)
+  length_m: 12                       # cable between there and the vehicle
+  attach_m: [-0.15, 0, 0]            # on the vehicle: forward, right, down from its centre of gravity
+  anchor_stiffness_n_per_m: 100      # what holds it gives (a reel, a hand); leave out for a rigid anchor. 100 is DFKI's rig
+  # The rest are Blue Robotics' Fathom tether in fresh water. Change them for another cable:
+  # diameter_m: 0.0076
+  # mass_per_m: 0.0454
+  # weight_in_water_n_per_m: 0       # + sinks, - floats
+  # water_density: 1000              # 1025 in the sea

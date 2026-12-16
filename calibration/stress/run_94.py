@@ -547,7 +547,7 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
         s["tether"] = {"position": {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]},
                        "anchor_m": [0.0, 0.0, -2.0], "attach_m": [-0.2, 0.0, 0.05],
                        **({"tension_column": col("u"), "tension_delay_s": 0.3} if kind == "tension" else
-                          {"files": ".", "cable": {"length_m": "from_positions", "anchor_stiffness_n_per_m": 100}})}
+                          {"files": ".", "cable": {"length_m": 3.0, "anchor_stiffness_n_per_m": 100}})}
     if v["position"] != "none":
         s["position"] = {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]}
     if v["exclude"] != "none":   # a speed glitch rule; with min_segment_s, shorter pieces are discarded

@@ -4798,6 +4798,27 @@ new gains. Both needed a new constant vertical force: without it the vehicle nev
 
 **Not done:** a check on a real vehicle with and without a payload (none has been recorded), and a payload that moves.
 
+### 104. Tethers (2026-12-03 to 2026-12-16)
+
+#63 left a taut tether learned as drag. Now (`calibration/TETHER.md`):
+- **Calibrating:** a `tether:` block gives the fit the cable's pull as a known force, from a logged pull, a logged tension, or a cable model driven by the vehicle's track.
+- **Simulating:** `--tether` in `arena`, `fleet` and `train-fleet`. A lumped-mass cable whose force and torque act inside the equations of motion at every sub-step, in all three
+  engines. Nothing changes without it.
+- **Proof:** `TETHER_MATH.md`: one answer per step, no energy added, bounded reach, Newton's laws. 300 random cases (`stress/prove_tether.py`) broke none of them.
+
+**Results:** on DFKI's free runs, training on the tethered ones, surge skill goes from 0.59 to 0.64 with the tether ignored to 0.74 with the logged tension and REFIT_SURGE
+with no tension used. Dropping the taut stretches and adding free runs does as well (0.75). On three simulated vehicles whose drag is known, it recovers most of what the tether hid.
+
+**What the checks found wrong on the way, all fixed:**
+- DFKI's load cell sits on a pulley and doesn't read the cable's tension; its clock was up to a second off.
+- The first cable solver let a 189 kg ROV drift past its cable, and bounced. Replaced by one whose step has a single provable answer.
+- Vehicles under 8 kg on an off-axis cable blew up: their steps are now cut.
+- `length_m: from_positions` took off a fixed 0.36 m, right for DFKI's rig only: on a 150 kg vehicle the fit came out worse than ignoring the tether. It's now read from the thrust, with the
+  rig's give, and a recording that never pulled the cable taut is refused.
+- A known length with no give meant a rigid anchor, where 1 cm of position noise is about 90 N on a 5 m cable: the give is now read too.
+
+**Not done:** a second real vehicle or cable (no public logs found), simulator exports, a web form.
+
 ---
 
 ## What's actually next

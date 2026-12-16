@@ -394,6 +394,18 @@ calibrated value, since a calibration made before the change can't know it.
 change. Values beyond ±50 N are refused as a probable units mistake. The
 default action bound (30 N) caps how much a policy can push back.
 
+### On a tether
+
+```yaml
+tether:                        # or `strathe fleet --tether my_tether.yaml`
+  anchor_m: [0, 0, -5]         # world, z down
+  length_m: 12
+  anchor_stiffness_n_per_m: 100
+```
+
+One block ties both vehicles alike; a list gives each its own (`null`: none). The cable drives the vehicle inside the equations of motion. The teammate models
+don't know about it. Start from `templates/tether_template.yaml`; guide: [TETHER.md](TETHER.md).
+
 ## 14. Training algorithms: PPO, SAC, TD3
 
 ```bash

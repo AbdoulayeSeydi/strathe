@@ -13,7 +13,7 @@ Each vehicle is calibrated from the tethered recordings four ways and judged on 
     none       the tether ignored
     tension    a load cell's reading at the anchor (tether: tension_column)
     length     no tension: the cable model, length known (tether: cable)
-    positions  no tension, length unknown: read off the furthest the vehicle got (length_m: from_positions)
+    positions  no tension, length and give unknown: both read from the thrust while taut (length_m: from_positions)
 """
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def make(out: str) -> None:
         cable = {"anchor_stiffness_n_per_m": HOLD_N_PER_M * v["push"] / 45.0}
         block = {"none": None, "tension": {**tie, "tension_column": "tension"},
                  "length": {**tie, "cable": {"length_m": LENGTH, **cable}},
-                 "positions": {**tie, "cable": {"length_m": "from_positions", **cable}}}
+                 "positions": {**tie, "cable": {"length_m": "from_positions"}}}
         for way in WAYS:
             s = {"vehicle": f"{name}_{way}", "source": {"files": "logs/*.csv"}, "time": {"column": "t", "unit": "s"},
                  "resample_hz": 10, "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})",
@@ -124,6 +124,8 @@ def score(out: str) -> None:
         truth = json.load(open(os.path.join(out, name, "truth.json")))
         for way in WAYS:
             for d in sorted(glob.glob(os.path.join(out, name, f"fit_{way}*"))):
+                if not os.path.isdir(d):      # its log
+                    continue
                 if not os.path.exists(os.path.join(d, "metrics.json")):
                     print(f"| {name} | {way} | not finished |")
                     continue

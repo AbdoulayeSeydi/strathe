@@ -80,9 +80,28 @@ Explicit damping is stable while `h |M^-1 d(damping)/dv| < 2`. With damping `(D 
 `|M^-1| (|D| + 2 |Q v|)`. On a tether each sub-step is cut until that product is below 0.5 (`tether.split`). Ordinary vehicles need no
 cut. A 3 kg torpedo twisted by an off-axis cable does: before this, it blew up.
 
+## Claim 6. The cable's length can be read from the thrust
+
+With no tension logged, `length_m: from_positions` uses Newton's second law along the cable. Let `r` be the distance from the anchor, `f` the
+thrust away from it, `L` the free length and `1/k = 1/(hold) + L/EA` the give of cable and rig in series. While the cable is straight and taut:
+
+    f = k (r - L) + m r'' + d r'
+
+with `m` the vehicle's mass and added mass along the cable and `d` its drag there, linearised (`r''` has the turning part `|v_across|^2 / r` taken off).
+It's linear in `k`, `-k L`, `m` and `d`, so least squares has exactly one answer whenever the columns `(r, 1, r'', r')` aren't a
+combination of each other over the taut samples; a vehicle that settles at two different pulls is enough to separate `k` and `L`. At rest
+it reduces to `L = r - f / k`: the furthest point less the stretch that the thrust there explains.
+
+Taking the stretch as a constant is wrong in general: it's `f / k`, which differs with every vehicle's thrust and every rig. And leaving out `m r''` puts
+the length too long, because the furthest point is where the vehicle is being braked and the pull is more than the thrust.
+
+Which samples are taut depends on `L`, so the two are solved in turn until `L` stops moving by 0.1 mm. That this loop converges is checked on
+logs, not proved. Neglected: the cable's weight and bow, the vehicle's net buoyancy, and a current. Each adds a force `e` along the cable and moves
+`L` by `e / k`.
+
 ## What isn't proved
 
 - **That a real cable behaves like this.** Bending stiffness, snagging, waves, vortex-induced vibration and a current that varies with depth are left out.
 - **The final position after a violent snap.** Energy and reach stay bounded, but when the cable snatches a heavy vehicle the path afterwards
-  depends sensitively on small differences, as it does in reality.
+  depends sensitively on small differences, as it does in reality (TETHER.md has the sizes).
 - **Accuracy in time** is first order: halving the sub-step halves the error. The attack reports how much it changes.

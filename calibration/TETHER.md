@@ -46,9 +46,22 @@ With a DVL and no positions and no tension, Strathe can't tell when the cable is
 
 ### No tension log
 
-`length_m: from_positions` reads the free length off the furthest the vehicle got from the anchor (99th percentile), less 0.36 m. On DFKI's 11 runs, with cables
-from 5 to 15 m, that offset was the same to 5 cm. Two conditions: **the cable must have been pulled taut** in each recording, and 0.36 m is DFKI's
-rig (reel, hooks, 35-45 N), not a law. Length matters: 10 cm changes the average pull by about a fifth. If you know the length, give it.
+`length_m: from_positions` reads the cable's free length, and how much what holds it gives, from your thrust: held at the cable's end, the vehicle pulls as
+hard as it pushes ([TETHER_MATH.md](TETHER_MATH.md), claim 6). The report prints both; check them against what you know of the rig.
+
+- **Each recording must pull the cable taut** for 5 s or more in all. One that doesn't is refused by name, not guessed: 38 of 38 tethered recordings were read and 16 of
+  16 free ones refused.
+- **If you know the length, give it.** 10 cm changes the average pull by about a fifth. The give is then read from the log, or give `anchor_stiffness_n_per_m`.
+- **It needs thrust** (`wrench:`), and assumes a vehicle near neutral and little current: a steady force `e` along the cable moves the length by `e / give`.
+
+How close it gets, against the load cell:
+
+| | Length | Give | Average pull, predicted / measured |
+|---|---|---|---|
+| DFKI's 14 runs | within 16 cm of the load cell's own answer | 74 to 179 N/m (one rig, about 100) | median 1.04 (0.96 to 1.32) |
+| Three simulated vehicles, 24 runs | 1 cm short to 7 cm long, of 5 m | 11% low to 17% high | median 0.89 (0.78 to 0.98) |
+
+The method was worked out on these recordings, so a new rig may do worse.
 
 ## Simulating a tether
 
@@ -62,6 +75,7 @@ tether:
   # drag_tangential, water_density, segments: defaults are Blue Robotics' Fathom tether in fresh water
 ```
 ```bash
+# start from calibration/templates/tether_template.yaml
 python strathe.py arena --params my_calibration.yaml --tether my_tether.yaml
 python strathe.py fleet --tether my_tethers.yaml
 ```
@@ -90,7 +104,55 @@ Independently, the surge and sway force the thrusters don't explain follows the 
 
 ## Does it improve calibration?
 
-RESULTS_PLACEHOLDER
+**Yes, against ignoring the tether. On DFKI it's no better than leaving the taut stretches out.**
+
+**DFKI's BlueROV2.** Every fit is judged on the same 4 free recordings, which none trained on (skill: 0 is "assume it doesn't move", 1 is perfect). Two
+random starts each; they agreed to 0.01 except where a range is shown:
+
+| Trained on | Surge | Sway | Heave | Yaw | Surge drag at 0.5 m/s |
+|---|---|---|---|---|---|
+| Tethered runs, tether ignored | 0.59 to 0.64 | 0.69 to 0.71 | 0.46 | 0.41 to 0.42 | 44 to 50 N |
+| Tethered runs, logged tension | **0.74** | 0.70 | 0.53 | 0.52 | 31 N |
+| Tethered runs, tension and the cable's tracked direction | 0.75 | 0.69 | 0.52 | 0.51 | 29 N |
+| Tethered runs, cable model, no tension used | REFIT_DFKI |
+| Taut stretches dropped, free runs added | 0.75 | 0.67 | 0.55 | 0.56 | 26 N |
+| Free runs only | 0.79 | 0.67 | 0.53 | 0.55 | 27 N |
+
+- **The pull was being learned as drag:** accounting for it takes the surge drag from 44 to 50 N down to about 30 N; free runs give 27 N.
+- **The cable model does as well as the load cell.**
+- **If you have free runs, use them.** The tether block is for when the tethered runs are what you have. Roll and pitch didn't improve.
+
+**Three vehicles whose drag is known.** Simulated, on a 5 m cable, then calibrated from the tethered recordings and judged on free ones:
+
+| Vehicle | Tether | Surge skill | Heave skill | Yaw skill | Surge drag error | Heave drag error |
+|---|---|---|---|---|---|---|
+| Box ROV, 11.5 kg | ignored | 0.65 | 0.85 | 0.68 | +70% | -7% |
+| | logged tension | 0.95 | 0.95 | 0.93 | +2% | 0% |
+| | known length and give | 0.97 | 0.96 | 0.97 | +3% | -3% |
+| | `from_positions` | REFIT_ROV |
+| Torpedo AUV, 33 kg | ignored | 0.48 | 0.52 | 0.45 | +542% | -2% |
+| | logged tension | 0.93 | 0.90 | 0.85 | +56% | +2% |
+| | known length and give | 0.95 | 0.93 | 0.95 | +29% | -2% |
+| | `from_positions` | REFIT_AUV |
+| Work ROV, 150 kg | ignored | 0.82 | 0.15 | 0.87 | +30% | +349% |
+| | logged tension | 0.96 | 0.85 | 0.97 | 0% | -2% |
+| | known length and give | 0.96 | 0.93 | 0.97 | -1% | +1% |
+| | `from_positions` | REFIT_WORK |
+
+- **A slim vehicle's forward drag stays uncertain:** it's small beside a cable's pull, so even a perfect tension log leaves it tens of percent off. Take it from free runs.
+- **This found a fault:** `from_positions` first took off a fixed 0.36 m of stretch, which fitted DFKI's rig only. On the work ROV it did worse than ignoring
+  the tether. It now reads the stretch from the thrust.
+- The simulated cable is Strathe's own model, so this shows the method works on other vehicles, not that the model matches other cables.
+
+## Trying to break it
+
+300 random vehicles (3 kg to 2 t) on random cables (1 to 300 m), each claim of [TETHER_MATH.md](TETHER_MATH.md) checked on every one
+(`stress/prove_tether.py`, `stress/results_tether.csv`): none blew up, none pushed, none passed its proved reach, and the solver was never more than 5 micrometres
+off the exact answer. Energy rose once, by 2%, from the vehicle's own time-stepping.
+
+**Don't trust the exact path after repeated hard snatches.** In 12 of the 300, halving the time step moved the final position by more than 5% of the cable. In the worst five, smaller steps
+do close in on one answer, but in four of them a 1 mm nudge grows to 10 to 25 cm within a minute. The average pull moved by 8% at most. Compare averages
+over many runs, not one path.
 
 ## What it doesn't cover
 

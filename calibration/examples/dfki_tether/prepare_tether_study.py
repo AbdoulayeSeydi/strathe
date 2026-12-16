@@ -13,7 +13,7 @@ Every fit is judged on the same 4 free "random" recordings, which no fit trains 
 | ignored   | 14 tethered recordings                                          | ignored (#63's fit A)                         |
 | tension   | the same                                                        | the load cell's tension, towards the pulley   |
 | markers   | the same                                                        | the same tension, direction from cable markers|
-| cable     | the same                                                        | no tension used: the cable model, its length read off the positions |
+| cable     | the same                                                        | no tension used: the cable model, its length and the rig's give read from the thrust |
 | dropped   | the same without the taut stretches, + free circle, serpentine  | dropped (#63's fit G)                         |
 | free      | free circle and serpentine only                                 | none to ignore (#63's fit C)                  |
 """
@@ -29,7 +29,6 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 PULLEY_NED = [3.299, 8.510, -8.459]      # the paper's pulley position, in the prepared files' z-down world
 ATTACH_M = [-0.189, -0.096, -0.027]      # check_tether_gain.py, from the tethered (training) runs
-HOLD_N_PER_M = 100.0                     # how much the reel and rig give: picked on ten runs, checked on the eleventh
 
 
 def main(argv=None) -> int:
@@ -46,8 +45,7 @@ def main(argv=None) -> int:
         "tension": (teth, {"tether": {**where, "tension_column": "cable_tension_n"}}),
         "markers": (teth, {"tether": {"pull": {"x": "teth_Fx", "y": "teth_Fy", "z": "teth_Fz", "frame": "body"},
                                       "attach_m": ATTACH_M, "files": "_limited_"}}),
-        "cable": (teth, {"tether": {**where, "cable": {"length_m": "from_positions", "water_density": 1025,
-                                                       "anchor_stiffness_n_per_m": HOLD_N_PER_M}}}),
+        "cable": (teth, {"tether": {**where, "cable": {"length_m": "from_positions", "water_density": 1025}}}),
         "dropped": (teth + other, {"exclude_samples": [{"column": "tether_tension_peak_n", "above": 5}],
                                    "min_segment_s": 10}),
         "free": (other, {}),

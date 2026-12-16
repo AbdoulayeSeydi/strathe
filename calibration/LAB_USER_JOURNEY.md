@@ -179,6 +179,8 @@ python strathe.py calibrate --ingest-spec my_logs/my_rov.yaml --spec my_logs/my_
 - Ingestion checks the physics, not just the format: forces that push against the motion (a reversed thruster
   layout, a mirrored heading) are refused with the axis named, and a logged battery voltage (`voltage_column:`)
   or bad stretches (`exclude_samples:`, e.g. a taut tether) are handled (#63).
+- **Recorded on a tether?** A `tether:` block takes the cable's pull out, from a logged tension or from the positions and thrust
+  (#104, TETHER.md), so it isn't learned as drag.
 
 **C2. My logs have thruster PWM, not forces.** PASS. In ArduSub's motor numbering, FRD (#62). Choose one:
 - the BlueROV2 Heavy preset
@@ -291,6 +293,9 @@ given here is refused with an explanation.
 **S7. I've added a gripper since calibrating. What changes?** PASS, in simulation. `strathe payload --payload my_payload.yaml` gives heel, trim,
 speeds, thrust to hold depth and response before and after, says what the controller needs, and writes the loaded vehicle's files for
 `arena` and `fleet` (PAYLOAD.md). Command line only. Not checked on a real vehicle with and without a payload.
+
+**S8. My vehicle flies on a tether. Can I simulate that?** PASS. `--tether my_tether.yaml` in `arena`, `fleet` and `train-fleet`: a cable that
+pulls, turns and stops the vehicle (TETHER.md). Command line only, and not in simulator exports. Checked against one real cable.
 
 **S6. Clean vs noisy, buoyancy, and other algorithms?** PASS. `--mode noisy`
 (realistic sensors + roll/pitch disturbance, or `--noise` on its own),

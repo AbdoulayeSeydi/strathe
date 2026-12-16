@@ -526,7 +526,8 @@ class TetherSpec(BaseModel):
       pull:            the pull itself, logged as a force (N), in the spec's world or body frame;
       tension_column:  a load cell's reading (N), pulling towards anchor_m: needs position;
       cable:           no tension logged: the pull worked out by the cable model (tether.py) from the vehicle's track:
-                       needs position. length_m: from_positions reads the free length off the furthest the vehicle got.
+                       needs position. length_m: from_positions reads the free length, and how much what holds the
+                       cable gives if anchor_stiffness_n_per_m isn't given, from the thrust while the cable is taut.
     position and anchor_m are in the spec's world frame, attach_m in its body frame, from the thrusters' origin."""
     pull: Optional[TetherPullColumns] = None
     tension_column: Optional[str] = None
@@ -1020,8 +1021,10 @@ def _grid_rule_values(df, column, t_rows, finite, grid, resampled, native, path)
     return np.where(idx >= 0, xr[np.clip(idx, 0, len(xr) - 1)], np.nan)
 
 
-def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str, report: dict) -> np.ndarray:
-    """The tether's force and torque on the vehicle (FRD body) at every row. R: body to NED."""
+def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str, report: dict,
+                   thrusters: np.ndarray) -> np.ndarray:
+    """The tether's force and torque on the vehicle (FRD body) at every row. R: body to NED. thrusters: their own force and
+    torque, which is what a taut cable is holding back (length_m: from_positions)."""
     import tether as tm
     T, flu = spec.tether, spec.frame == "flu"
     attach = np.asarray(T.attach_m, dtype=float) @ (FLU_TO_FRD if flu else np.eye(3))
@@ -1056,13 +1059,39 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
         else:
             c = dict(T.cable)
             if c.get("length_m") == "from_positions":
-                far = float(np.percentile(np.linalg.norm(end - anchor, axis=1), 99))
-                c["length_m"] = far - tm.STRETCH_AT_FURTHEST_M
-                info["length_from_positions_m"] = round(c["length_m"], 3)
+                given = c.get("anchor_stiffness_n_per_m")
+                try:
+                    if not np.any(thrusters[:, :3]):
+                        raise ValueError("it needs the thrusters' force (wrench:), and there is none")
+                    read = tm.read_cable(t, end, anchor, np.einsum("nij,nj->ni", R, np.nan_to_num(thrusters[:, :3])),
+                                         hold_n_per_m=given,
+                                         axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
+                except ValueError as e:
+                    raise IngestError(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
+                                      f"length_m in metres, or leave the recording out of tether files:") from None
+                c["length_m"] = read["length_m"]
+                if np.isfinite(read["anchor_stiffness_n_per_m"]):
+                    c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]
+                info.update(length_from_positions_m=round(read["length_m"], 3), furthest_m=round(read["furthest_m"], 3),
+                            hold_n_per_m=round(read["anchor_stiffness_n_per_m"], 1), taut_s=round(read["taut_s"], 1))
                 report["warnings"].append(
-                    f"tether: cable length taken as {c['length_m']:.2f} m, from the furthest the vehicle got from the anchor "
-                    f"({far:.2f} m). That's only right if the cable was pulled taut in this recording; if it never was, give "
-                    f"length_m or leave the tether out")
+                    f"tether: cable length read as {c['length_m']:.2f} m from the thrust over the {read['taut_s']:.0f} s it was "
+                    f"taut" + ("" if given else f", and what holds it as giving {read['anchor_stiffness_n_per_m']:.0f} N per "
+                               f"metre") + "; check it against what you know of the rig")
+            elif c.get("anchor_stiffness_n_per_m") is None:
+                # a rigid anchor turns each centimetre of position noise into tens of newtons: read the give if the log has it
+                try:
+                    read = tm.read_cable(t, end, anchor, np.einsum("nij,nj->ni", R, np.nan_to_num(thrusters[:, :3])),
+                                         length_m=float(c["length_m"]),
+                                         axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
+                    if np.isfinite(read["anchor_stiffness_n_per_m"]):
+                        c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]
+                        info["hold_n_per_m"] = round(read["anchor_stiffness_n_per_m"], 1)
+                except ValueError as e:
+                    report["warnings"].append(
+                        f"tether: what holds the cable is taken as rigid: no anchor_stiffness_n_per_m was given and it can't be "
+                        f"read from this recording ({e}). If the cable does go taut here, 1 cm of position noise changes the "
+                        f"pull by {0.01 * c.get('axial_stiffness_n', tm.TetherConfig.axial_stiffness_n) / float(c['length_m']):.0f} N")
             Fw = tm.pull_along_track(tm.TetherConfig.from_dict({"anchor_m": tuple(anchor), **c}), t, end)
         F = np.einsum("nji,nj->ni", R, Fw)
     size = np.linalg.norm(np.nan_to_num(F), axis=1)
@@ -1236,7 +1265,7 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
         R = ENU_TO_NED @ R @ FLU_TO_FRD
     if spec.tether is not None and (spec.tether.files is None
                                     or re.search(spec.tether.files, os.path.basename(path))):
-        wrench = wrench + _tether_wrench(spec, df, t, R, path, report)
+        wrench = wrench + _tether_wrench(spec, df, t, R, path, report, wrench)
     for p in spec.positions():
         if p.use != "check":
             continue

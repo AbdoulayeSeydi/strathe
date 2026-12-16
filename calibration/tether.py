@@ -253,9 +253,97 @@ def split(lin, quad, inverse_mass, nu, dt: float) -> int:
     return 1 if rate * dt <= 0.5 else int(min(math.ceil(rate * dt / 0.5), 400)) if math.isfinite(rate) else 1
 
 
-# How much further than its free length a taut cable let the vehicle go (99th percentile of the distance): 0.36 m, the
-# same to 0.05 m on DFKI's 11 fixed-length runs, 5 to 15 m, pulled to 35-45 N (TETHER.md). Not checked elsewhere.
-STRETCH_AT_FURTHEST_M = 0.36
+def read_cable(t, end, anchor, thrust, length_m=None, hold_n_per_m=None, axial_stiffness_n: float = TetherConfig.axial_stiffness_n) -> dict:
+    """The cable's free length and how much what holds it gives, from a log with no tension: the force balance along the
+    cable while it's taut (TETHER_MATH.md, claim 6).
+
+        thrust along the cable = k (distance - length) + m acceleration + d speed
+
+    t, end: the attachment point's track (world, m); thrust: the thrusters' force (world, N). k, length, m and d are
+    solved for by robust least squares; a length_m or hold_n_per_m that is given is kept. Raises ValueError where the
+    log doesn't show the cable going taut: there's nothing to read the length from."""
+    from scipy.signal import savgol_filter
+    t, end, thrust = np.asarray(t, float), np.asarray(end, float), np.asarray(thrust, float)
+    dt = min(float(np.median(np.diff(t))), 0.25)
+    g = np.arange(t[0], t[-1], dt)
+    n = max(5, int(round(1.3 / dt)) | 1)          # 1.3 s: long enough to see acceleration through 1 cm of position noise
+    if len(g) < max(4 * n, 100):
+        raise ValueError("the recording is too short to read the cable's length from")
+    P = np.stack([np.interp(g, t, end[:, j]) for j in range(3)], 1) - np.asarray(anchor, float)
+    F = np.stack([np.interp(g, t, thrust[:, j]) for j in range(3)], 1)
+    r = np.linalg.norm(P, axis=1)
+    if r.min() < 1e-3:
+        raise ValueError("the track passes through the anchor: check anchor_m and the position's frame")
+    f = savgol_filter(np.einsum("ni,ni->n", F, P) / r, n, 2)
+    s, v = savgol_filter(r, n, 2), savgol_filter(r, n, 2, deriv=1, delta=dt)
+    V = np.stack([savgol_filter(P[:, j], n, 2, deriv=1, delta=dt) for j in range(3)], 1)
+    a = savgol_filter(r, n, 2, deriv=2, delta=dt) - np.maximum((V ** 2).sum(1) - v ** 2, 0.0) / r
+    far = float(np.percentile(s, 99))
+
+    def solve(A, y):
+        w = np.ones(len(y))
+        for _ in range(8):                        # Huber weights: a knock or a snag doesn't decide the answer
+            c = np.linalg.lstsq(A * w[:, None], y * w, rcond=None)[0]
+            e = np.abs(y - A @ c)
+            w = 1 / np.sqrt(np.maximum(1.0, e / (1.3 * 1.48 * np.median(e) + 1e-9)))
+        return c
+
+    def taut(L):
+        i = s > L + 0.35 * (far - L)
+        if i.sum() * dt < 5.0:
+            raise ValueError("the cable is taut for less than 5 s in all")
+        return i
+
+    def balance(k, L):
+        """Length and k by fixed-point: which samples are taut depends on the length. k or L given is held."""
+        kk, LL = k, L
+        if LL is None:
+            i = (s > far - 0.3) & (np.abs(v) < 0.1) & (f > 0)
+            if i.sum() < 5:
+                raise ValueError("the vehicle never stays near its furthest point while pushing away from the anchor")
+            if kk is None:                        # a first guess only: 0.3 m of stretch there
+                LL = far - 0.3
+            else:
+                LL = float(np.median(s[i] - f[i] / kk))
+        for _ in range(60):
+            i = taut(LL)
+            o = np.ones(i.sum())
+            if k is not None:                     # s - f/k = L - m a/k - d v/k
+                new = float(solve(np.stack([o, a[i], v[i]], 1), s[i] - f[i] / k)[0])
+            elif L is not None:
+                kk = float(solve(np.stack([s[i] - L, a[i], v[i]], 1), f[i])[0])
+                return kk, L
+            else:
+                c = solve(np.stack([o, s[i], a[i], v[i]], 1), f[i])
+                kk = float(c[1])
+                if not kk > 0:
+                    return kk, LL
+                new = float(-c[0] / c[1])
+            if abs(new - LL) < 1e-4:
+                break
+            LL = 0.5 * (LL + new)
+            if not 0 < LL < far:
+                raise ValueError("no length explains the thrust")
+        return kk, LL
+
+    def total(hold, L):
+        return 1.0 / ((1.0 / hold if math.isfinite(hold) else 0.0) + L / axial_stiffness_n)
+
+    given = None if hold_n_per_m is None else total(float(hold_n_per_m), length_m or far)
+    if length_m is not None and not length_m < far:
+        raise ValueError(f"the vehicle got {far:.2f} m from the anchor, not past the cable's {length_m:g} m")
+    seen, L = balance(None, length_m)
+    reach = seen * (far - L)                      # the pull at the furthest, N
+    push = float(np.percentile(f, 95))
+    if not seen > 0 or not 0.4 * push < reach < 2.5 * push or (given is not None and seen < 0.2 * given):
+        raise ValueError("the thrust doesn't grow with the distance at the furthest the vehicle got, so the cable wasn't "
+                         "pulled taut")
+    if given is not None and length_m is None:
+        L = balance(given, None)[1]
+    give = 1.0 / seen - L / axial_stiffness_n
+    hold = float(hold_n_per_m) if hold_n_per_m is not None else 1.0 / give if give > 0 else math.inf
+    return {"length_m": float(L), "anchor_stiffness_n_per_m": hold, "seen_n_per_m": float(seen), "furthest_m": far,
+            "taut_s": float(taut(L).sum() * dt)}
 
 
 def pull_along_track(config: TetherConfig, t, end, dt: float = 0.01) -> np.ndarray:
