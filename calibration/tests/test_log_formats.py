@@ -1,4 +1,4 @@
-"""PX4 (.ulg), MOOS-IvP (.alog) and LCM logs read directly (PROJECT_STATUS.md #94; LOG_FORMATS.md). Fast versions of
+"""PX4 (.ulg), MOOS-IvP (.alog), LCM and DDS (.mcap) logs read directly (PROJECT_STATUS.md #94, #102; LOG_FORMATS.md). Fast versions of
 stress/run_94.py's round trips, on a synthetic recording: a log in each format and a CSV with the same content must
 ingest to the same canonical recording. The real-data proof is in STRESS_TEST_93_95.md."""
 import os
@@ -44,7 +44,7 @@ def R94(monkeypatch, tmp_path):
     return run_94
 
 
-@pytest.mark.parametrize("fmt", ["px4", "moos", pytest.param("lcm", marks=needs_lcm)])
+@pytest.mark.parametrize("fmt", ["px4", "moos", "dds", pytest.param("lcm", marks=needs_lcm)])
 @pytest.mark.parametrize("variant", [{}, {"actuation": "pwm_preset"}, {"orientation": "euler_deg", "frame": "flu"},
                                      {"velocity": "world", "lin_unit": "knots", "ang_unit": "deg/s"},
                                      {"actuation": "norm_t200", "date": "filename", "position": "cm"}])
@@ -55,9 +55,10 @@ def test_a_log_and_a_csv_with_the_same_content_ingest_the_same(R94, fmt, variant
 
 
 @pytest.mark.parametrize("fmt,kind", [("px4", "multi_instance"), ("moos", "keyvalue"), ("moos", "source"),
+                                      ("dds", "nested"), ("dds", "keyed"), ("dds", "own_idl"),
                                       pytest.param("lcm", "nested", marks=needs_lcm)])
 def test_every_kind_of_column_reference(R94, fmt, kind):
-    v = {**R94.BASE, "checks": "skip_force", **({"actuation": "pwm_preset"} if kind == "multi_instance" else {})}
+    v = {**R94.BASE, "checks": "skip_force", **({"actuation": "pwm_preset"} if kind in ("multi_instance", "keyed") else {})}
     res = R94.round_trip(fmt, [_Rec()], v, f"k-{fmt}", kind)
     assert R94._ok(res), res
 
@@ -125,7 +126,7 @@ def test_lcm_types_and_wrong_types(tmp_path):
         lcm_reader.read_log(p, ["NAV.x"], 10, type_files=files)
 
 
-@pytest.mark.parametrize("fmt", ["px4", "moos", "lcm"])
+@pytest.mark.parametrize("fmt", ["px4", "moos", "lcm", "dds"])
 def test_the_spec_says_what_doesnt_belong(fmt):
     base = {"vehicle": "x", "source": {"files": "x", "format": fmt, **({"lcm_types": ["t.lcm"]} if fmt == "lcm" else {})},
             "session_date": {"from": "recording"}, "resample_hz": 10,
@@ -135,9 +136,17 @@ def test_the_spec_says_what_doesnt_belong(fmt):
     for bad, word in (({"time": {"column": "t"}}, "time"), ({"resample_hz": None}, "resample_hz")):
         with pytest.raises(Exception, match=word):
             di.IngestSpec.model_validate({**base, **bad})
+    if fmt != "dds":
+        with pytest.raises(Exception, match="dds_types only applies"):
+            di.IngestSpec.model_validate({**base, "source": {**base["source"], "dds_types": ["t.idl"]}})
     if fmt == "lcm":
         with pytest.raises(Exception, match="lcm_types"):
             di.IngestSpec.model_validate({**base, "source": {"files": "x", "format": "lcm"}})
+    elif fmt == "dds":   # dds_types is optional: a recording usually carries its types
+        for keys in ({"stamp": "receive"}, {"dds_types": ["t.idl"]}):
+            di.IngestSpec.model_validate({**base, "source": {**base["source"], **keys}})
+        with pytest.raises(Exception, match="lcm_types only applies"):
+            di.IngestSpec.model_validate({**base, "source": {**base["source"], "lcm_types": ["t.lcm"]}})
     else:
         with pytest.raises(Exception, match="stamp only applies"):
             di.IngestSpec.model_validate({**base, "source": {**base["source"], "stamp": "receive"}})
@@ -147,9 +156,9 @@ def test_the_spec_says_what_doesnt_belong(fmt):
 
 def test_the_templates_load():
     tdir = os.path.join(os.path.dirname(HERE), "templates")
-    for name in ("ingest_px4_ulog.yaml", "ingest_moos_alog.yaml", "ingest_lcm.yaml"):
+    for name in ("ingest_px4_ulog.yaml", "ingest_moos_alog.yaml", "ingest_lcm.yaml", "ingest_dds_mcap.yaml"):
         spec = di.load_ingest_spec(os.path.join(tdir, name))
-        assert spec.source.format in ("px4", "moos", "lcm") and len(spec.columns()) >= 12
+        assert spec.source.format in ("px4", "moos", "lcm", "dds") and len(spec.columns()) >= 12
 
 
 @needs_lcm

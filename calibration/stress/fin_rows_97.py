@@ -714,7 +714,7 @@ def run_real(pick) -> int:
 
 
 # ------------------------------------------------------------------ every log format: fin channels read as they were written
-FORMATS = ("csv", "px4", "moos", "lcm", "ardupilot", "rosbag")
+FORMATS = ("csv", "px4", "moos", "lcm", "dds", "ardupilot", "rosbag")
 
 
 def _channels(n=400):
@@ -765,12 +765,12 @@ def format_rows() -> list:
 
 
 def _ref(fmt, k):
-    return {"csv": k, "px4": f"fin.{k}", "lcm": f"FIN.{k}", "moos": f"F_{k.upper()}"}[fmt]
+    return {"csv": k, "px4": f"fin.{k}", "lcm": f"FIN.{k}", "dds": f"FIN.{k}", "moos": f"F_{k.upper()}"}[fmt]
 
 
 def _write_direct(fmt, d, t, att, rates, vel, chan, top):
     """A log in one of the formats that can hold any channel; returns its ingest spec."""
-    from format_writers import Topic, write_alog, write_lcm, write_ulog
+    from format_writers import Topic, write_alog, write_dds, write_lcm, write_ulog
     bv = {"linear_unit": "m/s", "angular_unit": "rad/s"}
     if fmt == "csv":
         pd.DataFrame({"t": t, **att, **rates, **vel, **chan}).to_csv(os.path.join(d, "a.csv"), index=False)
@@ -789,12 +789,17 @@ def _write_direct(fmt, d, t, att, rates, vel, chan, top):
         write_alog(p, {"a": Topic(tm, {"QX": att["qx"], "QY": att["qy"], "QZ": att["qz"], "QW": att["qw"]}), "g": Topic(tm, {"GP": rates["p"], "GQ": rates["q"], "GR": rates["r"]}),
                        "v": Topic(tm, {"VU": vel["u"], "VV": vel["v"], "VW": vel["w"]}), "f": Topic(tm, {f"F_{k.upper()}": v for k, v in chan.items()})}, logstart=tm[0] - 2.0, sources={})
         return _lf_spec("moos", p, {"body_velocity": {"columns": dict(u="VU", v="VV", w="VW", p="GP", q="GQ", r="GR"), **bv}, "orientation": {"quaternion": dict(x="QX", y="QY", z="QZ", w="QW")}, **top})
-    p = os.path.join(d, "lcmlog-a.00")
-    write_lcm(p, os.path.join(d, "types"), {"ATT": Topic(t, att), "GYR": Topic(t, {"rp": rates["p"], "rq": rates["q"], "rr": rates["r"]}), "VEL": Topic(t, vel), "FIN": Topic(t, chan)},
-              with_utime=True, receive_delay_s=0.0)
-    s = _lf_spec("lcm", p, {"body_velocity": {"columns": dict(u="VEL.u", v="VEL.v", w="VEL.w", p="GYR.rp", q="GYR.rq", r="GYR.rr"), **bv},
+    tops = {"ATT": Topic(t, att), "GYR": Topic(t, {"rp": rates["p"], "rq": rates["q"], "rr": rates["r"]}), "VEL": Topic(t, vel), "FIN": Topic(t, chan)}
+    if fmt == "dds":
+        p = os.path.join(d, "a.mcap")
+        write_dds(p, {k: Topic(x.times_s + 1.7e9, x.fields) for k, x in tops.items()})
+    else:
+        p = os.path.join(d, "lcmlog-a.00")
+        write_lcm(p, os.path.join(d, "types"), tops, with_utime=True, receive_delay_s=0.0)
+    s = _lf_spec(fmt, p, {"body_velocity": {"columns": dict(u="VEL.u", v="VEL.v", w="VEL.w", p="GYR.rp", q="GYR.rq", r="GYR.rr"), **bv},
                  "orientation": {"quaternion": dict(x="ATT.qx", y="ATT.qy", z="ATT.qz", w="ATT.qw")}, **top})
-    s["source"]["lcm_types"] = [os.path.join(d, "types", "*.lcm")]
+    if fmt == "lcm":
+        s["source"]["lcm_types"] = [os.path.join(d, "types", "*.lcm")]
     return s
 
 

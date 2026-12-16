@@ -4380,6 +4380,88 @@ proof on new seeds says otherwise. **Disclosures:** T-prestero-slow's and the CV
 roll-torque check and proof use URI's 27-03-2026 recording, #100's final-evaluation day for URI (outside #100; none of its
 rows change). The drive was unplugged during part of the fits (28-29 Nov); what failed from that was rerun.
 
+### 102. DDS recordings read directly (2026-12-15)
+
+**What it does:** `source: {format: dds}` ingests DDS messages from `.mcap` files. It only reads files: it never joins a
+DDS network, listens to a vehicle or sends a command. It is opt-in and needs no DDS installation and no new package.
+`calibration/LOG_FORMATS.md` has the capabilities and what is refused.
+
+**Why our own decoder:** the installed `rosbags` 0.11.5 refuses a lone `.mcap`, can't parse enums, inheritance, unions or
+C-style arrays in IDL, and on two XCDR2 messages gave one error and one silently wrong number (5.3e-315).
+
+**Varying vehicles** (`python stress/run_94.py vehicles`, rows `VH-dds-*`):
+
+| Vehicle | Check | Largest difference |
+|---|---|---|
+| KTH's BlueROV2 on PX4 (real) | 901,847 messages its DDS really delivered, byte for byte, against the ROS bag reader, both on one exact clock | 0 |
+| SOLAQUA's BlueROV2 (real) | 117,170 values in its own DVL, USBL, IMU and depth messages, against `rosbags` | 0 |
+| DFKI's and KTH's BlueROV2, URI's ALPHA RISE (real) | 62 recordings written as DDS and as CSV | 3e-14 |
+| OOI's REMUS 600 A6263 and A6264 (real): fins, rpm, pressure | 51 recordings, the same way | 1.1e-13 |
+| REMUS 100, LAUV, Iver, HUGIN, Autosub, X-tail, Tethys (simulated): fins, moving mass, buoyancy engine | 28 recordings, the same way | 4e-16 |
+
+All 24 `LF-dds*` rows (every way of stating fins, rpm, gimbal, moving mass and buoyancy) pass.
+
+**The harness was checked too** (`tests/test_vehicle_harness.py`). Faults found and fixed in it, the first three of which
+could pass wrongly: an unplugged drive left fewer recordings and still passed; a NaN orientation counted as no difference
+(`max(0.0, nan)` is 0.0); a typo in `STRATHE_FORMATS` tested nothing; two runs shared a folder; a failed run exited 0.
+Missing recordings are now neither a pass nor a failure (exit 2). Five deliberate reader faults, two of them DDS's own,
+each fail the formats they touch and no others.
+
+**Messages made by others** (`python stress/run_94.py peers`, rows `PR-dds-*`). The programs and files are downloads kept
+outside the project; a small set of them is in `tests/fixtures/dds/`, so the test suite checks them without any DDS.
+
+| Made by | What was compared | Result |
+|---|---|---|
+| CycloneDDS 11.1.1 | 3,000 random types in XCDR1 and XCDR2, final, appendable and mutable, both byte orders: 48,000 messages | every value identical |
+| CycloneDDS, live | BlueROV2 (4 days) and ALPHA RISE, REMUS 600, and a simulated Tethys and LAUV: recordings published by one process and received by another in XCDR2 | the CSV route's ingest, within 1.2e-13 |
+| eProsima's DDS Recorder | the 5 recordings in its own repository (XCDR1), 12 topics | every value right |
+| TH Lübeck's DAVE research vessel | its own 6.6 GB recording, untouched: GPS, wind, lidar and camera, 13,752 messages, 6.6 billion values, against `rosbags` | every value identical; as many messages as the lab's own metadata says |
+| Foxglove's decoder, as a third opinion | 4,240 of the CycloneDDS messages, of types made of numbers, strings, lists and nested types | all three agree |
+
+Foxglove's decoder read the other 43,760 messages of that comparison differently, or not at all, or they hold features it does
+(optional members, mutable types, unions, lists of enums or strings, an appendable type inside a final one). In each case looked
+at by hand, the bytes agreed with CycloneDDS and with us, so those messages rest on two programs, not three.
+
+**Proven by argument, and checked** (`tests/test_dds_proofs.py`):
+- **Times** are the double nearest to the nanoseconds sent, so within 0.12 us. Whole nanoseconds are divided once, and Python
+  rounds that division correctly. For times from 1987 to 2106 the usual `s + n * 1e-9` gives the same double: n / 10^9 is never
+  closer than 3e-14 to a midpoint between doubles, over a hundred times the 2.2e-16 that `n * 1e-9` can be off.
+- **Layout:** all 5,460 orders of up to six numbers of 1, 2, 4 and 8 bytes, in both versions and byte orders, against an
+  independent search for each number's place, with the gaps filled with junk.
+- **Values** come out bit for bit: every 8- and 16-bit pattern, every sign and exponent of 32 and 64 bits.
+- **Length:** a message cut anywhere is refused (over 50,000 cuts), and so is one more than 3 padding bytes too long.
+- **Damage:** every bit of a small recording flipped in turn, in each compression: the right values, or fewer with a warning, or
+  a refusal. Never a wrong value.
+
+**What all this found, now fixed:**
+- **The 20 Hz failure** (4.3e-4 N in Fz). Receive times were worked out as `ns * 1e-9`, the wrong neighbouring double for 47% of
+  them, and the test's own writer rounded its stamps to steps of 256 ns. Both are exact now: 4e-14 at 20 Hz.
+- eProsima's recorder names nested ROS 2 types `fastdds/std_msgs/msg/Header`: refused before, read now.
+- `sequence<string<20>>` was refused: `>>` was taken as IDL's shift.
+- **Signed fields of a bitset read wrong:** -1 in 4 bits came out as 15. And `bitfield<1> a, b;` kept only `a`.
+- A block of messages whose type byte was damaged was passed over without a word. Now it's reported.
+- A message that fits its type in two ways is settled when only one gives enum values that exist, and the report says so.
+
+**The ROS bag reader's receive times** are still `ns * 1e-9`, so some are 0.24 us off. On KTH's 250 Hz gyro that alone moves the
+ingest by up to 4.9e-5 rad/s; with the same clock the two readers differ by 0. It was left as it is, so that existing results don't change.
+
+**The calibration problem is the same** from DDS and from CSV (`E-bluerov-dds`, `E-uri-dds`): the training cost calibration
+minimizes agrees to 3e-16 and 1.2e-15 of its value, at the description and at a perturbed start.
+
+**Are the tests themselves sharp enough?** Faults were planted in copies of the two reader files, one at a time (a comparison turned
+round, a number off by one, a check removed), from a list of up to 600 picked at random. The tests then written missed 119. Going through those
+found the bitset error above and gave 20 more tests. Planted again, 38 were still missed. Four of those got tests. The rest were read,
+not tested: they move an internal limit by one, change an error's wording or which check refuses a message, or change nothing.
+
+**Final runs, all on the same reader code:** 165 DDS rows and the 24 `LF-dds*` fin rows pass, with none failing; the vehicle runs pass 14 of 14 twice at
+once, started from two other folders; the 5 deliberate reader faults are caught in every format; the test suite
+has 1,899 passes and 9 skips (simulators not built here, and one for Windows). `STRESS_TEST_93_95.md` is regenerated.
+One test outside the suite CI runs fails, and did before this: `tests/test_dynamics_regressions.py` in the top folder still expects the model to have 22
+values; the fins (#97) made it 50.
+
+**Not proven:** XCDR2 written by RTI Connext or Fast DDS (none was available); a lab's recording from a DDS vehicle without ROS, taken
+all the way to a calibration (the canal recording has no thruster commands); RTI's SQLite recordings, which aren't read.
+
 ## Honest open items
 
 - **Physics dead reckoning only ties last-beacon in still water** (#48, #54). It pulls ahead in a current it knows about (#55). Predicting a teammate means predicting its future commands. An optical link gives high-rate state sharing (#59), which isn't intent. Intent in the beacon (the heading and depth orders) was measured in the escort study (#99): +18 points for a calibrated model at 60% loss, 3 s, +2 for a generic one; it isn't in `strathe fleet` yet.
@@ -4389,7 +4471,7 @@ rows change). The drive was unplugged during part of the fits (28-29 Nov); what 
 - **Sensor biases are assumed in every open-water preset (#60).** SOLAQUA measured the white noise, dropouts and USBL fix, but its DVL tracks a moving net, so biases need a seabed-locked DVL with an independent reference.
 - **The optical link is uncalibrated (#59):** textbook water values, a placeholder delivery curve, a hard cone, no occlusion or sunlight. With omni terminals it lifts the shipped policies to 100% in every loss condition. With 30° cones they lose it as they roll, and fore/aft cones raise collisions (an early fix that goes stale). Whether a policy trained with `--link hybrid` learns to keep the link up is open.
 - **Lab data, not built yet (#56, #57):**
-  - ~~PX4 `.ulg` and other formats beyond CSV, ROS bags and ArduPilot logs~~: PX4, MOOS-IvP and LCM logs are read directly (#94); other formats still export to CSV
+  - ~~PX4 `.ulg` and other formats beyond CSV, ROS bags and ArduPilot logs~~: PX4, MOOS-IvP and LCM logs (#94) and DDS recordings (#102) are read directly; other formats still export to CSV
   - ~~thruster response lag~~ (opt-in since #66: the full refit trades it against yaw inertia and added mass, #66) and battery sag within a run (handled when voltage is logged, #63)
   - two different vehicles in one fleet
   - the thruster model isn't itself calibrated: the curve and layout are taken as given

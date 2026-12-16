@@ -109,7 +109,7 @@ def variables_93() -> list:
     return rows
 
 
-LOG_READERS = {"px4": "ulog_reader", "moos": "moos_reader", "lcm": "lcm_reader"}
+LOG_READERS = {"px4": "ulog_reader", "moos": "moos_reader", "lcm": "lcm_reader", "dds": "dds_reader"}
 
 
 def _schema(model, prefix="") -> list:

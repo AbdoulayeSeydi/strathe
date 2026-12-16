@@ -3,7 +3,7 @@ strathe_cli.py -- one command for everything a lab does with Strathe.
 
     python strathe.py check                              is my machine set up?
     python strathe.py calibrate --data <logs folder>     calibrate a vehicle, end to end
-    python strathe.py calibrate --ingest-spec my.yaml    ... straight from your own logs (CSV, bags, ArduPilot, PX4, MOOS, LCM)
+    python strathe.py calibrate --ingest-spec my.yaml    ... straight from your own logs (CSV, bags, ArduPilot, PX4, MOOS, LCM, DDS)
     python strathe.py report --result <output folder>    plain-language report for a result
     python strathe.py validate --result <output folder>  simulation vs the real vehicle: position, orientation, plots
     python strathe.py estimate-current --data <logs>     the water current in each open-water recording
@@ -1553,7 +1553,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = sub.add_parser("calibrate", help="calibrate a vehicle from its logs, end to end")
     c.add_argument("--data", help="folder of logs in Strathe's CSV layout (see `ingest`)")
-    c.add_argument("--ingest-spec", help="or: your ingestion spec (CSV or ROS bag logs, forces or thruster PWM); "
+    c.add_argument("--ingest-spec", help="or: your ingestion spec (CSV, ROS bag, ArduPilot, PX4, MOOS-IvP, LCM or DDS logs, forces or thruster PWM); "
                                          "the logs are converted first. Templates: calibration/templates/")
     c.add_argument("--sampling-rate-hz", type=float,
                    help="the logs' sampling rate (default: from ingest_report.json, else 10 Hz)")
