@@ -118,9 +118,9 @@ from scipy.spatial.transform import Rotation
 
 from dynamics_model import (
     CalibrationParameters, VehicleConstants, SimulationConfig, ThrusterLag, TrajectoryInputs,
-    SimulationResult, compute_acceleration, compute_acceleration_from_rotation_matrix,
+    SimulationResult, compute_acceleration, compute_acceleration_from_rotation_matrix, mass_matrix,
 )
-from arena_core import ArenaState  # C0.3 addition -- one-directional (arena_core.py does
+from arena_core import ArenaCore, ArenaState  # C0.3 addition -- one-directional (arena_core.py does
                                      # NOT import from this file), so not circular
 from track_b_config import MUJOCO_DYNAMICS_INTEGRATION_APPROACH, assert_uses_full_override
 
@@ -716,15 +716,20 @@ class MuJoCoArenaCore:
         tau is body-frame [Fx,Fy,Fz,Tx,Ty,Tz], same as ArenaCore.step(), lagged the same way."""
         tau = np.asarray(self._lag.step(np.asarray(tau, dtype=float), self.params.thruster_time_constant_s,
                                         self.sim_config.dt), dtype=float)
+        Minv = None if self.tether is None else np.linalg.inv(mass_matrix(self.params, self.vehicle))
         original_timestep = self._model.opt.timestep
         self._model.opt.timestep = self.sim_config.sub_dt
         try:
-            for _ in range(self.sim_config.n_substeps):
+            speed = lambda: _extract_body_velocity_mujoco(self._data, _current_rotation_matrix(self._data, self._qpos_adr),
+                                                          self._dof_adr)
+            for h in ([self.sim_config.sub_dt] * self.sim_config.n_substeps if self.tether is None
+                      else ArenaCore._tether_steps(self, Minv, speed)):
+                self._model.opt.timestep = h
                 R = _current_rotation_matrix(self._data, self._qpos_adr)
                 v = _extract_body_velocity_mujoco(self._data, R, self._dof_adr)
                 pulled = tau if self.tether is None else tau + self.tether.wrench(
-                    self._data.qpos[self._qpos_adr:self._qpos_adr + 3].copy(), R, v, self.sim_config.sub_dt,
-                    self.current_world)
+                    self._data.qpos[self._qpos_adr:self._qpos_adr + 3].copy(), R, v, h,
+                    self.current_world, Minv)
                 v_dot, _damping, _restoring = compute_acceleration_from_rotation_matrix(
                     self.params, self.vehicle, v, pulled, R, current_world=self.current_world)
                 _inject_full_override_wrench(self._model, self._data, v_dot, R, _BODY_ID, self._dof_adr,

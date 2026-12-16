@@ -26,7 +26,7 @@ python strathe.py check
 - **Orientation**, and the **body rates** from the IMU.
 - **What each thruster was told:** ESC PWM in µs, normalized commands (with your command-to-thrust table), or logged forces.
 - **Varied driving:** manoeuvres on every axis you care about, at several speeds.
-- **The tether slack.** Taut stretches get learned as drag. If you log tension, Strathe can drop them.
+- **The tether slack, or described.** A taut tether gets learned as drag. If you can't keep it slack, log its tension, or the vehicle's position and where the cable is held, and add a `tether:` block (`calibration/TETHER.md`).
 
 **Better:**
 - **Battery voltage:** thrust drops as the battery sags (17% from 15.3 to 13.1 V on a T200). With your own command-to-thrust table, say the battery voltage it was measured at (`curve_voltage:`).

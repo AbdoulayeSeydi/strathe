@@ -16,9 +16,11 @@ never goes through the thrusters' lag (the simulators add it after the lag).
       diameter_m: 0.0076               # the defaults are Blue Robotics' Fathom tether
       ...
 
-Numerics: segments are solved implicitly (compliant constraints, a direct tridiagonal solve for the tensions), and the
-vehicle's end is placed where this sub-step takes it, not where it was: otherwise a stiff cable gains energy at every
-step and the vehicle bounces at its end for ever. Only numpy; no simulator is imported here.
+Numerics (TETHER_MATH.md has the proofs): each sub-step's cable shape minimises
+    sum m |p - p_free|^2 / (2 dt^2)  +  sum stretch energy(|segment|)
+which is strictly convex: one answer exists, and Newton's method with a line search reaches it from anywhere. The
+vehicle's end is part of the same problem, with the mass it shows at the attachment point, so neither a stiff cable nor
+a light vehicle can make the two fight, and the cable can only take energy out. No simulator is imported here.
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ from dataclasses import asdict, dataclass, fields
 from typing import Optional
 
 import numpy as np
+from scipy.linalg import solveh_banded
 
 G = 9.81
 
@@ -96,8 +99,6 @@ class Tether:
         self._l = c.length_m / n
         area = math.pi * c.diameter_m ** 2 / 4
         self._m = (c.mass_per_m + c.water_density * area) * self._l        # with a cylinder's added mass
-        self._w = np.full(n + 1, 1.0 / self._m)
-        self._w[0] = self._w[-1] = 0.0                                      # both ends are placed, not integrated
         self._g = np.array([0.0, 0.0, c.weight_in_water_n_per_m * self._l / self._m])
         self._cn = 0.5 * c.water_density * c.drag_normal * c.diameter_m * self._l / self._m
         self._ct = 0.5 * c.water_density * c.drag_tangential * math.pi * c.diameter_m * self._l / self._m
@@ -107,26 +108,38 @@ class Tether:
             self._compliance[0] += 1.0 / c.anchor_stiffness_n_per_m
         self._anchor = np.array(c.anchor_m)
         self._attach = np.array(c.attach_m)
+        self.worst_error_m = 0.0    # a proved bound on how far the solver stopped from the exact answer (claim 1)
         self.x = self.v = None
         self.tension_n = 0.0        # at the vehicle
         self.anchor_tension_n = 0.0
 
     def reset(self, position, R) -> None:
-        """Lay the cable from the anchor to the vehicle at rest: straight if it's taut, else a sideways-free V that
-        uses up the slack downwards."""
+        """Lay the cable from the anchor to the vehicle at rest, without tension: straight if it just reaches, else hanging
+        in an arc square to the line between them (downwards as far as that allows) that uses up the slack."""
         end = np.asarray(position, dtype=float) + np.asarray(R, dtype=float) @ self._attach
         s = np.linspace(0.0, 1.0, self.config.segments + 1)
-        x = self._anchor + s[:, None] * (end - self._anchor)
-        d = float(np.linalg.norm(end - self._anchor))
-        if d < self.config.length_m:
-            sag = 0.5 * math.sqrt(self.config.length_m ** 2 - d ** 2)
-            x[:, 2] += sag * (1 - np.abs(2 * s - 1))
-        self.x, self.v = x, np.zeros_like(x)
+        chord = end - self._anchor
+        d = float(np.linalg.norm(chord))
+        along = chord / d if d > 1e-9 else np.array([1.0, 0.0, 0.0])
+        side = np.array([0.0, 0.0, 1.0]) - along[2] * along
+        if np.linalg.norm(side) < 1e-3:                    # hanging straight up or down: any sideways direction will do
+            side = np.array([1.0, 0.0, 0.0]) - along[0] * along
+        side /= np.linalg.norm(side)
+        line, bow = self._anchor + s[:, None] * chord, np.sin(np.pi * s)[:, None] * side
+        longest = lambda a: float(np.linalg.norm(np.diff(line + a * bow, axis=0), axis=1).max())
+        lo, hi = 0.0, self.config.length_m
+        for _ in range(60):                                # the widest arc in which no segment is stretched
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if longest(mid) <= self._l else (lo, mid)
+        self.x = line + lo * bow if d < self.config.length_m else line
+        self.v = np.zeros_like(self.x)
         self.tension_n = self.anchor_tension_n = 0.0
 
-    def step(self, end, dt: float, current=None) -> np.ndarray:
-        """Advance one sub-step with the vehicle's end at `end` (world). Returns the force on the vehicle."""
-        x, v, w = self.x, self.v, self._w
+    def step(self, end, dt: float, current=None, end_velocity=None, end_mass=None) -> np.ndarray:
+        """Advance one sub-step. Returns the force on the vehicle (world frame).
+        end: where the vehicle's attachment point is. With end_mass (3x3, world: the mass the vehicle shows there) it's
+        free to be pulled from end + dt * end_velocity; without, it's placed at `end` (a logged track)."""
+        x, v, m = self.x, self.v, self._m
         # drag, from the velocity through the water, split along and across the local cable direction
         t = np.empty_like(x)
         t[1:-1] = x[2:] - x[:-2]
@@ -138,57 +151,106 @@ class Tether:
         kn = self._cn * np.sqrt(np.einsum("ij,ij->i", across, across))[:, None]
         kt = self._ct * np.sqrt(np.einsum("ij,ij->i", along, along))[:, None]
         rel = across * (1 - np.minimum(kn * dt, 1.0)) + along * (1 - np.minimum(kt * dt, 1.0))   # never reverses it
-        vp = (rel if current is None else rel + current) + dt * self._g
-        p = x + dt * vp
-        p[0], p[-1] = self._anchor, end
-        # tensions: stretched segments pull, slack ones don't. Two passes settle which are which.
-        lam = np.zeros(len(x) - 1)
-        a = self._compliance / dt ** 2
-        b = self.config.axial_damping_s / dt
+        free = x + dt * ((rel if current is None else rel + current) + dt * self._g)
+        free[0] = self._anchor
+        loose = end_mass is not None
+        free[-1] = end + dt * end_velocity if loose else end
+        k, b = 1.0 / self._compliance, self.config.axial_damping_s / dt
         d = x[1:] - x[:-1]
         before = b * np.maximum(np.sqrt(np.einsum("ij,ij->i", d, d)) - self._l, 0.0)
-        for _ in range(3):
+        n = len(x) - 1
+        N = n if loose else n - 1                  # nodes that move: 1 .. N
+        M = np.zeros((N, 3, 3))
+        M[:, (0, 1, 2), (0, 1, 2)] = m / dt ** 2
+        if loose:
+            M[-1] = end_mass / dt ** 2
+
+        def look(p):
             d = p[1:] - p[:-1]
-            L = np.sqrt(np.einsum("ij,ij->i", d, d)) + 1e-12
-            u = d / L[:, None]
+            L = np.sqrt(np.einsum("ij,ij->i", d, d))
             c = L - self._l
-            on = (c > 0) | (lam > 0)
-            if not on.any():
+            y = (1 + b) * c - before
+            on = (c > 0) & (y > 0)
+            T = np.where(on, k * y, 0.0)
+            # the stretch energy whose slope is T: zero until the cable's damped stretch turns positive
+            c0 = before / (1 + b)
+            U = np.where(on, 0.5 * k * (1 + b) * (c - c0) ** 2, 0.0)
+            q = p[1:N + 1] - free[1:N + 1]
+            Mq = np.einsum("nij,nj->ni", M, q)
+            u = d / np.maximum(L, 1e-12)[:, None]
+            f = T[:, None] * u
+            g = Mq + f[:N]
+            g[:n - 1] -= f[1:]
+            return 0.5 * np.sum(q * Mq) + U.sum(), g, T, on, u, L, f
+
+        p = free.copy()
+        J, g, T, on, u, L, f = look(p)
+        for _ in range(60):
+            scale = np.abs(f).max() + m / dt ** 2 * 1e-9 + 1e-9
+            if np.abs(g).max() <= 1e-7 * scale + 1e-9:
                 break
-            A = np.zeros((len(c), len(c)))
-            i = np.arange(len(c))
-            A[i, i] = (1 + b) * (w[:-1] + w[1:]) + a
-            off = -(1 + b) * w[1:-1] * np.einsum("ij,ij->i", u[:-1], u[1:])
-            A[i[:-1], i[1:]] = off
-            A[i[1:], i[:-1]] = off
-            A[~on] = 0.0
-            A[:, ~on] = 0.0
-            A[~on, ~on] = 1.0
-            dl = np.linalg.solve(A, np.where(on, (1 + b) * c - before - a * lam, 0.0))
-            dl = np.maximum(dl, -lam)
-            lam = lam + dl
-            q = dl[:, None] * u
-            p[:-1] += w[:-1, None] * q
-            p[1:] -= w[1:, None] * q
+            # Hessian: mass + each stretched segment's stiffness along itself and its tension across; block tridiagonal
+            s1 = np.where(on, k * (1 + b), 0.0)
+            s2 = np.where(on, T / np.maximum(L, 1e-12), 0.0)
+            K = (s1 - s2)[:, None, None] * u[:, :, None] * u[:, None, :]
+            K[:, (0, 1, 2), (0, 1, 2)] += s2[:, None]
+            D = M + K[:N]
+            D[:n - 1] += K[1:]
+            ab = np.zeros((6, 3 * N))                               # lower band storage
+            for a in range(3):
+                for c in range(a + 1):
+                    ab[a - c, c::3] = D[:, a, c]
+                for c in range(3):                                 # below the diagonal: node i+1's row a, node i's column c
+                    ab[3 + a - c, c:3 * (N - 1):3] = -K[1:N, a, c]
+            dp = solveh_banded(ab, -g.ravel(), lower=True, check_finite=False).reshape(N, 3)
+            slope = float(np.sum(g * dp))
+            h = 1.0
+            while True:
+                q = p.copy()
+                q[1:N + 1] += h * dp
+                new = look(q)
+                if new[0] <= J + 1e-4 * h * slope + 1e-12 * abs(J) or h < 1e-6:
+                    break
+                h *= 0.5
+            p = q
+            J, g, T, on, u, L, f = new
+            if h * np.abs(dp).max() < 1e-12 * self.config.length_m + 1e-13:
+                break                                               # as close as double precision gets
+        # the problem is at least (lightest mass / dt^2)-strongly convex, so |p - exact| <= |g| dt^2 / that mass
+        light = m if not loose else min(m, float(np.linalg.eigvalsh(end_mass)[0]))
+        self.worst_error_m = max(self.worst_error_m, float(np.sqrt(np.sum(g * g))) * dt ** 2 / light)
         self.v = (p - x) / dt
         self.v[0] = 0.0
         self.x = p
-        T = lam / dt ** 2
         self.tension_n, self.anchor_tension_n = float(T[-1]), float(T[0])
-        d = p[-2] - p[-1]
-        return self.tension_n * d / (np.linalg.norm(d) + 1e-12)
+        return -f[-1]
 
-    def wrench(self, position, R, nu, dt: float, current=None) -> np.ndarray:
+    def wrench(self, position, R, nu, dt: float, current=None, inverse_mass=None) -> np.ndarray:
         """step(), as the body-frame force and torque [Fx..Tz] the equations of motion add to the thrusters'.
-        position, R (body to world) and nu: the vehicle's state at the start of the sub-step."""
+        position, R (body to world) and nu: the vehicle's state at the start of the sub-step. inverse_mass: the inverse of
+        its 6x6 mass matrix, added mass included."""
         R = np.asarray(R, dtype=float)
         if self.x is None:
             self.reset(position, R)
-        nu = np.asarray(nu, dtype=float)
-        ahead = dt * (nu[:3] + np.cross(nu[3:], self._attach))
-        F = R.T @ self.step(np.asarray(position, dtype=float) + R @ (self._attach + ahead), dt,
-                            None if current is None else np.asarray(current, dtype=float))
-        return np.concatenate([F, np.cross(self._attach, F)])
+        nu, a = np.asarray(nu, dtype=float), self._attach
+        S = np.array([[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]])
+        J = np.hstack([np.eye(3), -S])                                     # the attachment point's velocity = J nu
+        ve = R @ (J @ nu)
+        # the simulators move the vehicle with the velocity it starts the sub-step with, so this force acts on the next
+        # one's motion: the cable's end is where that velocity takes it, and is solved together with the pull
+        e = np.asarray(position, dtype=float) + R @ a + dt * ve
+        W = J @ np.asarray(inverse_mass, dtype=float) @ J.T
+        F = R.T @ self.step(e, dt, None if current is None else np.asarray(current, dtype=float), ve,
+                            R @ np.linalg.inv(W) @ R.T)
+        return np.concatenate([F, np.cross(a, F)])
+
+
+def split(lin, quad, inverse_mass, nu, dt: float) -> int:
+    """How many pieces a sub-step must be cut into for the simulators' explicit damping to stay stable at this speed: the
+    damping's rate, |M^-1 (lin + 2 quad |nu|)|, times the step must be under 2; kept under 0.5. 1 for ordinary
+    vehicles. A small slim hull twisted by a cable off its axis needs more (TETHER_MATH.md, claim 5)."""
+    rate = max(sum(abs(inverse_mass[i][j]) * (abs(lin[j]) + 2 * abs(quad[j] * nu[j])) for j in range(6)) for i in range(6))
+    return 1 if rate * dt <= 0.5 else int(min(math.ceil(rate * dt / 0.5), 400)) if math.isfinite(rate) else 1
 
 
 # How much further than its free length a taut cable let the vehicle go (99th percentile of the distance): 0.36 m, the

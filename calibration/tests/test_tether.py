@@ -63,7 +63,7 @@ def test_a_taut_cable_stretches_by_its_stiffness_and_carries_its_weight():
 def test_a_slack_neutral_cable_at_rest_does_not_pull():
     t = Tether(TetherConfig((0, 0, -5), 9.0))
     for _ in range(400):
-        f = t.wrench(np.zeros(3), I3, np.zeros(6), 0.005)
+        f = t.wrench(np.zeros(3), I3, np.zeros(6), 0.005, None, np.eye(6) / 12)
     assert np.allclose(f, 0, atol=1e-9)
 
 
@@ -77,9 +77,9 @@ def test_a_current_bows_a_held_cable_to_the_tension_drag_gives():
     for _ in range(12000):
         t.step(end, 0.005, np.array([0.0, U, 0.0]))
     q = 0.5 * c.water_density * c.drag_normal * c.diameter_m * U ** 2
-    sag = math.sqrt(3 * 10.0 * 0.05 / 8)
-    assert t.x[:, 1].max() == pytest.approx(sag, rel=0.05)
-    assert t.tension_n == pytest.approx(q * 10.0 ** 2 / (8 * sag), rel=0.06)
+    sag = math.sqrt(3 * 10.0 * (0.05 + 10.0 * t.tension_n / c.axial_stiffness_n) / 8)      # its stretch is spare length too
+    assert t.x[:, 1].max() == pytest.approx(sag, rel=0.01)
+    assert t.tension_n == pytest.approx(q * 10.0 ** 2 / (8 * sag), rel=0.02)
 
 
 def test_the_answer_does_not_depend_on_the_step():
@@ -217,3 +217,51 @@ def test_files_and_mistakes(tmp_path):
             TetherConfig.from_dict(bad)
     with pytest.raises(ValueError, match="one entry per vehicle"):
         load_tether([None], 2)
+
+
+# ---- what TETHER_MATH.md proves, checked (stress/prove_tether.py does it on hundreds of random vehicles and cables)
+
+@pytest.mark.parametrize("end", [(3.0, 0, 0), (0, 0, 4.0), (0, 0, -4.0), (1.0, 2.0, -3.0), (0, 0, 0)])
+@pytest.mark.parametrize("segments", [4, 11, 12])
+def test_a_cable_starts_slack_wherever_the_vehicle_is(end, segments):
+    t = Tether(TetherConfig((0, 0, 0), 5.0, segments=segments))
+    t.reset(np.array(end), I3)
+    assert np.linalg.norm(np.diff(t.x, axis=0), axis=1).max() <= 5.0 / segments * (1 + 1e-9)
+    assert np.allclose(t.x[0], 0) and np.allclose(t.x[-1], end)
+
+
+def test_claim_1_the_solver_lands_on_the_exact_answer():
+    rng = np.random.default_rng(1)
+    t = Tether(TetherConfig((0, 0, 0), 6.0, axial_stiffness_n=1e6))
+    c = core(FastCore, tether=t.config)
+    for _ in range(100):
+        c.step(rng.normal(0, 40, 6) * [1, 1, 1, .05, .05, .05])
+    assert c.tether.worst_error_m < 1e-8
+
+
+def test_claim_2_a_tether_never_adds_energy():
+    """Wound up by thrust, then let go: kinetic + elastic energy only falls, to the solver's precision."""
+    for ea in (500.0, 5e4, 5e6):
+        c = core(FastCore, params(cg_cb_offset_z=0.0), tether=TetherConfig((0, 0, 0), 3.0, axial_stiffness_n=ea))
+        for _ in range(60):
+            c.step([40, 10, 0, 0, 0, 0])
+        E = []
+        for _ in range(200):
+            c.step([0.0] * 6)
+            t, nu = c.tether, np.array(c.nu)
+            s = np.maximum(np.linalg.norm(np.diff(t.x, axis=0), axis=1) - t._l, 0)
+            E.append(0.5 * nu @ np.array(c.dyn.M) @ nu + 0.5 * t._m * np.sum(t.v[1:-1] ** 2) + 0.5 * np.sum(s ** 2 / t._compliance))
+        assert np.max(np.diff(E)) < 1e-3 * max(E)
+        assert E[-1] < 0.2 * E[0]
+
+
+def test_claim_5_a_tiny_slim_vehicle_on_an_off_axis_cable_stays_stable():
+    """3 kg with almost no roll inertia: the fixed sub-step alone blew up here."""
+    p = params(Ieff_roll=0.004, Kp=-1.0, Kpp=-1.8, Xu_dot=0.3, Yv_dot=3, Zw_dot=3, cg_cb_offset_z=0.008)
+    for cls in engines():
+        c = cls(p, VehicleConstants(mass_kg=3.0), SimulationConfig(dt=0.1, physics_dt=0.005))
+        c.tether = Tether(TetherConfig((0, 0, 0), 2.0, attach_m=(0.2, 0.04, 0.04), axial_stiffness_n=1e5))
+        c.reset()
+        for k in range(200):
+            c.step([8, -6 if k % 30 < 15 else 6, 3, 0, 0, 0])
+        assert np.linalg.norm(state(c)[0]) < 2.5

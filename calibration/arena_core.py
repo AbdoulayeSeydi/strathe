@@ -37,7 +37,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from dynamics_model import CalibrationParameters, VehicleConstants, SimulationConfig, ThrusterLag, compute_acceleration
+from dynamics_model import (CalibrationParameters, SimulationConfig, ThrusterLag, VehicleConstants, compute_acceleration,
+                            mass_matrix)
 
 
 @dataclass
@@ -129,11 +130,13 @@ class ArenaCore:
         n_substeps = self.sim_config.n_substeps
         sub_dt = self.sim_config.sub_dt
         thrust = tau
+        Minv = None if self.tether is None else np.linalg.inv(mass_matrix(self.params, self.vehicle))
 
-        for _ in range(n_substeps):
+        steps = [sub_dt] * n_substeps if self.tether is None else self._tether_steps(Minv, lambda: v)
+        for sub_dt in steps:
             if self.tether is not None:
                 tau = np.asarray(thrust, dtype=float) + self.tether.wrench(position, orientation.as_matrix(), v, sub_dt,
-                                                                           self.current_world)
+                                                                           self.current_world, Minv)
             roll, pitch, _yaw = orientation.as_euler("xyz")
             current_body = (None if self.current_world is None
                             else orientation.inv().apply(np.asarray(self.current_world, dtype=float)))
@@ -161,6 +164,19 @@ class ArenaCore:
 
         self.state = ArenaState(nu=v, position=position, orientation=orientation)
         return self.state
+
+    def _tether_steps(self, Minv, speed):
+        """The sub-steps of one step on a tether, each cut finer while the vehicle turns too fast for its size."""
+        from dynamics_model import _mass_and_damping_arrays
+        from tether import split
+        _, lin, quad = _mass_and_damping_arrays(self.params, self.vehicle)
+        whole = self.sim_config.sub_dt
+        for _ in range(self.sim_config.n_substeps):
+            left = whole
+            while left > 1e-12:
+                h = min(left, whole / split(lin, quad, Minv, speed(), whole))
+                yield h
+                left -= h
 
     def position_error_body_frame(self, target_position: np.ndarray) -> np.ndarray:
         """World-frame vector to target, expressed in the CURRENT body

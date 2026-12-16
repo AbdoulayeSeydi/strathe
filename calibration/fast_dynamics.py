@@ -32,6 +32,7 @@ this file must never be treated as a second source of physics truth.
 from __future__ import annotations
 
 import math
+from itertools import repeat
 from typing import Optional
 
 import numpy as np
@@ -227,10 +228,10 @@ class FastCore:
         if Vc is not None and not (Vc[0] or Vc[1] or Vc[2]):
             Vc = None
         try:
-            for _ in range(self._n_sub):
+            for dt in (repeat(self._sub_dt, self._n_sub) if tether is None else self._tether_steps(lambda: v)):
                 roll, pitch = roll_pitch_from_matrix(R)
                 if tether is not None:
-                    pull = tether.wrench(pos, R, v, dt, Vc)
+                    pull = tether.wrench(pos, R, v, dt, Vc, self.dyn.Minv)
                     tau = [thrust[i] + float(pull[i]) for i in range(6)]
                 u, vv, w = v[0], v[1], v[2]
                 pos = [pos[i] + (R[i][0] * u + R[i][1] * vv + R[i][2] * w) * dt for i in range(3)]
@@ -256,6 +257,16 @@ class FastCore:
             )
         self.nu, self.pos, self.R = v, pos, R
         return self.state
+
+    def _tether_steps(self, speed):
+        """The sub-steps of one step on a tether, each cut finer while the vehicle turns too fast for its size."""
+        from tether import split
+        for _ in range(self._n_sub):
+            left = self._sub_dt
+            while left > 1e-12:
+                h = min(left, self._sub_dt / split(self.dyn.lin, self.dyn.quad, self.dyn.Minv, speed(), self._sub_dt))
+                yield h
+                left -= h
 
     # --- read accessors (cheap; the env uses these, not .state, in hot loops) ---
     def position_array(self) -> np.ndarray:

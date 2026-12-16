@@ -4,9 +4,9 @@ stress/tether_truth.py -- does accounting for a tether recover a vehicle's own d
     python stress/tether_truth.py make <out>      # simulate the logs (8 tethered recordings, 4 free) and write the specs
     python stress/tether_truth.py score <out>     # after `strathe calibrate` ran on each spec
 
-No public logs of a second tethered vehicle with a known pull or anchor were found, so this stands in for one: two
-vehicles that are nothing like each other, a box-frame ROV (11.5 kg) and a torpedo AUV the size of URI's ALPHA RISE
-(33 kg, 1.5 m), flown by Strathe's own simulator on a cable that runs out. It shows the method isn't tied to one
+No public logs of a second tethered vehicle with a known pull or anchor were found, so this stands in for one: three
+vehicles that are nothing like each other, a box-frame ROV (11.5 kg), a torpedo AUV the size of URI's ALPHA RISE (33 kg,
+1.5 m) and a work-class ROV (150 kg), flown by Strathe's own simulator on a cable that runs out. It shows the method isn't tied to one
 vehicle; it can't show the cable model is right for another lab's cable (TETHER.md).
 
 Each vehicle is calibrated from the tethered recordings four ways and judged on the free ones:
@@ -31,8 +31,9 @@ CAL = os.path.dirname(HERE)
 sys.path.insert(0, CAL)
 
 VEHICLES = {"rov": dict(mass=11.5, length=0.457, width=0.575, height=0.254, push=45.0, attach=(-0.20, 0.0, 0.0)),
-            "auv": dict(mass=33.0, length=1.5, diameter=0.254, push=70.0, attach=(-0.70, 0.0, 0.0))}
-ANCHOR, LENGTH, HOLD_N_PER_M = (0.0, 0.0, -3.0), 5.0, 100.0
+            "auv": dict(mass=33.0, length=1.5, diameter=0.254, push=70.0, attach=(-0.70, 0.0, 0.0)),
+            "work": dict(mass=150.0, length=1.5, width=0.9, height=0.8, push=350.0, attach=(0.0, 0.0, -0.4))}
+ANCHOR, LENGTH, HOLD_N_PER_M = (0.0, 0.0, -3.0), 5.0, 100.0       # what holds it gives in proportion to the pull
 WAYS = ("none", "tension", "length", "positions")
 
 
@@ -66,7 +67,7 @@ def make(out: str) -> None:
             core = FastCore(truth, loaded.vehicle, SimulationConfig(dt=0.1, physics_dt=0.005))
             if tethered:
                 core.tether = Tether(TetherConfig(ANCHOR, LENGTH, attach_m=v["attach"],
-                                                  anchor_stiffness_n_per_m=HOLD_N_PER_M))
+                                                  anchor_stiffness_n_per_m=HOLD_N_PER_M * v["push"] / 45.0))
             core.reset(position=np.array([2.0, 0.0, 1.0]))
             rows, goal, n = [], np.zeros(3), 1800
             for k in range(n):
@@ -77,9 +78,10 @@ def make(out: str) -> None:
                 R = np.array(core.R)
                 e = R.T @ (goal - np.array(core.pos))
                 nu = np.array(core.nu)
-                F = np.clip(12 * e - 6 * nu[:3], -push, push)
+                g = v["push"] / 45.0
+                F = np.clip(g * (12 * e - 6 * nu[:3]), -push, push)
                 yaw = np.arctan2(e[1], e[0])
-                M = np.array([-0.5 * nu[3], -0.5 * nu[4], np.clip(3 * yaw - 2 * nu[5], -8, 8)])
+                M = g * np.array([-0.5 * nu[3], -0.5 * nu[4], np.clip(3 * yaw - 2 * nu[5], -8, 8)])
                 tau = np.concatenate([F, M])
                 q = Rotation.from_matrix(R).as_quat()
                 T = core.tether.anchor_tension_n if tethered else 0.0
@@ -94,7 +96,7 @@ def make(out: str) -> None:
             print(f"{name} {day} {i}: above 5 N {np.mean(df.tension > 5):.0%}, 95th percentile {df.tension.quantile(.95):.0f} N")
         tie = {"files": "_tethered_", "position": {"x": "x", "y": "y", "z": "z"}, "anchor_m": list(ANCHOR),
                "attach_m": list(v["attach"])}
-        cable = {"anchor_stiffness_n_per_m": HOLD_N_PER_M}
+        cable = {"anchor_stiffness_n_per_m": HOLD_N_PER_M * v["push"] / 45.0}
         block = {"none": None, "tension": {**tie, "tension_column": "tension"},
                  "length": {**tie, "cable": {"length_m": LENGTH, **cable}},
                  "positions": {**tie, "cable": {"length_m": "from_positions", **cable}}}
