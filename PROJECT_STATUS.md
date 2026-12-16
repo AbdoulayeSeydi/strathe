@@ -4692,6 +4692,30 @@ report-only; without them every fit and score is what it was.
   Ingest now warns when surge and sway force's correlation with itself one sample later is under 0.45 on the typical
   recording that used its thrusters. The reference tank logs read 0.98 (0.88 thinned to 2 Hz); this repo's synthetic
   logs, a new random force every sample, read 0 and do warn.
+
+### 102. Payloads and other thrusters (PRs 107, 108 and 111, 2026-12-03 to 2026-12-16)
+
+**Other thrusters (PR 107).** `curve: t500` is the T200 curve's shape scaled to the T500's published maxima, approximate and labelled so: Blue Robotics' full tables carry no
+licence, so none ships. `max_thrust_by_voltage:` lets any thruster's own curve follow the battery voltage. The T200 is unchanged, checked against the previous code on 12 set-ups.
+
+**A fixed payload, without recalibrating (PRs 108 and 111).** `strathe payload` (`calibration/PAYLOAD.md`):
+- **Physics:** every weight, buoyancy, drag and added mass acts at its own point, about the loaded centre of gravity. What the 22 parameters can't hold (a sideways centre of gravity, drag
+  off the centre) is in the description's `loaded:` block, read by all three engines (`loaded_terms.py`). `None` without a payload.
+- **Proof:** `stress/prove_payload.py` shows symbolically that the mass matrix, Coriolis force, forces and righting moment equal the original vehicle plus the payload's. It runs in the tests.
+- **Prediction:** heel, trim, thrust to hold depth, speeds, response, before and after.
+- **Controller:** retunes position-hold gains, and offers new ones only when they beat the present ones in simulation, also with the payload 25% off.
+
+**What the checks found wrong in PR 108, fixed in 111:**
+- Exports took the vehicle's mass without the payload.
+- Payloads heeling it more than 2 degrees were refused.
+- Products of inertia were missing: some turning accelerations were 3-15% out.
+- The hull's and the payload's drag acted through the new centre of gravity instead of where they are.
+
+**What the tuning found:** a first version chose gains that overshot by 33-40%, because its score barely counted overshoot. With that fixed, neither example payload (a 1.2 kg gripper, a 6 kg skid) needed
+new gains. Both needed a new constant vertical force: without it the vehicle never settled in depth.
+
+**Not done:** a check on a real vehicle with and without a payload (none has been recorded), and a payload that moves.
+
 ---
 
 ## What's actually next

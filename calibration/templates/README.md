@@ -12,6 +12,9 @@ That converts the logs, checks them, calibrates, checks which values the data
 can pin down, and writes a plain-language report. To only convert:
 `python strathe.py ingest --spec my_vehicle_ingest.yaml --out <folder>`.
 
+Added something to the vehicle since you calibrated it? `payload_template.yaml` (and `gains_template.yaml` for your controller), with
+`strathe payload`: `../PAYLOAD.md`.
+
 | Your logs have | Start from |
 |---|---|
 | CSV with body-frame forces and torques | `ingest_csv_forces.yaml` |

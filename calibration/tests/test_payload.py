@@ -388,3 +388,12 @@ def test_the_transform_is_proved_symbolically():
     sys.path.insert(0, os.path.join(CAL, "stress"))
     import prove_payload
     prove_payload.main()
+
+
+def test_the_templates_load():
+    import payload_effects as pe
+    t = os.path.join(CAL, "templates")
+    items, rho = pl.load_payload(os.path.join(t, "payload_template.yaml"))
+    assert items[0].name == "side gripper" and rho == 1000
+    with open(os.path.join(t, "gains_template.yaml"), encoding="utf-8") as f:
+        assert set(pe.check_gains(yaml.safe_load(f)["gains"])) == {"x", "y", "z", "yaw"}

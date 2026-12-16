@@ -73,7 +73,8 @@ Every row works from one command (`python strathe.py ...`) and from the local we
 | Simulate realistic sensors, not perfect ones | `--mode noisy`; `--noise open_water` for sensors measured in open water | `--mode noisy`, or `--mode both` to compare clean and noisy episode by episode; `--noise open_water` |
 | Set how accurate each vehicle's starting position fix is | `--start-fix-error 0.1` (m) | `--start-fix-error 0.1`: in the fleet this is most of what sensor noise costs |
 | Measure your own sensors' noise | `fit-noise --data <logs>` (command line), then `--noise my_noise.yaml` | the same |
-| Change the trim or payload (buoyancy) | `--buoyancy -3` (N; − = heavier) | `--buoyancy -3` |
+| Change the trim (net buoyancy only) | `--buoyancy -3` (N; − = heavier) | `--buoyancy -3` |
+| Add a payload | `strathe payload` (`calibration/PAYLOAD.md`), then `--params`, `--spec` and `--thrusters` from its output folder | the same files, with `--params`, `--vehicle-spec` and `--thrusters` |
 | Add roll/pitch disturbance (tether, waves) | `--disturbance fitted --disturbance-scale 2` | `--disturbance fitted --disturbance-scale 2` |
 | Test on MuJoCo, or both engines side by side | `--backend mujoco` / `both` | `--backend mujoco` / `both` |
 | See whether calibration matters | `--compare-generic` | the default `calibrated` vs `generic` headline |
@@ -648,7 +649,8 @@ python strathe.py arena --params calibration_output_my_rov/calibrated_parameters
 - **Physics engine** for the tests: `--backend stand_in` (fast, default), `mujoco`, or `both`. With `both`, the report shows each engine and how closely they agree. Policies always train on the stand-in.
 - **Roll/pitch disturbance:** `--disturbance fitted` adds the random roll/pitch torques fitted to the real BlueROV2 logs (tether and waves). `--disturbance-scale 2` makes them twice as rough. Your own fit file also works.
 - **Clean or noisy:** `--mode noisy` adds realistic sensor noise (the controller sees what the vehicle's sensors report, and where it believes it is) and the fitted roll/pitch disturbance. `--compare-clean-training` also trains on a clean simulation and reports, paired, whether training with the noise paid off. `--noise tank|typical|my_noise.yaml` sets the sensors on their own.
-- **Buoyancy:** `--buoyancy -3` makes the vehicle 3 N heavier than calibrated (a payload); `--buoyancy -5 5` draws a value per episode.
+- **Payload:** `strathe payload` carries a fixed payload through the whole model and says what your controller needs (`calibration/PAYLOAD.md`).
+- **Buoyancy:** `--buoyancy -3` makes the vehicle 3 N heavier than calibrated, and changes nothing else; `--buoyancy -5 5` draws a value per episode.
 - A water current and thruster limits are optional, as in the fleet.
 - `--policy my_policy.zip` evaluates your own policy (PPO, SAC or TD3, read from the file) instead of training. A two-vehicle policy is refused with an explanation.
 - `report.md` is plain language. `results.json` and `episodes.csv` hold the

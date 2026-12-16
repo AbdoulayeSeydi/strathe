@@ -285,6 +285,10 @@ stand-in; with `both`, the report shows each engine and how closely they agree.
 against the same references, whether it is PPO, SAC or TD3. A two-vehicle policy
 given here is refused with an explanation.
 
+**S7. I've added a gripper since calibrating. What changes?** PASS, in simulation. `strathe payload --payload my_payload.yaml` gives heel, trim,
+speeds, thrust to hold depth and response before and after, says what the controller needs, and writes the loaded vehicle's files for
+`arena` and `fleet` (PAYLOAD.md). Command line only. Not checked on a real vehicle with and without a payload.
+
 **S6. Clean vs noisy, buoyancy, and other algorithms?** PASS. `--mode noisy`
 (realistic sensors + roll/pitch disturbance, or `--noise` on its own),
 `--compare-clean-training` (does training with the noise pay off? paired, with a

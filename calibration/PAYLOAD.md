@@ -15,6 +15,8 @@ It writes to `loaded/`:
 
 ## The payload file
 
+Copy `templates/payload_template.yaml`.
+
 ```yaml
 water_density_kg_m3: 1000            # when an item gives volume_m3 or drag_area_m2
 items:
@@ -37,7 +39,7 @@ speed upwards from 1.09 to 0.90 m/s.
 
 ## The controller
 
-The loop is `kp * error + ki * integral(error) - kd * velocity + hold` on x, y, z and heading. Give yours with `--gains`:
+The loop is `kp * error + ki * integral(error) - kd * velocity + hold` on x, y, z and heading. Give yours with `--gains` (`templates/gains_template.yaml`):
 
 ```yaml
 gains:
