@@ -18,7 +18,7 @@ from common import REPO, load_rows  # noqa: E402
 import inventory  # noqa: E402
 
 TITLES = {"93": "One field day: hold out recordings, or a block of time",
-          "94": "PX4, MOOS-IvP and LCM logs, read directly",
+          "94": "PX4, MOOS-IvP, LCM and DDS logs, read directly (DDS: #102)",
           "95": "Vehicle spec from basic measurements, or from any simulator model",
           "96": "Calibrate from what the vehicle measures: no DVL needed",
           "97": "Fin Steer: fin-steered vehicles, every simulator, the full mass matrix",
@@ -33,8 +33,10 @@ GROUPS = {"93": {"F": "Fast checks on the real recordings", "M": "Deliberate fau
           "94": {"R": "Every real recording through each format, against the CSV route",
                  "V": "One variable at a time", "P": "All pairs of variables", "K": "Field kinds",
                  "D": "Damaged logs", "DF": "Randomly damaged logs", "S": "Size: a one-hour log", "X": "Refusals",
-                 "I": "Independent decoders (pyulog, plain text, lcm's own)",
+                 "I": "Independent decoders (pyulog, plain text, lcm's own, rosbags)",
                  "EP": "Entry points: ingest, calibrate --ingest-spec, the web card", "C": "strathe check",
+                 "VH": "DDS on varying vehicles, real and simulated (#102)",
+                 "PR": "DDS made by other programs, and a lab's own recording (#102)",
                  "M": "Deliberate faults (each must be caught)", "E": "End to end on real data"},
           "95": {"G": "Inputs, each varied", "MS": "Model sources", "X": "Refusals", "W": "The web card",
                  "M": "Deliberate faults (each must be caught)", "FZ": "Random inputs (fuzz)", "E": "End to end on real data"},

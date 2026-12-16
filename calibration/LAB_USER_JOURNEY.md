@@ -159,12 +159,15 @@ cp calibration/templates/vehicle_spec_template.yaml my_logs/my_vehicle_spec.yaml
 python strathe.py calibrate --ingest-spec my_logs/my_rov.yaml --spec my_logs/my_vehicle_spec.yaml --name my_rov
 ```
 
-**C1. My logs are ROS bags, ArduPilot, PX4, MOOS-IvP or LCM logs, or CSVs with my own column names, units and frame.** PASS.
+**C1. My logs are ROS bags, ArduPilot, PX4, MOOS-IvP, LCM or DDS logs, or CSVs with my own column names, units and frame.** PASS.
 - PX4 `.ulg`, MOOS-IvP `.alog` and LCM logs are read directly too, with no converter (#94, `LOG_FORMATS.md`;
   `templates/ingest_px4_ulog.yaml`, `ingest_moos_alog.yaml`, `ingest_lcm.yaml`). A damaged or cut-off log is read up
   to the damage, and the ingest report says what was skipped.
 - A worked example on a real PX4 BlueROV2's ROS 2 bags, with motion capture and no DVL: `calibration/examples/marinarium/`
   (KTH's Marinarium, the fourth real vehicle in #96).
+- DDS recordings (`.mcap`) from a vehicle that doesn't use ROS are read directly, with nothing to install (#102,
+  `LOG_FORMATS.md`, `templates/ingest_dds_mcap.yaml`). Read without a difference on a lab's own 6.6 GB recording, which had no
+  thruster commands, so not yet calibrated from one.
 - ArduSub DataFlash `.bin` and MAVLink `.tlog` are read directly too (templates included). World-frame
   velocity, as ArduPilot logs it, is rotated into the body frame.
 - One ingestion spec maps them (`calibration/templates/`, with a README).
@@ -285,6 +288,10 @@ stand-in; with `both`, the report shows each engine and how closely they agree.
 against the same references, whether it is PPO, SAC or TD3. A two-vehicle policy
 given here is refused with an explanation.
 
+**S7. I've added a gripper since calibrating. What changes?** PASS, in simulation. `strathe payload --payload my_payload.yaml` gives heel, trim,
+speeds, thrust to hold depth and response before and after, says what the controller needs, and writes the loaded vehicle's files for
+`arena` and `fleet` (PAYLOAD.md). Command line only. Not checked on a real vehicle with and without a payload.
+
 **S6. Clean vs noisy, buoyancy, and other algorithms?** PASS. `--mode noisy`
 (realistic sensors + roll/pitch disturbance, or `--noise` on its own),
 `--compare-clean-training` (does training with the noise pay off? paired, with a
@@ -293,7 +300,7 @@ one vehicle in PROJECT_STATUS.md #37). All are on the web form.
 
 ## A fin-steered lab's journey
 
-The same steps, with three changes. `strathe describe-vehicle --steering fin` writes the fins; `templates/ingest_fin_csv.yaml` (or MOOS, ROS)
+The same steps, with three changes. `strathe describe-vehicle --steering fin` writes the fins; `templates/ingest_fin_csv.yaml` (or MOOS, ROS; any other log format takes the same `fins:` block)
 names the fin and rpm channels; and the report's "Flying on its own" section is the one to read first. `strathe fin-check` is a quick first
 look at a log. The first line of every command, and the report's banner, say which kind of vehicle this is. Stress rows `J-cli-fin` and
 `J-web-fin` follow this path from nothing to a report ([FINS.md](FINS.md)).

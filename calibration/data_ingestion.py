@@ -39,7 +39,8 @@ ROS bags (ROS 1 .bag, ROS 2 bag folders with .db3 or .mcap) are read directly
 with `source: {format: rosbag}`; columns are then `<topic>.<field>` and every
 topic is put on one grid at resample_hz (rosbag_reader.py). ArduPilot (format:
 ardupilot), PX4 .ulg (px4), MOOS-IvP .alog (moos) and LCM logs (lcm, with
-lcm_types:) are read the same way (LOG_FORMATS.md, #94).
+lcm_types:) are read the same way (LOG_FORMATS.md, #94), and so are DDS
+recordings in .mcap files (dds, #102).
 
 Every output comes with ingest_report.json: detected sampling rate and
 jitter, resampling, time gaps, dropped rows, and sanity checks that catch the
@@ -141,17 +142,20 @@ class IngestError(ValueError):
 
 # ----------------------------------------------------------------- spec schema
 
-# Log formats read by a module's read_log() and log_paths(), put on one grid at resample_hz (#94: px4, moos, lcm)
+# Log formats read by a module's read_log() and log_paths(), put on one grid at resample_hz (#94: px4, moos, lcm;
+# #102: dds)
 LOG_FORMATS = {"rosbag": "rosbag_reader", "ardupilot": "ardupilot_reader", "px4": "ulog_reader",
-               "moos": "moos_reader", "lcm": "lcm_reader"}
+               "moos": "moos_reader", "lcm": "lcm_reader", "dds": "dds_reader"}
+TYPED_LOGS = {"lcm": "lcm_types", "dds": "dds_types"}   # formats that take type files, and a choice of stamp
 
 class SourceSpec(BaseModel):
     files: str
-    format: Literal["csv", "rosbag", "ardupilot", "px4", "moos", "lcm"] = "csv"
+    format: Literal["csv", "rosbag", "ardupilot", "px4", "moos", "lcm", "dds"] = "csv"
     delimiter: str = ","
-    stamp: Literal["header", "receive"] = "header"   # rosbag: header.stamp or receive time; lcm: utime or receive
+    stamp: Literal["header", "receive"] = "header"   # rosbag: header.stamp or receive time; lcm: utime or receive; dds: the message's or writer's, or receive
     message_types: list[str] = Field(default_factory=list)  # rosbag: .msg files for custom types in .db3 bags
     lcm_types: list[str] = Field(default_factory=list)      # lcm: your .lcm message definitions (globs) (#94)
+    dds_types: list[str] = Field(default_factory=list)      # dds: your .idl files, when the recording has no types (#102)
 
 
 class TimeSpec(BaseModel):
@@ -642,8 +646,10 @@ class IngestSpec(BaseModel):
                              "lcm_types: [my_types/*.lcm]")
         if self.source.format != "lcm" and self.source.lcm_types:
             raise ValueError("lcm_types only applies to lcm sources")
-        if "stamp" in self.source.model_fields_set and self.source.format not in ("rosbag", "lcm"):
-            raise ValueError(f"stamp only applies to rosbag and lcm sources (a {self.source.format} log has one clock)")
+        if self.source.format != "dds" and self.source.dds_types:
+            raise ValueError("dds_types only applies to dds sources")
+        if "stamp" in self.source.model_fields_set and self.source.format not in ("rosbag", *TYPED_LOGS):
+            raise ValueError(f"stamp only applies to rosbag, lcm and dds sources (a {self.source.format} log has one clock)")
         names = [p.name for p in self.positions() if p.use == "calibrate"] + [d.name for d in self.depths()]
         dup = sorted({n for n in names if names.count(n) > 1})
         if dup:
@@ -794,11 +800,11 @@ def _read_source(spec: IngestSpec, path: str) -> tuple:
         except rb.BagError as e:
             raise IngestError(str(e)) from e
         key = "bag"
-    else:   # ArduPilot, PX4, MOOS-IvP, LCM: one read_log interface (#94)
+    else:   # ArduPilot, PX4, MOOS-IvP, LCM, DDS: one read_log interface (#94, #102)
         import importlib
         reader = importlib.import_module(LOG_FORMATS[spec.source.format])
-        extra = ({"type_files": spec.source.lcm_types, "stamp": spec.source.stamp}
-                 if spec.source.format == "lcm" else {})
+        extra = ({"type_files": getattr(spec.source, TYPED_LOGS[spec.source.format]), "stamp": spec.source.stamp}
+                 if spec.source.format in TYPED_LOGS else {})
         try:
             df, src_rep = reader.read_log(path, spec.columns(), spec.resample_hz, hold, quat, angle_columns=angles,
                                           **extra, **sensors)

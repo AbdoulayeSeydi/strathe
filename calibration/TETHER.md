@@ -65,6 +65,8 @@ tether:
 python strathe.py arena --params my_calibration.yaml --tether my_tether.yaml
 python strathe.py fleet --tether my_tethers.yaml
 ```
+With a payload (`strathe payload`), `attach_m` is from the **loaded** centre of gravity: subtract the shift the payload report gives.
+
 For the fleet, one block tethers both vehicles alike; a list gives each its own (`null`: none). The teammate models don't know about the cables, and
 the cables don't touch each other. `info["tether_tension_n"]` reports the pull in `arena`. Cost: 0.3 to 0.8 ms per sub-step.
 

@@ -372,11 +372,15 @@ Every condition sees the same sensor errors, so comparisons stay paired.
 To train a policy that has experienced the noise:
 `python strathe.py train-fleet --params ... --mode noisy --out my_noisy_policy`.
 
-## 13. Buoyancy change (payload, trim)
+## 13. Buoyancy change (trim), and payloads
+
+**For a payload, use `strathe payload` instead** ([PAYLOAD.md](PAYLOAD.md)). A payload also moves the centre of gravity, the righting
+moment, the inertia and the drag. It writes the loaded vehicle's files: give them as this experiment's `truth_params`, `vehicle_spec` and
+`thrusters`. The `buoyancy:` block below changes the net vertical force only.
 
 ```yaml
 buoyancy:
-  offset_n: -3.0           # N added to the calibration's net buoyancy; - = heavier (payload), + = floats up
+  offset_n: -3.0           # N added to the calibration's net buoyancy; - = heavier, + = floats up
                            # or [-5, 5]: a value drawn per episode (training across trims)
   known_to_beliefs: false  # do the physics teammate models know about the change?
 ```

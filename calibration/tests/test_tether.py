@@ -265,3 +265,20 @@ def test_claim_5_a_tiny_slim_vehicle_on_an_off_axis_cable_stays_stable():
         for k in range(200):
             c.step([8, -6 if k % 30 < 15 else 6, 3, 0, 0, 0])
         assert np.linalg.norm(state(c)[0]) < 2.5
+
+
+def test_a_loaded_vehicle_on_a_tether_moves_the_same_in_every_engine():
+    import payload as pl
+    from test_payload import OFFSIDE, _params
+    out, m, rg, rep = pl.apply_payload(_params(), 11.2, *pl.load_payload(OFFSIDE))
+    cfg = TetherConfig((0, 0, 0), 3.0, attach_m=tuple(np.array([-0.2, 0, 0]) - rg))
+    ends = []
+    for cls in engines():
+        c = cls(out, VehicleConstants(mass_kg=m, loaded=rep["loaded"]), SimulationConfig(dt=0.1, physics_dt=0.005))
+        c.tether = Tether(cfg)
+        c.reset()
+        for k in range(100):
+            c.step([25, 5 * np.sin(k / 9), 8, 0, 0, 0.5])
+            assert np.linalg.norm(c.tether.x[-1]) < 3.01
+        ends.append(state(c)[0])
+    assert all(np.allclose(e, ends[0], atol=0.02) for e in ends)

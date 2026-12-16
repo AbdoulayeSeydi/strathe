@@ -51,7 +51,7 @@ Every row works from one command (`python strathe.py ...`) and from the local we
 | Use CSV logs with your own column names and units | a CSV template in `calibration/templates/` |
 | Use ROS 1 / ROS 2 bags | read directly: `templates/ingest_rosbag_mavros.yaml`; a worked example on a real PX4 BlueROV2's ROS 2 bags: `calibration/examples/marinarium/` |
 | Use ArduSub / ArduPilot logs | read directly: `.bin` from the SD card (`templates/ingest_ardupilot_bin.yaml`), `.tlog` from the ground station (`templates/ingest_mavlink_tlog.yaml`) |
-| Use PX4, MOOS-IvP or LCM logs | read directly: `templates/ingest_px4_ulog.yaml`, `ingest_moos_alog.yaml`, `ingest_lcm.yaml` (`calibration/LOG_FORMATS.md`) |
+| Use PX4, MOOS-IvP, LCM or DDS logs | read directly: `templates/ingest_px4_ulog.yaml`, `ingest_moos_alog.yaml`, `ingest_lcm.yaml`, `ingest_dds_mcap.yaml` (`calibration/LOG_FORMATS.md`) |
 | Use logs with only thruster PWM, no forces | BlueROV2 Heavy preset, or any vehicle's thruster `layout:` |
 | Calibrate logs recorded in a known current | `calibrate --current-world-mps VX VY VZ` |
 | Calibrate logs recorded in an unknown current | `calibrate --estimate-current`: each recording's current is estimated from the logs |
@@ -73,7 +73,8 @@ Every row works from one command (`python strathe.py ...`) and from the local we
 | Simulate realistic sensors, not perfect ones | `--mode noisy`; `--noise open_water` for sensors measured in open water | `--mode noisy`, or `--mode both` to compare clean and noisy episode by episode; `--noise open_water` |
 | Set how accurate each vehicle's starting position fix is | `--start-fix-error 0.1` (m) | `--start-fix-error 0.1`: in the fleet this is most of what sensor noise costs |
 | Measure your own sensors' noise | `fit-noise --data <logs>` (command line), then `--noise my_noise.yaml` | the same |
-| Change the trim or payload (buoyancy) | `--buoyancy -3` (N; − = heavier) | `--buoyancy -3` |
+| Change the trim (net buoyancy only) | `--buoyancy -3` (N; − = heavier) | `--buoyancy -3` |
+| Add a payload | `strathe payload` (`calibration/PAYLOAD.md`), then `--params`, `--spec` and `--thrusters` from its output folder | the same files, with `--params`, `--vehicle-spec` and `--thrusters` |
 | Put the vehicle on a tether | `--tether my_tether.yaml` (`calibration/TETHER.md`) | `--tether my_tethers.yaml` |
 | Add roll/pitch disturbance (tether, waves) | `--disturbance fitted --disturbance-scale 2` | `--disturbance fitted --disturbance-scale 2` |
 | Test on MuJoCo, or both engines side by side | `--backend mujoco` / `both` | `--backend mujoco` / `both` |
@@ -270,7 +271,7 @@ python strathe.py check
 | Command | What it does |
 |---|---|
 | `python strathe.py web` | Opens a local web page in your browser. From it you can calibrate, run single-vehicle and fleet experiments, train fleet policies, watch jobs run, and read the reports. |
-| `python strathe.py calibrate --ingest-spec my_rov.yaml --spec my_vehicle_spec.yaml --name my_rov` | From your raw logs (CSV, ROS bags, ArduPilot `.bin` or MAVLink `.tlog`, PX4 `.ulg`, MOOS-IvP `.alog`, LCM; forces, thruster PWM or normalized thruster commands): converts, checks, calibrates, checks which values the data can pin down, compares the simulation with the real vehicle on unseen recordings (`validation/`: position, orientation, response, plots), and writes the plain-language report. `--spec` is your vehicle's description (mass, inertia, drag; `calibration/templates/vehicle_spec_template.yaml`; without it, a BlueROV2 Heavy). Add `--estimate-current` for open-water logs in an unknown current, `--free-decay free_decay.yaml` to use tank-measured roll and pitch. Templates: `calibration/templates/`. |
+| `python strathe.py calibrate --ingest-spec my_rov.yaml --spec my_vehicle_spec.yaml --name my_rov` | From your raw logs (CSV, ROS bags, ArduPilot `.bin` or MAVLink `.tlog`, PX4 `.ulg`, MOOS-IvP `.alog`, LCM, DDS `.mcap`; forces, thruster PWM or normalized thruster commands): converts, checks, calibrates, checks which values the data can pin down, compares the simulation with the real vehicle on unseen recordings (`validation/`: position, orientation, response, plots), and writes the plain-language report. `--spec` is your vehicle's description (mass, inertia, drag; `calibration/templates/vehicle_spec_template.yaml`; without it, a BlueROV2 Heavy). Add `--estimate-current` for open-water logs in an unknown current, `--free-decay free_decay.yaml` to use tank-measured roll and pitch. Templates: `calibration/templates/`. |
 | `python strathe.py calibrate --data <logs folder> --name my_rov` | The same, for logs already in Strathe's CSV layout. |
 | `python strathe.py arena --params <your calibrated_parameters.yaml> --task station_keeping --compare-generic` | One vehicle: trains controllers on your calibrated vehicle and tests them on a task (reach a point, hold station, dock, avoid an obstacle). Add `--algorithm sac` (or `td3`), `--mode noisy` (with `--compare-clean-training`), `--buoyancy -3`, `--backend mujoco` (or `both`), `--disturbance fitted`, `--current-speed ...` and `--thrusters ...` as needed. |
 | `python strathe.py fleet` | Two vehicles: runs the shipped fleet experiment. Add `--config my_experiment.yaml` for your own. `--params`, `--vehicle-spec`, `--thrusters` and `--current-speed` use your vehicle, its thrusters and a current. `--comm`, `--beacon-interval`, `--modem-delay`, `--bandwidth-bytes`, `--workers`, `--beliefs`, `--target-separation`, `--seeds`, `--backend`, `--disturbance`, `--mode clean\|noisy\|both`, `--noise`, `--buoyancy` and `--policies ppo=... sac=...` (and more; `--help`) change the experiment without editing YAML. |
@@ -286,7 +287,7 @@ python strathe.py check
 | `python strathe.py setup-sim stonefish\|gazebo` | Builds the simulator's replay tool on this machine and checks it. **`--docker`** builds a ready-made Docker image instead: nothing to install but Docker, and the same results. Every Stonefish and Gazebo command then uses it when the tool isn't built here (`calibration/simulators/DOCKER.md`). |
 | `python strathe.py validate --result <output folder>` | Compares an existing calibration with the real vehicle on unseen recordings (`calibrate` does it automatically) and rewrites its report. |
 | `python strathe.py free-decay --ingest-spec my_tank_tests.yaml --out <folder>` | Roll and pitch from free-decay tank tests (`calibration/FREE_DECAY_PROTOCOL.md`), for `calibrate --free-decay`. |
-| `python strathe.py payload --params <calibration>/calibrated_parameters.yaml --payload my_payload.yaml --out <folder>` | A fixed payload added to (or, with `remove: true`, taken off) a calibrated vehicle without recalibrating: writes the loaded vehicle's `calibrated_parameters.yaml` and `vehicle_spec.yaml` (and, with `--thrusters`, its thrusters re-taken about the new centre of gravity) for `arena`, `fleet` and the exports. The payload file format is at the top of `calibration/payload.py`; what it leaves out is in LIMITS.md. |
+| `python strathe.py payload --params <calibration>/calibrated_parameters.yaml --payload my_payload.yaml --thrusters my_thrusters.yaml --gains my_gains.yaml --out <folder>` | A fixed payload added to (or, with `remove: true`, taken off) a calibrated vehicle: predicts what changes (heel, trim, speeds, thrust to hold depth, response), says what position-hold gains and constant vertical force it needs, and writes the loaded vehicle's files for `arena`, `fleet` and the exports. Guide, proofs and limits: `calibration/PAYLOAD.md`. |
 | `python strathe.py fit-link --log messages.csv --out <folder>` | Calibrates the acoustic and/or optical link from your modems' message logs, for `fleet` / `train-fleet --link-calibration`. |
 | `python strathe.py ingest --spec my_vehicle.yaml --out <folder>` | Only converts your own logs into Strathe's layout. |
 | `python strathe.py report --result <output folder> --data <logs>` | Writes the plain-language report for an existing calibration. |
@@ -539,7 +540,7 @@ Start from a template in [`calibration/templates/`](calibration/templates/README
 | ROS bags | `ingest_rosbag_mavros.yaml` |
 | ArduSub / ArduPilot DataFlash logs (`.bin`) | `ingest_ardupilot_bin.yaml` |
 | MAVLink telemetry logs (`.tlog`) | `ingest_mavlink_tlog.yaml` |
-| PX4 (`.ulg`), MOOS-IvP (`.alog`), LCM logs | `ingest_px4_ulog.yaml`, `ingest_moos_alog.yaml`, `ingest_lcm.yaml` (`calibration/LOG_FORMATS.md`) |
+| PX4 (`.ulg`), MOOS-IvP (`.alog`), LCM and DDS (`.mcap`) logs | `ingest_px4_ulog.yaml`, `ingest_moos_alog.yaml`, `ingest_lcm.yaml`, `ingest_dds_mcap.yaml` (`calibration/LOG_FORMATS.md`) |
 
 **ArduPilot logs are read directly** (`ardupilot_reader.py`, using pymavlink):
 - DataFlash `.bin`/`.log` from the autopilot's SD card, and MAVLink `.tlog` from a ground station such as QGroundControl.
@@ -649,7 +650,8 @@ python strathe.py arena --params calibration_output_my_rov/calibrated_parameters
 - **Physics engine** for the tests: `--backend stand_in` (fast, default), `mujoco`, or `both`. With `both`, the report shows each engine and how closely they agree. Policies always train on the stand-in.
 - **Roll/pitch disturbance:** `--disturbance fitted` adds the random roll/pitch torques fitted to the real BlueROV2 logs (tether and waves). `--disturbance-scale 2` makes them twice as rough. Your own fit file also works.
 - **Clean or noisy:** `--mode noisy` adds realistic sensor noise (the controller sees what the vehicle's sensors report, and where it believes it is) and the fitted roll/pitch disturbance. `--compare-clean-training` also trains on a clean simulation and reports, paired, whether training with the noise paid off. `--noise tank|typical|my_noise.yaml` sets the sensors on their own.
-- **Buoyancy:** `--buoyancy -3` makes the vehicle 3 N heavier than calibrated (a payload); `--buoyancy -5 5` draws a value per episode.
+- **Payload:** `strathe payload` carries a fixed payload through the whole model and says what your controller needs (`calibration/PAYLOAD.md`).
+- **Buoyancy:** `--buoyancy -3` makes the vehicle 3 N heavier than calibrated, and changes nothing else; `--buoyancy -5 5` draws a value per episode.
 - A water current and thruster limits are optional, as in the fleet.
 - `--policy my_policy.zip` evaluates your own policy (PPO, SAC or TD3, read from the file) instead of training. A two-vehicle policy is refused with an explanation.
 - `report.md` is plain language. `results.json` and `episodes.csv` hold the
@@ -813,7 +815,7 @@ test suite (`calibration/tests/`, CI-verified on every pull request).
 - **`calibration/stall_watchdog.py`** — times every calibration evaluation on three clocks and dumps stack traces for a stalled one (`eval_timing.csv`, `stall_log.txt`).
 - **`calibration/verify_holoocean_frame_conventions.py`, `diagnose_rotational_weakness.py`** — the HoloOcean frame check (needs a HoloOcean machine), and a per-axis comparison of held-out results across calibrations.
 - **`calibration/mujoco_backend.py`** — the MuJoCo physics backend (used as an independent "truth" engine for fleet evaluation).
-- **`calibration/thruster_model.py`, `data_ingestion.py`, `rosbag_reader.py`, `calibration_report.py`, `templates/`** — PWM → force for any thruster layout (and thruster limits for the simulators), lab log ingestion from CSV, ROS bags, ArduPilot, PX4, MOOS-IvP and LCM logs (`ulog_reader.py`, `moos_reader.py`, `lcm_reader.py`), plain-language calibration reports, and ready-to-edit ingestion specs (see "Bring your own vehicle's logs").
+- **`calibration/thruster_model.py`, `data_ingestion.py`, `rosbag_reader.py`, `calibration_report.py`, `templates/`** — PWM → force for any thruster layout (and thruster limits for the simulators), lab log ingestion from CSV, ROS bags, ArduPilot, PX4, MOOS-IvP and LCM logs and DDS recordings (`ulog_reader.py`, `moos_reader.py`, `lcm_reader.py`, `dds_reader.py`), plain-language calibration reports, and ready-to-edit ingestion specs (see "Bring your own vehicle's logs").
 - **`calibration/run_arena_experiment.py`** — the single-vehicle experiment on a lab's own calibrated vehicle, on the stand-in or MuJoCo, with optional disturbance, current and thruster limits (`strathe arena`).
 - **`calibration/ardupilot_reader.py`** — reads ArduPilot DataFlash `.bin` and MAVLink `.tlog` logs for ingestion.
 - **`calibration/estimate_current.py`** — estimates each open-water recording's water current from the logs (`strathe estimate-current`, `calibrate --estimate-current`).

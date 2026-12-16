@@ -116,6 +116,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from fin_force import Actuators, actuator_wrench, prepare
+from loaded_terms import loaded_wrench
 
 NO_CONTROLS = ("this vehicle has fins or other actuators, but this replay wasn't given their logged controls: "
                "its forces can't be worked out without them")
@@ -312,6 +313,7 @@ class VehicleConstants:
     # vehicle (triage 28 Nov: Strathe's own model, clean logs, 1.46e-4 at the truth vs 9.0e-5 at a fit 4% off its fin
     # lift; linear 4.8e-8 at the truth).
     attitude_hold: str = "sample"
+    loaded: Optional[object] = None   # loaded_terms.LoadedTerms: what a payload adds (`strathe payload`); None: no payload
 
     def validate(self) -> None:
         if self.mass_kg <= 0:
@@ -717,6 +719,9 @@ def compute_acceleration(
     if vehicle.actuators is not None:
         damping_force = damping_force + _actuator_force(params, vehicle, v, controls, math.sin(roll), math.cos(roll),
                                                         math.sin(pitch), math.cos(pitch))
+    if vehicle.loaded is not None:
+        damping_force = damping_force + _loaded_force(params, vehicle, v, linear_damping, quad_damping, (
+            math.sin(pitch), -math.cos(pitch) * math.sin(roll), -math.cos(pitch) * math.cos(roll)))
     g_eta = _restoring_forces(roll, pitch, vehicle.mass_kg, params.net_buoyancy_z, params.cg_cb_offset_z,
                               cg_cb_offset_x=params.cg_cb_offset_x, restoring=getattr(vehicle, "restoring", "simplified"))
     coriolis_force = _coriolis_centripetal_force(M, v)
@@ -766,6 +771,12 @@ def _restoring_forces_from_rotation_matrix(R, mass_kg, net_buoyancy_z, cg_cb_off
     return np.array([Fx, Fy, Fz, Tx, Ty, Tz])
 
 
+def _loaded_force(params, vehicle, v, lin, quad, up) -> np.ndarray:
+    """What a payload adds (loaded_terms.py)."""
+    W = righting_weight(vehicle.mass_kg, params.net_buoyancy_z, vehicle.restoring)
+    return np.array(loaded_wrench(vehicle.loaded, lin, quad, W, v, up))
+
+
 def compute_acceleration_from_rotation_matrix(
     params,
     vehicle,
@@ -801,6 +812,9 @@ def compute_acceleration_from_rotation_matrix(
         damping_force = damping_force + lift
     if vehicle.actuators is not None:  # world-down in body axes gives what the restoring terms use, with cos(pitch) = 1
         damping_force = damping_force + _actuator_force(params, vehicle, v, controls, R[2, 1], R[2, 2], -R[2, 0], 1.0)
+    if vehicle.loaded is not None:
+        damping_force = damping_force + _loaded_force(params, vehicle, v, linear_damping, quad_damping,
+                                                      (-R[2, 0], -R[2, 1], -R[2, 2]))
     g_eta = _restoring_forces_from_rotation_matrix(R, vehicle.mass_kg, params.net_buoyancy_z, params.cg_cb_offset_z,
                                                    cg_cb_offset_x=params.cg_cb_offset_x,
                                                    restoring=getattr(vehicle, "restoring", "simplified"))

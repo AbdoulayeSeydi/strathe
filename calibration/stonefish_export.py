@@ -287,6 +287,20 @@ def carry_fins(e: Export, params, act, scenario) -> None:
     e.notes += fin_notes(params, "Stonefish's Rudder")
 
 
+def not_carried(loaded: Optional[dict]) -> str:
+    """What an exported model leaves out of a payload's `loaded:` block (loaded_terms.py), in words; "" for nothing."""
+    if not loaded:
+        return ""
+    out = []
+    if loaded.get("cg_cb_offset_y"):
+        out.append(f"the heel from its sideways centre of gravity ({1000 * loaded['cg_cb_offset_y']:+.1f} mm)")
+    if any(loaded.get("hull_at_m") or ()):
+        out.append("the pitching and yawing from the hull's drag now acting off the centre of gravity")
+    if loaded.get("drag"):
+        out.append("the payload's own drag")
+    return ", ".join(out)
+
+
 def load_calibration(path: str, mass: Optional[float] = None) -> tuple:
     """(CalibrationParameters, mass in kg, the yaml's path) from a calibration's output folder or its
     calibrated_parameters.yaml."""
@@ -296,6 +310,11 @@ def load_calibration(path: str, mass: Optional[float] = None) -> tuple:
         raise StonefishFitError(f"no calibrated_parameters.yaml at {path}: give your calibration's output folder")
     doc = yaml.safe_load(open(pfile, encoding="utf-8"))
     mass = mass or doc.get("vehicle_mass_kg")
+    lost = not_carried((doc.get("payload_applied") or {}).get("loaded"))
+    if lost:
+        print(f"⚠️  This calibration carries a payload, and another simulator's model can't hold all of it. Left out: {lost}. "
+              f"Its mass, buoyancy, inertia and fore-aft and vertical balance are exported. Use Strathe's own engines "
+              f"(arena, fleet) for the rest.", flush=True)
     if not mass:
         raise StonefishFitError("this calibration doesn't record the vehicle's mass (it's older than #74): give --mass, "
                                 "the mass in your vehicle_spec.yaml")

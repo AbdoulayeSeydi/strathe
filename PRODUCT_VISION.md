@@ -204,10 +204,10 @@ result than "still investigating" — see Part 3, item 29.
 > | 23. Disturbances / clean vs noisy modes | **Done (#58):** `--mode clean\|noisy` (and `both`, which runs every fleet condition both ways, paired) in both simulators, training, the CLI and the web page. `noisy` = sensor noise (DVL, gyro, attitude, compass, depth, and a dead-reckoned position that drifts) + the fitted roll/pitch disturbance (#51). Presets: `tank` (measured from the reference logs), `open_water` (measured on a BlueROV2 at a fish farm, SINTEF's SOLAQUA data, #60; biases assumed) and `typical` (stated assumptions); `strathe fit-noise` measures a lab's own. Clean results are bit-identical. Finding (#60, correcting #58): sensor noise costs formation-holding about 10 points, and almost all of it is each vehicle's starting position fix (`--start-fix-error`), not the sensors. Not modelled: correlated sensor errors, a navigation filter. |
 > | 21. Training algorithms beyond PPO | **Done (#58):** PPO, SAC and TD3 for one vehicle (#37) and for the fleet, recognised from the policy file, compared in the fleet report by label. SAC ties PPO and TD3 is +4 points on the fleet task (17,600 paired episodes, criteria fixed in advance); TD3 loses the most under realistic sensors. |
 > | Optical / hybrid comm links | **Done, uncalibrated (#59):** `--link acoustic\|optical\|hybrid` in the fleet simulation, training, the CLI and the web page. Optical delivery follows received light power for clear/coastal/harbour/custom water and a pointing gain for omni or cone terminals (half-angles). Hybrid runs `optical_first` (skip acoustic while optical is up) or `redundant`. Acoustic runs are bit-identical. Finding: with omni terminals the shipped policies reach 100% in every loss condition (+33 points at L3a @ 3 s). With 30° cones they lose the link as they roll, and fore/aft cones raise collisions. Needs a lab's link logs to calibrate. |
-> | 8. Payload (buoyancy only) | **Started (#58):** `--buoyancy` changes the net buoyancy in every engine, fixed or drawn per episode. Mass, CG and CB changes are not propagated. |
+> | 8. Payload | **Done in simulation (#103):** `strathe payload` carries a fixed payload through mass, buoyancy, CG, CB, inertia, drag and added mass together, predicts what changes and retunes position-hold gains (calibration/PAYLOAD.md). `--buoyancy` still changes net buoyancy alone (#58). Not checked on a real vehicle with and without a payload; a payload that moves isn't modelled. |
 > | Water current (open water) | **Done, off by default (#55):** speed and direction (fixed or drawn per episode), vertical flow, slow fluctuation, and whether teammate models know it. Works in both engines, the fleet, the single-vehicle env, the CLI, the web page and training. Calibration accepts a known current, or estimates each recording's constant current from the logs (#57: `--estimate-current`, with checks for currents that changed). Not built: a current that changes within a recording, or varies across space. |
 > | 6. Vehicle-class bound templates | **Done (#95):** `describe-vehicle` writes a whole description, each range with its reason, from a tape measure and a scale (a frame, or a torpedo from its diameter) or from a Gazebo, URDF, MuJoCo or HoloOcean model; `--steering fin` adds the fins (calibration/DESCRIBE_VEHICLE.md). Generated descriptions are scored against hand-written ones on the same real logs (STRESS_TEST_93_95.md). |
-> | 11. More log formats | **Done (#94):** PX4 `.ulg`, MOOS-IvP `.alog` and LCM logs read directly, with no converter; a damaged or cut-off log keeps what can be read and says what was skipped (calibration/LOG_FORMATS.md). |
+> | 11. More log formats | **Done (#94):** PX4 `.ulg`, MOOS-IvP `.alog` and LCM logs read directly, with no converter; a damaged or cut-off log keeps what can be read and says what was skipped (calibration/LOG_FORMATS.md). DDS recordings (`.mcap`) too (#102): reading only, no live connection. |
 > | One field day | **Done (#93):** calibration from a single field day. Recordings within the day, or the last part of one long recording, are held out, and the report says that check is easier than a new day (calibration/ONE_SESSION.md). |
 > | 10. Sensor suite | **Done (#96):** see item 10. Four real vehicles were calibrated with their velocity hidden: the reference tank's BlueROV2, DFKI's, URI's ALPHA RISE and KTH's Marinarium BlueROV2 (PX4, ROS 2 bags; calibration/examples/marinarium/). |
 > | 2, 7. Fin-steered vehicles, off-diagonal added mass | **Done (#97):** see items 2 and 7. All 15 off-diagonal entries of the mass matrix, fitted or held (calibration/DESCRIBE_VEHICLE.md). |
@@ -262,9 +262,9 @@ just what's missing but why it matters.
    (calibration/DESCRIBE_VEHICLE.md).
 7. **Off-diagonal added-mass generalization** — done (#97): all 15 entries of
    the mass matrix, one builder, any vehicle can list the ones it needs.
-8. **Payload modeling** — payload changes mass, buoyancy, CG, and CB
-   simultaneously; nothing propagates a payload change through all four
-   together yet.
+8. **Payload modeling** — done in simulation for a fixed payload (#103):
+   mass, buoyancy, CG and CB together, with inertia, drag and added mass.
+   Left: a check on a real vehicle, and a payload that moves.
 9. **Multi-agent / multi-vehicle scenarios** — no vehicle-to-vehicle
    interaction, formation control, or multi-vehicle docking; single-
    instance only.
@@ -292,7 +292,7 @@ just what's missing but why it matters.
     project's own dataset already had) rather than silently miscalibrate
     against unfamiliar customer data — realistically 4-8 weeks for
     something genuinely trustworthy, not 1-2.
-    **Done (#56, #57, #94):** CSV, ROS bags, ArduPilot (#57), PX4, MOOS-IvP and LCM logs read directly, with guards
+    **Done (#56, #57, #94, #102):** CSV, ROS bags, ArduPilot (#57), PX4, MOOS-IvP and LCM logs and DDS recordings read directly, with guards
     against unit, frame and time errors (calibration/LOG_FORMATS.md).
 12. **Raw-PWM-only datasets** — ties directly to item 3; if a customer's
     logs don't already have pre-computed forces, the pipeline currently

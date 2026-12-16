@@ -42,6 +42,7 @@ from arena_core import ArenaState
 from dynamics_model import (CalibrationParameters, NO_CONTROLS, VehicleConstants, SimulationConfig,
                             _mass_and_damping_arrays)
 from fin_force import actuator_wrench, prepare
+from loaded_terms import loaded_wrench
 
 GRAVITY = 9.81  # matches dynamics_model._restoring_forces' default g
 
@@ -68,6 +69,7 @@ class FastDynamics:
         self._xg = params.cg_cb_offset_x  # hull terms (#71); all 0 for vehicles without them
         self._lift = (params.Zuw, params.Muw, params.Muq) if (params.Zuw or params.Muw or params.Muq) else None
         self._act = vehicle.actuators  # fins and a propeller (fin_force.py, #97); None for most vehicles
+        self._loaded = vehicle.loaded  # what a payload adds (loaded_terms.py); None without one
         self._params = params
         self._fins = prepare(self._act, params) if self._act is not None else ()
 
@@ -135,6 +137,9 @@ class FastDynamics:
             if ctl is None:
                 raise ValueError(NO_CONTROLS)
             f = actuator_wrench(self._act, self._fins, self._params, v, ctl, sr, cr, sp, cp)
+            rhs = [rhs[i] + f[i] for i in range(6)]
+        if self._loaded is not None:
+            f = loaded_wrench(self._loaded, lin, quad, W, v, (sp, -cp * sr, -cp * cr))
             rhs = [rhs[i] + f[i] for i in range(6)]
         return [Minv[i][0] * rhs[0] + Minv[i][1] * rhs[1] + Minv[i][2] * rhs[2]
                 + Minv[i][3] * rhs[3] + Minv[i][4] * rhs[4] + Minv[i][5] * rhs[5]

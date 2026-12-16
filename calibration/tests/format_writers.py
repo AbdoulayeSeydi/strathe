@@ -1,6 +1,6 @@
 """
-tests/format_writers.py -- write recordings as PX4 (.ulg), MOOS-IvP (.alog) and LCM logs, for the readers' tests and
-the round-trip proof (PROJECT_STATUS.md #94; stress/run_94.py). Test-only: Strathe reads these formats, it never
+tests/format_writers.py -- write recordings as PX4 (.ulg), MOOS-IvP (.alog), LCM and DDS (.mcap) logs, for the readers' tests and
+the round-trip proof (PROJECT_STATUS.md #94, #102; stress/run_94.py). Test-only: Strathe reads these formats, it never
 writes them.
 
 The ULog writer follows PX4's published file format (docs.px4.io, "ULog File Format") and doesn't use pyulog, so
@@ -177,4 +177,185 @@ def write_lcm(path: str, types_dir: str, topics: dict, with_utime: bool = True, 
     for ts, ch, data in sorted(events, key=lambda e: e[0]):
         log.write_event(ts, ch, data)
     log.close()
+    return files
+
+
+# --- DDS recordings (.mcap) ---------------------------------------------------------------------------------------------
+# Written from the specifications (mcap.dev/spec; OMG DDS-XTypes 1.3, 7.4), apart from dds_reader.py and dds_cdr.py,
+# so a mistake in the reader isn't repeated here. tests/test_dds_reader.py also checks the reader on files and bytes
+# made by rosbags, which is neither.
+DDS_STYLES = ("xcdr1", "xcdr1_mutable", "xcdr2_final", "xcdr2_appendable", "xcdr2_mutable", "xcdr1_big")
+_ENC = {"xcdr1": b"\0\1", "xcdr1_big": b"\0\0", "xcdr1_mutable": b"\0\3", "xcdr2_final": b"\0\7",
+        "xcdr2_appendable": b"\0\x09", "xcdr2_mutable": b"\0\x0b"}
+
+
+def dds_layout(fields: dict) -> list:
+    """{'q[0]'.., 'vx', 'pose.x'} -> [(name, 0 | array length | [leaves of a nested type])]."""
+    out = {}
+    for f in fields:
+        if "." in f:
+            sub, leaf = f.split(".", 1)
+            out.setdefault(sub, []).append(leaf)
+        elif "[" in f:
+            base, idx = f.rstrip("]").split("[")
+            out[base] = max(out.get(base, 0), int(idx) + 1)
+        else:
+            out[f] = 0
+    return list(out.items())
+
+
+def dds_idl(name: str, fields: dict, style: str) -> str:
+    """The type as OMG IDL. The 1-byte `valid` sits before the 8-byte numbers, so alignment matters."""
+    ext = {"xcdr1": "@final", "xcdr1_big": "@final", "xcdr2_final": "@final", "xcdr2_appendable": "@appendable"}.get(style, "@mutable")
+    subs, body = "", ""
+    for base, kind in dds_layout(fields):
+        if isinstance(kind, list):
+            subs += f"{ext}\nstruct {name}_{base} {{\n" + "".join(f"  double {x};\n" for x in kind) + "};\n"
+            body += f"  {name}_{base} {base};\n"
+        else:
+            body += f"  double {base}{f'[{kind}]' if kind else ''};\n"
+    return (f"module strathe_test {{\n{ext}\nstruct {name}_Stamp {{\n  long sec;\n  unsigned long nanosec;\n}};\n{subs}{ext}\n"
+            f"struct {name} {{\n  @key unsigned long unit;\n  {name}_Stamp stamp;\n  string note;\n  boolean valid;\n{body}}};\n}};\n")
+
+
+class _Cdr:
+    def __init__(self, style: str):
+        self.big, self.v2 = style.endswith("_big"), style.startswith("xcdr2")
+        self.kind = style.split("_")[1] if "_" in style else "final"
+        self.o = bytearray()
+        self.base = 0
+
+    def pad(self, n):
+        while (len(self.o) - self.base) % (min(n, 4) if self.v2 else n):
+            self.o.append(0)
+
+    def put(self, code, *v):
+        self.pad(struct.calcsize(code[-1]))
+        self.o += struct.pack((">" if self.big else "<") + code, *v)
+
+    def text(self, s):
+        self.put("I", len(s) + 1)
+        self.o += s.encode() + b"\0"
+
+    def members(self, parts):
+        """parts: [(size class, write)], the struct's members in order, laid out as its extensibility says."""
+        if self.kind == "mutable" and not self.v2:
+            for i, (_, write) in enumerate(parts):
+                self.pad(4)
+                self.put("HH", i, 0)
+                at, outer, self.base = len(self.o), self.base, len(self.o)
+                write()
+                self.pad(4)
+                self.base = outer
+                self.o[at - 2:at] = struct.pack("<H", len(self.o) - at)
+            self.pad(4)
+            self.put("HH", 0x3F02, 0)
+            return
+        if self.kind in ("appendable", "mutable") and self.v2:
+            self.put("I", 0)
+            at = len(self.o)
+            for i, (size, write) in enumerate(parts):
+                if self.kind == "mutable":
+                    self.pad(4)
+                    if size in (1, 2, 4, 8):
+                        self.put("I", {1: 0, 2: 1, 4: 2, 8: 3}[size] << 28 | i)
+                    else:
+                        self.put("II", 4 << 28 | i, 0)
+                        m = len(self.o)
+                        write()
+                        self.o[m - 4:m] = struct.pack("<I", len(self.o) - m)
+                        continue
+                write()
+            self.o[at - 4:at] = struct.pack("<I", len(self.o) - at)
+            return
+        for _, write in parts:
+            write()
+
+
+def whole_ns(t: float) -> int:
+    """Unix seconds -> whole nanoseconds. Not round(t * 1e9): a double that large only holds multiples of 256 ns."""
+    s = int(t // 1)
+    return s * 10 ** 9 + round((t - s) * 1e9)
+
+
+def dds_message(style: str, layout: list, row: dict, t: float, unit: int = 1) -> bytes:
+    c = _Cdr(style)
+    ns = whole_ns(float(t))
+    parts = [(4, lambda: c.put("I", unit)),
+             (0, lambda: c.members([(4, lambda: c.put("i", ns // 10 ** 9)), (4, lambda: c.put("I", ns % 10 ** 9))])),
+             (0, lambda: c.text("ok")), (1, lambda: c.put("B", 1))]
+    for base, kind in layout:
+        if isinstance(kind, list):
+            parts.append((0, lambda b=base, k=kind: c.members([(8, lambda x=x: c.put("d", row[f"{b}.{x}"])) for x in k])))
+        elif kind:
+            parts.append((0, lambda b=base, k=kind: c.put(f"{k}d", *(row[f"{b}[{i}]"] for i in range(k)))))
+        else:
+            parts.append((8, lambda b=base: c.put("d", row[b])))
+    c.members(parts)
+    return _ENC[style] + b"\0\0" + bytes(c.o)
+
+
+def _rec(op: int, data: bytes) -> bytes:
+    return bytes([op]) + struct.pack("<Q", len(data)) + data
+
+
+def _s(x) -> bytes:
+    x = x.encode() if isinstance(x, str) else x
+    return struct.pack("<I", len(x)) + x
+
+
+def write_mcap(path: str, channels: list, messages: list, compression: str = "zstd", chunk: int = 2000,
+               closed: bool = True) -> None:
+    """channels: [(topic, type name, schema encoding, schema text, message encoding)]; messages: [(channel number,
+    log ns, publish ns, bytes)] in log order."""
+    import zlib
+    out = bytearray(b"\x89MCAP0\r\n" + _rec(1, _s("") + _s("strathe test")))
+    head = b"".join(_rec(3, struct.pack("<H", i + 1) + _s(tname) + _s(enc) + _s(text)) +
+                    _rec(4, struct.pack("<HH", i, i + 1) + _s(topic) + _s(menc) + struct.pack("<I", 0))
+                    for i, (topic, tname, enc, text, menc) in enumerate(channels))
+    for k in range(0, max(1, len(messages)), chunk):
+        part = messages[k:k + chunk]
+        body = (head if not k else b"") + b"".join(
+            _rec(5, struct.pack("<HIQQ", ch, k + j, log, pub) + data) for j, (ch, log, pub, data) in enumerate(part))
+        if compression == "none":                      # no chunks at all: records straight in the file
+            out += body
+            continue
+        if compression == "zstd":
+            import zstandard
+            packed = zstandard.ZstdCompressor().compress(body)
+        elif compression == "lz4":
+            import lz4.frame
+            packed = lz4.frame.compress(body)
+        else:
+            packed = body
+        times = [m[1] for m in part] or [0]
+        out += _rec(6, struct.pack("<QQQI", min(times), max(times), len(body), zlib.crc32(body)) +
+                    _s("" if compression == "chunks" else compression) + struct.pack("<Q", len(packed)) + packed)
+    if closed:
+        out += _rec(0x0F, struct.pack("<I", 0)) + _rec(2, struct.pack("<QQI", 0, 0, 0)) + b"\x89MCAP0\r\n"
+    open(path, "wb").write(bytes(out))
+
+
+def write_dds(path: str, topics: dict, styles=DDS_STYLES, compression: str = "zstd", idl_dir: Optional[str] = None,
+              extra: Optional[dict] = None, receive_delay_s: float = 0.0) -> list:
+    """One DDS topic per Topic, each in the next of `styles`, its type in the log, or with idl_dir in .idl files there
+    instead (their paths are returned). extra: {topic: {unit number: Topic}}, more instances of a keyed topic."""
+    chans, msgs, files = [], [], []
+    for k, (name, tp) in enumerate(topics.items()):
+        style = styles[k % len(styles)]
+        tname = "".join(x for x in name if x.isalnum()) + "Msg"
+        text = dds_idl(tname, tp.fields, style)
+        if idl_dir is not None:
+            os.makedirs(idl_dir, exist_ok=True)
+            files.append(os.path.join(idl_dir, f"{tname}.idl"))
+            open(files[-1], "w").write(text)
+        chans.append((name, f"strathe_test::{tname}", "" if idl_dir is not None else "omgidl",
+                      "" if idl_dir is not None else text, "cdr"))
+        layout = dds_layout(tp.fields)
+        for unit, src in {1: tp, **(extra or {}).get(name, {})}.items():
+            for i, t in enumerate(src.times_s):
+                row = {f: float(v[i]) for f, v in src.fields.items()}
+                ns = whole_ns(float(t)) + whole_ns(receive_delay_s)
+                msgs.append((k, ns, ns, dds_message(style, layout, row, t, unit)))
+    write_mcap(path, chans, sorted(msgs, key=lambda m: m[1]), compression)
     return files

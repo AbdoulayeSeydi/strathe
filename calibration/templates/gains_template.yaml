@@ -1,0 +1,9 @@
+# Your position-hold gains, for `strathe payload --gains`: it shows what a payload does to them and retunes them.
+#   force or torque = kp * error + ki * integral(error) - kd * velocity      (body axes; N, N*m, m, rad)
+# These numbers are an example for an 11 kg BlueROV2 Heavy, not a recommendation. ArduSub's own gains aren't in these units: leave
+# --gains out and use the multipliers in payload_report.md. Guide: calibration/PAYLOAD.md
+gains:
+  x:   {kp: 100, ki: 2.5, kd: 65}
+  y:   {kp: 100, ki: 2.5, kd: 85}
+  z:   {kp: 135, ki: 3.5, kd: 105}
+  yaw: {kp: 25, ki: 0.6, kd: 21}

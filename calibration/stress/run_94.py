@@ -1,10 +1,14 @@
 """
-stress/run_94.py -- stress test of the PX4, MOOS-IvP and LCM readers (PROJECT_STATUS.md #94) on the real datasets.
+stress/run_94.py -- stress test of the PX4, MOOS-IvP and LCM readers (PROJECT_STATUS.md #94) and the DDS reader (#102)
+on the real datasets.
 
     python stress/run_94.py fast         # round trips, every variant, pairs, field kinds, damage, size (tens of minutes)
     python stress/run_94.py mutants      # each deliberate fault must be caught
     python stress/run_94.py e2e [ROW]    # calibrations on each format against the CSV route (hours)
+    python stress/run_94.py vehicles     # DDS: every real and simulated vehicle we have recordings of (#102), or the ones named
+    python stress/run_94.py peers        # DDS: messages made by CycloneDDS and eProsima, and a live DDS network (#102)
     python stress/run_94.py list
+    STRATHE_FORMATS=dds python stress/run_94.py fast     # one format's rows only (comma-separated)
 
 The proof is a round trip on real recordings: each one (oceansystemslab's BlueROV2 Heavy: its logged forces and its
 real ESC PWM; URI's ALPHA RISE) is written as a lab's log in each format (tests/format_writers.py: topics at their
@@ -36,10 +40,16 @@ from common import PY, record, strathe  # noqa: E402
 
 import data_ingestion as di  # noqa: E402
 import thruster_model as tm  # noqa: E402
-from format_writers import Topic, write_alog, write_lcm, write_ulog  # noqa: E402
+from format_writers import DDS_STYLES, Topic, write_alog, write_dds, write_lcm, write_mcap, write_ulog  # noqa: E402
 
 F = "94"
-FORMATS = ("px4", "moos", "lcm")
+ALL_FORMATS = ("px4", "moos", "lcm", "dds")
+_ASKED = [f.strip() for f in os.environ.get("STRATHE_FORMATS", ",".join(ALL_FORMATS)).split(",")]
+if not set(_ASKED) <= set(ALL_FORMATS):      # a typo would test nothing and fail nothing
+    raise SystemExit(f"STRATHE_FORMATS: {', '.join(_ASKED)}: use any of {', '.join(ALL_FORMATS)}")
+FORMATS = tuple(f for f in ALL_FORMATS if f in _ASKED)
+PATTERN = {"px4": "*.ulg", "moos": "*.alog", "lcm": "lcmlog-*", "dds": "*.mcap"}
+TYPED = ("lcm", "dds")                      # a choice of stamp, and type files
 DATA = os.path.expanduser("~/strathe_formats_data")
 BLUEROV = os.path.expanduser("~/marine_sim_mvp/data/raw/Bluerov2_trajectory_dataset/dataset")
 URI = os.path.expanduser("~/strathe_uri_lab_v2/runs/ingest_I0")
@@ -78,10 +88,22 @@ class Rec:
             Rotation.from_quat(self.q).apply(self.B[:, :3]) * 0.1, axis=0)
 
 
-def recordings(which: str = "all") -> list:
+class NotHere(Exception):
+    """The recordings a step needs aren't on this machine, or not all of them (an unplugged drive). Nothing is recorded:
+    it's neither a pass nor a failure, and a pass on fewer recordings would look like the whole set's."""
+
+
+def recording_files(folder: str, expected: int) -> list:
     import data_split as ds
-    blue = ds.discover_csv_files(BLUEROV)[0]
-    uri = ds.discover_csv_files(URI)[0]
+    files = ds.discover_csv_files(folder)[0] if os.path.isdir(folder) else []
+    if len(files) != expected:
+        raise NotHere(f"{folder}: {len(files)} recordings, expected {expected}. Is the drive plugged in?")
+    return files
+
+
+def recordings(which: str = "all") -> list:
+    blue = recording_files(BLUEROV, 39)
+    uri = recording_files(URI, 2)
     if which == "sample":   # one recording per BlueROV2 day, and URI's bay
         blue = [next(f for f in blue if d in f) for d in ("12-01-2024", "14-02-2024", "16-02-2024", "19-02-2024")]
         uri = uri[:1]
@@ -357,6 +379,12 @@ LCM_FIELD = {"qx": "q[0]", "qy": "q[1]", "qz": "q[2]", "qw": "q[3]", "p": "rate[
              "dv": "bl[1]", "dw": "bl[2]", "surf": "underwater"}
 
 
+# DDS: long names with :: and a / as UMAA and ROS 2 have them; fields as LCM's
+DDS_TOPIC = {"att": "UMAA::EO::OrientationStatus::OrientationReportType", "gyro": "rt/imu/rates", "vel": "Dvl",
+             "act": "ThrusterCmd", "batt": "Battery", "pos": "Pose", "usbl": "Usbl", "gps": "Gps", "depth": "Depth",
+             "press": "Pressure", "acc": "rt/imu/accel", "dvlg": "Dvl.BottomLock", "flag": "Status"}
+
+
 def ref_of(fmt: str, c: str, kind=None) -> str:
     g = TOPIC_OF[c]
     if fmt == "px4":
@@ -368,6 +396,8 @@ def ref_of(fmt: str, c: str, kind=None) -> str:
         return MOOS_VAR[c] + ("@pDVL" if kind == "source" and g == "vel" else "")
     if kind == "nested" and g == "att":
         return f"NAV.orientation.{c[1]}"
+    if fmt == "dds":
+        return f"{DDS_TOPIC[g]}{'[unit=1]' if kind == 'keyed' and g in ('vel', 'act') else ''}.{LCM_FIELD.get(c, c)}"
     return f"{LCM_CH[g]}.{LCM_FIELD.get(c, c)}"
 
 
@@ -408,11 +438,22 @@ def write_format(fmt: str, r: Rec, vals: dict, folder: str, v: dict, kind=None) 
         return p
     topics = {}
     for g, (tt, cols) in tops.items():
-        ch = LCM_CH[g]
+        ch = (DDS_TOPIC if fmt == "dds" else LCM_CH)[g]
         if kind == "nested" and g == "att":
             topics["NAV"] = Topic(tt, {f"orientation.{c[1]}": x for c, x in cols.items()})
         else:
             topics[ch] = Topic(tt, {LCM_FIELD.get(c, c): x for c, x in cols.items()})
+    if fmt == "dds":   # each topic in its own CDR encoding; own_idl: the types in .idl files, not in the log
+        extra = {}
+        if kind == "keyed":   # a second DVL and a second set of thrusters on the same topics, with other numbers
+            for g in ("vel", "act"):
+                tt, cols = tops[g]
+                extra[DDS_TOPIC[g]] = {2: Topic(tt + 0.01, {LCM_FIELD.get(c, c): x * 0 + 9.0 for c, x in cols.items()})}
+        p = os.path.join(folder, f"{stem}.mcap")
+        k = sum(map(ord, stem)) % len(DDS_STYLES)          # so every topic meets every encoding over the recordings
+        write_dds(p, topics, styles=DDS_STYLES[k:] + DDS_STYLES[:k], compression=("zstd", "lz4", "none")[k % 3],
+                  idl_dir=os.path.join(folder, "types") if kind == "own_idl" else None, extra=extra)
+        return p
     p = os.path.join(folder, f"lcmlog-{stem}.00")
     write_lcm(p, os.path.join(folder, "types"), topics, with_utime=True, receive_delay_s=0.0)
     return p
@@ -439,6 +480,8 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
         s["resample_hz"] = v["resample"]
         if fmt == "lcm":
             s["source"]["lcm_types"] = [os.path.join(folder, "types", "*.lcm")]
+        if fmt == "dds" and kind == "own_idl":
+            s["source"]["dds_types"] = [os.path.join(folder, "types", "*.idl")]
     s["session_date"] = ({"from": "recording"} if v["date"] == "recording" else
                          {"from": "constant", "value": "2024-02-16"} if v["date"] == "constant" else
                          {"from": "filename", "pattern": r"(\d{4}-\d{2}-\d{2})", "format": "%Y-%m-%d"})
@@ -515,7 +558,7 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
             s["min_segment_s"] = 30.0
     if v["checks"] != "none":
         s["skip_checks"] = ["force_direction" if v["checks"] == "skip_force" else "orientation_vs_position"]
-    if v["stamp"] != "default" and fmt == "lcm":
+    if v["stamp"] != "default" and fmt in TYPED:
         s["source"]["stamp"] = v["stamp"]
     case = v.get("sensors", "none")
     if case != "none":
@@ -551,7 +594,7 @@ def round_trip(fmt: str, recs: list, v: dict, tag: str, kind=None) -> dict:
         vals = values(r, v)
         write_format(fmt, r, vals, fdir, v, kind)
         write_csv(r, vals, cdir)
-    pat = {"px4": "*.ulg", "moos": "*.alog", "lcm": "lcmlog-*"}[fmt]
+    pat = PATTERN[fmt]
     outs = {}
     t0 = time.time()
     for route, folder, glob_ in ((fmt, fdir, os.path.join(fdir, pat)), ("csv", cdir, os.path.join(cdir, "*.csv"))):
@@ -569,11 +612,20 @@ def round_trip(fmt: str, recs: list, v: dict, tag: str, kind=None) -> dict:
                                                         "warnings_fmt": list(dict.fromkeys(warned))[:8]}
 
 
+def _largest(a, b) -> float:
+    """The largest difference. A number against a NaN is infinitely different: max(0.0, nan) is 0.0, which would pass."""
+    differ = ~((a == b) | (np.isnan(a) & np.isnan(b)))
+    d = np.abs(a[differ] - b[differ])
+    return 0.0 if not d.size else float("inf") if not np.isfinite(d).all() else float(d.max())
+
+
 def compare(a: str, b: str, v: dict) -> dict:
     fa = sorted(f for f in os.listdir(a) if f.endswith(".csv"))
     fb = sorted(f for f in os.listdir(b) if f.endswith(".csv"))
     if fa != fb:
         return {"same_files": False, "fmt_files": fa[:5], "csv_files": fb[:5]}
+    if not fa:
+        return {"error": "neither route wrote a recording"}
     worst, rows = {}, 0
     for f in fa:
         x, y = pd.read_csv(os.path.join(a, f)), pd.read_csv(os.path.join(b, f))
@@ -589,13 +641,11 @@ def compare(a: str, b: str, v: dict) -> dict:
             a_, b_ = x[c].to_numpy(dtype=float)[:n], y[c].to_numpy(dtype=float)[:n]
             if not np.array_equal(np.isnan(a_), np.isnan(b_)):   # a reading on one route and none on the other
                 return {"same_files": True, "readings_differ": [f, c, int(np.isnan(a_).sum()), int(np.isnan(b_).sum())]}
-            ok = ~np.isnan(a_)
-            d = float(np.max(np.abs(a_[ok] - b_[ok]))) if ok.any() else 0.0
-            worst[c] = max(worst.get(c, 0.0), d)
+            worst[c] = max(worst.get(c, 0.0), _largest(a_, b_))
         # orientation: q and -q are the same rotation (the model uses it sign-free), so compare the rotations
         qa, qb = x[["qx", "qy", "qz", "qw"]].to_numpy()[:n], y[["qx", "qy", "qz", "qw"]].to_numpy()[:n]
-        worst["orientation"] = max(worst.get("orientation", 0.0),
-                                   float(np.max(np.minimum(np.abs(qa - qb).max(1), np.abs(qa + qb).max(1)))))
+        sign = np.where((qa * qb).sum(1) < 0, -1.0, 1.0)[:, None]
+        worst["orientation"] = max(worst.get("orientation", 0.0), _largest(qa, sign * qb))
     return {"same_files": True, "recordings": len(fa), "rows": rows, "max_abs_diff": max(worst.values()),
             "worst_column": max(worst, key=worst.get)}
 
@@ -647,7 +697,7 @@ def v_one_at_a_time() -> None:
     for fmt in FORMATS:
         for var, opts in OPTIONS.items():
             for o in opts:
-                if o == BASE[var] and var != "actuation" or var == "stamp" and fmt != "lcm":
+                if o == BASE[var] and var != "actuation" or var == "stamp" and fmt not in TYPED:
                     continue
                 v = {**BASE, var: o}
                 recs = recordings("pwm" if str(v["actuation"]).startswith(("pwm", "norm")) else "sample")
@@ -692,8 +742,11 @@ def p_pairwise() -> None:
 def k_field_kinds() -> None:
     recs = recordings("sample")[:1]
     cases = [("px4", "multi_instance", {**BASE, "actuation": "pwm_preset"}),
-             ("moos", "keyvalue", BASE), ("moos", "source", BASE), ("lcm", "nested", BASE)]
+             ("moos", "keyvalue", BASE), ("moos", "source", BASE), ("lcm", "nested", BASE),
+             ("dds", "nested", BASE), ("dds", "keyed", {**BASE, "actuation": "pwm_preset"}), ("dds", "own_idl", BASE)]
     for fmt, kind, v in cases:
+        if fmt not in FORMATS:
+            continue
         rr = recordings("pwm")[:1] if v["actuation"] != "forces" else recs
         res = round_trip(fmt, rr, v, f"K-{fmt}-{kind}", kind)
         record(F, f"K-{fmt}-{kind}", "field kind", kind, f"{fmt}: {kind} fields", "bluerov", res,
@@ -732,12 +785,12 @@ def d_damage() -> None:
         for label, data in cases.items():
             q = p.replace(os.path.basename(p), f"dmg_{label}_{os.path.basename(p)}")
             open(q, "wb").write(data)
-            res = _damage_check(fmt, spec, q, folder, clean, label)
+            res = _damage_check(fmt, spec, q, folder, clean, label, p)
             record(F, f"D-{fmt}-{label}", "damage", label, f"{fmt}: {label.replace('_', ' ')}", r.name, res,
                    "a counted warning and correct values where the log is intact, or a plain refusal", res["ok"])
             os.remove(q)
         for label in ("gap", "nan", "out_of_order", "duplicates", "missing_variable", "string_value", "wrong_types"):
-            if label == "string_value" and fmt != "moos" or label == "wrong_types" and fmt != "lcm":
+            if label == "string_value" and fmt != "moos" or label == "wrong_types" and fmt not in TYPED:
                 continue
             res = _structural(fmt, label, r, vals, folder, spec, clean)
             record(F, f"D-{fmt}-{label}", "damage", label, f"{fmt}: {label.replace('_', ' ')}", r.name, res,
@@ -788,7 +841,15 @@ def _glob(p):
     return glob.glob(p)
 
 
-def _damage_check(fmt, spec, q, folder, clean, label) -> dict:
+def _lost_span(good: str, damaged: str) -> tuple:
+    """((first, last) time of the messages the damaged recording no longer has, or None, the good one's start, its end)."""
+    import dds_reader
+    times = [{m[0] / 10 ** 9 for ms in dds_reader._read_mcap(f, lambda t: True)[2].values() for m in ms} for f in (good, damaged)]
+    gone = times[0] - times[1]
+    return (min(gone), max(gone)) if gone else None, min(times[0]), max(times[0])
+
+
+def _damage_check(fmt, spec, q, folder, clean, label, clean_log=None) -> dict:
     s = {**spec, "source": {**spec["source"], "files": q}}
     out = os.path.join(folder, f"out_{label}")
     shutil.rmtree(out, ignore_errors=True)
@@ -803,10 +864,24 @@ def _damage_check(fmt, spec, q, folder, clean, label) -> dict:
     got = pd.read_csv(_glob(os.path.join(out, "*.csv"))[0])
     if clean is None:   # random damage: reading it without a crash is the check
         return {"ok": True, "rows": len(got)}
+    warned = summ.get("warnings", []) + [w for f in summ.get("files", []) for w in f.get("warnings", [])]
+    if fmt == "dds" and label == "corrupt_middle":
+        # a damaged block takes all its messages with it, so the first half isn't all there: instead every row outside
+        # the lost block, before it and after it, must be right, and no more than that one block may be lost
+        lost, first, last = _lost_span(clean_log, q)
+        t = first + np.arange(len(clean)) / 10.0
+        kept = (t < lost[0] - 0.1) | (t > lost[1] + 0.1) if lost else np.ones(len(clean), bool)
+        same = len(got) == len(clean)
+        worst = float(np.max(np.abs(got[di.CANONICAL_COLUMNS].to_numpy()[kept] -
+                                    clean[di.CANONICAL_COLUMNS].to_numpy()[kept]))) if same else None
+        share = (lost[1] - lost[0]) / (last - first) if lost else 0.0
+        said = any("damaged block" in w for w in warned) and any("gap(s)" in w for w in warned)
+        return {"ok": same and worst < TOL and bool(lost) and share < 0.1 and said, "rows": len(got),
+                "clean_rows": len(clean), "rows_outside_the_lost_block": int(kept.sum()), "max_abs_diff_outside": worst,
+                "lost_s": round(lost[1] - lost[0], 1) if lost else 0, "warnings": warned[:8]}
     n = min(len(got), len(clean))
     head = float(np.max(np.abs(got[di.CANONICAL_COLUMNS].to_numpy()[: n // 2] -
                                clean[di.CANONICAL_COLUMNS].to_numpy()[: n // 2])))
-    warned = summ.get("warnings", []) + [w for f in summ.get("files", []) for w in f.get("warnings", [])]
     return {"ok": head < TOL and (bool(warned) or len(got) == len(clean)), "rows": len(got), "clean_rows": len(clean),
             "max_abs_diff_first_half": head, "warnings": warned[:3]}
 
@@ -843,11 +918,16 @@ def _structural(fmt, label, r, vals, folder, spec, clean) -> dict:
     elif label == "missing_variable":
         p = _write_tops(fmt, r, topics_of(r, v), sub)
         s["body_velocity"]["columns"]["u"] = {"px4": "dvl_velocity.vnope", "moos": "DVL_NOPE",
-                                              "lcm": "DVL.nope[0]"}[fmt]
+                                              "lcm": "DVL.nope[0]", "dds": "Dvl.nope[0]"}[fmt]
     elif label == "string_value":   # MOOS: a string posted under a numeric variable
         p = _write_tops(fmt, r, topics_of(r, v), sub)
         with open(p, "a") as f:
             f.write(f"{r.t[200] - (r.t[0] - 2.0):.6f}   DVL_U   pDVL   no_lock\n")
+    elif fmt == "dds":   # your own .idl files, which take the place of the recording's types, and don't match it
+        p = _write_tops(fmt, r, topics_of(r, v), sub)
+        with open(os.path.join(sub, "dvl.idl"), "w") as f:
+            f.write("module strathe_test { @final struct DvlMsg { @key unsigned long unit; float vel[3]; }; };\n")
+        s["source"]["dds_types"] = [os.path.join(sub, "*.idl")]
     else:   # LCM: type files that don't match the log
         p = _write_tops(fmt, r, topics_of(r, v), sub)
         tdir = os.path.join(sub, "types")
@@ -937,7 +1017,7 @@ def e_entry_points() -> None:
     for fmt in FORMATS:
         r, vals, p, spec, folder = _one_log(fmt)
         spec["source"]["files"] = os.path.join(folder, "*" + os.path.splitext(p)[1]) if fmt != "lcm" else \
-            os.path.join(folder, "lcmlog-*")
+            os.path.join(folder, PATTERN[fmt])
         sp = os.path.join(folder, "spec.yaml")
         yaml.safe_dump(spec, open(sp, "w"))
         rc, s1 = strathe(["ingest", "--spec", sp, "--out", os.path.join(folder, "cli_out")],
@@ -958,7 +1038,7 @@ def e_entry_points() -> None:
         shutil.rmtree(folder, ignore_errors=True)
         for rr in recs[:3]:
             write_format(fmt, rr, values(rr, BASE), folder, BASE)
-        pat = {"px4": "*.ulg", "moos": "*.alog", "lcm": "lcmlog-*"}[fmt]
+        pat = PATTERN[fmt]
         spec = spec_for(fmt, BASE, os.path.join(folder, pat), None, folder)
         sp = os.path.join(folder, "spec.yaml")
         yaml.safe_dump(spec, open(sp, "w"))
@@ -972,7 +1052,7 @@ def e_entry_points() -> None:
 
 def i_independent() -> None:
     """Independent decoders on the same files: pyulog's own CSV export, a plain-text read of the .alog, lcm's own
-    EventLog decode."""
+    EventLog decode, rosbags' CDR decoder for DDS."""
     r = recordings("sample")[0]
     for fmt in FORMATS:
         folder = tempfile.mkdtemp(prefix=f"i94_{fmt}_", dir=DATA)
@@ -1000,6 +1080,8 @@ def i_independent() -> None:
             d = float(np.max(np.abs(plain[:len(ours)] - ours)))
             record(F, f"I-{fmt}", "independent", "plain text", "moos: values against a plain-text read of the .alog",
                    r.name, {"max_abs_diff": d}, f"< {TOL:g}", d < TOL)
+        elif fmt == "dds":
+            _dds_against_rosbags(r, vals, folder)
         else:
             import lcm
             import lcm_reader
@@ -1019,6 +1101,37 @@ def i_independent() -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def _dds_against_rosbags(r: Rec, vals: dict, folder: str) -> None:
+    """The recording as a ROS 2 .mcap bag written by the rosbags library (its CDR encoder, its file writer), then the
+    lone .mcap read by dds_reader: the decoder and the file layout against an implementation that isn't ours. rosbags
+    has no XCDR2, so that encoding is checked against bytes worked out by hand (tests/test_dds_reader.py)."""
+    import dds_reader
+    from rosbags.rosbag2 import StoragePlugin, Writer
+    from rosbags.typesys import Stores, get_typestore
+    ts = get_typestore(Stores.ROS2_HUMBLE)
+    ty = lambda n: ts.types[n]   # noqa: E731
+    tt = r.t
+    bag = os.path.join(folder, "bag")
+    with Writer(bag, version=9, storage_plugin=StoragePlugin.MCAP) as w:
+        c = w.add_connection("/imu", "sensor_msgs/msg/Imu", typestore=ts)
+        for i, t in enumerate(tt):
+            ns = int(round(t * 1e9))
+            V3, cov = ty("geometry_msgs/msg/Vector3"), np.zeros(9)
+            m = ty("sensor_msgs/msg/Imu")(
+                ty("std_msgs/msg/Header")(ty("builtin_interfaces/msg/Time")(ns // 10 ** 9, ns % 10 ** 9), "base_link"),
+                ty("geometry_msgs/msg/Quaternion")(*(float(vals[f"q{k}"][i]) for k in "xyzw")), cov,
+                V3(*(float(vals[k][i]) for k in "pqr")), cov, V3(*(float(vals[k][i]) for k in "uvw")), cov)
+            w.write(c, ns, ts.serialize_cdr(m, "sensor_msgs/msg/Imu"))
+    cols = {f"/imu.angular_velocity.{a}": k for a, k in zip("xyz", "pqr")} | {
+        f"/imu.linear_acceleration.{a}": k for a, k in zip("xyz", "uvw")}
+    lone = os.path.join(folder, "lone.mcap")
+    shutil.copy(_glob(os.path.join(bag, "*.mcap"))[0], lone)
+    df, _ = dds_reader.read_log(lone, list(cols), 10)
+    d = max(float(np.max(np.abs(df[c].to_numpy() - vals[k][:len(df)]))) for c, k in cols.items())
+    record(F, "I-dds", "independent", "rosbags", "dds: a recording written by the rosbags library, read back", r.name,
+           {"rows": len(df), "max_abs_diff": d}, f"< {TOL:g}", d < TOL and len(df) == len(tt))
+
+
 def x_spec_rules() -> None:
     """The spec's rules for log formats: a time block, message_types or lcm_types where they don't belong, a missing
     resample_hz, lcm without lcm_types: each refused with a sentence."""
@@ -1031,7 +1144,9 @@ def x_spec_rules() -> None:
                  "no_resample": {},
                  "message_types": {"resample_hz": 10, "source": {"files": "x", "format": fmt, "message_types": ["a.msg"]}},
                  **({"stamp": {"resample_hz": 10, "source": {"files": "x", "format": fmt, "stamp": "receive"}}}
-                    if fmt != "lcm" else {}),
+                    if fmt not in TYPED else {}),
+                 **({"dds_types_elsewhere": {"resample_hz": 10, "source": {"files": "x", "format": fmt, **(
+                     {"lcm_types": ["t.lcm"]} if fmt == "lcm" else {}), "dds_types": ["t.idl"]}}} if fmt != "dds" else {}),
                  "lcm_types_elsewhere" if fmt != "lcm" else "lcm_without_types":
                      {"resample_hz": 10, "source": {"files": "x", "format": fmt,
                                                     **({"lcm_types": ["t.lcm"]} if fmt != "lcm" else {})}}}
@@ -1046,7 +1161,7 @@ def x_spec_rules() -> None:
                 ok, msg = False, "accepted"
             except Exception as e:
                 ok, msg = "Traceback" not in str(e), str(e).splitlines()[-1][:200] if str(e) else ""
-                ok = ok and any(w in str(e) for w in ("time", "resample_hz", "message_types", "lcm_types", "stamp"))
+                ok = ok and any(w in str(e) for w in ("time", "resample_hz", "message_types", "lcm_types", "dds_types", "stamp"))
             record(F, f"X-{fmt}-{label}", "spec rule", label, f"{fmt}: {label.replace('_', ' ')} refused", "-",
                    {"message": msg}, "a plain refusal naming the key", ok)
 
@@ -1092,23 +1207,596 @@ def c_check() -> None:
 
 def all_rows() -> set:
     """Every row id this harness writes (the coverage test checks the matrix against it)."""
-    rows = {f"R-{f}" for f in FORMATS} | {"C-check", "I-px4-real", "I-px4-real-ingest"}
-    for f in FORMATS:
+    rows = {f"R-{f}" for f in ALL_FORMATS} | {"C-check", "I-px4-real", "I-px4-real-ingest"}
+    for f in ALL_FORMATS:
         rows |= {f"V-{f}-{var}-{o}" for var, opts in OPTIONS.items() for o in opts
-                 if (o != BASE[var] or var == "actuation") and (var != "stamp" or f == "lcm")}
+                 if (o != BASE[var] or var == "actuation") and (var != "stamp" or f in TYPED)}
         rows |= {f"P-{f}-{i}" for i in range(len(pairwise_cases(PAIR_NAMES)))}
         rows |= {f"D-{f}-{d}" for d in ("truncated_50pct", "truncated_99pct", "corrupt_middle", "empty", "gap", "nan",
                                         "out_of_order", "duplicates", "missing_variable")}
         rows |= {f"S-{f}", f"I-{f}", f"EP-{f}-ingest", f"EP-{f}-web", f"EP-{f}-calibrate", f"DF-{f}"}
         rows |= {f"X-{f}-{x}" for x in ("time_block", "no_resample", "message_types",
-                                       *(("stamp", "lcm_types_elsewhere") if f != "lcm" else ("lcm_without_types",)))}
+                                       *(("stamp",) if f not in TYPED else ()),
+                                       "lcm_types_elsewhere" if f != "lcm" else "lcm_without_types",
+                                       *(("dds_types_elsewhere",) if f != "dds" else ()))}
         rows |= {f"E-bluerov-{f}", f"E-uri-{f}", f"X-{f}-max_thrust_by_voltage"}
         rows |= {f"X-{f}-tether_{k}" for k in TETHER_ROWS}
         rows |= {f"SN-{f}-{c}" for c in SENSOR_CASES}   # the sensor suite (#96)
     rows |= {"D-moos-string_value", "D-lcm-wrong_types", "K-px4-multi_instance", "K-moos-keyvalue", "K-moos-source",
-             "K-lcm-nested", "M-frame_sign_flipped", "M-PX4_time_unit_wrong_by_1000", "M-array_index_dropped",
-             "I-lcm-logger", *(f"E-mujoco-{f}" for f in FORMATS)}
+             "K-lcm-nested", "K-dds-nested", "K-dds-keyed", "K-dds-own_idl", "D-dds-wrong_types", "M-frame_sign_flipped", "M-PX4_time_unit_wrong_by_1000", "M-array_index_dropped",
+             "M-DDS_byte_order_ignored", "M-DDS_8-byte_numbers_misaligned",
+             "I-lcm-logger", *(f"E-mujoco-{f}" for f in ("px4", "moos", "lcm")), *VH_ROWS, *PR_ROWS}
     return rows
+
+
+# --- DDS on varying vehicles (#102) ---------------------------------------------------------------------------------
+KTH_BAGS = os.path.expanduser("~/strathe_sensor_data/marinarium/raw")         # KTH's Marinarium, public (examples/marinarium)
+SOLAQUA = os.path.expanduser("~/marine_sim_mvp/data/raw/solaqua")             # SINTEF's SOLAQUA, public
+_PLATFORM = os.path.expanduser("~/strathe_fin_data/proof/P-platform-{}/data")
+_OOI = os.path.expanduser("~/strathe_fin_data/ooi_prepared/{}")
+VEHICLES = {   # name: (what it is, folder of its recordings, how many, their rate in Hz)
+    "dfki": ("real: DFKI's BlueROV2, tether slack", os.path.expanduser("~/strathe_sensor_data/dfki/v"), 57, 10.0),
+    "kth": ("real: KTH's Marinarium BlueROV2 on PX4", os.path.expanduser("~/strathe_sensor_data/marinarium/k96/v"), 3, 10.0),
+    "uri": ("real: URI's ALPHA RISE AUV at sea", URI, 2, 10.0),
+    "ooi-a6263": ("real: OOI's REMUS 600 A6263, fins and rpm", _OOI.format("CP05MOAS-A6263_R00009"), 33, 1.0),
+    "ooi-a6264": ("real: OOI's REMUS 600 A6264, fins and rpm", _OOI.format("CP05MOAS-A6264_R00006"), 18, 1.0),
+    **{k: (f"simulated: {w}", _PLATFORM.format(k), 4, 10.0) for k, w in (
+        ("remus100", "a REMUS 100"), ("lauv", "a LAUV"), ("iver", "an Iver"), ("hugin", "a HUGIN"),
+        ("autosub", "an Autosub"), ("xtail", "an X-tail AUV"), ("tethys", "a Tethys (moving mass, buoyancy engine)"))}}
+VH_ROWS = ("VH-dds-kth-raw", "VH-dds-solaqua-raw", *(f"VH-dds-{k}" for k in VEHICLES))
+
+
+def _vehicle_round_trip(name: str, root: str, write=None) -> dict:
+    """A vehicle's recordings, every channel they have, as DDS topics and as a CSV of the same: the same ingests.
+    write: how the DDS side is made (path, topics, which recording); by default Strathe's own test writer."""
+    import data_split as ds
+    _, folder, expected, rate = VEHICLES[name]
+    files = recording_files(folder, expected)
+    said = {ds._rate_hz(f, rate) for f in files}        # the ingest report's, where there is one
+    if said != {rate}:
+        return {"error": f"the recordings' ingest report says {sorted(said)} Hz, and the harness {rate:g}"}
+    groups = {"Wrench": ["Fx", "Fy", "Fz", "Tx", "Ty", "Tz"], "Velocity": ["Bu", "Bv", "Bw"], "rt/imu": ["Bp", "Bq", "Br"],
+              "UMAA::EO::Attitude": ["qx", "qy", "qz", "qw"]}
+    seen = set()
+    for k, f in enumerate(files):
+        df = pd.read_csv(f)
+        day = pd.to_datetime(ds.extract_date(f), format="%d-%m-%Y")
+        t = day.value / 1e9 + 600 + 60 * k + np.arange(len(df)) / rate
+        own = dict(groups)
+        extra = [c for c in df.columns if c not in sum(groups.values(), [])]
+        own.update({f"Sensor.{c}": [c] for c in extra})
+        seen |= set(extra)
+        tops = {g: Topic(t[ok], {c: df[c].to_numpy(float)[ok] for c in cols}) for g, cols in own.items()
+                for ok in [np.all(np.isfinite(df[cols].to_numpy(float)), axis=1)]}
+        stem = f"{day:%Y-%m-%d}_{os.path.splitext(os.path.basename(f))[0]}"
+        for route in ("dds", "csv"):
+            os.makedirs(os.path.join(root, route, "logs"), exist_ok=True)
+        path = os.path.join(root, "dds", "logs", stem + ".mcap")
+        if write:
+            write(path, tops, k)
+        else:
+            write_dds(path, tops, styles=DDS_STYLES[k % 6:] + DDS_STYLES[:k % 6],
+                      compression=("zstd", "lz4", "none", "chunks")[k % 4])
+        df.insert(0, "t", t)
+        df.to_csv(os.path.join(root, "csv", "logs", stem + ".csv"), index=False, float_format="%.17g")
+    where = {c: f"{g}.{c}" for g, cols in {**groups, **{f"Sensor.{c}": [c] for c in seen}}.items() for c in cols}
+    outs = {}
+    t0 = time.time()
+    for route, ext in (("dds", "mcap"), ("csv", "csv")):
+        col = where.get if route == "dds" else (lambda c: c)
+        s = {"vehicle": name.replace("-", "_"), "source": {"files": os.path.join(root, route, "logs", f"*.{ext}")}, "frame": "frd",
+             "session_date": {"from": "recording"}, "body_velocity": {"columns": {a: col("B" + a) for a in "uvwpqr"}},
+             "orientation": {"quaternion": {a: col("q" + a) for a in "xyzw"}},
+             "wrench": {"columns": {c: col(c) for c in groups["Wrench"]}}}
+        if route == "dds":
+            s["source"]["format"], s["resample_hz"] = "dds", rate
+        else:
+            s["time"] = {"column": "t", "unit": "s"}
+        fins = {c[4:]: col(c) for c in sorted(seen) if c.startswith("fin_")}
+        if fins:
+            s["fins"] = {"source": "measured", "unit": "rad", "channels": fins}
+        for c, block in (("rpm", "propeller"), ("moving_mass", "moving_mass"), ("buoyancy_change", "buoyancy_engine")):
+            if c in seen:
+                s[block] = {"column": col(c)}
+        if "depth_pressure" in seen:
+            s["depth"] = {"column": col("depth_pressure"), "name": "pressure"}
+        if fins:   # the fins' forces aren't in the logs' wrench: the checks that compare it with the motion don't apply
+            s["skip_checks"] = ["force_direction", "fin_direction", "dvl_vs_depth", "gyro_vs_orientation", "depth_vs_thrust"]
+        sp = os.path.join(root, f"{route}.yaml")
+        yaml.safe_dump(s, open(sp, "w"), sort_keys=False)
+        out = os.path.join(root, route, "ingested")
+        try:
+            di.ingest(di.load_ingest_spec(sp), out)
+            outs[route] = out
+        except Exception as e:
+            return {"error": f"{route}: {type(e).__name__}: {e}"[:400]}
+    return compare(outs["dds"], outs["csv"], BASE) | {"logs": len(files), "extra_channels": sorted(seen), "rate_hz": rate,
+                                                       "seconds": round(time.time() - t0, 1)}
+
+
+def _repack(bag: str, out: str, topics, message_types=(), ros1: bool = False) -> dict:
+    """A vehicle's own recorded messages as a lone .mcap. A ROS 2 bag holds the CDR bytes DDS delivered: they're copied
+    as they are, not decoded or encoded again. A ROS 1 bag's are turned into CDR by rosbags. Returns {topic: count}."""
+    import rosbag_reader as rb
+    chans, msgs, counts = [], [], {}
+    reader = rb._open(bag, message_types)
+    reader.open()
+    try:
+        conns = [c for c in reader.connections if c.topic in topics]
+        for i, c in enumerate(conns):
+            text = reader.typestore.generate_msgdef(c.msgtype, ros_version=2)[0]
+            chans.append((c.topic, c.msgtype, "ros2msg", text, "cdr"))
+        index = {c.id: i for i, c in enumerate(conns)}
+        for c, ns, raw in reader.messages(connections=conns):
+            raw = bytes(reader.typestore.serialize_cdr(reader.deserialize(raw, c.msgtype), c.msgtype) if ros1 else raw)
+            msgs.append((index[c.id], ns, ns, raw))
+            counts[c.topic] = counts.get(c.topic, 0) + 1
+    finally:
+        reader.close()
+    write_mcap(out, chans, msgs)
+    return counts
+
+
+class _ExactNs(int):
+    """Nanoseconds that turn into seconds exactly. The ROS bag reader works out receive times as ns * 1e-9, which for some
+    is the double next to the nearest one (0.24 us off); the DDS reader's are the nearest (tests/test_dds_proofs.py)."""
+
+    def __mul__(self, k):
+        return int(self) / 10 ** 9 if k == 1e-9 else int(self) * k
+
+
+def vh_kth_raw(root: str) -> bool:
+    """KTH's BlueROV2: the messages its PX4, motion capture and DDS really sent, byte for byte, ingested by the DDS
+    reader from a plain recording and by the ROS bag reader from the bags, with the example's own spec. Both on the same
+    exact clock, which is the check; then the ROS bag reader as it is, to show what its rounding of the time changes."""
+    import rosbag_reader as rb
+    t0, opened = time.time(), rb._open
+
+    def exact(*a, **k):
+        reader = opened(*a, **k)
+        messages = reader.messages
+        reader.messages = lambda *x, **y: ((c, _ExactNs(ns), raw) for c, ns, raw in messages(*x, **y))
+        return reader
+    bags = sorted(_glob(os.path.join(KTH_BAGS, "rosbag2_*", "metadata.yaml")))
+    if len(bags) != 3:
+        raise NotHere(f"{KTH_BAGS}: {len(bags)} bags, expected 3. Is the drive plugged in?")
+    os.makedirs(os.path.join(root, "dds"))
+    spec = yaml.safe_load(open(os.path.join(CAL, "examples", "marinarium", "ingest_marinarium.yaml"), encoding="utf-8"))
+    spec["source"]["files"] = os.path.join(KTH_BAGS, "rosbag2_*")
+    spec["source"]["message_types"] = [os.path.join(KTH_BAGS, "msg_types", m) for m in spec["source"]["message_types"]]
+    parsed = di.IngestSpec.model_validate(spec)
+    topics = {c.split(".")[0] for c in parsed.columns()} | {c.split(".")[0] for c in parsed.native_columns()}
+    counts = {}
+    for bag in map(os.path.dirname, bags):
+        for t, n in _repack(bag, os.path.join(root, "dds", os.path.basename(bag) + ".mcap"), topics,
+                            parsed.source.message_types).items():
+            counts[t] = counts.get(t, 0) + n
+    outs = {}
+    for route in ("rosbag", "rosbag_exact", "dds"):
+        s = json.loads(json.dumps(spec))
+        if route == "dds":
+            s["source"] = {"files": os.path.join(root, "dds", "*.mcap"), "format": "dds"}
+        sp = os.path.join(root, f"{route}.yaml")
+        yaml.safe_dump(s, open(sp, "w"))
+        outs[route] = os.path.join(root, route + "_out")
+        rb._open = exact if route == "rosbag_exact" else opened
+        try:
+            di.ingest(di.load_ingest_spec(sp), outs[route])
+        finally:
+            rb._open = opened
+    res = compare(outs["dds"], outs["rosbag_exact"], BASE) | {"messages": counts}
+    res["with_the_bag_readers_own_clock"] = compare(outs["dds"], outs["rosbag"], BASE).get("max_abs_diff")
+    return record(F, "VH-dds-kth-raw", "vehicle", "kth, raw bytes", "dds: the bytes a real BlueROV2's DDS delivered, against the "
+           "ROS bag reader", "KTH Marinarium, 3 recordings", res, f"the same ingest (< {TOL:g})", _ok(res), time.time() - t0)
+
+
+def vh_solaqua_raw(root: str) -> bool:
+    """SOLAQUA's BlueROV2: every number in every message of its sensor topics (its own message types: DVL, USBL,
+    attitude, depth), by the DDS reader and by the rosbags library."""
+    import dds_reader
+    import rosbag_reader as rb
+    t0 = time.time()
+    bags = sorted(_glob(os.path.join(SOLAQUA, "*.bag")))[:4]
+    if len(bags) != 4:
+        raise NotHere(f"{SOLAQUA}: {len(bags)} bags, expected at least 4")
+    n_values, worst, topics_seen, fails = 0, 0.0, set(), []
+
+    def numbers(v, prefix=""):
+        if isinstance(v, dict):
+            return [x for k, w in v.items() for x in numbers(w, f"{prefix}.{k}")]
+        return [(prefix, float(v))] if isinstance(v, (int, float)) else []
+
+    for bag in bags:
+        reader = rb._open(bag, ())
+        reader.open()
+        want = {c.topic for c in reader.connections if c.topic.startswith("/sensor/")}
+        theirs = {}
+        for c, _, raw in reader.messages(connections=[c for c in reader.connections if c.topic in want]):
+            theirs.setdefault(c.topic, []).append(reader.deserialize(raw, c.msgtype))
+        reader.close()
+        out = os.path.join(root, "solaqua.mcap")
+        _repack(bag, out, want, ros1=True)
+        topics, channels, messages, schemas, _ = dds_reader._read_mcap(out, lambda t: True)
+        for topic, ms in theirs.items():
+            topics_seen.add(topic)
+            got, _ = dds_reader._decode_topic(out, topic, topics[topic], channels, messages, schemas, {}, {"warnings": []})
+            if len(got) != len(ms):
+                fails.append([topic, len(got), len(ms)])
+                continue
+            for (_, _, a), b in zip(got, ms):
+                for path, x in numbers(a):
+                    y = b
+                    for part in path[1:].split("."):
+                        y = getattr(y, part, None)
+                    if y is None:              # ROS 2's one byte for an empty message
+                        continue
+                    n_values += 1
+                    worst = max(worst, _largest(np.array([x]), np.array([float(y)])))
+        os.remove(out)
+    return record(F, "VH-dds-solaqua-raw", "vehicle", "solaqua, real messages", "dds: a real BlueROV2's own sensor messages and "
+           "types, against the rosbags library", f"SOLAQUA, {len(bags)} recordings",
+           {"topics": sorted(topics_seen), "values": n_values, "max_abs_diff": worst, "failed": fails},
+           "every value identical", not fails and n_values > 1000 and worst == 0.0, time.time() - t0)
+
+
+def vehicles(only=()) -> int:
+    """Every VH row, or the vehicles named. Each works in its own new folder, so two runs at once or one stopped halfway
+    can't touch each other. 0: all passed. 1: something failed. 2: nothing failed, but recordings were missing."""
+    import tempfile
+    import traceback
+    steps = {"kth-raw": (vh_kth_raw, KTH_BAGS), "solaqua-raw": (vh_solaqua_raw, SOLAQUA),
+             **{n: (None, VEHICLES[n][1]) for n in VEHICLES}}
+    if set(only) - set(steps):
+        raise SystemExit(f"vehicles: no {', '.join(sorted(set(only) - set(steps)))}. There are {', '.join(steps)}")
+    failed, missing = [], []
+    for name, (fn, source) in steps.items():
+        if only and name not in only:
+            continue
+        with tempfile.TemporaryDirectory(prefix=f"strathe_{name}_", ignore_cleanup_errors=True) as root:
+            try:
+                if fn:
+                    ok = fn(root)
+                else:
+                    res = _vehicle_round_trip(name, root)
+                    ok = record(F, f"VH-dds-{name}", "vehicle", name, f"dds: {VEHICLES[name][0]}",
+                                f"{VEHICLES[name][2]} recordings", res, f"every channel the same as the CSV route (< {TOL:g})",
+                                _ok(res), res.get("seconds", 0))
+                if not ok:
+                    failed.append(name)
+            except Exception as e:
+                if isinstance(e, NotHere) or (isinstance(e, OSError) and not os.path.isdir(source)):   # or unplugged halfway
+                    print(f"[not here] VH-dds-{name}: {e}", flush=True)
+                    missing.append(name)
+                    continue
+                traceback.print_exc()
+                record(F, f"VH-dds-{name}", "vehicle", name, "the step crashed", "-",
+                       {"error": f"{type(e).__name__}: {e}"[:300]}, "runs", False)
+                failed.append(name)
+    print(f"vehicles: {len(failed)} failed{': ' + ', '.join(failed) if failed else ''}; "
+          f"{len(missing)} not run, recordings missing{': ' + ', '.join(missing) if missing else ''}", flush=True)
+    return 1 if failed else 2 if missing else 0
+
+
+# --- DDS messages Strathe had no part in making (#102) ---------------------------------------------------------------
+PEERS = os.path.expanduser("~/strathe_public_logs/dds_peers")
+# cyc/: python -m venv; pip install cyclonedds==11.1.1. fox/: npm install @foxglove/omgidl-parser@1.2.2
+# @foxglove/omgidl-serialization@1.2.5. eprosima/: the .mcap files of github.com/eProsima/DDS-Record-Replay,
+# ddsreplayer/test/resources/recordings
+LIVE = ("uri", "ooi-a6264", "tethys", "lauv")      # sent over a real DDS network: an AUV at sea, fins and rpm, moving mass
+CANAL = os.path.expanduser("~/strathe_public_logs/dave_canal/rosbag2_canal")
+# TH Lübeck's DAVE measuring run on the Mittellandkanal, CC-BY 4.0, zenodo.org/records/13378669 (rosbag2_canal.zip, unpacked)
+PR_ROWS = ("PR-dds-lab-canal", "PR-dds-cyclone-types", "PR-dds-foxglove", "PR-dds-eprosima", "PR-dds-cyclone-live-bluerov",
+           *(f"PR-dds-cyclone-live-{n}" for n in LIVE))
+
+
+def _peer(*parts) -> str:
+    p = os.path.join(PEERS, *parts)
+    if not os.path.exists(p):
+        raise NotHere(f"{p} isn't here (see PEERS in run_94.py)")
+    return p
+
+
+def _plain(v):
+    """A decoded value as JSON would hold it."""
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    return [_plain(x) for x in v] if isinstance(v, (tuple, list, bytes)) else v
+
+
+def _cyclone(*args) -> str:
+    import subprocess
+    r = subprocess.run([_peer("cyc", "bin", "python"), os.path.join(HERE, "dds_cyclone_102.py"), *map(str, args)],
+                       capture_output=True, text=True, timeout=1800)
+    if r.returncode:
+        raise RuntimeError(f"CycloneDDS: {(r.stderr or r.stdout)[-300:]}")
+    return r.stdout.strip()
+
+
+def pr_types(root: str, n: int = 3000) -> bool:
+    """Random types and values encoded by CycloneDDS, every encoding: each value as it was given, to the last bit. Then
+    Foxglove's decoder on the same bytes, where it reads the features used."""
+    import re
+    import subprocess
+    import dds_cdr as cdr
+    t0, f = time.time(), os.path.join(root, "types.json")
+    _cyclone("types", f, n)
+    d = json.load(open(f))
+    by, wrong, first = {}, 0, None
+    for r in d["rows"]:
+        t = cdr.parse_idl([(r["idl"], "CycloneDDS")])[r["type"]]
+        raw = [bytes.fromhex(h) for h, _ in r["messages"]]
+        codec = None if isinstance(t, Exception) else cdr.Codec(t, raw)
+        for b, (h, want) in zip(raw, r["messages"]):
+            try:
+                ok = codec is not None and repr(_plain(codec.decode(b))) == repr(want)
+            except cdr.CdrError:
+                ok = False
+            by[f"XCDR{r['xcdr']} {b[:2].hex()}"] = by.get(f"XCDR{r['xcdr']} {b[:2].hex()}", 0) + ok
+            wrong += not ok
+            first = first or (None if ok else [r["idl"][-300:], h[:200]])
+    ok = record(F, "PR-dds-cyclone-types", "peer", "cyclonedds 11.1.1", "dds: random types and values encoded by CycloneDDS",
+                f"{n} types", {"types": n, "messages_right": by, "wrong": wrong, "first_wrong": first,
+                               "refused_by_cyclonedds": d["refused_by_cyclonedds"]},
+                "every value of every message identical", not wrong and len(by) == 10 and not d["refused_by_cyclonedds"],
+                time.time() - t0)
+    t0, g = time.time(), os.path.join(root, "fox.json")
+    subprocess.run(["node", os.path.join(HERE, "dds_foxglove_102.mjs"), _peer("fox"), f, g], check=True, capture_output=True)
+
+    def same(a, b):
+        if a is None or b is None:
+            return a is None and b is None
+        k, v = b
+        if isinstance(a, bool):
+            return k == "b" and a == v
+        if isinstance(a, int):
+            return k == "n" and int(v) == a
+        if isinstance(a, float):
+            return k == "n" and repr(float(v)) == repr(a)
+        if isinstance(a, str):      # Foxglove gives a char as its code
+            return (k == "s" and a == v) or (k == "n" and len(a) == 1 and int(v) == ord(a))
+        if isinstance(a, list):
+            return k == "l" and len(a) == len(v) and all(map(same, a, v))
+        return k == "d" and all(same(x, v.get("$discriminator" if m == "_d" else m)) for m, x in a.items())
+    n_same = n_other = n_diff = 0
+    for r, x in zip(d["rows"], json.load(open(g))):
+        # what its decoder doesn't read as the standard and CycloneDDS write it: optional members, mutable types, unions,
+        # the size before a list of enums or strings, and the size of an appendable type inside a final one (it gives the
+        # size itself, 30, as that type's first number)
+        i = r["idl"]
+        plain = not (r["xcdr"] == 2 and "@final" in i and "@appendable" in i) and not re.search(r"@optional|@mutable|union|enum|bitmask|string(<\d+>)? \w+\[|sequence<string|typedef", i)
+        for (_, want), y in zip(r["messages"], x.get("messages", [{"error": "type"}] * len(r["messages"]))):
+            ok3 = "error" not in y and same(want, y["v"])
+            n_same += plain and ok3
+            n_diff += plain and not ok3
+            n_other += not plain
+    return record(F, "PR-dds-foxglove", "peer", "foxglove omgidl 1.2.5", "dds: a third decoder on the same messages",
+                  "types made of numbers, strings, lists and nested types", {"agree": n_same, "differ": n_diff,
+                  "not_compared_features_it_reads_otherwise": n_other}, "all three agree on every value",
+                  not n_diff and n_same > 2000, time.time() - t0) and ok
+
+
+def pr_eprosima(root: str) -> bool:
+    """The recordings in eProsima's own repository, made by its DDS Recorder from Fast DDS and from ROS 2: every topic is
+    read, the values are the ones its test programs send, and the ROS 2 topics match rosbags' decoder."""
+    import dds_reader
+    from rosbags.typesys import Stores, get_typestore
+    t0, seen, wrong = time.time(), {}, []
+    files = sorted(_glob(os.path.join(_peer("eprosima"), "*.mcap")))
+    for f in files:
+        topics, ch, ms, sc, notes = dds_reader._read_mcap(f, lambda t: True)
+        if notes:                                      # a sound file mustn't be called damaged
+            wrong.append([os.path.basename(f), notes])
+        for topic, ids in topics.items():
+            got = [m for _, _, m in dds_reader._decode_topic(f, topic, ids, ch, ms, sc, {}, {"warnings": []})[0]]
+            seen[f"{os.path.basename(f)} {topic}"] = len(got)
+            if topic == "HelloWorldTopic":
+                want = [{"index": i, "message": "HelloWorld", "valor_x": 10 * i, "valor_y": 10 * i} for i in range(1, len(got) + 1)]
+            elif topic == "configuration_topic":
+                want = [{"index": i, "message": tuple("Configuration".ljust(20, "\0")), "data": b"\xaa" * 10} for i in range(1, 11)]
+            elif topic == "/ddsrecorder/status":
+                st = [m["current"] for m in got]
+                want = got if st in (["RUNNING"], ["RUNNING", "CLOSED"]) and got[0]["previous"] == "CLOSED" else None
+            else:
+                name = sc[ch[ids[0]][1]][0]
+                ts = get_typestore(Stores.EMPTY)           # the file's own definitions, which differ between ROS 2 releases
+                ts.register(rb_types(sc[ch[ids[0]][1]]))
+                ref = [ts.deserialize_cdr(b, name) for i in ids for _, _, b in ms[i]]
+                want = got if len(ref) == len(got) and all(_same_as_ros(a, b) for a, b in zip(got, ref)) else None
+            if got != want:
+                wrong.append([os.path.basename(f), topic])
+    return record(F, "PR-dds-eprosima", "peer", "eProsima DDS Recorder", "dds: recordings made by eProsima's own recorder",
+                  f"{len(files)} recordings", {"topics": seen, "wrong": wrong}, "every topic read, every value right",
+                  len(files) == 5 and not wrong and len(seen) == 12, time.time() - t0)
+
+
+def rb_types(schema) -> dict:
+    """A ros2msg schema's types for rosbags, whose parser doesn't expect eProsima's fastdds/ prefix."""
+    from rosbags.typesys import get_types_from_msg
+    name, _, text = schema
+    out, cur, body = {}, name, []
+    for line in [*text.decode().replace("fastdds/", "").splitlines(), None]:
+        if line is None or line.startswith("MSG: "):
+            out.update(get_types_from_msg("\n".join(body), cur))
+            cur, body = line and line[5:].strip(), []
+        elif not line.startswith("==="):
+            body.append(line)
+    return out
+
+
+def _same_as_ros(a, b) -> bool:
+    """Our decoded message against rosbags' object."""
+    if isinstance(a, dict):
+        return all(_same_as_ros(x, getattr(b, k)) for k, x in a.items() if hasattr(b, k)) and any(hasattr(b, k) for k in a)
+    if isinstance(a, (tuple, list, bytes)):
+        return len(a) == len(b) and all(_same_as_ros(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def pr_canal(root: str) -> bool:
+    """A lab's own recording, untouched: a research vessel's GPS, wind, lidar and camera, recorded by the lab with ROS 2 to
+    .mcap. Every message of every topic by the DDS reader and by the rosbags library, every field, and as many of each as
+    the lab's own metadata.yaml says. Then GPS through the whole reader, as ingestion would call it."""
+    import itertools as it
+    import dds_cdr as cdr
+    import dds_reader
+    import rosbag_reader as rb
+    t0 = time.time()
+    f = os.path.join(CANAL, "rosbag2_canal.mcap")
+    if not os.path.exists(f):
+        raise NotHere(f"{f} isn't here (see CANAL in run_94.py)")
+    said = {x["topic_metadata"]["name"]: x["message_count"] for x in
+            yaml.safe_load(open(os.path.join(CANAL, "metadata.yaml")))["rosbag2_bagfile_information"]["topics_with_message_count"]}
+    topics, ch, samples, sc, notes = dds_reader._read_mcap(f, lambda t: t not in ("/rslidar_points", "/ipcamera/image_raw"))
+    codecs = {}
+    for topic, ids in topics.items():
+        for i in ids:
+            t = dds_reader._topic_type(f, topic, sc.get(ch[i][1]), {})[1]
+            codecs[i] = (topic, t, cdr.Codec(t, [m[2] for m in samples[i]]) if samples.get(i) else None)
+    del samples
+
+    def ours():
+        with open(f, "rb") as h:
+            h.read(8)
+            for op, data in dds_reader._records(h, os.path.getsize(f), {}):
+                if op == 5:
+                    i = int.from_bytes(data[:2], "little")
+                    topic, t, codec = codecs[i]
+                    if codec is None:
+                        codec = cdr.Codec(t, [data[22:]])
+                        codecs[i] = (topic, t, codec)
+                    yield topic, int.from_bytes(data[6:14], "little"), codec.decode(data[22:])
+    reader = rb._open(CANAL, ())
+    reader.open()
+    counts, fields, wrong = {}, 0, []
+    try:
+        theirs = {}                                  # rosbags gives messages in time order, the file holds them as they came
+        ref = ((c.topic, ns, reader.deserialize(raw, c.msgtype)) for c, ns, raw in reader.messages())
+        for a, b in it.zip_longest(ours(), ref):
+            for side, x in ((0, a), (1, b)):
+                if x is None:
+                    continue
+                key = (x[0], x[1])
+                q = theirs.setdefault(key, ([], []))
+                q[side].append(x[2])
+                if q[0] and q[1]:
+                    m, r = q[0].pop(0), q[1].pop(0)
+                    n = _fields(m, r)
+                    counts[x[0]] = counts.get(x[0], 0) + 1
+                    fields += max(n, 0)
+                    if n < 0 and len(wrong) < 5:
+                        wrong.append([x[0], x[1]])
+                    if not q[0] and not q[1]:
+                        del theirs[key]
+    finally:
+        reader.close()
+    cols = [f"/ugps/navsatfix.{c}" for c in ("latitude", "longitude", "altitude")]
+    x, _ = dds_reader.read_log(f, cols, 5)
+    y, _ = rb.read_bag(CANAL, cols, 5, "header")
+    gps = bool(np.array_equal(x.to_numpy(), y.to_numpy()))
+    n = {"messages": counts, "total": sum(counts.values()), "fields_compared": fields, "wrong": wrong, "unmatched": len(theirs),
+         "counts_match_the_labs_metadata": counts == {k: v for k, v in said.items() if v}, "gps_grid_rows": len(x),
+         "gps_identical_to_the_rosbag_reader": gps, "notes": notes}
+    return record(F, "PR-dds-lab-canal", "peer", "TH Lübeck, DAVE", "dds: a lab's own .mcap, untouched: a research vessel on a canal",
+                  "6.6 GB, GPS, wind, lidar, camera", n, "every field of every message equal, and none missing",
+                  not wrong and not theirs and n["counts_match_the_labs_metadata"] and gps and not notes, time.time() - t0)
+
+
+def _fields(a, b) -> int:
+    """How many values of our decoded message were compared with rosbags' object, or -1 if one differs."""
+    if isinstance(a, dict):
+        if set(a) == {"structure_needs_at_least_one_member"}:
+            return 0
+        ns = [_fields(x, getattr(b, k, None)) for k, x in a.items()]
+        return -1 if min(ns, default=0) < 0 else sum(ns)
+    if isinstance(a, (bytes, tuple)) and isinstance(b, np.ndarray):
+        x = np.frombuffer(a, np.uint8) if isinstance(a, bytes) else np.asarray(a, b.dtype)
+        return len(a) if len(a) == len(b) and np.array_equal(x, b.view(np.uint8) if isinstance(a, bytes) else b,
+                                                             equal_nan=b.dtype.kind == "f") else -1
+    if isinstance(a, (tuple, list)):
+        ns = [_fields(x, y) for x, y in zip(a, b)]
+        return -1 if len(a) != len(b) or min(ns, default=0) < 0 else sum(ns)
+    return 1 if b is not None and (a == b or a != a and b != b) else -1
+
+
+def _cyclone_live(path: str, tops: dict, k: int) -> None:
+    """tops published by one CycloneDDS process and taken by another, as its C core received the bytes: written to an
+    .mcap untouched. Every topic in XCDR2, its extensibility changing from topic to topic and recording to recording."""
+    from format_writers import whole_ns
+    inp, out = path + ".in.json", path + ".out.json"
+    json.dump({t: {"ext": ("final", "appendable", "mutable")[(k + i) % 3], "xcdr": 2, "fields": list(tp.fields),
+                   "rows": [[whole_ns(float(x)), *(float(v[j]) for v in tp.fields.values())] for j, x in enumerate(tp.times_s)]}
+               for i, (t, tp) in enumerate(tops.items())}, open(inp, "w"))
+    _cyclone("live", inp, out)
+    d = json.load(open(out))
+    for t, tp in tops.items():
+        if len(d["messages"][t]) != len(tp.times_s):
+            raise RuntimeError(f"{t}: {len(tp.times_s)} messages sent over DDS, {len(d['messages'][t])} received")
+    chans = [(t, d["types"][t][0], "omgidl", d["types"][t][1], "cdr") for t in tops]
+    write_mcap(path, chans, sorted(((i, ns, ns, bytes.fromhex(h)) for i, t in enumerate(tops) for ns, h in d["messages"][t]),
+                                   key=lambda m: m[1]), ("zstd", "lz4", "chunks")[k % 3])
+    os.remove(inp)
+    os.remove(out)
+
+
+def pr_live_bluerov(root: str) -> bool:
+    """Four days of the BlueROV2's recordings and ALPHA RISE's bay, over a live DDS network with the harness's own topic
+    rates: the ingest is the CSV's."""
+    t0, recs = time.time(), recordings("sample")
+    for d in ("dds", "csv"):
+        os.makedirs(os.path.join(root, d, "logs"))
+    n = 0
+    for k, r in enumerate(recs):
+        vals = values(r, BASE)
+        tops = {DDS_TOPIC[g]: Topic(tt, {LCM_FIELD.get(c, c): x for c, x in cols.items()}) for g, (tt, cols) in topics_of(r, vals).items()}
+        n += sum(len(t.times_s) for t in tops.values())
+        p = write_csv(r, vals, os.path.join(root, "csv", "logs"))
+        _cyclone_live(os.path.join(root, "dds", "logs", os.path.basename(p)[:-4] + ".mcap"), tops, k)
+    for route, ext in (("dds", "mcap"), ("csv", "csv")):
+        folder = os.path.join(root, route, "logs")
+        sp = os.path.join(root, f"{route}.yaml")
+        yaml.safe_dump(spec_for(route, BASE, os.path.join(folder, f"*.{ext}"), None, folder), open(sp, "w"), sort_keys=False)
+        di.ingest(di.load_ingest_spec(sp), os.path.join(root, route, "ingested"))
+    res = compare(os.path.join(root, "dds", "ingested"), os.path.join(root, "csv", "ingested"), BASE) | {"messages": n}
+    return record(F, "PR-dds-cyclone-live-bluerov", "peer", "cyclonedds live", "dds: real recordings sent over a live DDS network "
+                  "in XCDR2", "BlueROV2, 4 days, and ALPHA RISE's bay", res, f"same as the CSV route (< {TOL:g})", _ok(res),
+                  time.time() - t0)
+
+
+def pr_live(name: str, root: str) -> bool:
+    t0 = time.time()
+    res = _vehicle_round_trip(name, root, _cyclone_live)
+    return record(F, f"PR-dds-cyclone-live-{name}", "peer", "cyclonedds live", f"dds over a live network, {VEHICLES[name][0]}",
+                  f"{VEHICLES[name][2]} recordings", res, f"every channel the same as the CSV route (< {TOL:g})", _ok(res),
+                  time.time() - t0)
+
+
+def peers(only=()) -> int:
+    """The PR rows, or the ones named. The exit codes are vehicles()'s."""
+    import tempfile
+    import traceback
+    steps = {"lab-canal": pr_canal, "types": pr_types, "eprosima": pr_eprosima, "live-bluerov": pr_live_bluerov,
+             **{f"live-{n}": (lambda root, n=n: pr_live(n, root)) for n in LIVE}}
+    if set(only) - set(steps):
+        raise SystemExit(f"peers: no {', '.join(sorted(set(only) - set(steps)))}. There are {', '.join(steps)}")
+    failed, missing = [], []
+    for name, fn in steps.items():
+        if only and name not in only:
+            continue
+        with tempfile.TemporaryDirectory(prefix="strathe_peer_", ignore_cleanup_errors=True) as root:
+            try:
+                if not fn(root):
+                    failed.append(name)
+            except Exception as e:
+                if isinstance(e, NotHere) or (isinstance(e, OSError) and not os.path.isdir(PEERS)):
+                    print(f"[not here] {name}: {e}", flush=True)
+                    missing.append(name)
+                    continue
+                traceback.print_exc()
+                record(F, f"PR-dds-{name}", "peer", name, "the step crashed", "-", {"error": f"{type(e).__name__}: {e}"[:300]},
+                       "runs", False)
+                failed.append(name)
+    print(f"peers: {len(failed)} failed{': ' + ', '.join(failed) if failed else ''}; {len(missing)} not run", flush=True)
+    return 1 if failed else 2 if missing else 0
 
 
 PUBLIC_PX4 = os.path.expanduser("~/strathe_public_logs/px4/bluerov2_heavy_2024-07-11.ulg")   # logs.px4.io, CC-BY
@@ -1257,17 +1945,23 @@ def e_mujoco_routes() -> None:
 
 def fast() -> int:
     os.makedirs(DATA, exist_ok=True)
+    missing = []
     for step in (r_full, v_one_at_a_time, p_pairwise, k_field_kinds, d_damage, d_fuzz, s_size, x_spec_rules, i_independent,
                  e_entry_points, c_check, s_sensors, x_max_thrust_by_voltage, x_tether):
         print(f"--- {step.__name__} ({time.strftime('%H:%M')})", flush=True)
         try:
             step()
+        except NotHere as e:
+            print(f"[not here] {step.__name__}: {e}", flush=True)
+            missing.append(step.__name__)
         except Exception as e:
             import traceback
             traceback.print_exc()
             record(F, f"crash-{step.__name__}", "harness", step.__name__, "the step crashed", "-",
                    {"error": f"{type(e).__name__}: {e}"[:300]}, "runs", False)
-    return 0
+    if missing:
+        print(f"NOT RUN, recordings missing: {', '.join(missing)}", flush=True)
+    return 2 if missing else 0
 
 
 # --- mutants --------------------------------------------------------------------------------------------------------
@@ -1312,11 +2006,24 @@ def mutants() -> int:
     # Each reader binds series_to_grid when it's imported, so the fault goes into every module that holds it; all are
     # imported first, or one imported mid-fault would keep the faulty copy for the rest of the run. Each fault must
     # fail the formats it touches and leave the others passing (a format that fails regardless proves nothing).
+    import dds_cdr
+    import dds_reader
     import lcm_reader
-    grid_holders = (rosbag_reader, ulog_reader, moos_reader, lcm_reader)
-    faults = {"frame sign flipped": ([(m, "series_to_grid") for m in grid_holders], sign_flip, {"px4", "moos", "lcm"}),
+    real_init = dds_cdr._Reader.__init__
+
+    def little_always(self, b, version, little, *a, **k):
+        real_init(self, b, version, True, *a, **k)
+
+    def aligned_wrong(self, *a, **k):            # XCDR1's rule for XCDR2's 8-byte numbers, and the other way round
+        real_init(self, *a, **k)
+        self.max_align = 12 - self.max_align
+
+    grid_holders = (rosbag_reader, ulog_reader, moos_reader, lcm_reader, dds_reader)
+    faults = {"frame sign flipped": ([(m, "series_to_grid") for m in grid_holders], sign_flip, {"px4", "moos", "lcm", "dds"}),
               "PX4 time unit wrong by 1000": ([(ur, "read_log")], time_unit, {"px4"}),
-              "array index dropped": ([(ur, "read_log")], dropped_index, {"px4"})}
+              "array index dropped": ([(ur, "read_log")], dropped_index, {"px4"}),
+              "DDS byte order ignored": ([(dds_cdr._Reader, "__init__")], little_always, {"dds"}),
+              "DDS 8-byte numbers misaligned": ([(dds_cdr._Reader, "__init__")], aligned_wrong, {"dds"})}
     for label, (targets, fn, hit) in faults.items():
         fails = []
         globals()["record"] = lambda *a, **k: fails.append(a[1][2:]) if not a[8] else None
@@ -1328,6 +2035,8 @@ def mutants() -> int:
             for fmt in FORMATS:
                 res = round_trip(fmt, recs, BASE, f"M-{fmt}")
                 record(F, f"M-{fmt}", "mutant", label, "", "", res, "", _ok(res))
+        except NotHere:
+            raise
         except Exception as e:
             fails.append(f"crash: {e}")
         finally:
@@ -1359,7 +2068,7 @@ def e2e(only=None) -> int:
     parameters: on this data the fit's path is chaotic (#93: recordings that differ by 3e-14 took the optimizer to
     different places). That the routes give the same calibration problem is objective_same()'s proof."""
     cases = [("bluerov", recordings("pwm"), ["--heldout-dates", "16-02-2024", "19-02-2024"], None),
-             ("uri", [Rec(p, k) for k, p in enumerate(sorted(_glob(os.path.join(URI, "*.csv"))))],
+             ("uri", [Rec(p, k) for k, p in enumerate(recording_files(URI, 2))],
               ["--heldout-dates", "27-03-2026", "--estimate-current", "--workers", "2"], URI_SPEC)]
     for name, recs, extra, spec in cases:
         root = os.path.join(DATA, f"E-{name}")
@@ -1411,7 +2120,7 @@ def objective_same(only=None) -> int:
     from optimizer import _initialize_x0, initial_parameters, load_vehicle_spec, parameter_bounds
     from run_calibration import spec_torque_reference_offset
     cases = [("bluerov", recordings("pwm"), ["16-02-2024", "19-02-2024"], os.path.join(CAL, "vehicle_spec.yaml")),
-             ("uri", [Rec(p, k) for k, p in enumerate(sorted(_glob(os.path.join(URI, "*.csv"))))], ["27-03-2026"],
+             ("uri", [Rec(p, k) for k, p in enumerate(recording_files(URI, 2))], ["27-03-2026"],
               URI_SPEC)]
     for name, recs, held, spec_path in cases:
         if only and not any(o.startswith(f"E-{name}") for o in only):
@@ -1461,6 +2170,23 @@ if __name__ == "__main__":
     if cmd == "list":
         list_rows()
         sys.exit(0)
-    sys.exit({"fast": fast, "mutants": mutants, "objective": lambda: objective_same(sys.argv[2:]),
-              "lcm-logger": i_lcm_logger, "mujoco": e_mujoco_routes}
-             .get(cmd, lambda: e2e(sys.argv[2:]))())
+    steps = {"fast": fast, "mutants": mutants, "objective": lambda: objective_same(sys.argv[2:]),
+             "vehicles": lambda: vehicles(sys.argv[2:]), "peers": lambda: peers(sys.argv[2:]), "lcm-logger": i_lcm_logger, "mujoco": e_mujoco_routes,
+             "e2e": lambda: e2e(sys.argv[2:])}
+    if cmd not in steps:
+        raise SystemExit(f"{cmd}: use one of list, {', '.join(steps)}")
+    try:
+        if cmd not in ("vehicles", "peers"):                # the other steps share one working folder: one run at a time
+            import fcntl
+            if not os.path.isdir(os.path.dirname(os.path.realpath(DATA))):
+                raise NotHere(f"{DATA}: its drive isn't there")
+            os.makedirs(os.path.realpath(DATA), exist_ok=True)
+            lock = open(os.path.join(DATA, ".lock"), "w")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise SystemExit(f"another run is using {DATA}: let it finish first")
+        sys.exit(steps[cmd]())
+    except NotHere as e:
+        print(f"[not here] {cmd}: {e}", flush=True)
+        sys.exit(2)
