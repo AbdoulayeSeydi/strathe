@@ -322,7 +322,8 @@ def write_loaded(params_path: str, spec_path: str, payload_path: str, out_dir: s
                           **{f.name: getattr(loaded, f.name) for f in dataclasses.fields(loaded)
                              if f.name not in pdoc["parameters"] and getattr(loaded, f.name) != f.default}}
     pdoc["payload_applied"] = {"from_params": os.path.abspath(params_path), "payload": os.path.abspath(payload_path),
-                               **report}
+                               **report, **({"loaded": terms.to_dict()} if terms is not None else {})}
+    pdoc["vehicle_mass_kg"] = float(mass)    # the simulator exports take the mass from here
     with open(os.path.join(out_dir, "calibrated_parameters.yaml"), "w", encoding="utf-8") as f:
         yaml.safe_dump(pdoc, f, sort_keys=False)
     raw = copy.deepcopy(spec.raw)

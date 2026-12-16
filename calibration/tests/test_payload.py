@@ -277,7 +277,7 @@ def test_a_weight_on_top_that_capsizes_it_is_refused():
         pl.apply_payload(p, 11.2, _items({"items": [it]})[0])
 
 
-def test_the_command_writes_files_every_command_reads(tmp_path):
+def test_the_command_writes_files_every_command_reads(tmp_path, capsys):
     from strathe_cli import main
     params = os.path.join(CAL, "calibrated_parameters_a1.yaml")
     (tmp_path / "p.yaml").write_text(yaml.safe_dump(GRIP))
@@ -290,6 +290,11 @@ def test_the_command_writes_files_every_command_reads(tmp_path):
     assert spec.vehicle.mass_kg == pytest.approx(load_vehicle_spec(SPEC).vehicle.mass_kg + 0.6)
     assert loaded.Ieff_pitch > load_calibrated_parameters(params, quiet=True).Ieff_pitch
     thruster_block(str(tmp_path / "out" / "thrusters.yaml"))
+    from stonefish_export import load_calibration          # what every simulator export reads
+    _, mass, _ = load_calibration(str(tmp_path / "out"))
+    assert mass == pytest.approx(spec.vehicle.mass_kg)     # the loaded mass, not the bare vehicle's
+    said = capsys.readouterr().out
+    assert "can't hold all of it" in said and "the payload's own drag" in said
     text = (tmp_path / "out" / "payload_report.md").read_text(encoding="utf-8")
     assert "Before and after" in text and "Hold force" in text
     g = yaml.safe_load((tmp_path / "out" / "gains.yaml").read_text())
@@ -374,3 +379,12 @@ def test_gain_file_mistakes_are_explained(g, match):
     import payload_effects as pe
     with pytest.raises(ValueError, match=match):
         pe.check_gains(g)
+
+
+def test_the_transform_is_proved_symbolically():
+    """stress/prove_payload.py: mass, Coriolis, forces, righting moment and energy, with every quantity a free symbol."""
+    pytest.importorskip("sympy")
+    import sys
+    sys.path.insert(0, os.path.join(CAL, "stress"))
+    import prove_payload
+    prove_payload.main()
