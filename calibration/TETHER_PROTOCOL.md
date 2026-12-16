@@ -49,3 +49,8 @@ The fault was in the test rig. MuJoCo put its own water drag on the vehicle (24 
 pull. So both the true pull and the true drag it scored against were wrong. The check that should have been there from the start, that with no cable the rest of Newton's second law is
 zero, is now a test. The time step went from 4 to 2 ms to stop the blow-ups, and the cable now carries along its own added mass. Nothing in `read_cable`, the
 cable model or the pass marks changed. **The second run uses new seeds: 2027 for A, 78 for B.** A rig that still blows up counts as not read.
+
+## Added after C's results were in
+
+C's result raised a question the protocol had missed: does correcting the slack part do anything, or is cutting enough? Two more fits on the tethered runs alone, taut stretches
+dropped by the logged tension and **no** correction, keeping pieces of 3 s or more (as in C) and of 10 s or more (Strathe's default). No pass mark: they're a comparison, and they're reported whatever they say.
