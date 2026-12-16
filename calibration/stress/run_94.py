@@ -21,6 +21,7 @@ import itertools
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -385,6 +386,23 @@ DDS_TOPIC = {"att": "UMAA::EO::OrientationStatus::OrientationReportType", "gyro"
              "press": "Pressure", "acc": "rt/imu/accel", "dvlg": "Dvl.BottomLock", "flag": "Status"}
 
 
+# types whose messages can be read two ways, and where the program that wrote them put the velocity
+TWO_WAYS_IDL = {w: "@mutable struct M { long a; };\n@final struct TwoWays { M m; double d; " + rest for w, rest in (
+    ("fastdds", "M n; long e; double f[3]; };"), ("cyclonedds", "double f[3]; sequence<octet> rest; };"))}
+TWO_WAYS = {"fastdds": {"u": "d", "v": "f[1]", "w": "f[2]"}, "cyclonedds": {"u": "d", "v": "f[0]", "w": "f[1]"}}
+
+
+def two_ways_message(writer: str, i: int, u: float, v: float, w: float) -> bytes:
+    """A message of TwoWays (XCDR1) as `writer` lays it out: the double after a @mutable part is 4 bytes earlier in
+    Fast DDS's than in CycloneDDS's, and what follows is such that the message fits the other's layout too."""
+    head, end = b"\0\1\0\0" + struct.pack("<HHi", 0, 4, 7), struct.pack("<HH", 0x3f02, 0)
+    if writer == "fastdds":     # m, d right after it, n, e, 4 bytes of padding it didn't clear, f
+        return (head + end + struct.pack("<d", u) + struct.pack("<HHi", 0, 4, 0x40000) + end +
+                struct.pack("<iI", 0x3f02, i + 1) + struct.pack("<ddd", 0.0, v, w))
+    # m, 4 bytes of padding, d, f, an empty list: or d, f, and a list of 4 bytes
+    return head + end + bytes(4) + struct.pack("<dddII", u, v, w, i + 1, 4) + struct.pack("<I", 0)
+
+
 def ref_of(fmt: str, c: str, kind=None) -> str:
     g = TOPIC_OF[c]
     if fmt == "px4":
@@ -396,6 +414,8 @@ def ref_of(fmt: str, c: str, kind=None) -> str:
         return MOOS_VAR[c] + ("@pDVL" if kind == "source" and g == "vel" else "")
     if kind == "nested" and g == "att":
         return f"NAV.orientation.{c[1]}"
+    if kind in TWO_WAYS and g == "vel":
+        return f"{DDS_TOPIC[g]}.{TWO_WAYS[kind][c]}"
     if fmt == "dds":
         return f"{DDS_TOPIC[g]}{'[unit=1]' if kind == 'keyed' and g in ('vel', 'act') else ''}.{LCM_FIELD.get(c, c)}"
     return f"{LCM_CH[g]}.{LCM_FIELD.get(c, c)}"
@@ -443,6 +463,12 @@ def write_format(fmt: str, r: Rec, vals: dict, folder: str, v: dict, kind=None) 
             topics["NAV"] = Topic(tt, {f"orientation.{c[1]}": x for c, x in cols.items()})
         else:
             topics[ch] = Topic(tt, {LCM_FIELD.get(c, c): x for c, x in cols.items()})
+    raw = {}
+    if kind in TWO_WAYS:
+        topics.pop(DDS_TOPIC["vel"])
+        tt, cols = tops["vel"]
+        raw[DDS_TOPIC["vel"]] = ("TwoWays", TWO_WAYS_IDL[kind], [
+            (t, two_ways_message(kind, i, *(float(cols[c][i]) for c in "uvw"))) for i, t in enumerate(tt)])
     if fmt == "dds":   # each topic in its own CDR encoding; own_idl: the types in .idl files, not in the log
         extra = {}
         if kind == "keyed":   # a second DVL and a second set of thrusters on the same topics, with other numbers
@@ -452,7 +478,7 @@ def write_format(fmt: str, r: Rec, vals: dict, folder: str, v: dict, kind=None) 
         p = os.path.join(folder, f"{stem}.mcap")
         k = sum(map(ord, stem)) % len(DDS_STYLES)          # so every topic meets every encoding over the recordings
         write_dds(p, topics, styles=DDS_STYLES[k:] + DDS_STYLES[:k], compression=("zstd", "lz4", "none")[k % 3],
-                  idl_dir=os.path.join(folder, "types") if kind == "own_idl" else None, extra=extra)
+                  idl_dir=os.path.join(folder, "types") if kind == "own_idl" else None, extra=extra, raw=raw)
         return p
     p = os.path.join(folder, f"lcmlog-{stem}.00")
     write_lcm(p, os.path.join(folder, "types"), topics, with_utime=True, receive_delay_s=0.0)
@@ -482,6 +508,8 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
             s["source"]["lcm_types"] = [os.path.join(folder, "types", "*.lcm")]
         if fmt == "dds" and kind == "own_idl":
             s["source"]["dds_types"] = [os.path.join(folder, "types", "*.idl")]
+        if kind in TWO_WAYS:
+            s["source"]["dds_writer"] = kind
     s["session_date"] = ({"from": "recording"} if v["date"] == "recording" else
                          {"from": "constant", "value": "2024-02-16"} if v["date"] == "constant" else
                          {"from": "filename", "pattern": r"(\d{4}-\d{2}-\d{2})", "format": "%Y-%m-%d"})
@@ -742,6 +770,36 @@ def k_field_kinds() -> None:
         res = round_trip(fmt, rr, v, f"K-{fmt}-{kind}", kind)
         record(F, f"K-{fmt}-{kind}", "field kind", kind, f"{fmt}: {kind} fields", "bluerov", res,
                f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
+
+
+def k_dds_writer() -> None:
+    """A DVL topic whose messages can be read two ways. With dds_writer, right; without it, refused, saying so; and with
+    the other program named, not the same numbers, so the setting is what decides."""
+    if "dds" not in FORMATS:
+        return
+    for writer, other in (("fastdds", "cyclonedds"), ("cyclonedds", "fastdds")):
+        tag = f"K-dds-writer_{writer}"
+        res = round_trip("dds", recordings("sample")[:1], BASE, tag, writer)
+        root = os.path.join(DATA, tag)
+        says = {}
+        for label, name in (("unsaid", None), ("other", other)):
+            spec = yaml.safe_load(open(os.path.join(root, "dds.yaml")))
+            spec["source"].pop("dds_writer")
+            if name:
+                spec["source"]["dds_writer"] = name
+            folder = os.path.join(root, label)
+            os.makedirs(folder, exist_ok=True)
+            try:
+                _ingest_one(spec, folder)
+                a, b = (pd.read_csv(_glob(os.path.join(root, d, "*.csv"))[0]) for d in (f"{label}/out", "dds/ingested"))
+                says[label] = "same numbers" if len(a) == len(b) and np.allclose(a["Bu"], b["Bu"]) else "other numbers"
+            except di.IngestError as e:
+                says[label] = str(e).replace(root + os.sep, "")
+        res.update(says)
+        ok = _ok(res) and all(x in says["unsaid"] for x in ("two ways", "dds_writer")) and says["other"] != "same numbers"
+        record(F, tag, "field kind", f"dds_writer: {writer}", f"dds: messages readable two ways, settled by dds_writer: {writer}",
+               "bluerov", res, f"with it, same as the CSV route (< {TOL:g}); without it, refused as readable two ways", ok,
+               res.get("seconds", 0))
 
 
 # --- damage ---------------------------------------------------------------------------------------------------------
@@ -1137,7 +1195,9 @@ def x_spec_rules() -> None:
                  **({"stamp": {"resample_hz": 10, "source": {"files": "x", "format": fmt, "stamp": "receive"}}}
                     if fmt not in TYPED else {}),
                  **({"dds_types_elsewhere": {"resample_hz": 10, "source": {"files": "x", "format": fmt, **(
-                     {"lcm_types": ["t.lcm"]} if fmt == "lcm" else {}), "dds_types": ["t.idl"]}}} if fmt != "dds" else {}),
+                     {"lcm_types": ["t.lcm"]} if fmt == "lcm" else {}), "dds_types": ["t.idl"]}},
+                     "dds_writer_elsewhere": {"resample_hz": 10, "source": {"files": "x", "format": fmt, **(
+                         {"lcm_types": ["t.lcm"]} if fmt == "lcm" else {}), "dds_writer": "fastdds"}}} if fmt != "dds" else {}),
                  "lcm_types_elsewhere" if fmt != "lcm" else "lcm_without_types":
                      {"resample_hz": 10, "source": {"files": "x", "format": fmt,
                                                     **({"lcm_types": ["t.lcm"]} if fmt != "lcm" else {})}}}
@@ -1152,7 +1212,8 @@ def x_spec_rules() -> None:
                 ok, msg = False, "accepted"
             except Exception as e:
                 ok, msg = "Traceback" not in str(e), str(e).splitlines()[-1][:200] if str(e) else ""
-                ok = ok and any(w in str(e) for w in ("time", "resample_hz", "message_types", "lcm_types", "dds_types", "stamp"))
+                ok = ok and any(w in str(e) for w in ("time", "resample_hz", "message_types", "lcm_types", "dds_types",
+                                             "dds_writer", "stamp"))
             record(F, f"X-{fmt}-{label}", "spec rule", label, f"{fmt}: {label.replace('_', ' ')} refused", "-",
                    {"message": msg}, "a plain refusal naming the key", ok)
 
@@ -1196,11 +1257,12 @@ def all_rows() -> set:
         rows |= {f"X-{f}-{x}" for x in ("time_block", "no_resample", "message_types",
                                        *(("stamp",) if f not in TYPED else ()),
                                        "lcm_types_elsewhere" if f != "lcm" else "lcm_without_types",
-                                       *(("dds_types_elsewhere",) if f != "dds" else ()))}
+                                       *(("dds_types_elsewhere", "dds_writer_elsewhere") if f != "dds" else ()))}
         rows |= {f"E-bluerov-{f}", f"E-uri-{f}", f"X-{f}-max_thrust_by_voltage"}
         rows |= {f"SN-{f}-{c}" for c in SENSOR_CASES}   # the sensor suite (#96)
     rows |= {"D-moos-string_value", "D-lcm-wrong_types", "K-px4-multi_instance", "K-moos-keyvalue", "K-moos-source",
-             "K-lcm-nested", "K-dds-nested", "K-dds-keyed", "K-dds-own_idl", "D-dds-wrong_types", "M-frame_sign_flipped", "M-PX4_time_unit_wrong_by_1000", "M-array_index_dropped",
+             "K-lcm-nested", "K-dds-nested", "K-dds-keyed", "K-dds-own_idl", "K-dds-writer_fastdds",
+             "K-dds-writer_cyclonedds", "D-dds-wrong_types", "M-frame_sign_flipped", "M-PX4_time_unit_wrong_by_1000", "M-array_index_dropped",
              "M-DDS_byte_order_ignored", "M-DDS_8-byte_numbers_misaligned",
              "I-lcm-logger", *(f"E-mujoco-{f}" for f in ("px4", "moos", "lcm")), *VH_ROWS, *PR_ROWS}
     return rows
@@ -1462,8 +1524,11 @@ PEERS = os.path.expanduser("~/strathe_public_logs/dds_peers")
 LIVE = ("uri", "ooi-a6264", "tethys", "lauv")      # sent over a real DDS network: an AUV at sea, fins and rpm, moving mass
 CANAL = os.path.expanduser("~/strathe_public_logs/dave_canal/rosbag2_canal")
 # TH Lübeck's DAVE measuring run on the Mittellandkanal, CC-BY 4.0, zenodo.org/records/13378669 (rosbag2_canal.zip, unpacked)
+FAST_UNREAD = ("long double", "wchar", "a mutable union", "a wstring in XCDR1")   # what LOG_FORMATS.md says is refused
+FAST_LIVE = ("uri", "ooi-a6264", "tethys")         # the same, through Fast DDS (stress/dds_fastdds_102.py)
 PR_ROWS = ("PR-dds-lab-canal", "PR-dds-cyclone-types", "PR-dds-foxglove", "PR-dds-eprosima", "PR-dds-cyclone-live-bluerov",
-           *(f"PR-dds-cyclone-live-{n}" for n in LIVE))
+           *(f"PR-dds-cyclone-live-{n}" for n in LIVE), "PR-dds-fastdds-types", "PR-dds-fastdds-generated",
+           *(f"PR-dds-fastdds-live-{n}" for n in FAST_LIVE))
 
 
 def _peer(*parts) -> str:
@@ -1498,23 +1563,30 @@ def pr_types(root: str, n: int = 3000) -> bool:
     t0, f = time.time(), os.path.join(root, "types.json")
     _cyclone("types", f, n)
     d = json.load(open(f))
-    by, wrong, first = {}, 0, None
+    by, wrong, first, unsaid = {}, 0, None, {"right": 0, "wrong": 0, "refused": 0}
     for r in d["rows"]:
         t = cdr.parse_idl([(r["idl"], "CycloneDDS")])[r["type"]]
         raw = [bytes.fromhex(h) for h, _ in r["messages"]]
-        codec = None if isinstance(t, Exception) else cdr.Codec(t, raw)
+        codec = None if isinstance(t, Exception) else cdr.Codec(t, raw, "cyclonedds")
+        guess = None if isinstance(t, Exception) else cdr.Codec(t, raw)      # not told which program wrote them
         for b, (h, want) in zip(raw, r["messages"]):
             try:
                 ok = codec is not None and repr(_plain(codec.decode(b))) == repr(want)
             except cdr.CdrError:
                 ok = False
+            try:
+                unsaid["right" if repr(_plain(guess.decode(b))) == repr(want) else "wrong"] += 1
+            except (cdr.CdrError, AttributeError) as e:
+                unsaid["refused" if "two ways" in str(e) else "wrong"] += 1
             by[f"XCDR{r['xcdr']} {b[:2].hex()}"] = by.get(f"XCDR{r['xcdr']} {b[:2].hex()}", 0) + ok
             wrong += not ok
             first = first or (None if ok else [r["idl"][-300:], h[:200]])
     ok = record(F, "PR-dds-cyclone-types", "peer", "cyclonedds 11.1.1", "dds: random types and values encoded by CycloneDDS",
                 f"{n} types", {"types": n, "messages_right": by, "wrong": wrong, "first_wrong": first,
-                               "refused_by_cyclonedds": d["refused_by_cyclonedds"]},
-                "every value of every message identical", not wrong and len(by) == 10 and not d["refused_by_cyclonedds"],
+                               "without_dds_writer": unsaid, "refused_by_cyclonedds": d["refused_by_cyclonedds"]},
+                "every value of every message identical; without dds_writer, none wrong and under 1% refused as readable two ways",
+                not wrong and len(by) == 10 and not d["refused_by_cyclonedds"] and not unsaid["wrong"]
+                and unsaid["refused"] < unsaid["right"] / 100,
                 time.time() - t0)
     t0, g = time.time(), os.path.join(root, "fox.json")
     subprocess.run(["node", os.path.join(HERE, "dds_foxglove_102.mjs"), _peer("fox"), f, g], check=True, capture_output=True)
@@ -1747,12 +1819,140 @@ def pr_live(name: str, root: str) -> bool:
                   time.time() - t0)
 
 
+def _as_set(got, want) -> bool:
+    """Is a decoded value the one dds_fastdds_102.cpp set, to the last bit? It writes a map as its pairs."""
+    if isinstance(want, dict) and "$map" in want:
+        return isinstance(got, dict) and len(got) == len(want["$map"]) and all(
+            k in got and _as_set(got[k], x) for k, x in want["$map"])
+    if isinstance(want, dict):
+        return isinstance(got, dict) and list(got) == list(want) and all(_as_set(got[k], x) for k, x in want.items())
+    if isinstance(want, list):
+        return isinstance(got, (tuple, list, bytes)) and len(got) == len(want) and all(map(_as_set, got, want))
+    return repr(got) == repr(want)
+
+
+def _fastdds_rows(path: str, idl) -> dict:
+    """Every message in a file dds_fastdds_102 wrote, read by Strathe from the IDL alone, against the values that were set."""
+    import dds_cdr as cdr
+    right, refused, wrong, theirs, parsed = {}, {}, [], {}, {}
+    for line in open(path, encoding="utf-8"):
+        r = json.loads(line)
+        if "refused" in r:
+            theirs.setdefault(r["refused"], []).append(r["type"])
+            continue
+        if r["file"] not in parsed:
+            parsed[r["file"]] = cdr.parse_idl([(idl(r["file"]), r["file"])])
+        t, raw = parsed[r["file"]].get(r["type"]), [bytes.fromhex(h) for h, _ in r["messages"]]
+        key = f"{r['made']}, XCDR{r['xcdr']}"
+        codec = None if t is None or isinstance(t, Exception) else cdr.Codec(t, raw)
+        for b, (_, want) in zip(raw, r["messages"]):
+            try:
+                if codec is None:
+                    raise cdr.CdrError(str(t))
+                got = codec.decode(b)
+            except cdr.CdrError as e:
+                refused.setdefault(f"XCDR{r['xcdr']}: {str(e)[:110]}", {}).setdefault(r["type"], 0)
+                refused[f"XCDR{r['xcdr']}: {str(e)[:110]}"][r["type"]] += 1
+                continue
+            if _as_set(got, want):
+                right[key] = right.get(key, 0) + 1
+            else:
+                wrong.append([key, r["type"], b.hex()[:300], repr(got)[:300], repr(want)[:300]])
+    return {"right": right, "wrong": wrong, "refused": refused, "refused_by_fastdds": theirs}
+
+
+def _fastdds():
+    """Its wrapper, or NotHere if Fast DDS isn't built on this machine."""
+    import dds_fastdds_102 as fd
+    if not os.path.exists(fd.TOOL):
+        raise NotHere(f"{fd.TOOL} isn't built (see stress/dds_fastdds_102.py)")
+    return fd
+
+
+def pr_fastdds_types(root: str, n: int = 3000) -> bool:
+    """Random types, built by hand in Fast DDS and read from IDL by ours, with values Fast DDS's runtime encoder wrote. A
+    type whose messages fit two programs' ways of writing it, with different values, is refused by design: under 1% may be.
+    (Written before the first run as "none refused"; changed when 7 of 3,000 types, all XCDR1, turned out to be such.)"""
+    t0, fd, f = time.time(), _fastdds(), os.path.join(root, "types.jsonl")
+    fd.types(f, n)
+    res = _fastdds_rows(f, lambda p: open(p).read())
+    right = sum(res["right"].values())
+    n_ref = sum(len(v) for v in res["refused_by_fastdds"].values())
+    two = {t for k, v in res["refused"].items() if "two ways" in k for t in v}
+    odd = [k for k in res["refused"] if "two ways" not in k]
+    unread = sum(sum(v.values()) for v in res["refused"].values())
+    out = {"types": n, "messages_right": res["right"], "wrong": len(res["wrong"]), "first_wrong": res["wrong"][:1],
+           "refused_by_strathe": {k: [len(v), sum(v.values())] for k, v in res["refused"].items()},
+           "types_refused_by_fastdds": {k: len(v) for k, v in res["refused_by_fastdds"].items()}}
+    return record(F, "PR-dds-fastdds-types", "peer", fd.MADE_BY, "dds: random types and values encoded by Fast DDS",
+                  f"{n} types", out, "every value identical; under 1% of types refused, only as readable two ways",
+                  not res["wrong"] and not odd and len(two) < n / 100 and right + unread == 8 * (n - n_ref) and n_ref < n / 10,
+                  time.time() - t0)
+
+
+def pr_fastdds_generated(root: str) -> bool:
+    """Every type in eProsima's own test set, encoded by the C++ its generator wrote, in both byte orders."""
+    t0, fd, f = time.time(), _fastdds(), os.path.join(root, "generated.jsonl")
+    fd.generated(f)
+    res = _fastdds_rows(f, fd.idl_text)
+    odd = {k: v for k, v in res["refused"].items() if not any(w in k for w in FAST_UNREAD)}
+    out = {"messages_right": res["right"], "wrong": len(res["wrong"]), "first_wrong": res["wrong"][:1],
+           "refused_by_strathe": {k: [len(v), sum(v.values())] for k, v in res["refused"].items()},
+           "types_refused_by_fastdds": {k: len(v) for k, v in res["refused_by_fastdds"].items()}}
+    return record(F, "PR-dds-fastdds-generated", "peer", fd.MADE_BY, "dds: eProsima's own test types, encoded by its generated code",
+                  "eProsima/dds-types-test", out, "every value identical; only features LOG_FORMATS.md lists are refused",
+                  not res["wrong"] and not odd and sum(res["right"].values()) > 10000, time.time() - t0)
+
+
+def _fastdds_live(path: str, tops: dict, k: int) -> None:
+    """tops published by one Fast DDS process and taken by another, as they arrived: written to an .mcap untouched. Every
+    topic in XCDR2, its extensibility changing from topic to topic and recording to recording."""
+    import struct
+    from format_writers import whole_ns
+    fd, idl, inp = _fastdds(), {}, path + ".in"
+    with open(inp, "w") as f:
+        for i, (t, tp) in enumerate(tops.items()):
+            nm, arrays = "".join(c for c in t if c.isalnum()), {}
+            for x in tp.fields:
+                base, _, j = x.rstrip("]").partition("[")
+                arrays.setdefault(base, []).append(x)
+            body = " ".join(f"double {b};" if "[" not in xs[0] else f"double {b}[{len(xs)}];" for b, xs in arrays.items())
+            idl[t] = (f"peer::{nm}", f"module peer {{ @final struct Stamp {{ long sec; unsigned long nanosec; }}; "
+                      f"@{('final', 'appendable', 'mutable')[(k + i) % 3]} struct {nm} {{ @key unsigned long unit; boolean valid; "
+                      f"Stamp stamp; string note; {body} }}; }};")
+            p = f"{path}.{i}.idl"
+            open(p, "w").write(idl[t][1] + "\n")
+            cols = [tp.fields[x] for xs in arrays.values() for x in xs]
+            f.write(f"topic {t} {idl[t][0]} {p} 2 {len(cols)} {len(tp.times_s)}\n")
+            for j, x in enumerate(tp.times_s):
+                f.write(f"{whole_ns(float(x))} {' '.join(str(struct.unpack('<Q', struct.pack('<d', float(v[j])))[0]) for v in cols)}\n")
+    got = fd.live(inp, sum(len(tp.times_s) for tp in tops.values()))
+    for t, tp in tops.items():
+        if len(got.get(t, [])) != len(tp.times_s):
+            raise RuntimeError(f"{t}: {len(tp.times_s)} messages sent over DDS, {len(got.get(t, []))} received")
+    chans = [(t, idl[t][0], "omgidl", idl[t][1], "cdr") for t in tops]
+    write_mcap(path, chans, sorted(((i, ns, ns, b) for i, t in enumerate(tops) for ns, b in got[t]), key=lambda m: m[1]),
+               ("zstd", "lz4", "chunks")[k % 3])
+    for p in [inp, *(f"{path}.{i}.idl" for i in range(len(tops)))]:
+        os.remove(p)
+
+
+def pr_fastdds_live(name: str, root: str) -> bool:
+    t0 = time.time()
+    res = _vehicle_round_trip(name, root, _fastdds_live)
+    return record(F, f"PR-dds-fastdds-live-{name}", "peer", "Fast DDS live", f"dds over a live Fast DDS network, {VEHICLES[name][0]}",
+                  f"{VEHICLES[name][2]} recordings", res, f"every channel the same as the CSV route (< {TOL:g})", _ok(res),
+                  time.time() - t0)
+
+
 def peers(only=()) -> int:
     """The PR rows, or the ones named. The exit codes are vehicles()'s."""
     import tempfile
     import traceback
     steps = {"lab-canal": pr_canal, "types": pr_types, "eprosima": pr_eprosima, "live-bluerov": pr_live_bluerov,
-             **{f"live-{n}": (lambda root, n=n: pr_live(n, root)) for n in LIVE}}
+             **{f"live-{n}": (lambda root, n=n: pr_live(n, root)) for n in LIVE},
+             "fastdds-types": pr_fastdds_types, "fastdds-generated": pr_fastdds_generated,
+             **{f"fastdds-live-{n}": (lambda root, n=n: pr_fastdds_live(n, root)) for n in FAST_LIVE}}
     if set(only) - set(steps):
         raise SystemExit(f"peers: no {', '.join(sorted(set(only) - set(steps)))}. There are {', '.join(steps)}")
     failed, missing = [], []
@@ -1923,7 +2123,7 @@ def e_mujoco_routes() -> None:
 def fast() -> int:
     os.makedirs(DATA, exist_ok=True)
     missing = []
-    for step in (r_full, v_one_at_a_time, p_pairwise, k_field_kinds, d_damage, d_fuzz, s_size, x_spec_rules, i_independent,
+    for step in (r_full, v_one_at_a_time, p_pairwise, k_field_kinds, k_dds_writer, d_damage, d_fuzz, s_size, x_spec_rules, i_independent,
                  e_entry_points, c_check, s_sensors, x_max_thrust_by_voltage):
         print(f"--- {step.__name__} ({time.strftime('%H:%M')})", flush=True)
         try:

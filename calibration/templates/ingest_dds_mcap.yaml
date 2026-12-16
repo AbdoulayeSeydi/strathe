@@ -15,6 +15,7 @@ source:
   files: "logs/*.mcap"
   format: dds
   # dds_types: ["idl/**/*.idl"]   # only if the recording doesn't carry its types (Strathe says so), or to use your own
+  # dds_writer: fastdds        # or cyclonedds: only if Strathe asks which DDS program wrote the messages
   stamp: header                # the message's own stamp, else the writer's send time; receive: the recorder's clock
 resample_hz: 10                # every topic is put on this one time grid
 session_date: {from: recording}  # DDS times are Unix time

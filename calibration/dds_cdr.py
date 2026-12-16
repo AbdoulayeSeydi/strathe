@@ -7,20 +7,24 @@ Two encodings exist, and a message's first 4 bytes say which it uses: XCDR1 (pla
 an error. Every decode here is therefore strict: each length written in the message, and the end of the message, must
 agree with the type, and whatever isn't understood raises CdrError.
 
-Two things a type definition can leave open change the bytes in XCDR2:
-  - a nested type with no @final/@appendable/@mutable: the standard says appendable, some tools write it as final;
-  - whether a list of enums carries a size header: the standard says yes, some tools leave it out.
+Some bytes depend on the program that wrote them, not only on the type:
+  - a nested type with no @final/@appendable/@mutable (XCDR2): the standard says appendable, some tools write it as final;
+  - which lists, arrays and maps carry a size header (XCDR2): see HEADERS;
+  - where 8-byte numbers are aligned from after an optional member or a @mutable part (XCDR1): CycloneDDS counts from
+    where it did before that part, eProsima's Fast DDS goes on counting from the part's last member;
+  - whether a wstring's length is in bytes, as the standard says, or in characters, as Fast DDS writes it (XCDR2).
 `Codec` tries each reading on a sample of the messages and keeps the one that fits. If two fit and give different
-values, it refuses and says to annotate the type.
+values, it refuses, unless it's told which program wrote them.
 """
 from __future__ import annotations
 
 import ast
 import hashlib
+import math
 import re
 import struct
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import NamedTuple, Optional
 
 
 class IdlError(ValueError):
@@ -32,6 +36,10 @@ class CdrError(ValueError):
 
 
 # --- types -----------------------------------------------------------------------------------------------------------
+class NotRead(CdrError):
+    """A part of the type that isn't read, whatever the bytes."""
+
+
 @dataclass(frozen=True)
 class Prim:
     name: str
@@ -58,6 +66,7 @@ class Bits:
     fields: list                 # [(name, first bit, width, is it signed)]
     size: int = 4
     is_set: bool = False
+    width: int = 0                                   # a bitset's bits in all, the unnamed ones too
 
 
 @dataclass
@@ -70,6 +79,7 @@ class Seq:
 class Arr:
     elem: object
     dims: tuple
+    levels: tuple = ()               # of an array of a typedef'd array: how many of dims each definition gave
 
 
 @dataclass
@@ -132,7 +142,7 @@ def _enum(name: str, pairs: list, size: int) -> Enum:
 
 
 # --- OMG IDL -----------------------------------------------------------------------------------------------------------
-_TOKEN = re.compile(r"""\s+|//[^\n]*|/\*.*?\*/|(?P<str>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+_TOKEN = re.compile(r"""\s+|//[^\n]*|/\*.*?\*/|L?(?P<str>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
                     r"""|(?P<num>0[xX][0-9a-fA-F]+|\d+\.\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|\d+(?:[eE][+-]?\d+)?)[fFdDlLuU]*"""
                     r"""|(?P<id>[A-Za-z_]\w*)|(?P<op>::|<<|>>|[{}()\[\]<>;:,=@+\-*/%|&^~?])""", re.S)
 _KEY_MARK = re.compile(r"//[ \t]*@key\b[^\n]*")                             # RTI's older style: `long id; //@key`
@@ -237,6 +247,14 @@ class _Idl:
     def _definition(self, scope: tuple) -> None:
         if self._take(";"):
             return
+        if self._peek() == "@" and self.t[self.i + 1][1] == "annotation":      # what a custom annotation looks like
+            while self._next() != "{":
+                pass
+            depth = 1
+            while depth:
+                v = self._next()
+                depth += (v == "{") - (v == "}")
+            return
         ann = self._annotations()
         kw = self._next()
         if kw == "module":
@@ -297,8 +315,7 @@ class _Idl:
             self._put(scope, name, "bitmask", (items, ann))
         elif kw == "bitset":
             name = self._next()
-            if self._take(":"):
-                raise IdlError(f"{self.where}: bitset {name} inherits from another, which isn't read")
+            base = self._scoped() if self._take(":") else None
             self._next("{")
             items = []
             while not self._take("}"):
@@ -316,7 +333,7 @@ class _Idl:
                     self._take(",")
                 self._next(";")
                 items.append((width, names, signed))
-            self._put(scope, name, "bitset", (items, ann))
+            self._put(scope, name, "bitset", (items, ann, base))
         elif kw == "typedef":
             base = self._type()
             while True:
@@ -484,7 +501,7 @@ class _Idl:
                 if not isinstance(b, Struct):
                     raise IdlError(f"{full} inherits from {base}, which isn't a struct")
                 s.members += b.members
-            hashed = [a.lower() for a in ann.get("autoid", ())] in (["hash"], ["autoid", "hash"])
+            hashed = "autoid" in ann and (not ann["autoid"] or ann["autoid"][-1].lower() == "hash")      # bare: HASH
             for name, typ, dims, a in members:
                 s.members.append(Member(name, self._resolve(typ, inner, dims), self._id(name, a, hashed, s.members, inner),
                                         _flag(a, "key"), _flag(a, "optional")))
@@ -516,11 +533,16 @@ class _Idl:
             e = Bits(full, fields, _holder(self.number(ann["bit_bound"], scope) if "bit_bound" in ann else 32))
         elif kind == "bitset":
             at, fields = 0, []
+            if body[2] is not None:                    # the base type's bits come first
+                b = self.type_of(self._find(body[2], scope))
+                if not (isinstance(b, Bits) and b.is_set):
+                    raise IdlError(f"{full} inherits from {body[2]}, which isn't a bitset")
+                at, fields = b.width, list(b.fields)
             for width, names, signed in body[0]:
                 w = self.number(width, scope)
                 fields += [(n, at + k * w, w, signed) for k, n in enumerate(names)]
                 at += w * max(1, len(names))           # one without a name is a gap
-            e = Bits(full, fields, _holder(at), is_set=True)
+            e = Bits(full, fields, _holder(at), is_set=True, width=at)
         elif kind == "typedef":
             e = self._resolve(body[0], scope, body[1])
         else:
@@ -567,7 +589,7 @@ def _array(t, dims: tuple):
     if not dims:
         return t
     if isinstance(t, Arr):           # an array of a typedef'd array is one array
-        return Arr(t.elem, dims + t.dims)
+        return Arr(t.elem, dims + t.dims, (len(dims),) + (t.levels or (len(t.dims),)))
     return Arr(t, dims)
 
 
@@ -647,20 +669,55 @@ ENCAPSULATIONS = {0x0000: (1, False, None), 0x0001: (1, True, None), 0x0002: (1,
                   0x0008: (2, False, "appendable"), 0x0009: (2, True, "appendable"),
                   0x000A: (2, False, "mutable"), 0x000B: (2, True, "mutable")}
 _EMPTY = object()
+# Which lists, arrays and maps start with their own size in XCDR2. None of plain numbers does, and every list or array of
+# strings, structs, unions, lists or maps does; what's left is where programs differ:
+#   standard  one of enums or bitmasks does; a map does unless its keys and values are both plain numbers
+#   bare      one of enums or bitmasks doesn't
+#   fastdds   eProsima's Fast DDS: as bare, and a map goes by its values alone
+#   levels    Fast DDS's types built at run time: as fastdds, and each typedef'd level of an array has its own
+HEADERS = ("standard", "bare", "fastdds", "levels")
+WRITERS = {"cyclonedds": (("standard", "bare"), (True,), (1,)),          # each one's headers, returns and wide (Reading)
+           "fastdds": (("fastdds", "levels"), (False,), (2,))}
+ANY_WRITER = HEADERS, (True, False), (1, 2)
+
+
+class Reading(NamedTuple):
+    """One way to read what a type leaves to the program that wrote its messages. The defaults are the standard's."""
+    nested_ext: str = "appendable"                     # a nested type's, where it doesn't say
+    headers: str = "standard"                          # of HEADERS
+    returns: bool = True                               # alignment goes back after an XCDR1 parameter
+    wide: int = 1                                      # what a wstring's length counts: 1 bytes, 2 characters
+
+
+def _headed(t, rule: str) -> bool:
+    """Whether this list, array or map starts with its size."""
+    def one(e) -> bool:
+        if isinstance(e, (Prim, Unsupported)):
+            return False
+        if isinstance(e, (Enum, Bits)):
+            return rule == "standard" or (isinstance(e, Bits) and e.is_set)
+        return True
+    if isinstance(t, Map):
+        return one(t.value) or (rule in ("standard", "bare") and one(t.key))
+    return one(t.elem) or (rule == "levels" and isinstance(t, Arr) and bool(t.levels))
 
 
 class _Reader:
-    def __init__(self, b: bytes, version: int, little: bool, nested_ext: str, enum_headers: bool):
+    def __init__(self, b: bytes, version: int, little: bool, how: Reading, look: bool = False):
         self.b, self.p, self.end, self.origin = b, 4, len(b), 4
         self.v2, self.e = version == 2, "<" if little else ">"
         self.max_align = 4 if self.v2 else 8
-        self.nested_ext, self.enum_headers = nested_ext, enum_headers
+        self.nested_ext, self.headers, self.returns, self.wide = how
         self.depth = 0
-        self.undeclared = 0                            # enum values and bitmask bits the type doesn't have
+        self.undeclared = 0                            # enum values and bitmask bits the type doesn't have, text with zeros
+        self.look, self.filled = look, 0               # padding that isn't zeros: counted only while settling a type
 
     def align(self, n: int) -> None:
         n = min(n, self.max_align)
-        self.p += -(self.p - self.origin) % n
+        skip = -(self.p - self.origin) % n
+        if self.look and any(self.b[self.p:self.p + skip]):
+            self.filled += 1
+        self.p += skip
 
     def num(self, code: str, size: int, n: int = 1):
         self.align(size)
@@ -691,12 +748,6 @@ class _Reader:
         v = self.num(t.code, t.size, n)
         return tuple(x.decode("latin-1") for x in v) if t.code == "c" else v
 
-    def _headed(self, t) -> bool:
-        """Does a list of these carry a size header in XCDR2? (Everything but plain numbers.)"""
-        if not self.v2 or isinstance(t, Prim):
-            return False
-        return self.enum_headers if isinstance(t, (Enum, Bits)) else True
-
     def _sized(self, read):
         """A part that starts with its own size: it must be exactly that long."""
         n = self.u32()
@@ -711,11 +762,23 @@ class _Reader:
         return v
 
     def _many(self, t, n: int):
+        if n and isinstance(t, Unsupported):
+            return self.read(t)                        # which says so
         if isinstance(t, Prim):
             return self.prims(t, n)
         if n > self.end - self.p:                      # each needs at least a byte
             raise CdrError("a list is longer than the message")
         return [self.read(t) for _ in range(n)]
+
+    def _arr(self, t: Arr) -> object:
+        dims, elem = t.dims, t.elem
+        if self.headers == "levels" and t.levels:
+            own, rest = t.levels[0], t.levels[1:]
+            dims, elem = dims[:own], Arr(elem, dims[own:], rest if len(rest) > 1 else ())
+        flat = self._many(elem, math.prod(dims))
+        for d in reversed(dims[1:]):
+            flat = [flat[i:i + d] for i in range(0, len(flat), d)]
+        return flat
 
     def _seq(self, t: Seq):
         n = self.u32()
@@ -725,14 +788,17 @@ class _Reader:
 
     def _map(self, t: Map):
         n = self.u32()
+        for part in (t.key, t.value) if n else ():
+            if isinstance(part, Unsupported):
+                self.read(part)
         if n > self.end - self.p:
             raise CdrError("a map is longer than the message")
         return {self.read(t.key): self.read(t.value) for _ in range(n)}
 
     def _string(self, wide: bool) -> str:
         if wide and not self.v2:
-            raise CdrError("a wstring in XCDR1, which vendors write in different ways")
-        n = self.u32()
+            raise NotRead("a wstring in XCDR1, which vendors write in different ways")
+        n = self.u32() * (self.wide if wide else 1)
         if self.p + n > self.end:
             raise CdrError("a string is longer than the message")
         raw = self.b[self.p:self.p + n]
@@ -741,6 +807,7 @@ class _Reader:
             return raw.decode("utf-16-le" if self.e == "<" else "utf-16-be", "replace")
         if n and raw[-1]:
             raise CdrError("a string without its closing zero")
+        self.undeclared += b"\0" in raw[:-1]
         return raw[:-1].decode("utf-8", "replace")
 
     def read(self, t):
@@ -748,16 +815,10 @@ class _Reader:
             return self.prims(t, 1)[0]
         if isinstance(t, Struct):
             return self.struct(t, t.ext or self.nested_ext)
-        if isinstance(t, Arr):
-            n = 1
-            for d in t.dims:
-                n *= d
-            flat = self._sized(lambda: self._many(t.elem, n)) if self._headed(t.elem) else self._many(t.elem, n)
-            for d in reversed(t.dims[1:]):
-                flat = [flat[i:i + d] for i in range(0, len(flat), d)]
-            return flat
-        if isinstance(t, Seq):
-            return self._sized(lambda: self._seq(t)) if self._headed(t.elem) else self._seq(t)
+        if isinstance(t, (Arr, Seq, Map)):
+            def read():
+                return self._arr(t) if isinstance(t, Arr) else self._seq(t) if isinstance(t, Seq) else self._map(t)
+            return self._sized(read) if self.v2 and _headed(t, self.headers) else read()
         if isinstance(t, Str):
             return self._string(t.wide)
         if isinstance(t, Enum):
@@ -774,9 +835,7 @@ class _Reader:
             return out
         if isinstance(t, Union):
             return self.union(t, t.ext or self.nested_ext)
-        if isinstance(t, Map):
-            return self._sized(lambda: self._map(t)) if self._headed(t.key) or self._headed(t.value) else self._map(t)
-        raise CdrError(f"a {t.what} field, which isn't read")
+        raise NotRead(f"a {t.what} field, which isn't read")
 
     def struct(self, s: Struct, ext: str) -> dict:
         self.depth += 1
@@ -800,6 +859,8 @@ class _Reader:
                 out[m.name] = self.read(m.type) if self.prims(PRIMS["boolean"], 1)[0] else None
             else:
                 _, n = self._param()
+                if not n and not self.returns:
+                    self.origin = self.p
                 out[m.name] = self._param_value(m, n) if n else None
         return out
 
@@ -821,7 +882,9 @@ class _Reader:
         v = self.read(m.type)
         if stop - self.p > 3:                          # parameters are padded to 4 bytes
             raise CdrError("a member's written size isn't its type's size")
-        self.p, self.end, self.origin = stop, outer, origin
+        self.p, self.end = stop, outer
+        if self.returns:
+            self.origin = origin
         return v
 
     def _mutable1(self, s: Struct) -> dict:
@@ -847,6 +910,12 @@ class _Reader:
                 break
             h = self.u32()
             lc, mid = (h >> 28) & 7, h & 0x0FFFFFFF
+            t = by_id[mid].type if mid in by_id else None
+            if lc == 5 and self.headers in ("fastdds", "levels") and isinstance(t, Map) and not _headed(t, self.headers):
+                # Fast DDS gives such a map of strings to numbers a wrong size: its count, as if it were a string's length
+                known += 1
+                out[by_id[mid].name] = self.read(t)
+                continue
             if lc < 4:
                 n = 1 << lc
             elif lc == 4:
@@ -875,7 +944,7 @@ class _Reader:
 
     def union(self, u: Union, ext: str) -> dict:
         if ext == "mutable":
-            raise CdrError("a mutable union, which isn't read")
+            raise NotRead("a mutable union, which isn't read")
 
         def body():
             d = self.read(u.disc)
@@ -887,21 +956,22 @@ class _Reader:
         return self._sized(body) if self.v2 and ext == "appendable" else body()
 
 
-def _decode(data: bytes, top, nested_ext: str, enum_headers: bool, odd: Optional[list] = None):
+def _decode(data: bytes, top, how: Reading, odd: Optional[list] = None):
     version, little, says = ENCAPSULATIONS[int.from_bytes(data[:2], "big")]
-    r = _Reader(data, version, little, nested_ext, enum_headers)
-    ext = says or ("final" if not r.v2 else top.ext or nested_ext)
+    r = _Reader(data, version, little, how, odd is not None)
+    ext = says or ("final" if not r.v2 else top.ext or how.nested_ext)
     v = r.struct(top, ext) if isinstance(top, Struct) else r.union(top, ext)
     if not 0 <= r.end - r.p <= 3:                      # a message may be padded to 4 bytes
         raise CdrError(f"{r.end - r.p} bytes are left over after its type")
     if odd is not None:
-        odd.append(r.undeclared)
+        odd.append((r.undeclared, r.filled))
     return v
 
 
-def _open_questions(top) -> tuple:
-    """(has a nested type that doesn't state its extensibility, has a list of enums)."""
-    seen, ext, enums = set(), False, False
+def _readings(top, v2: bool, writer: Optional[str] = None) -> list:
+    """Every Reading of this type that could differ from the others, the standard's first; a known writer's alone."""
+    headers, returns, wides = WRITERS[writer] if writer else ANY_WRITER
+    seen, ext, parts, params, wide = set(), False, [], False, False
     todo = [top]
     while todo:
         t = todo.pop()
@@ -909,23 +979,30 @@ def _open_questions(top) -> tuple:
             continue
         seen.add(id(t))
         if isinstance(t, (Struct, Union)):
+            members = t.members if isinstance(t, Struct) else [m for _, m in t.cases]
             ext |= t is not top and t.ext is None
-            todo += [m.type for m in t.members] if isinstance(t, Struct) else [m.type for _, m in t.cases]
-        elif isinstance(t, (Seq, Arr)):
-            enums |= isinstance(t.elem, (Enum, Bits))
-            todo.append(t.elem)
-        elif isinstance(t, Map):
-            enums |= isinstance(t.key, (Enum, Bits)) or isinstance(t.value, (Enum, Bits))
-            todo += [t.key, t.value]
-    return ext, enums
+            params |= t.ext == "mutable" or any(m.optional for m in members)
+            todo += [m.type for m in members]
+        elif isinstance(t, (Seq, Arr, Map)):
+            parts.append(t)
+            todo += [t.key, t.value] if isinstance(t, Map) else [t.elem]
+        wide |= isinstance(t, Str) and t.wide
+    if not v2:
+        return [Reading(returns=r) for r in (returns if params else (True,))]
+    rules: dict = {}
+    for rule in headers:
+        nested = rule == "levels" and any(isinstance(t, Arr) and t.levels for t in parts)
+        rules.setdefault((nested, *(_headed(t, rule) for t in parts)), rule)
+    return [Reading(e, rule, wide=w) for e in (("appendable", "final") if ext else ("appendable",))
+            for rule in rules.values() for w in (wides if wide else (1,))]
 
 
 class Codec:
     """Decodes one type's messages, having settled on a sample of them what its definition leaves open."""
     SAMPLE = 25
 
-    def __init__(self, top, samples: list):
-        self.top, self.ways, self.note = top, {}, ""
+    def __init__(self, top, samples: list, writer: Optional[str] = None):      # writer: of WRITERS, if it's known
+        self.top, self.ways, self.note, self.writer = top, {}, "", writer
         groups: dict = {}
         for d in samples:
             groups.setdefault(d[:2], []).append(d)
@@ -935,36 +1012,42 @@ class Codec:
     def _settle(self, enc: bytes, ds: list) -> tuple:
         if len(enc) < 2 or int.from_bytes(enc, "big") not in ENCAPSULATIONS:
             return None, f"its encoding (0x{enc.hex()}) isn't one that's read (XCDR1 or XCDR2)"
-        ext_open, enums = _open_questions(self.top)
-        v2 = ENCAPSULATIONS[int.from_bytes(enc, "big")][0] == 2
-        ways = [(e, h) for e in (("appendable", "final") if v2 and ext_open else ("appendable",))
-                for h in ((True, False) if v2 and enums else (True,))]
+        ways = _readings(self.top, ENCAPSULATIONS[int.from_bytes(enc, "big")][0] == 2, self.writer)
         step = max(1, len(ds) // self.SAMPLE)
         ds = ds[::step]
         tried = []
-        why = ""
+        why, clear = "", False
         for way in ways:
             got, odd = [], []
             for d in ds:
                 try:
-                    got.append(repr(_decode(d, self.top, *way, odd)))
+                    got.append(repr(_decode(d, self.top, way, odd)))
                 except (CdrError, struct.error, ValueError, IndexError) as e:
                     got.append(_EMPTY)
-                    why = why or str(e)
-            tried.append((sum(g is not _EMPTY for g in got), way, got, sum(odd)))
+                    if not why or (isinstance(e, NotRead) and not clear):
+                        why, clear = str(e), isinstance(e, NotRead)
+            tried.append((sum(g is not _EMPTY for g in got), way, got, [sum(x) for x in zip(*odd)] or [0, 0]))
         best = max(x[0] for x in tried)
         if best * 2 < len(ds) or not best:             # under half the sample: the type isn't this one
             return None, why
         fits = [(way, got, odd) for n, way, got, odd in tried if n == best]
-        if any(got != fits[0][1] for _, got, _ in fits) and any(odd for _, _, odd in fits):
-            # more than one reading fits, but one may give enum values that don't exist, as a size read as an enum does
-            fits = [x for x in fits if not x[2]] or fits
-            if all(got == fits[0][1] for _, got, _ in fits):
-                self.note = ("its messages fit their type in more than one way; the one used is the only one in which every "
-                             "enum value is one the type has")
+        # More than one reading may fit. One can give itself away: by enum values that don't exist or text with zero bytes in
+        # it, as a size read as an enum or a string's length gives; failing that, by data where it has only padding
+        for k, sign in enumerate(("every enum value is one the type has and no text has zero bytes in it",
+                                  "everything skipped as padding is zeros")):
+            exts = {way.nested_ext for way, _, _ in fits}
+            if any(got != fits[0][1] for _, got, _ in fits) and any(odd[k] for _, _, odd in fits):
+                fits = [x for x in fits if not x[2][k]] or fits
+                if all(got == fits[0][1] for _, got, _ in fits):
+                    self.note = ("its messages fit their type in more than one way; the one used is the only one in which "
+                                 + sign + (". State @final, @appendable or @mutable on every type to be sure" if len(exts) > 1
+                                           else ". Give dds_writer (cyclonedds or fastdds) to be sure"))
         if any(got != fits[0][1] for _, got, _ in fits):
-            return None, ("it can be read in two ways that give different values: state @final, @appendable or @mutable "
-                          "on every nested type and give the definition in dds_types")
+            if len({way.nested_ext for way, _, _ in fits}) > 1:
+                todo = "state @final, @appendable or @mutable on every nested type and give the definition in dds_types"
+            else:
+                todo = "DDS programs write this type differently, so say which wrote it, with dds_writer: cyclonedds or fastdds"
+            return None, f"it can be read in two ways that give different values: {todo}"
         return fits[0][0], ""
 
     def why_not(self) -> str:
@@ -975,6 +1058,6 @@ class Codec:
         if way is None:
             raise CdrError(why)
         try:
-            return _decode(data, self.top, *way)
+            return _decode(data, self.top, way)
         except (struct.error, IndexError) as e:
             raise CdrError(str(e)) from None
