@@ -36,6 +36,8 @@ and any comm override crashed with a KeyError.)
     buoyancy:                        # optional; the true vehicles' net buoyancy vs the calibration (buoyancy.py)
       offset_n: -3.0                 # N; - = heavier (payload), + = floats up; or [-5, 5] drawn per episode
       known_to_beliefs: false        # physics teammate models know the change
+    tether: [null, {anchor_m: [0, 0, -5], length_m: 12}]   # optional; a cable on the true vehicles (tether.py,
+                                     # TETHER.md): one block for both, or one entry per vehicle (null = none)
     disturbance:                     # optional; default = clean simulation
       roll_pitch: fitted             # none | fitted | path/to/your_fit.yaml
       scale: 1.0                     # 0 = off, 1 = as fitted to real logs, 2 = twice as rough
@@ -477,6 +479,7 @@ class FleetExperimentConfig(BaseModel):
     mode: Literal["clean", "noisy", "both"] = "clean"
     sensor_noise: Optional[SensorNoiseBlock] = None
     buoyancy: Optional[BuoyancyBlock] = None
+    tether: Optional[Union[str, dict, list[Optional[dict]]]] = None
     disturbance: DisturbanceBlock = Field(default_factory=DisturbanceBlock)
     current: Optional[CurrentBlock] = None
     vehicle_spec: str = "vehicle_spec.yaml"
@@ -500,6 +503,17 @@ class FleetExperimentConfig(BaseModel):
 
     def buoyancy_config(self):
         return self.buoyancy.config() if self.buoyancy is not None else None
+
+    def tether_configs(self):
+        """[TetherConfig or None] per vehicle, or None without a tether."""
+        from tether import load_tether
+        out = load_tether(self.tether, 2)
+        return out if any(t is not None for t in out) else None
+
+    @model_validator(mode="after")
+    def _tether_valid(self):
+        self.tether_configs()
+        return self
 
     @model_validator(mode="after")
     def _cross_checks(self):

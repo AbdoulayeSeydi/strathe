@@ -75,6 +75,7 @@ Every row works from one command (`python strathe.py ...`) and from the local we
 | Measure your own sensors' noise | `fit-noise --data <logs>` (command line), then `--noise my_noise.yaml` | the same |
 | Change the trim (net buoyancy only) | `--buoyancy -3` (N; − = heavier) | `--buoyancy -3` |
 | Add a payload | `strathe payload` (`calibration/PAYLOAD.md`), then `--params`, `--spec` and `--thrusters` from its output folder | the same files, with `--params`, `--vehicle-spec` and `--thrusters` |
+| Put the vehicle on a tether | `--tether my_tether.yaml` (`calibration/TETHER.md`) | `--tether my_tethers.yaml` |
 | Add roll/pitch disturbance (tether, waves) | `--disturbance fitted --disturbance-scale 2` | `--disturbance fitted --disturbance-scale 2` |
 | Test on MuJoCo, or both engines side by side | `--backend mujoco` / `both` | `--backend mujoco` / `both` |
 | See whether calibration matters | `--compare-generic` | the default `calibrated` vs `generic` headline |
@@ -114,7 +115,7 @@ Before the first lab pilots (PROJECT_STATUS.md #61–63):
 After a review of that run (#63):
 - **The report quotes per-axis skill, never an average** over the axes. The old bottom line ("62% more accurately"; 69% on the reference calibration) was carried by roll and pitch, which are no better than predicting no motion.
 - **A held-out/training error ratio below 1 is no longer called generalisation.** It usually means the held-out sessions were easier.
-- **A taut tether is learned as drag.** On DFKI, training on tethered runs gave surge skill +0.59 on free runs; dropping the taut stretches gave +0.75, and free runs alone +0.79. `exclude_samples:` in the ingest spec drops such stretches when you log tension.
+- **A taut tether is learned as drag unless you describe it.** A `tether:` block in the ingest spec gives the fit the cable's pull, from a logged tension or, without one, from the vehicle's positions, its thrust and a cable model: on DFKI's BlueROV2 surge skill on free runs went from about 0.6 to 0.74. `--tether` puts the cable in `arena`, `fleet` and `train-fleet`, driving the vehicle inside the equations of motion. Guide and evidence: `calibration/TETHER.md`; proofs: `calibration/TETHER_MATH.md`.
 - **`voltage_column:`** scales each sample's thrust to the logged battery voltage. 15.3 to 13.1 V costs 17% of maximum thrust.
 - **Ingestion checks the physics.** It refuses forces that push against the motion on surge, sway, heave or yaw (a reversed layout or a mirrored heading). It checks orientation against positions when given, and prints every axis's correlation.
 - **`calibrate --drag prior`** (opt-in) pulls drag gently toward published BlueROV2 values when linear and quadratic drag can't be told apart.

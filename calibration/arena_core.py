@@ -37,7 +37,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from dynamics_model import CalibrationParameters, VehicleConstants, SimulationConfig, ThrusterLag, compute_acceleration
+from dynamics_model import (CalibrationParameters, SimulationConfig, ThrusterLag, VehicleConstants, compute_acceleration,
+                            mass_matrix)
 
 
 @dataclass
@@ -79,6 +80,9 @@ class ArenaCore:
         # Water current in WORLD axes (m/s), or None for still water
         # (dynamics_model._relative_to_water). Set before each step().
         self.current_world = None
+        # A tether (tether.Tether), or None. Its pull is worked out from the vehicle's position and attitude at the
+        # start of every sub-step and added after the thrusters' lag: it's a force on the vehicle, not a command.
+        self.tether = None
 
     def set_params(self, params: CalibrationParameters) -> None:
         """Swap the parameter set between episodes (e.g. a buoyancy change, buoyancy.py)."""
@@ -87,6 +91,8 @@ class ArenaCore:
 
     def reset(self, position: np.ndarray = None, nu: np.ndarray = None) -> ArenaState:
         self._lag.reset()
+        if self.tether is not None:
+            self.tether.x = None   # laid out again from the new start at the next step
         if self._thrusters is not None:
             self._thrusters.reset()
         self.state = ArenaState(
@@ -123,8 +129,14 @@ class ArenaCore:
 
         n_substeps = self.sim_config.n_substeps
         sub_dt = self.sim_config.sub_dt
+        thrust = tau
+        Minv = None if self.tether is None else np.linalg.inv(mass_matrix(self.params, self.vehicle))
 
-        for _ in range(n_substeps):
+        steps = [sub_dt] * n_substeps if self.tether is None else self._tether_steps(Minv, lambda: v)
+        for sub_dt in steps:
+            if self.tether is not None:
+                tau = np.asarray(thrust, dtype=float) + self.tether.wrench(position, orientation.as_matrix(), v, sub_dt,
+                                                                           self.current_world, Minv)
             roll, pitch, _yaw = orientation.as_euler("xyz")
             current_body = (None if self.current_world is None
                             else orientation.inv().apply(np.asarray(self.current_world, dtype=float)))
@@ -152,6 +164,19 @@ class ArenaCore:
 
         self.state = ArenaState(nu=v, position=position, orientation=orientation)
         return self.state
+
+    def _tether_steps(self, Minv, speed):
+        """The sub-steps of one step on a tether, each cut finer while the vehicle turns too fast for its size."""
+        from dynamics_model import _mass_and_damping_arrays
+        from tether import split
+        _, lin, quad = _mass_and_damping_arrays(self.params, self.vehicle)
+        whole = self.sim_config.sub_dt
+        for _ in range(self.sim_config.n_substeps):
+            left = whole
+            while left > 1e-12:
+                h = min(left, whole / split(lin, quad, Minv, speed(), whole))
+                yield h
+                left -= h
 
     def position_error_body_frame(self, target_position: np.ndarray) -> np.ndarray:
         """World-frame vector to target, expressed in the CURRENT body

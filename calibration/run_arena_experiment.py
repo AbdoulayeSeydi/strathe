@@ -96,6 +96,9 @@ def make_env(params, ek: dict, backend: str = "stand_in"):
         from buoyancy import BuoyancyConfig
         buoyancy = BuoyancyConfig.from_dict(ek["buoyancy"])
     geometry = {k: ek[k] for k in ("waypoint_radius", "waypoint_range") if ek.get(k) is not None}
+    if ek.get("tether"):
+        from tether import TetherConfig
+        geometry["tether"] = TetherConfig.from_dict(ek["tether"])
     return Arena(params, vehicle, task=ek["task"], max_episode_steps=ek["max_episode_steps"], current=current,
                  thrusters=thrusters, backend=backend, disturbance=disturbance, sensor_noise=noise, buoyancy=buoyancy,
                  **geometry)
@@ -258,6 +261,7 @@ def write_report(path: str, meta: dict, summaries: list, contrasts: dict) -> Non
             "report and where it believes it is, and success is judged on the true position"
             if meta.get("noise_described") else ", with exact sensor readings")
          + (f", with a {meta['buoyancy_described']}" if meta.get("buoyancy_described") else "")
+         + (f", on a tether ({meta['tether_described']})" if meta.get("tether_described") else "")
          + f". Physics engine for the tests: {' and '.join(ENGINE_PLAIN[e] for e in meta['engines'])}"
          + (" (policies are trained on the stand-in, then tested on each)" if meta["engines"] != ["stand_in"] else "")
          + ". Every controller below drives that same vehicle through the same episodes (same targets"
@@ -388,6 +392,8 @@ def run(args) -> dict:
                  (args.noise if args.noise in _PRESETS else os.path.abspath(args.noise)))
     from sim_mode import buoyancy_from_flags
     buoy = buoyancy_from_flags(args.buoyancy)
+    from tether import describe as describe_tether, load_tether
+    teth = load_tether(args.tether)[0]
     if args.compare_clean_training and noise_ref is None and dist_path is None:
         raise ValueError("--compare-clean-training compares training with and without sensor noise and roll/pitch "
                          "disturbance, but both are off; add --mode noisy (or --noise / --disturbance)")
@@ -396,7 +402,8 @@ def run(args) -> dict:
           "current": current, "thrusters": args.thrusters, "disturbance": dist_path,
           "disturbance_scale": args.disturbance_scale, "noise": noise_ref, "noise_scale": args.noise_scale,
           "start_fix": args.start_fix_error if noise_ref is not None else None,
-          "buoyancy": None if buoy is None else buoy.to_dict()}
+          "buoyancy": None if buoy is None else buoy.to_dict(),
+          "tether": None if teth is None else teth.to_dict()}
     thr_desc = None
     if args.thrusters:
         import thruster_model as tm
@@ -480,6 +487,8 @@ def run(args) -> dict:
             "start_fix_error_m": args.start_fix_error,
             "buoyancy": None if buoy is None else buoy.to_dict(),
             "buoyancy_described": None if buoy is None else buoy.describe(teammates=False),
+            "tether": None if teth is None else teth.to_dict(),
+            "tether_described": None if teth is None else describe_tether([teth]),
             "compare_clean_training": bool(args.compare_clean_training and not args.policy),
             "noise_training_contrasts": noise_contrasts,
             "timesteps": args.timesteps, "n_episodes": args.episodes, "max_episode_steps": args.max_episode_steps,
@@ -545,6 +554,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--buoyancy", type=float, nargs="+", metavar="N",
                     help="net buoyancy change from the calibration in N (- = heavier, e.g. a payload), or MIN MAX "
                          "drawn per episode")
+    ap.add_argument("--tether", metavar="FILE",
+                    help="a tether pulling on the vehicle: a YAML file with a tether: block (tether.py, TETHER.md)")
     ap.add_argument("--compare-clean-training", action="store_true",
                     help="also train on a clean simulation and compare on your noisy test")
     ap.add_argument("--current-speed", type=float, nargs="+", metavar="MPS",

@@ -15,6 +15,9 @@ can pin down, and writes a plain-language report. To only convert:
 Added something to the vehicle since you calibrated it? `payload_template.yaml` (and `gains_template.yaml` for your controller), with
 `strathe payload`: `../PAYLOAD.md`.
 
+Flying on a cable? `tether_template.yaml` puts one in `arena` and `fleet` (`--tether`). Logs recorded on one need a `tether:` block in the
+ingest spec: `../TETHER.md`.
+
 | Your logs have | Start from |
 |---|---|
 | CSV with body-frame forces and torques | `ingest_csv_forces.yaml` |

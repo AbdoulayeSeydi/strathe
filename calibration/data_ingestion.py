@@ -505,6 +505,71 @@ CHECKS = ("force_direction", "orientation_vs_position", "gyro_vs_orientation", "
           "heading_vs_position")
 
 
+class TetherPositionColumns(BaseModel):
+    x: str
+    y: str
+    z: str
+    unit: Literal["m", "cm", "mm"] = "m"
+    model_config = {"extra": "forbid"}
+
+
+class TetherPullColumns(BaseModel):
+    x: str
+    y: str
+    z: str
+    frame: Literal["world", "body"] = "world"
+    model_config = {"extra": "forbid"}
+
+
+class TetherSpec(BaseModel):
+    """The tether's pull on the vehicle, added to the thrusters' force and torque so calibration doesn't learn it as drag
+    (TETHER.md). One of:
+      pull:            the pull itself, logged as a force (N), in the spec's world or body frame;
+      tension_column:  a load cell's reading (N), pulling towards anchor_m: needs position;
+      cable:           no tension logged: the pull worked out by the cable model (tether.py) from the vehicle's track:
+                       needs position. length_m: from_positions reads the free length, and how much what holds the
+                       cable gives if anchor_stiffness_n_per_m isn't given, from the thrust while the cable is taut.
+    position and anchor_m are in the spec's world frame, attach_m in its body frame, from the thrusters' origin."""
+    pull: Optional[TetherPullColumns] = None
+    tension_column: Optional[str] = None
+    tension_delay_s: float = 0.0       # how late the tension's clock is
+    cable: Optional[dict] = None
+    position: Optional[TetherPositionColumns] = None
+    anchor_m: Optional[tuple[float, float, float]] = None
+    attach_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    files: Optional[str] = None        # only recordings whose file name matches this regular expression were tethered
+    model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if self.files is not None:
+            try:
+                re.compile(self.files)
+            except re.error as e:
+                raise ValueError(f"tether files: isn't a regular expression: {e}") from None
+        n = sum(x is not None for x in (self.pull, self.tension_column, self.cable))
+        if n != 1:
+            raise ValueError("tether needs exactly one of pull (a logged force), tension_column (a load cell) or cable (no "
+                             "tension logged: worked out from the vehicle's track)")
+        if self.pull is None and (self.position is None or self.anchor_m is None):
+            raise ValueError("tether needs position: {x, y, z} and anchor_m (where the cable is held) to know which way it "
+                             "pulls")
+        if self.cable is not None:
+            from tether import TetherConfig
+            if {"anchor_m", "attach_m"} & set(self.cable):
+                raise ValueError("tether: anchor_m and attach_m go beside cable:, not inside it")
+            c = dict(self.cable)
+            if c.get("length_m") == "from_positions":
+                c["length_m"] = 1.0
+            TetherConfig.from_dict({"anchor_m": self.anchor_m, "attach_m": self.attach_m, **c})
+        return self
+
+    def columns(self) -> list:
+        out = [getattr(self.pull, k) for k in "xyz"] if self.pull is not None else []
+        out += [getattr(self.position, k) for k in "xyz"] if self.position is not None else []
+        return out + ([self.tension_column] if self.tension_column else [])
+
+
 class IngestSpec(BaseModel):
     vehicle: str = Field(pattern=r"^[A-Za-z0-9_]+$")
     source: SourceSpec
@@ -514,6 +579,7 @@ class IngestSpec(BaseModel):
     frame: Literal["frd", "flu"] = "frd"
     body_velocity: Optional[VelocitySpec] = None   # no DVL and no gyro logged: leave it out (#96)
     orientation: OrientationSpec
+    tether: Optional[TetherSpec] = None   # the cable's pull, added to the thrusters' (TETHER.md)
     wrench: Optional[WrenchSpec] = None   # left out only by a vehicle moved by what's below: the physics works its force out
     fins: Optional[FinChannels] = None
     propeller: Optional[RpmColumn] = None
@@ -638,6 +704,8 @@ class IngestSpec(BaseModel):
             if w.thrusters is not None and w.thrusters.voltage_column:
                 cols.append(w.thrusters.voltage_column)
         cols += [c for c in self.actuator_columns() if c not in cols]
+        if self.tether is not None:
+            cols += [c for c in self.tether.columns() if c not in cols]
         for p in self.positions():
             if p.use == "check":
                 cols += self._block_columns(p)
@@ -958,6 +1026,86 @@ def _grid_rule_values(df, column, t_rows, finite, grid, resampled, native, path)
     return np.where(idx >= 0, xr[np.clip(idx, 0, len(xr) - 1)], np.nan)
 
 
+def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str, report: dict,
+                   thrusters: np.ndarray) -> np.ndarray:
+    """The tether's force and torque on the vehicle (FRD body) at every row. R: body to NED. thrusters: their own force and
+    torque, which is what a taut cable is holding back (length_m: from_positions)."""
+    import tether as tm
+    T, flu = spec.tether, spec.frame == "flu"
+    attach = np.asarray(T.attach_m, dtype=float) @ (FLU_TO_FRD if flu else np.eye(3))
+    info = {"source": "logged pull" if T.pull else "logged tension" if T.tension_column else "cable model"}
+    if T.pull is not None:
+        F = np.stack([_col(df, getattr(T.pull, k), path) for k in "xyz"], 1)
+        if T.pull.frame == "body":
+            F = F @ FLU_TO_FRD if flu else F
+        else:
+            F = F @ ENU_TO_NED.T if flu else F
+            F = np.einsum("nji,nj->ni", R, F)
+    else:
+        pos = np.stack([_col(df, getattr(T.position, k), path) for k in "xyz"], 1) * LENGTH_UNITS_POS[T.position.unit]
+        anchor = np.asarray(T.anchor_m, dtype=float)
+        if flu:
+            pos, anchor = pos @ ENU_TO_NED.T, ENU_TO_NED @ anchor
+        ok = np.isfinite(pos).all(1)
+        if ok.mean() < 0.5:
+            raise IngestError(f"{path}: the tether's position columns are missing in {100 * (1 - ok.mean()):.0f}% of the rows")
+        gap = float(np.max(np.diff(t[ok]))) if ok.sum() > 1 else 0.0
+        if gap > 1.0:
+            report["warnings"].append(f"tether: the vehicle's position is missing for up to {gap:.1f} s at a time; its pull is "
+                                      f"interpolated there, so leave those stretches out if the cable was taut")
+        pos = np.stack([np.interp(t, t[ok], pos[ok, k]) for k in range(3)], 1)
+        end = pos + np.einsum("nij,j->ni", R, attach)
+        if T.tension_column:
+            x = _col(df, T.tension_column, path)
+            good = np.isfinite(x)
+            x = np.interp(t + T.tension_delay_s, t[good], x[good]) if good.any() else x
+            d = anchor - end
+            Fw = np.maximum(x, 0.0)[:, None] * d / np.linalg.norm(d, axis=1, keepdims=True)
+        else:
+            c = dict(T.cable)
+            if c.get("length_m") == "from_positions":
+                given = c.get("anchor_stiffness_n_per_m")
+                try:
+                    if not np.any(thrusters[:, :3]):
+                        raise ValueError("it needs the thrusters' force (wrench:), and there is none")
+                    read = tm.read_cable(t, end, anchor, np.einsum("nij,nj->ni", R, np.nan_to_num(thrusters[:, :3])),
+                                         hold_n_per_m=given,
+                                         axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
+                except ValueError as e:
+                    raise IngestError(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
+                                      f"length_m in metres, or leave the recording out of tether files:") from None
+                c["length_m"] = read["length_m"]
+                if np.isfinite(read["anchor_stiffness_n_per_m"]):
+                    c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]
+                info.update(length_from_positions_m=round(read["length_m"], 3), furthest_m=round(read["furthest_m"], 3),
+                            hold_n_per_m=round(read["anchor_stiffness_n_per_m"], 1), taut_s=round(read["taut_s"], 1))
+                report["warnings"].append(
+                    f"tether: cable length read as {c['length_m']:.2f} m from the thrust over the {read['taut_s']:.0f} s it was "
+                    f"taut" + ("" if given else f", and what holds it as giving {read['anchor_stiffness_n_per_m']:.0f} N per "
+                               f"metre") + "; check it against what you know of the rig")
+            elif c.get("anchor_stiffness_n_per_m") is None:
+                # a rigid anchor turns each centimetre of position noise into tens of newtons: read the give if the log has it
+                try:
+                    read = tm.read_cable(t, end, anchor, np.einsum("nij,nj->ni", R, np.nan_to_num(thrusters[:, :3])),
+                                         length_m=float(c["length_m"]),
+                                         axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
+                    if np.isfinite(read["anchor_stiffness_n_per_m"]):
+                        c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]
+                        info["hold_n_per_m"] = round(read["anchor_stiffness_n_per_m"], 1)
+                except ValueError as e:
+                    report["warnings"].append(
+                        f"tether: what holds the cable is taken as rigid: no anchor_stiffness_n_per_m was given and it can't be "
+                        f"read from this recording ({e}). If the cable does go taut here, 1 cm of position noise changes the "
+                        f"pull by {0.01 * c.get('axial_stiffness_n', tm.TetherConfig.axial_stiffness_n) / float(c['length_m']):.0f} N")
+            Fw = tm.pull_along_track(tm.TetherConfig.from_dict({"anchor_m": tuple(anchor), **c}), t, end)
+        F = np.einsum("nji,nj->ni", R, Fw)
+    size = np.linalg.norm(np.nan_to_num(F), axis=1)
+    info.update(mean_pull_n=round(float(size.mean()), 2), p95_pull_n=round(float(np.percentile(size, 95)), 1),
+                share_above_5n=round(float((size > 5).mean()), 3))
+    report["tether"] = info
+    return np.hstack([F, np.cross(np.broadcast_to(attach, F.shape), F)])
+
+
 def convert_file(spec: IngestSpec, path: str) -> tuple:
     """Returns (canonical DataFrame, per-file report dict)."""
     import sensor_ingest as si
@@ -1120,6 +1268,9 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
         if spec.wrench is not None and spec.wrench.columns is not None:  # PWM-derived wrenches are already FRD
             wrench = np.hstack([wrench[:, :3] @ FLU_TO_FRD, wrench[:, 3:] @ FLU_TO_FRD])
         R = ENU_TO_NED @ R @ FLU_TO_FRD
+    if spec.tether is not None and (spec.tether.files is None
+                                    or re.search(spec.tether.files, os.path.basename(path))):
+        wrench = wrench + _tether_wrench(spec, df, t, R, path, report, wrench)
     for p in spec.positions():
         if p.use != "check":
             continue

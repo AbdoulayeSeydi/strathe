@@ -92,7 +92,8 @@ def fleet_config_for(cfg, backend: str, mode: str = None) -> FleetConfig:
                        initial_separation_range=(min(seps), max(seps)),
                        initial_closing_speed_range=(min(speeds), max(speeds)), disturbance=disturbance,
                        current=cfg.current.to_config() if cfg.current is not None else None,
-                       thrusters=cfg.thruster_config(), sensor_noise=noise, buoyancy=cfg.buoyancy_config())
+                       thrusters=cfg.thruster_config(), sensor_noise=noise, buoyancy=cfg.buoyancy_config(),
+                       tethers=cfg.tether_configs())
 
 
 def build_cells(cfg, truth, generic, vehicle) -> tuple:
@@ -463,6 +464,11 @@ def write_report(path, cfg, summary, contrasts, doses, links, elapsed, n_eps, di
     buoy = cfg.buoyancy_config()
     if buoy is not None and buoy.active:
         L.append(f"**Buoyancy changed:** {buoy.describe()}. Every condition sees the same buoyancy.\n")
+    teth = cfg.tether_configs()
+    if teth is not None:
+        from tether import describe as describe_tether
+        L.append(f"**Tethered:** {describe_tether(teth)}. Every condition has the same cable; the teammate models don't "
+                 "know about it.\n")
     if os.path.basename(cfg.vehicle_spec) != "vehicle_spec.yaml" or os.path.dirname(os.path.abspath(cfg.vehicle_spec)) != HERE:
         L.append(f"Vehicle description: `{cfg.vehicle_spec}`.\n")
     geo = trained_geometry_note(cfg)

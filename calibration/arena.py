@@ -349,6 +349,7 @@ class Arena(gym.Env):
         disturbance=None,
         sensor_noise=None,
         buoyancy=None,
+        tether=None,
     ):
         """
         task: "waypoint" (default, ORIGINAL behavior, unchanged) - touch
@@ -393,6 +394,10 @@ class Arena(gym.Env):
             or trim change); a range is drawn per episode. None = as calibrated.
             Sensor noise and buoyancy are drawn after the disturbance, so
             turning them on or off never changes the targets or disturbances.
+        tether: optional tether.TetherConfig: a cable from a fixed point to the
+            vehicle, pulling on it inside the equations of motion. None = free
+            swimming, the original behaviour. The policy isn't told about it;
+            info["tether_tension_n"] reports the pull (only with a tether).
         """
         super().__init__()
         sim_config = SimulationConfig(dt=dt, physics_dt=physics_dt)
@@ -406,6 +411,9 @@ class Arena(gym.Env):
             self._core = MuJoCoArenaCore(params, vehicle, sim_config)
         else:
             raise ValueError(f"backend must be 'stand_in' or 'mujoco', got {backend!r}")
+        if tether is not None:
+            from tether import Tether
+            self._core.tether = Tether(tether)
         self._actuators = vehicle.actuators
         self.backend = backend
         if disturbance is not None:
@@ -513,6 +521,8 @@ class Arena(gym.Env):
                 "buoyancy_offset_n": self.buoyancy_offset_n}
         truncated = self._step_count >= self.max_episode_steps
 
+        if self._core.tether is not None:
+            info["tether_tension_n"] = self._core.tether.tension_n
         reward, terminated, task_info = self._task_obj.step(self, distance, truncated)
         info.update(task_info)
 

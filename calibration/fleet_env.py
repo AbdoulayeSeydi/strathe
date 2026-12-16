@@ -121,6 +121,9 @@ class FleetConfig:
     # Net-buoyancy change from the calibration (buoyancy.py): payload, trim.
     # None = as calibrated (the original behaviour).
     buoyancy: Optional[BuoyancyConfig] = None
+    # One tether.TetherConfig or None per vehicle (tether.py). None = free swimming (the original behaviour). The
+    # teammate models don't know about it.
+    tethers: Optional[list] = None
 
     @property
     def beacon_every_ticks(self) -> int:
@@ -155,6 +158,8 @@ class FleetConfig:
             self.sensor_noise.validate()
         if self.buoyancy is not None:
             self.buoyancy.validate()
+        if self.tethers is not None and len(self.tethers) != 2:
+            raise ValueError(f"tethers needs one entry per vehicle (None for none), got {len(self.tethers)}")
         self.task.validate()
 
 
@@ -184,6 +189,14 @@ class _MuJoCoTruth:
     @current_world.setter
     def current_world(self, value):
         self._core.current_world = value
+
+    @property
+    def tether(self):
+        return self._core.tether
+
+    @tether.setter
+    def tether(self, value):
+        self._core.tether = value
 
     def position_array(self):
         return self._core.state.position.copy()
@@ -225,6 +238,10 @@ class FleetSim:
         sim_config = SimulationConfig(dt=self.cfg.dt, physics_dt=self.cfg.physics_dt)
         truth_cls = _FastTruth if self.cfg.dynamics_backend == "stand_in" else _MuJoCoTruth
         self.cores = [truth_cls(truth_params, vehicle, sim_config) for _ in range(N_AGENTS)]
+        for core, t in zip(self.cores, self.cfg.tethers or ()):
+            if t is not None:
+                from tether import Tether
+                core.tether = Tether(t)
         self.task = FormationHoldTask(self.cfg.task)
         self.set_comm(packet_loss_config, bandwidth_config, speed_of_sound_mps, beacon_interval_s, link,
                       acoustic_fixed_latency_s)

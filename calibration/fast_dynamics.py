@@ -32,6 +32,7 @@ this file must never be treated as a second source of physics truth.
 from __future__ import annotations
 
 import math
+from itertools import repeat
 from typing import Optional
 
 import numpy as np
@@ -193,6 +194,9 @@ class FastCore:
         # Water current in WORLD axes (m/s), or None for still water. Set it
         # before each step() (fleet_env / current.py update it per tick).
         self.current_world = None
+        # A tether (tether.Tether), or None. Its pull is worked out from the vehicle's position and attitude at the
+        # start of every sub-step and added after the thrusters' lag: it's a force on the vehicle, not a command.
+        self.tether = None
         self.reset()
 
     def set_params(self, params: CalibrationParameters) -> None:
@@ -205,6 +209,8 @@ class FastCore:
         """applied_wrench: what the thrusters are producing at the start (default: stopped). Only matters with a
         thruster lag."""
         self._lag.reset(applied_wrench)
+        if self.tether is not None:
+            self.tether.x = None   # laid out again from the new start at the next step
         self.nu = [0.0] * 6 if nu is None else [float(x) for x in nu]
         self.pos = [0.0] * 3 if position is None else [float(x) for x in position]
         if orientation is None:
@@ -222,12 +228,16 @@ class FastCore:
         R = self.R
         dt = self._sub_dt
         acc = self.dyn.acceleration
+        thrust, tether = tau, self.tether
         Vc = self.current_world
         if Vc is not None and not (Vc[0] or Vc[1] or Vc[2]):
             Vc = None
         try:
-            for _ in range(self._n_sub):
+            for dt in (repeat(self._sub_dt, self._n_sub) if tether is None else self._tether_steps(lambda: v)):
                 roll, pitch = roll_pitch_from_matrix(R)
+                if tether is not None:
+                    pull = tether.wrench(pos, R, v, dt, Vc, self.dyn.Minv)
+                    tau = [thrust[i] + float(pull[i]) for i in range(6)]
                 u, vv, w = v[0], v[1], v[2]
                 pos = [pos[i] + (R[i][0] * u + R[i][1] * vv + R[i][2] * w) * dt for i in range(3)]
                 if Vc is None:
@@ -252,6 +262,16 @@ class FastCore:
             )
         self.nu, self.pos, self.R = v, pos, R
         return self.state
+
+    def _tether_steps(self, speed):
+        """The sub-steps of one step on a tether, each cut finer while the vehicle turns too fast for its size."""
+        from tether import split
+        for _ in range(self._n_sub):
+            left = self._sub_dt
+            while left > 1e-12:
+                h = min(left, self._sub_dt / split(self.dyn.lin, self.dyn.quad, self.dyn.Minv, speed(), self._sub_dt))
+                yield h
+                left -= h
 
     # --- read accessors (cheap; the env uses these, not .state, in hot loops) ---
     def position_array(self) -> np.ndarray:
