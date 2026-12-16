@@ -4,6 +4,7 @@ engines feel the same pull inside their sub-steps (position, attitude, outside t
 fleet take it from a file, and that nothing changes without one.
 """
 import math
+import os
 
 import numpy as np
 import pytest
@@ -425,3 +426,21 @@ def test_the_taut_stretches_can_be_cut_and_the_rest_is_still_corrected(tmp_path)
     near = np.array([pull[max(0, i - 4):i + 5].max() > 5 for i in range(len(pull))])
     dropped = out[[c for c in out.columns if c not in whole.columns][0]].to_numpy(dtype=bool)
     assert dropped[near[:len(dropped)]].all()
+
+
+def test_the_unseen_rigs_simulator_puts_nothing_but_the_cable_in_the_pull():
+    pytest.importorskip("mujoco")
+    import sys
+
+    import mujoco
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stress"))
+    import tether_rigs as rigs
+    c = rigs.rig(np.random.default_rng([1, 0]))
+    free = rigs.fly(c, 0, tethered=False, seconds=20)
+    assert np.abs(free[["px", "py", "pz"]].to_numpy()).max() < 1e-6 * c["push"]
+    m, d, rov = rigs.model(c, False)
+    d.qvel[0] = 0.4
+    mujoco.mj_forward(m, d)
+    assert np.abs(d.qfrc_fluid[:6]).max() < 1e-9           # MuJoCo adds no drag of its own to the vehicle
+    tied = rigs.fly(c, 0, seconds=40)
+    assert np.linalg.norm(tied[["px", "py", "pz"]].to_numpy(), axis=1).max() > 0.3 * c["push"]

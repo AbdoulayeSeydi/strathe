@@ -38,3 +38,14 @@ Trained on tethered recordings, judged on free ones. Against ignoring the tether
 ## D. Everything together on DFKI: tethered (cut) and free recordings
 
 Surge at least that of free runs only. If not, the advice is to use free runs alone.
+
+## What happened to the first run of A and B
+
+It was thrown out, and these are its numbers. Seed 2026: 73 of 100 rigs read, 26 simulator blow-ups, 1 refused; length off by 2 cm (median), average pull 0.51 of the "truth",
+within 25% on 2 rigs, taut or slack right 42% of the time. B, two of three vehicles (the third blew up), the cut against ignoring the cable: surge skill 0.62 to 0.93 and
+0.64 to 0.96, drag errors 111% to 57% and 148% to 88%. **A and B would both have failed.**
+
+The fault was in the test rig. MuJoCo put its own water drag on the vehicle (24 to 52% on top of the intended drag at 0.4 m/s, on three rigs), and the rig counted it as cable
+pull. So both the true pull and the true drag it scored against were wrong. The check that should have been there from the start, that with no cable the rest of Newton's second law is
+zero, is now a test. The time step went from 4 to 2 ms to stop the blow-ups, and the cable now carries along its own added mass. Nothing in `read_cable`, the
+cable model or the pass marks changed. **The second run uses new seeds: 2027 for A, 78 for B.** A rig that still blows up counts as not read.

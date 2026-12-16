@@ -46,14 +46,14 @@ def rig(rng) -> dict:
                          buoyancy=float(rng.normal(0, 0.005) * m * 9.81), current=(rng.normal(0, 0.03, 3) * [1, 1, 0]).tolist()))
 
 
-def model(c: dict, tethered: bool):
+def model(c: dict, tethered: bool, step: float = 0.002):
     import mujoco
     n = int(np.clip(round(c["length"] / 0.4), 8, 16))
     a, l, dia = np.array(c["anchor"]), c["length"] / n, c["diameter"]
     links, close = "", ""
     for i in range(n):
         links += f'<body name="l{i}" pos="{0 if i == 0 else l} 0 0"><joint type="ball" stiffness="{c["bend"] / l:.6g}" ' \
-                 f'damping="{0.002 * (1 + c["bend"] / l):.6g}"/><geom type="capsule" fromto="0 0 0 {l} 0 0" size="{dia / 2}" density="1000"/>'
+                 f'damping="{0.002 * (1 + c["bend"] / l):.6g}"/><geom type="capsule" fromto="0 0 0 {l} 0 0" size="{dia / 2}" density="2000"/>'
         close += "</body>"
     cable = f'<body name="hold" pos="{a[0]} {a[1]} {a[2]}">' + "".join(
         f'<joint type="slide" axis="{ax}" stiffness="{c["hold"]}" damping="{c["hold"] * 0.02}"/>' for ax in ("1 0 0", "0 1 0", "0 0 1")) \
@@ -61,22 +61,24 @@ def model(c: dict, tethered: bool):
     tie = f'<equality><connect body1="l{n - 1}" body2="rov" anchor="{l} 0 0" solref="0.02 1"/></equality>' if tethered else ""
     M, I, at = c["mass"] + c["added"], c["inertia"], c["attach"]
     start = a + np.array([0.6 * c["length"], 0, 0])
-    xml = f'''<mujoco><option timestep="0.004" jacobian="sparse" gravity="0 0 0" density="1000" viscosity="0.001" integrator="implicitfast">
+    xml = f'''<mujoco><option timestep="{step}" jacobian="sparse" gravity="0 0 0" density="1000" viscosity="0.001" integrator="implicitfast">
       <flag contact="disable"/></option><worldbody><body name="rov" pos="{start[0]} {start[1]} {start[2]}"><freejoint/>
-      <inertial pos="0 0 0" mass="{M}" diaginertia="{I[0]} {I[1]} {I[2]}"/></body>{cable}</worldbody>{tie}</mujoco>'''
+      <inertial pos="0 0 0" mass="{M}" diaginertia="{I[0]} {I[1]} {I[2]}"/>
+      <geom type="sphere" size="0.01" mass="0" fluidshape="ellipsoid" fluidcoef="0 0 0 0 0"/></body>{cable}</worldbody>{tie}</mujoco>'''
     m = mujoco.MjModel.from_xml_string(xml)
     d = mujoco.MjData(m)
     rov = m.body("rov").id
+    # density 2000: the cable's own mass and the water it carries along (gravity is off, so neither weighs anything)
     if tethered:   # lay the chain out slack, ending at the vehicle: let it be pulled there gently before the log starts
         m.eq_data[0][3:6] = at
         m.eq_solref[0] = [0.5, 1]
-        for _ in range(1500):
+        for _ in range(int(6 / step)):
             mujoco.mj_step(m, d)
             d.qvel[:6] = 0
             d.qpos[:3] = start
             d.qpos[3:7] = [1, 0, 0, 0]
         m.eq_solref[0] = [0.02, 1]
-        for _ in range(500):
+        for _ in range(int(2 / step)):
             mujoco.mj_step(m, d)
             d.qvel[:6] = 0
             d.qpos[:3] = start
@@ -86,15 +88,23 @@ def model(c: dict, tethered: bool):
 
 
 def fly(c: dict, seed: int, tethered: bool = True, seconds: float = 300.0) -> pd.DataFrame:
+    """A recording at 2 ms steps, or at 1 ms if that blows up (the two agree to within 1% where both run)."""
+    try:
+        return _fly(c, seed, tethered, seconds, 0.002)
+    except FloatingPointError:
+        return _fly(c, seed, tethered, seconds, 0.001)
+
+
+def _fly(c: dict, seed: int, tethered: bool, seconds: float, step: float) -> pd.DataFrame:
     """A pilot sending it about, often further than the cable goes. The log, with the lab's errors, and the true pull."""
     import mujoco
-    m, d, rov = model(c, tethered)
+    m, d, rov = model(c, tethered, step)
     rng, e = np.random.default_rng(seed), c["err"]
     lin, quad, I = np.array(c["lin"]), np.array(c["quad"]), np.array(c["inertia"])
     a, cur, push, M = np.array(c["anchor"]), np.array(e["current"]), c["push"], c["mass"] + c["added"]
     dampr = 3.0 * I
     leg = int(10 * (4.0 + 2.5 * c["length"]))          # samples per leg: long enough to reach the cable's end
-    rows, goal, per = [], np.zeros(3), 25
+    rows, goal, per = [], np.zeros(3), int(round(0.1 / step))
     pull = np.zeros(3)
     for k in range(int(seconds / m.opt.timestep)):
         R = d.xmat[rov].reshape(3, 3)
@@ -116,8 +126,8 @@ def fly(c: dict, seed: int, tethered: bool = True, seconds: float = 300.0) -> pd
         d.xfrc_applied[rov, :3] = R @ (F + drag) + [0, 0, e["buoyancy"]]
         d.xfrc_applied[rov, 3:] = R @ torque
         mujoco.mj_step(m, d)
-        if tethered:      # what the cable did to the vehicle: the rest of Newton's second law
-            pull = 0.96 * pull + 0.04 * (M * d.qacc[:3] - d.xfrc_applied[rov, :3])
+        # what the cable did to the vehicle: the rest of Newton's second law (so nothing, with no cable)
+        pull = (1 - 10 * step) * pull + 10 * step * (M * d.qacc[:3] - d.xfrc_applied[rov, :3])
         if not np.isfinite(d.qpos).all() or any(x.number for x in d.warning):   # MuJoCo resets itself after blowing up
             raise FloatingPointError("the simulator blew up")
     z = np.array(rows)
@@ -164,7 +174,7 @@ def read_one(args) -> dict:
             "taut_right": float(((size > lim) == (k * true > lim)).mean())}
 
 
-def read(out: str, n: int = 100, seed: int = 2026) -> None:
+def read(out: str, n: int = 100, seed: int = 2027) -> None:
     from concurrent.futures import ProcessPoolExecutor
     os.makedirs(out, exist_ok=True)
     with ProcessPoolExecutor(3) as ex:
@@ -186,7 +196,7 @@ def make(out: str) -> None:
     """Logs of three vehicles (9 tethered, 4 free recordings each) and their ingest specs."""
     from vehicle_describe import main as describe
     for j, (name, mass) in enumerate(VEHICLES.items()):
-        c = rig(np.random.default_rng([77, j]))
+        c = rig(np.random.default_rng([78, j]))
         f = mass / c["mass"]
         for k in ("mass", "added", "push", "hold", "righting"):
             c[k] *= f
@@ -204,7 +214,7 @@ def make(out: str) -> None:
         for i in range(13):
             t = i < 9
             day = "2025-03-01_tethered" if t else "2025-03-02_free"
-            fly(c, 500 + 20 * j + i, tethered=t, seconds=150).drop(columns=["px", "py", "pz"]).to_csv(
+            fly(c, 700 + 20 * j + i, tethered=t, seconds=150).drop(columns=["px", "py", "pz"]).to_csv(
                 os.path.join(d, "logs", f"{day}_{i:02d}.csv"), index=False)
         tie = {"files": "_tethered_", "position": {k: k for k in "xyz"}, "cable": {"length_m": "from_positions"},
                "anchor_m": (np.array(c["anchor"]) + c["err"]["anchor"]).tolist(),
