@@ -820,3 +820,11 @@ dds|column:keyed instance,K-dds-keyed,one of several instances on a keyed topic
 px4|spec:source.dds_types=given,X-px4-dds_types_elsewhere,refused: DDS only
 moos|spec:source.dds_types=given,X-moos-dds_types_elsewhere,refused: DDS only
 lcm|spec:source.dds_types=given,X-lcm-dds_types_elsewhere,refused: DDS only
+dds|spec:source.dds_writer=cyclonedds,K-dds-writer_cyclonedds,"messages readable two ways: right with it, refused without"
+dds|spec:source.dds_writer=fastdds,K-dds-writer_fastdds,"messages readable two ways: right with it, refused without"
+px4|spec:source.dds_writer=cyclonedds,X-px4-dds_writer_elsewhere,refused: DDS only
+px4|spec:source.dds_writer=fastdds,X-px4-dds_writer_elsewhere,refused: DDS only
+moos|spec:source.dds_writer=cyclonedds,X-moos-dds_writer_elsewhere,refused: DDS only
+moos|spec:source.dds_writer=fastdds,X-moos-dds_writer_elsewhere,refused: DDS only
+lcm|spec:source.dds_writer=cyclonedds,X-lcm-dds_writer_elsewhere,refused: DDS only
+lcm|spec:source.dds_writer=fastdds,X-lcm-dds_writer_elsewhere,refused: DDS only

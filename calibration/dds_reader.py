@@ -20,6 +20,9 @@ A topic that holds several instances and doesn't say which is refused: mixing tw
 Message types: a recording usually carries each topic's type (OMG IDL or ROS 2 .msg text). If it doesn't, or to use
 your own, list your .idl files in `source.dds_types`; a type found there is used instead of the recording's.
 
+Writers: DDS programs lay a few types out differently, and a message doesn't say which wrote it. The way that fits is
+used; if two fit and nothing settles it, the topic is refused until `source.dds_writer` says cyclonedds or fastdds.
+
 Time: `stamp: header` (the default) uses the message's own stamp when it has one (a `header.stamp`, or a stamp /
 timestamp / timeStamp field made of seconds and nanoseconds), else the time the writer sent it (DDS's source timestamp);
 `stamp: receive` uses the time the recorder logged it. All are Unix time.
@@ -383,7 +386,7 @@ def _own_stamp(msg: dict) -> Optional[float]:
 
 # --- reading -----------------------------------------------------------------------------------------------------------
 def _decode_topic(path: str, topic: str, ids: list, channels: dict, messages: dict, schemas: dict, mine: dict,
-                  report: dict) -> tuple:
+                  report: dict, writer: Optional[str] = None) -> tuple:
     """([(log s, publish s, message)], key paths) for one topic, over every channel that carries it."""
     out, keys, names, bad, why = [], [], set(), 0, ""
     for i in ids:
@@ -397,11 +400,11 @@ def _decode_topic(path: str, topic: str, ids: list, channels: dict, messages: di
         if not isinstance(t, cdr.Struct):
             raise DdsLogError(f"{path}: {topic}'s type {name} is a union, which isn't read as a message")
         names.add(_plain_name(name))
-        codec = cdr.Codec(t, [m[2] for m in ms])
+        codec = cdr.Codec(t, [m[2] for m in ms], writer)
         if codec.why_not() and all(w is None for w, _ in codec.ways.values()):
             raise DdsLogError(f"{path}: {topic}'s messages don't fit its type ({name}): {codec.why_not()}")
         if codec.note:
-            report["warnings"].append(f"{topic}: {codec.note}. State @final, @appendable or @mutable on every type to be sure")
+            report["warnings"].append(f"{topic}: {codec.note}")
         keys = keys or _key_paths(t)
         for log, pub, data in ms:
             try:
@@ -423,7 +426,7 @@ def _decode_topic(path: str, topic: str, ids: list, channels: dict, messages: di
 def read_log(path: str, columns: Sequence[str], resample_hz: float, hold_columns: Sequence[str] = (),
              quaternion_groups: Sequence[Sequence[str]] = (), angle_columns: Optional[dict] = None,
              native_columns: Sequence[str] = (), span_exempt: Sequence[str] = (),
-             type_files: Sequence[str] = (), stamp: str = "header") -> tuple:
+             type_files: Sequence[str] = (), stamp: str = "header", writer: Optional[str] = None) -> tuple:
     """Returns (DataFrame with the time column + one column per reference on a uniform grid, report)."""
     if not os.path.isfile(path) or os.path.getsize(path) == 0:
         raise DdsLogError(f"{path}: empty or missing log file")
@@ -452,7 +455,7 @@ def read_log(path: str, columns: Sequence[str], resample_hz: float, hold_columns
         wanted.setdefault(got[0], {}).setdefault(got[1], []).append((ref, got[2]))
     series, clock, own_of = {}, {}, {}
     for topic, picks in wanted.items():
-        msgs, keys = _decode_topic(path, topic, topics[topic], channels, messages, schemas, mine, report)
+        msgs, keys = _decode_topic(path, topic, topics[topic], channels, messages, schemas, mine, report, writer)
         for sel, refs in picks.items():
             source = topic if sel is None else f"{topic}[{sel}]"
             rows = msgs

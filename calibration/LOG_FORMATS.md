@@ -87,7 +87,7 @@ bag folder keep `format: rosbag`.
 | **File** | `.mcap`, uncompressed, lz4 or zstd; closed properly or cut off | RTI Recording Service's SQLite files: export to CSV with RTI's Converter |
 | **Message types** | OMG IDL or ROS 2 `.msg` text stored in the recording; else your own `.idl` files | a topic whose type is in neither place |
 | **Encoding** | XCDR1 and XCDR2; final, appendable and mutable types; both byte orders | anything else (XML, vendor-only encodings) |
-| **IDL** | structs, inheritance, enums, unions, typedefs, constants, sequences, arrays, maps, bitmasks, bitsets, optional members, `@key`, `@id`, `@hashid`, `@autoid`, RTI's older `//@key` | a message with `long double`, `fixed`, `any`, `wchar`, a mutable union, or `wstring` in XCDR1; RTI's older `//@Extensibility` and `//@ID` comments |
+| **IDL** | structs, inheritance, enums, unions, typedefs, constants, sequences, arrays, maps, bitmasks, bitsets, optional members, your own annotations (ignored), `@key`, `@id`, `@hashid`, `@autoid`, RTI's older `//@key` | a message with `long double`, `fixed`, `any`, `wchar`, a mutable union, or `wstring` in XCDR1; RTI's older `//@Extensibility` and `//@ID` comments |
 
 **Names:** use the topic's name as the recording has it, such as `UMAA::SA::SpeedStatus::SpeedReportType` or `rt/odom`. If you
 aren't sure, put in a guess: a wrong topic is refused with the topics the log has, and a wrong field with its fields.
@@ -105,19 +105,21 @@ aren't sure, put in a guess: a wrong topic is refused with the topics the log ha
 the wrong way give plausible-looking garbage. So each message is checked against its type: every length in it, its booleans,
 and its end must agree.
 - If over 1% of a topic's messages don't fit, the log is refused; fewer are skipped and counted.
-- Some definitions leave open how they're sent (a nested type that doesn't say `@final` or `@appendable`; lists of enums).
-  Strathe tries each way on 25 of the topic's messages and uses the one that fits. If two fit and disagree, it takes the only
-  one whose enum values all exist in the type, and says so in the ingest report. If that doesn't settle it, it refuses and
-  asks you to annotate the type.
+- Some types are sent differently by different DDS programs (a nested type that doesn't say `@final` or `@appendable`; lists of
+  enums; maps; arrays of typedef'd arrays; what follows an optional member in XCDR1). Strathe tries each way on 25 of the
+  topic's messages and uses the one that fits. If two fit and disagree, it takes the only one whose enum values all exist in
+  the type and whose text and padding look right, and says so in the ingest report. If that doesn't settle it, it refuses, and
+  asks you to annotate the type or to say which program wrote the messages: `dds_writer: cyclonedds` or `dds_writer: fastdds`.
+  Set it only when you know: the wrong one can give wrong values without an error.
 - **Damage:** a block of messages whose checksum fails is skipped and reported. Flipping each bit of a small recording in turn
   never gave a wrong value, or a missing one in silence. Some recorders write messages outside blocks, where the file format
   has no checksum, so damage there can go unseen.
 - **What this can't catch:** a wrong `.idl` of your own whose fields have the same sizes in the same order, such as `u` and `v`
   swapped. The types stored in a recording don't have this problem. Ingestion's physics checks may catch it, or may not.
 
-**What this has been proven on** (`PROJECT_STATUS.md` #102): messages made by CycloneDDS in every encoding above, recordings
+**What this has been proven on** (`PROJECT_STATUS.md` #102): messages made by CycloneDDS 11.1.1 and by eProsima's Fast DDS 3.6.3 in every encoding above, recordings
 made by eProsima's DDS Recorder and by a lab's own research vessel, and five vehicles' recordings (three real, two simulated) sent over a real DDS network.
-RTI Connext's and Fast DDS's own XCDR2 files haven't been tried: none was available.
+RTI Connext's own XCDR2 files haven't been tried (none was available), nor have other versions of Fast DDS.
 
 **Times** are the nearest number a computer can hold to the nanoseconds in the recording: within 0.12 microseconds.
 
@@ -155,9 +157,10 @@ The same holds for ROS bags and ArduPilot logs.
 | A topic logged for several instances, with no `[i]` | Refused, listing the instances |
 | LCM: no type file matches a channel's messages | Refused, naming the channel |
 | DDS: a topic's messages don't fit its type | Refused, naming the topic and what didn't fit |
+| DDS: a topic's messages can be read two ways | Refused, asking for `dds_writer: cyclonedds` or `fastdds` (the program that wrote the recording's messages) |
 | DDS: a keyed topic with several instances and no `[key=value]` | Refused, listing them |
 | DDS: a damaged block (its checksum is wrong) | That block's messages are lost, and the blocks are counted; the rest is read |
-| A key that doesn't apply (`time:`, or `stamp:` on PX4/MOOS, `lcm_types:` or `dds_types:` elsewhere) | Refused, saying why |
+| A key that doesn't apply (`time:`, or `stamp:` on PX4/MOOS, `lcm_types:`, `dds_types:` or `dds_writer:` elsewhere) | Refused, saying why |
 | An empty file | Refused |
 
 ## How we know it works
@@ -189,6 +192,6 @@ PROJECT_STATUS.md #94 and `STRESS_TEST_93_95.md` have every check.
   read identically to the ROS bag reader, and recordings from BlueROV2s, ALPHA RISE, two REMUS 600s and seven simulated
   vehicles (fins, rpm, moving mass, buoyancy engine) match their CSVs to 10⁻¹³.
 - **DDS on files other programs made:** a lab's own 6.6 GB recording from a research vessel, eProsima's recordings, and messages
-  from CycloneDDS, each read without a difference.
+  from two open-source DDS programs, CycloneDDS and Fast DDS, none read wrong.
 - **Not yet run on a lab's own MOOS-IvP or LCM log, or calibrated from a lab's own DDS log** (the vessel's has no thruster commands). If
   yours misbehaves, send it (or its first minute): it's the check we're missing.
