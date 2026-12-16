@@ -1,0 +1,15 @@
+# A payload fixed to a vehicle you've calibrated. Copy it, put in your own values, then:
+#   python strathe.py payload --params <calibration>/calibrated_parameters.yaml --spec my_vehicle_spec.yaml \
+#       --payload my_payload.yaml --thrusters my_rov.yaml --gains my_gains.yaml --out loaded/
+# Guide: calibration/PAYLOAD.md
+water_density_kg_m3: 1000            # 1025 in the sea; needed for volume_m3 and drag_area_m2
+items:
+  - name: side gripper
+    mass_kg: 1.2                     # weigh it, in air
+    position_m: [0.20, 0.12, 0.10]   # its centre of gravity: forward, right, down, from the point your thrusters are measured from
+    volume_m3: 0.0005                # what it displaces; or buoyancy_n: 4.9
+    size_m: [0.30, 0.08, 0.08]       # length, width, height, for its inertia; or inertia_kg_m2: [.., .., ..]
+    # Leave these out if you don't know them; the report says they're missing:
+    drag_area_m2: [0.0064, 0.024, 0.024]   # the area it shows from the front, the side and above
+    added_mass_kg: [0.1, 0.5, 0.5]
+    # remove: true                   # takes this item OFF a vehicle that was calibrated with it
