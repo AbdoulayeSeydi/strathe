@@ -114,7 +114,7 @@ random starts each; they agreed to 0.01 except where a range is shown:
 | Tethered runs, tether ignored | 0.59 to 0.64 | 0.69 to 0.71 | 0.46 | 0.41 to 0.42 | 44 to 50 N |
 | Tethered runs, logged tension | **0.74** | 0.70 | 0.53 | 0.52 | 31 N |
 | Tethered runs, tension and the cable's tracked direction | 0.75 | 0.69 | 0.52 | 0.51 | 29 N |
-| Tethered runs, cable model, no tension used | REFIT_DFKI |
+| Tethered runs, cable model, no tension used | **0.74** | 0.70 | 0.54 | 0.52 | 30 N |
 | Taut stretches dropped, free runs added | 0.75 | 0.67 | 0.55 | 0.56 | 26 N |
 | Free runs only | 0.79 | 0.67 | 0.53 | 0.55 | 27 N |
 
@@ -129,19 +129,19 @@ random starts each; they agreed to 0.01 except where a range is shown:
 | Box ROV, 11.5 kg | ignored | 0.65 | 0.85 | 0.68 | +70% | -7% |
 | | logged tension | 0.95 | 0.95 | 0.93 | +2% | 0% |
 | | known length and give | 0.97 | 0.96 | 0.97 | +3% | -3% |
-| | `from_positions` | REFIT_ROV |
+| | `from_positions` | 0.95 | 0.95 | 0.96 | +5% | -5% |
 | Torpedo AUV, 33 kg | ignored | 0.48 | 0.52 | 0.45 | +542% | -2% |
 | | logged tension | 0.93 | 0.90 | 0.85 | +56% | +2% |
 | | known length and give | 0.95 | 0.93 | 0.95 | +29% | -2% |
-| | `from_positions` | REFIT_AUV |
+| | `from_positions` | 0.92 | 0.87 | 0.90 | +79% | -5% |
 | Work ROV, 150 kg | ignored | 0.82 | 0.15 | 0.87 | +30% | +349% |
 | | logged tension | 0.96 | 0.85 | 0.97 | 0% | -2% |
 | | known length and give | 0.96 | 0.93 | 0.97 | -1% | +1% |
-| | `from_positions` | REFIT_WORK |
+| | `from_positions` | 0.97 | 0.89 | 0.94 | +3% | +3% |
 
 - **A slim vehicle's forward drag stays uncertain:** it's small beside a cable's pull, so even a perfect tension log leaves it tens of percent off. Take it from free runs.
 - **This found a fault:** `from_positions` first took off a fixed 0.36 m of stretch, which fitted DFKI's rig only. On the work ROV it did worse than ignoring
-  the tether. It now reads the stretch from the thrust.
+  the tether (surge skill 0.77 against 0.82; now 0.97). It now reads the stretch from the thrust.
 - The simulated cable is Strathe's own model, so this shows the method works on other vehicles, not that the model matches other cables.
 
 ## Trying to break it

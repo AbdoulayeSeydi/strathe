@@ -4844,7 +4844,7 @@ new gains. Both needed a new constant vertical force: without it the vehicle nev
   engines. Nothing changes without it.
 - **Proof:** `TETHER_MATH.md`: one answer per step, no energy added, bounded reach, Newton's laws. 300 random cases (`stress/prove_tether.py`) broke none of them.
 
-**Results:** on DFKI's free runs, training on the tethered ones, surge skill goes from 0.59 to 0.64 with the tether ignored to 0.74 with the logged tension and REFIT_SURGE
+**Results:** on DFKI's free runs, training on the tethered ones, surge skill goes from 0.59 to 0.64 with the tether ignored to 0.74 with the logged tension and 0.74
 with no tension used. Dropping the taut stretches and adding free runs does as well (0.75). On three simulated vehicles whose drag is known, it recovers most of what the tether hid.
 
 **What the checks found wrong on the way, all fixed:**
