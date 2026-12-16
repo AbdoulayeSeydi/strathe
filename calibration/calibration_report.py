@@ -100,7 +100,7 @@ def per_axis_heldout(metrics: Optional[dict], params, spec, data_dir: Optional[s
             z = np.array(metrics["skill_vs_zero"]["zero_heldout"])
     if z is None and data_dir is not None:
         from data_split import discover_csv_files, split_by_date
-        from objective import DatasetConfig, load_run, rmse_by_dof, stable_rmse_by_dof, zero_baseline_rmse
+        from objective import DatasetConfig, load_run, rmse_by_dof, rmse_by_dof_where_stable, zero_baseline_rmse
         files = discover_csv_files(data_dir)[0]
         split = split_by_date(files, heldout_dates=heldout_dates)
         # same torque convention the calibration used (metrics.json), else the spec's
@@ -114,10 +114,11 @@ def per_axis_heldout(metrics: Optional[dict], params, spec, data_dir: Optional[s
         by_file = None if not by_file else tuple((f, tuple(c)) for f, c in by_file)
         runs = [load_run(f, DatasetConfig(float(rate), tuple(offset), None if current is None else tuple(current),
                                           by_file, actuators=spec.vehicle.actuators, thruster_dynamics=spec.vehicle.thruster_dynamics)) for f in split.heldout_files]
-        z = zero_baseline_rmse(runs)
-        if c is None:
+        if c is None:   # diverged recordings left out, of all three
+            c, stable = rmse_by_dof_where_stable(params, runs, spec.vehicle)
+            runs = stable or runs
             d = np.mean([rmse_by_dof(initial_parameters(spec), r, spec.vehicle) for r in runs], axis=0)
-            c = stable_rmse_by_dof(params, runs, spec.vehicle)[0]  # diverged recordings left out
+        z = zero_baseline_rmse(runs)
     if c is None:
         return None
     return d, c, z

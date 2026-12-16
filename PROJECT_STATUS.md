@@ -4664,6 +4664,34 @@ and taking vertical speed from the depth sensor (2024 depth 1.99 m, but 2018's h
 of this was found on the three fly rows' held-out flights, which had already been scored, so they no longer check it independently; the
 recorded failures stay in the results, and O-turns-fresh-deployment, still unscored, is the clean check. The DVL check's band (0.8–1.25)
 was set from these six missions.
+**Skills and counts that covered different recordings (15 Dec).** Three reporting flaws, none of which changes a fit:
+
+- **A held-out skill with a divergence.** When the calibrated simulation blew up on some held-out recordings, its error
+  left them out but the no-motion baseline and the default values' error still covered them all, so the skill compared
+  two different sets. All three now cover the recordings the calibrated values survive (`rmse_by_dof_where_stable`, in
+  `run_calibration.py`, `finalize_checkpoint.py`, the report, the sensor suite's table and stress #93). With a
+  divergence, `metrics.json` adds `zero_heldout_short_windows`, since the 3 s windows can survive where whole runs don't.
+  Without one, every number is what it was. A `metrics.json` written earlier with `diverged_heldout` above 0 keeps the
+  old numbers; finish the run again from its checkpoint to correct them.
+- **`exclude_samples` with two rules on one column** reported only the last one's count. Each has its own now
+  (`"altitude below 0.065"`, `"altitude above 1"`); a column with one rule keeps the column's name.
+- **`rows_out`** stayed at the count before exclusions when they left a single piece. It is now the rows in the CSV.
+
+`tests/test_matched_reporting.py`; its tests fail on the old code, apart from the several-pieces case that was right.
+
+**A DVL's lever arm turned by the logged rates, and a warning for thrust logged too slowly (15 Dec).** Both opt-in or
+report-only; without them every fit and score is what it was.
+
+- **`sensors: dvl: rates: logged`.** The predicted DVL reading was the simulated velocity plus the lever arm turned by
+  the *simulated* rates, so a vehicle whose roll and pitch are predicted badly (most ROVs, LIMITS.md) had that error
+  copied into surge, sway and heave, and the right `position_m` could score worse than none. With `rates: logged` the
+  gyro's rates take the DVL's swing off its readings as they load; fit, smoother, scoring and validation then see the
+  reference point's velocity. `tests/test_measurements.py`: zero residual at the truth, and with roll and pitch damping
+  wrong, smaller error on each of u, v, w with p, q, r unchanged. The default stays `simulated`.
+- **`undersampled_thrust` at ingest.** When commands change between log samples the model is driven by the wrong force.
+  Ingest now warns when surge and sway force's correlation with itself one sample later is under 0.45 on the typical
+  recording that used its thrusters. The reference tank logs read 0.98 (0.88 thinned to 2 Hz); this repo's synthetic
+  logs, a new random force every sample, read 0 and do warn.
 ---
 
 ## What's actually next

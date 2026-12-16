@@ -144,3 +144,25 @@ def test_dfki_with_a_mirrored_heading_is_flagged(tmp_path):
     (tmp_path / "ok.yaml").write_text(yaml.safe_dump(spec))
     ok = ingest(load_ingest_spec(str(tmp_path / "ok.yaml")), str(tmp_path / "ok"))
     assert ok["force_direction"]["weak_axes"] == []
+
+
+def test_thrust_that_changes_faster_than_the_log_is_warned_about(tmp_path):
+    """Stick taps of a fraction of a second, logged at 2 Hz: each sample says little about the next."""
+    from data_ingestion import undersampled_thrust
+    rng = np.random.default_rng(0)
+    fine = np.repeat(rng.choice([0.0, 0.0, 20.0, -20.0], size=(4000, 2)), 4, axis=0)    # a new command every 0.2 s
+    at = lambda step: pd.DataFrame(fine[::step], columns=["Fx", "Fy"])                  # logged every 0.05 s x step
+    assert undersampled_thrust([at(1)]) is None
+    slow = undersampled_thrust([at(10), at(10)])
+    assert slow["recordings"] == slow["under_limit"] == 2 and slow["correlation_one_sample_later"] < 0.1
+    assert undersampled_thrust([at(10) * 0.0]) is None                                  # never driven: nothing to say
+    src = pd.read_csv(os.path.join(CAL, "synth_test_data", "odom-03-03-2024-run1.csv")).iloc[:400].reset_index(drop=True)
+    held = src.assign(Fx=20 * np.sin(np.arange(400) * 0.05), Fy=10 * np.cos(np.arange(400) * 0.07))
+    for name, d in (("steady", held), ("tapped", src.assign(Fx=at(10).Fx[:400], Fy=at(10).Fy[:400]))):
+        raw = tmp_path / name / "raw"
+        raw.mkdir(parents=True)
+        d.assign(t=np.arange(400) * 0.1).to_csv(raw / "2024-01-10_run.csv", index=False)
+        s = ingest(load_ingest_spec(_logged_force_spec(tmp_path / name, skip_checks=["force_direction"])),
+                   str(tmp_path / name / "out"))
+        assert ("undersampled_thrust" in s) == (name == "tapped"), name
+        assert any("10 Hz or more" in w for w in s.get("warnings", [])) == (name == "tapped")

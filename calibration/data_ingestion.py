@@ -381,6 +381,13 @@ class ExcludeRule(BaseModel):
             raise ValueError(f"exclude_samples rule for {self.column!r} needs above: and/or below:")
         return self
 
+    def label(self, rules) -> str:
+        """Its name in the report: the column, and the limits too where several rules use that column."""
+        if sum(r.column == self.column for r in rules) == 1:
+            return self.column
+        return f"{self.column} " + " or ".join(f"{side} {x:g}" for side, x in (("below", self.below), ("above", self.above))
+                                               if x is not None)
+
 
 SENSOR_NAME = r"^[a-z][a-z0-9_]*$"
 
@@ -1151,7 +1158,7 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
             hit |= x > rule.above
         if rule.below is not None:
             hit |= x < rule.below
-        report.setdefault("excluded_by_rule", {})[rule.column] = int(hit.sum())
+        report.setdefault("excluded_by_rule", {})[rule.label(spec.exclude_samples)] = int(hit.sum())
         drop |= hit | ~np.isfinite(x)
     t_rows = t
     finite = np.all(np.isfinite(data), axis=1)
@@ -1360,6 +1367,29 @@ def split_excluded(out: pd.DataFrame, rate_hz: float, min_segment_s: float) -> l
     return pieces
 
 
+UNDERSAMPLED_THRUST = 0.45      # surge and sway force's correlation with itself one sample later
+MIN_THRUST_ON = 0.05            # a recording that hardly used its thrusters says nothing about them
+
+
+def undersampled_thrust(frames: list) -> Optional[dict]:
+    """Does the thrust change faster than it was logged? For each recording that used its thrusters, surge and sway
+    force's correlation with itself one sample later; None unless the typical one is under UNDERSAMPLED_THRUST. The
+    commands between two samples are lost then, and no calibration can get them back."""
+    r = []
+    for d in frames:
+        f = d[["Fx", "Fy"]].to_numpy(dtype=float)
+        f = f[np.isfinite(f).all(axis=1)]
+        if len(f) < 60 or (np.abs(f).max(axis=1) > 0.05 * max(np.abs(f).max(), 1e-9)).mean() < MIN_THRUST_ON:
+            continue
+        c = [np.corrcoef(x[:-1], x[1:])[0, 1] for x in f.T if x[:-1].std() > 1e-9 and x[1:].std() > 1e-9]
+        if c:
+            r.append(float(np.mean(c)))
+    if not r or np.median(r) >= UNDERSAMPLED_THRUST:
+        return None
+    return {"correlation_one_sample_later": round(float(np.median(r)), 3), "recordings": len(r),
+            "under_limit": int(np.sum(np.array(r) < UNDERSAMPLED_THRUST)), "limit": UNDERSAMPLED_THRUST}
+
+
 AXIS_PAIRS = (("Fx", "Bu", "surge"), ("Fy", "Bv", "sway"), ("Fz", "Bw", "heave"), ("Tx", "Bp", "roll"),
               ("Ty", "Bq", "pitch"), ("Tz", "Br", "yaw"))
 REVERSED_CORRELATION = -0.2
@@ -1544,7 +1574,7 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             kept = sum(len(p) for p in pieces)
             rep0["kept_after_exclusions"] = f"{kept} of {len(df_all)} samples, in {len(pieces)} piece(s)"
         for j, df in enumerate(pieces):
-            rep = dict(rep0) if len(pieces) == 1 else {**rep0, "piece": j + 1, "rows_out": int(len(df))}
+            rep = {**rep0, "rows_out": int(len(df)), **({"piece": j + 1} if len(pieces) > 1 else {})}
             frames.append(df)
             date = rep["session_date"]
             counters[date] = counters.get(date, 0) + 1
@@ -1554,7 +1584,7 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             reports.append(rep)
             rates.append(rep["sampling_rate_hz"])
         if not pieces:
-            rep0["output"] = None
+            rep0["output"], rep0["rows_out"] = None, 0
             rep0["warnings"].append(f"nothing left after exclude_samples (no stretch of {spec.min_segment_s:g} s)")
             reports.append(rep0)
     if not frames:
@@ -1576,6 +1606,15 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             f"{'those axes' if len(sens['axes_not_seen']) > 1 else 'that axis'}): calibration can't learn "
             f"{'their' if len(sens['axes_not_seen']) > 1 else 'its'} drag or added mass from these logs and keeps "
             f"your vehicle description's values (calibration/SENSORS.md)")
+    slow = undersampled_thrust(frames)
+    if slow:
+        summary["undersampled_thrust"] = slow
+        summary.setdefault("warnings", []).append(
+            f"the thrust changes faster than your logs sample it: at {rates[0]:g} Hz, surge and sway force barely "
+            f"resemble themselves one sample later (correlation {slow['correlation_one_sample_later']:.2f}; under "
+            f"{UNDERSAMPLED_THRUST:g} on {slow['under_limit']} of {slow['recordings']} recordings). What the thrusters "
+            f"did between samples is lost, so predictions will be poor however well calibration goes. Log the "
+            f"thruster outputs at 10 Hz or more (LIMITS.md)")
     unreach = _thruster_config(spec).unreachable_axes() if spec.wrench is not None and spec.wrench.thrusters is not None else []
     fd = force_direction_check([velocity_proxies(f, rates[0]) for f in frames], unreach)
     if "dvl" not in sens["have"]:

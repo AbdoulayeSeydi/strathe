@@ -854,6 +854,40 @@ def mean_run_rmse(
     return float(np.mean([rmse_for_run(params, run, vehicle, simulate_fn) for run in runs]))
 
 
+def _where_stable(error, runs: Sequence[RunData]) -> tuple:
+    """(error(run) for each run the simulation survives, those runs)."""
+    vals, kept = [], []
+    for run in runs:
+        try:
+            vals.append(error(run))
+        except FloatingPointError:
+            continue
+        kept.append(run)
+    return vals, kept
+
+
+def rmse_by_dof_where_stable(
+    params: ParamsLike, runs: Sequence[RunData], vehicle: VehicleConstants,
+    horizon_samples: Optional[int] = None, simulate_fn: Optional[SimulateFn] = None,
+) -> tuple:
+    """(per-DOF RMSE averaged over the runs the simulation survives, those runs). Whatever that error is read
+    against (no motion, the default values) has to be averaged over the same runs, or a skill compares two
+    different sets of recordings. All runs diverging gives NaN and no runs."""
+    params = _coerce_params(params)
+    rows, kept = _where_stable(lambda run: rmse_by_dof(params, run, vehicle, simulate_fn, horizon_samples), runs)
+    return (np.mean(rows, axis=0) if rows else np.full(6, np.nan)), kept
+
+
+def mean_run_rmse_where_stable(
+    params: ParamsLike, runs: Sequence[RunData], vehicle: VehicleConstants,
+    simulate_fn: Optional[SimulateFn] = None,
+) -> tuple:
+    """(mean_run_rmse over the runs the simulation survives, those runs)."""
+    params = _coerce_params(params)
+    vals, kept = _where_stable(lambda run: rmse_for_run(params, run, vehicle, simulate_fn), runs)
+    return (float(np.mean(vals)) if vals else float("nan")), kept
+
+
 def stable_rmse_by_dof(
     params: ParamsLike, runs: Sequence[RunData], vehicle: VehicleConstants,
     horizon_samples: Optional[int] = None, simulate_fn: Optional[SimulateFn] = None,
@@ -861,15 +895,9 @@ def stable_rmse_by_dof(
     """(per-DOF RMSE averaged over the runs the simulation survives, number of runs where it diverged). For
     evaluating a finished calibration: a parameter set that blows up on some recordings is reported, not a crash
     (PROJECT_STATUS.md #64: roll/pitch damping held from free-decay tests diverged on 9 of 14 held-out runs' 3 s
-    windows). All runs diverging gives NaN."""
-    params = _coerce_params(params)
-    rows, diverged = [], 0
-    for run in runs:
-        try:
-            rows.append(rmse_by_dof(params, run, vehicle, simulate_fn, horizon_samples))
-        except FloatingPointError:
-            diverged += 1
-    return (np.mean(rows, axis=0) if rows else np.full(6, np.nan)), diverged
+    windows). All runs diverging gives NaN. To compare it with anything, use rmse_by_dof_where_stable."""
+    err, kept = rmse_by_dof_where_stable(params, runs, vehicle, horizon_samples, simulate_fn)
+    return err, len(runs) - len(kept)
 
 
 def stable_mean_run_rmse(
@@ -877,14 +905,8 @@ def stable_mean_run_rmse(
     simulate_fn: Optional[SimulateFn] = None,
 ) -> tuple:
     """(mean_run_rmse over the runs the simulation survives, number of runs where it diverged)."""
-    params = _coerce_params(params)
-    vals, diverged = [], 0
-    for run in runs:
-        try:
-            vals.append(rmse_for_run(params, run, vehicle, simulate_fn))
-        except FloatingPointError:
-            diverged += 1
-    return (float(np.mean(vals)) if vals else float("nan")), diverged
+    err, kept = mean_run_rmse_where_stable(params, runs, vehicle, simulate_fn)
+    return err, len(runs) - len(kept)
 
 
 @dataclass

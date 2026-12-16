@@ -29,8 +29,8 @@ from checkpoint_io import CheckpointError, read_checkpoint
 from data_split import discover_csv_files, split_by_date
 from dynamics_model import CalibrationParameters
 from objective import read_currents_file
-from objective import (DatasetConfig, load_run, mean_run_rmse, rmse_by_dof, skill_vs_zero, stable_mean_run_rmse,
-                       stable_rmse_by_dof, zero_baseline_rmse)
+from objective import (DatasetConfig, load_run, mean_run_rmse, mean_run_rmse_where_stable, rmse_by_dof_where_stable,
+                       skill_vs_zero, zero_baseline_rmse)
 from optimizer import initial_parameters, load_vehicle_spec
 from run_calibration import (SKILL_EVAL_HORIZON_S, _get_git_commit, _jsonable, excluded_axis_setup, free_decay_setup,
                              spec_torque_reference_offset)
@@ -99,10 +99,14 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
         sensor_info, horizon_samples, sensor_held = _sensor_setup(train, held, params, default, spec, data_dir,
                                                                   sampling_rate_hz, horizon_samples, sensors,
                                                                   use_accelerometer, accel_sigma, unseen, checkpoint)
-    zero = zero_baseline_rmse(held)
-    cal_held, diverged_full = stable_rmse_by_dof(params, held, v)  # a blow-up is reported, not a crash
+    # a blow-up is reported, not a crash; what an error is read against covers the recordings it survived (as
+    # run_calibration does)
+    cal_held, ok_held = rmse_by_dof_where_stable(params, held, v)
+    zero = zero_baseline_rmse(ok_held or held)
     short = max(2, int(round(SKILL_EVAL_HORIZON_S * sampling_rate_hz)))
-    cal_short, diverged_short = stable_rmse_by_dof(params, held, v, short)
+    cal_short, ok_short = rmse_by_dof_where_stable(params, held, v, short)
+    zero_short = zero_baseline_rmse(ok_short or held)
+    diverged_full, diverged_short = len(held) - len(ok_held), len(held) - len(ok_short)
     n_evals = None
     timing = os.path.join(os.path.dirname(checkpoint), "eval_timing.csv")
     if os.path.exists(timing):
@@ -117,9 +121,12 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
         held_params = {**(held_params or {}), **free_decay_info["held"]}
     if sensor_held:   # axes no sensor sees: held by the fit, recorded for the report (#96)
         held_params = {**(held_params or {}), **sensor_held}
-    rmse = {"default_train": mean_run_rmse(default, train, v), "default_heldout": mean_run_rmse(default, held, v),
-            "calibrated_train": stable_mean_run_rmse(params, train, v)[0],
-            "calibrated_heldout": stable_mean_run_rmse(params, held, v)[0]}
+    cal_train, ok_train = rmse_by_dof_where_stable(params, train, v)
+    mean_train, mean_ok_train = mean_run_rmse_where_stable(params, train, v)
+    mean_held, mean_ok_held = mean_run_rmse_where_stable(params, held, v)
+    rmse = {"default_train": mean_run_rmse(default, mean_ok_train or train, v),
+            "default_heldout": mean_run_rmse(default, mean_ok_held or held, v),
+            "calibrated_train": mean_train, "calibrated_heldout": mean_held}
     metrics = {
         "dataset": {"train_dates": split.train_groups, "heldout_dates": split.heldout_groups,
                     "n_train_files": len(train), "n_heldout_files": len(held),
@@ -130,13 +137,15 @@ def finalize(checkpoint: str, data_dir: str, spec_path: str, heldout_dates, out_
                       "restart_costs": ck.get("restart_costs"),
                       **({"auto_restart": ck["auto_restart"]} if ck.get("auto_restart") else {})},  # retried (#93)
         "rmse": rmse,
-        "per_dof": {"default_train": _per_dof(default, train, v).tolist(),
-                    "default_heldout": _per_dof(default, held, v).tolist(),
-                    "calibrated_train": stable_rmse_by_dof(params, train, v)[0].tolist(),
+        "per_dof": {"default_train": _per_dof(default, ok_train or train, v).tolist(),
+                    "default_heldout": _per_dof(default, ok_held or held, v).tolist(),
+                    "calibrated_train": cal_train.tolist(),
                     "calibrated_heldout": cal_held.tolist()},
         "skill_vs_zero": {"zero_heldout": zero.tolist(),
                           "calibrated_heldout_full_replay": skill_vs_zero(cal_held, zero).tolist(),
-                          "calibrated_heldout_short_windows": skill_vs_zero(cal_short, zero).tolist(),
+                          "calibrated_heldout_short_windows": skill_vs_zero(cal_short, zero_short).tolist(),
+                          **({"zero_heldout_short_windows": zero_short.tolist()} if diverged_full or diverged_short
+                             else {}),
                           "short_window_s": SKILL_EVAL_HORIZON_S,
                           "diverged_heldout": {"full_replay": diverged_full, "short_windows": diverged_short,
                                                "runs": len(held)},
