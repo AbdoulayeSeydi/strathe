@@ -23,6 +23,7 @@ can pin down, and writes a plain-language report. To only convert:
 | PX4 logs (`.ulg`) | `ingest_px4_ulog.yaml` (`../LOG_FORMATS.md`) |
 | MOOS-IvP logs (`.alog`, written by pLogger) | `ingest_moos_alog.yaml` (`../LOG_FORMATS.md`) |
 | LCM event logs (lcm-logger), with your `.lcm` message definitions | `ingest_lcm.yaml` (`../LOG_FORMATS.md`; `pip install lcm`) |
+| DDS recordings in `.mcap` files (e.g. eProsima's DDS Recorder), from a vehicle that uses DDS without ROS | `ingest_dds_mcap.yaml` (`../LOG_FORMATS.md`) |
 | Free-decay tank tests on an ArduSub vehicle, for roll and pitch (`strathe free-decay`; `../FREE_DECAY_PROTOCOL.md`) | `ingest_free_decay_ardupilot.yaml` |
 | CSV logs (any logger: DUNE, vendor software, MATLAB) with **normalized** thruster commands (e.g. −1..1) plus your command-to-thrust table | `ingest_csv_normalized_thrusters.yaml` with `thrust_curve_normalized_template.csv` |
 | ROS 1 / ROS 2 bags with an EKF (`nav_msgs/Odometry`) or DVL and **normalized** thruster commands (array topic, one topic per thruster, or a custom message) | `ingest_rosbag_normalized_thrusters.yaml` with `thrust_curve_normalized_template.csv` |

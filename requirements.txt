@@ -21,7 +21,7 @@
 # and ROS 2 bags directly for log ingestion, without a ROS install.
 # pymavlink (with lxml, fastcrc): reads ArduPilot .bin and MAVLink .tlog logs.
 # pyulog: reads PX4 .ulg logs (#94). LCM logs need `pip install lcm`, left out here because it has no wheel for
-# Intel Macs (calibration/LOG_FORMATS.md).
+# Intel Macs (calibration/LOG_FORMATS.md). DDS .mcap recordings (#102) need nothing more: lz4 and zstandard are already here, for rosbags.
 apsw==3.53.4.0
 certifi==2026.7.22
 cloudpickle==3.1.2

@@ -1,0 +1,46 @@
+# Ingest spec: DDS recordings in .mcap files (e.g. eProsima's DDS Recorder), read directly
+# (calibration/LOG_FORMATS.md). No DDS installation is needed. It only reads the file: nothing is sent to a vehicle.
+#     python strathe.py calibrate --ingest-spec this_file.yaml --name my_auv
+#
+# Columns are <Topic>.<field>, with [i] for array elements and dots into nested types. Topic names are used as they are
+# in the recording (UMAA::SA::SpeedStatus::SpeedReportType, rt/odom, VehicleState). If one topic carries several
+# instances told apart by an @key field, say which: ThrusterState[id=2].rpm
+# A wrong name is refused with the list of what the log has, so a first try with a guess shows you the names.
+#
+# ROS 2 bag folders: use ingest_rosbag_mavros.yaml. RTI Connext recordings (SQLite): export to CSV with RTI's Converter
+# and use ingest_csv_forces.yaml or another CSV template.
+
+vehicle: my_dds_auv
+source:
+  files: "logs/*.mcap"
+  format: dds
+  # dds_types: ["idl/**/*.idl"]   # only if the recording doesn't carry its types (Strathe says so), or to use your own
+  stamp: header                # the message's own stamp, else the writer's send time; receive: the recorder's clock
+resample_hz: 10                # every topic is put on this one time grid
+session_date: {from: recording}  # DDS times are Unix time
+frame: frd
+body_velocity:
+  columns:
+    u: "VehicleState.velocity.x"
+    v: "VehicleState.velocity.y"
+    w: "VehicleState.velocity.z"
+    p: "VehicleState.rates.x"
+    q: "VehicleState.rates.y"
+    r: "VehicleState.rates.z"
+  linear_unit: m/s
+  angular_unit: rad/s
+orientation:
+  quaternion: {x: "VehicleState.attitude.x", y: "VehicleState.attitude.y", z: "VehicleState.attitude.z", w: "VehicleState.attitude.w"}
+wrench:
+  thrusters:
+    pwm_columns:               # or one keyed topic: "ThrusterCmd[id=0].pwm", "ThrusterCmd[id=1].pwm", ...
+      - "ThrusterCmd.pwm[0]"
+      - "ThrusterCmd.pwm[1]"
+      - "ThrusterCmd.pwm[2]"
+      - "ThrusterCmd.pwm[3]"
+      - "ThrusterCmd.pwm[4]"
+      - "ThrusterCmd.pwm[5]"
+      - "ThrusterCmd.pwm[6]"
+      - "ThrusterCmd.pwm[7]"
+    preset: bluerov2_heavy     # or layout: (see ingest_csv_pwm_custom_thrusters.yaml)
+    voltage: 15.0

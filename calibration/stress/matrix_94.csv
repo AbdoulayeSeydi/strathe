@@ -611,3 +611,212 @@ moos|spec:body_velocity.angular_delay_s=given,SN-moos-attitude_delay,the sensor 
 moos|spec:orientation.delay_s=given,SN-moos-attitude_delay,the sensor suite's round trip through this format against the CSV route (#98)
 lcm|spec:body_velocity.angular_delay_s=given,SN-lcm-attitude_delay,the sensor suite's round trip through this format against the CSV route (#98)
 lcm|spec:orientation.delay_s=given,SN-lcm-attitude_delay,the sensor suite's round trip through this format against the CSV route (#98)
+dds|spec:vehicle=given,R-dds,the baseline round trip uses it
+dds|spec:source=given,R-dds,the baseline round trip uses it
+dds|spec:source.files=given,R-dds,the baseline round trip uses it
+dds|spec:source.format=dds,R-dds,the baseline round trip uses it
+dds|spec:source.delimiter=given,exempt,"CSV only: a log's reader has no delimiter, and ingestion ignores the key for logs"
+dds|spec:source.stamp=header,V-dds-stamp-header,LCM: header (utime) and receive time
+dds|spec:source.stamp=receive,V-dds-stamp-receive,LCM: header (utime) and receive time
+dds|spec:source.message_types=given,X-dds-message_types,refused: rosbag only
+dds|spec:source.lcm_types=given,X-dds-lcm_types_elsewhere,refused: LCM only
+dds|spec:time=given,X-dds-time_block,refused: a log has its own clock
+dds|spec:time.column=given,X-dds-time_block,refused: a log has its own clock
+dds|spec:time.unit=s,X-dds-time_block,refused: a log has its own clock
+dds|spec:time.unit=ms,X-dds-time_block,refused: a log has its own clock
+dds|spec:time.unit=us,X-dds-time_block,refused: a log has its own clock
+dds|spec:time.unit=ns,X-dds-time_block,refused: a log has its own clock
+dds|spec:time.sampling_rate_hz=given,X-dds-time_block,refused: a log has its own clock
+dds|spec:resample_hz=given,R-dds V-dds-resample-5 V-dds-resample-20 X-dds-no_resample,"5, 10, 20 Hz; missing refused"
+dds|spec:session_date=given,R-dds,the baseline round trip uses it
+dds|spec:session_date.from=filename,V-dds-date-filename,where the session date comes from
+dds|spec:session_date.from=constant,V-dds-date-constant,where the session date comes from
+dds|spec:session_date.from=recording,R-dds,where the session date comes from
+dds|spec:session_date.pattern=given,V-dds-date-filename,from the file name
+dds|spec:session_date.format=given,V-dds-date-filename,from the file name
+dds|spec:session_date.value=given,V-dds-date-constant,a constant date
+dds|spec:frame=frd,R-dds,FRD/NED or FLU/ENU
+dds|spec:frame=flu,V-dds-frame-flu,FRD/NED or FLU/ENU
+dds|spec:body_velocity=given,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.columns=u,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.columns=v,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.columns=w,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.columns=p,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.columns=q,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.columns=r,R-dds,the baseline round trip uses it
+dds|spec:body_velocity.linear_unit=m/s,R-dds,the unit
+dds|spec:body_velocity.linear_unit=cm/s,V-dds-lin_unit-cm/s,the unit
+dds|spec:body_velocity.linear_unit=mm/s,V-dds-lin_unit-mm/s,the unit
+dds|spec:body_velocity.linear_unit=knots,V-dds-lin_unit-knots,the unit
+dds|spec:body_velocity.angular_unit=rad/s,R-dds,the unit
+dds|spec:body_velocity.angular_unit=deg/s,V-dds-ang_unit-deg/s,the unit
+dds|spec:body_velocity.linear_frame=body,R-dds,body or world
+dds|spec:body_velocity.linear_frame=world,V-dds-velocity-world,body or world
+dds|spec:body_velocity.linear_mount_rpy_deg=given,V-dds-velocity-mount,a rotated DVL and gyro
+dds|spec:body_velocity.angular_mount_rpy_deg=given,V-dds-velocity-mount,a rotated DVL and gyro
+dds|spec:orientation=given,R-dds,the baseline round trip uses it
+dds|spec:orientation.quaternion=given,R-dds,the baseline round trip uses it
+dds|spec:orientation.quaternion.x=given,R-dds,the baseline round trip uses it
+dds|spec:orientation.quaternion.y=given,R-dds,the baseline round trip uses it
+dds|spec:orientation.quaternion.z=given,R-dds,the baseline round trip uses it
+dds|spec:orientation.quaternion.w=given,R-dds,the baseline round trip uses it
+dds|spec:orientation.euler=given,V-dds-orientation-euler_deg V-dds-orientation-euler_rad,Euler angles
+dds|spec:orientation.euler.roll=given,V-dds-orientation-euler_deg V-dds-orientation-euler_rad,Euler angles
+dds|spec:orientation.euler.pitch=given,V-dds-orientation-euler_deg V-dds-orientation-euler_rad,Euler angles
+dds|spec:orientation.euler.yaw=given,V-dds-orientation-euler_deg V-dds-orientation-euler_rad,Euler angles
+dds|spec:orientation.euler.unit=rad,V-dds-orientation-euler_rad,deg or rad
+dds|spec:orientation.euler.unit=deg,V-dds-orientation-euler_deg,deg or rad
+dds|spec:wrench=given,R-dds,the baseline round trip uses it
+dds|spec:wrench.columns=Fx,R-dds,the baseline round trip uses it
+dds|spec:wrench.columns=Fy,R-dds,the baseline round trip uses it
+dds|spec:wrench.columns=Fz,R-dds,the baseline round trip uses it
+dds|spec:wrench.columns=Tx,R-dds,the baseline round trip uses it
+dds|spec:wrench.columns=Ty,R-dds,the baseline round trip uses it
+dds|spec:wrench.columns=Tz,R-dds,the baseline round trip uses it
+dds|spec:wrench.thrusters=given,V-dds-actuation-pwm_preset,PWM
+dds|spec:wrench.thrusters.pwm_columns=given,V-dds-actuation-pwm_preset,PWM
+dds|spec:wrench.thrusters.voltage_column=given,V-dds-actuation-pwm_voltage V-dds-actuation-pwm_curve_voltage,the logged voltage
+dds|spec:position=given,V-dds-position-m,a position track
+dds|spec:position.x=given,V-dds-position-m,a position track
+dds|spec:position.y=given,V-dds-position-m,a position track
+dds|spec:position.z=given,V-dds-position-m,a position track
+dds|spec:position.unit=m,V-dds-position-m,the unit
+dds|spec:position.unit=cm,V-dds-position-cm,the unit
+dds|spec:position.unit=mm,V-dds-position-mm,the unit
+dds|spec:skip_checks=force_direction,V-dds-checks-skip_force,a check skipped
+dds|spec:skip_checks=orientation_vs_position,V-dds-checks-skip_orient,a check skipped
+dds|spec:exclude_samples=given,V-dds-exclude-rule,an above rule
+dds|spec:exclude_samples.column=given,V-dds-exclude-rule,an above rule
+dds|spec:exclude_samples.above=given,V-dds-exclude-rule,an above rule
+dds|spec:exclude_samples.below=given,V-dds-exclude-rule_below,a below rule
+dds|spec:min_segment_s=given,V-dds-exclude-rule_minseg30,short pieces discarded
+dds|thrusters:allocation_csv,V-dds-actuation-pwm_allocation,the thruster block's allocation_csv
+dds|thrusters:command,V-dds-actuation-norm_t200,the thruster block's command
+dds|thrusters:command_range,V-dds-actuation-norm_range01,the thruster block's command_range
+dds|thrusters:curve,V-dds-actuation-pwm_t200_layout,the thruster block's curve
+dds|thrusters:curve_csv,V-dds-actuation-norm_custom V-dds-actuation-pwm_curve_voltage,the thruster block's curve_csv
+dds|thrusters:curve_voltage,V-dds-actuation-pwm_curve_voltage,the thruster block's curve_voltage
+dds|thrusters:max_thrust_by_voltage,X-dds-max_thrust_by_voltage,the thruster block's max_thrust_by_voltage
+dds|thrusters:directions,V-dds-actuation-pwm_allocation,the thruster block's directions
+dds|thrusters:layout,V-dds-actuation-pwm_layout,the thruster block's layout
+dds|thrusters:preset,V-dds-actuation-pwm_preset,the thruster block's preset
+dds|thrusters:voltage,V-dds-actuation-pwm_nominal_voltage,the thruster block's voltage
+dds|command:pwm_us,V-dds-actuation-pwm_preset,command units
+dds|command:normalized,V-dds-actuation-norm_t200,command units
+dds|column:scalar,R-dds,a column reference kind
+dds|column:array element,R-dds,a column reference kind
+dds|column:nested type,K-dds-nested,a column reference kind
+dds|entry:strathe ingest,EP-dds-ingest,an entry point
+dds|entry:calibrate --ingest-spec,EP-dds-calibrate E-bluerov-dds E-uri-dds,an entry point
+dds|entry:web Convert logs,EP-dds-web,an entry point
+dds|entry:strathe check,C-check,an entry point
+dds|spec:body_velocity.linear_gaps=interpolate,SN-dds-dvl_interpolate,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:body_velocity.linear_gaps=keep,SN-dds-dvl_keep,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.latlon=given,SN-dds-gps_deg SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.latlon.lat=given,SN-dds-gps_deg SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.latlon.lon=given,SN-dds-gps_deg SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.latlon.unit=deg,SN-dds-gps_deg,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.latlon.unit=rad,SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.use=check,SN-dds-other_check SN-dds-odometry_check,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.use=calibrate,SN-dds-usbl SN-dds-mocap_cm SN-dds-lbl_xy SN-dds-gps_deg,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.source=usbl,SN-dds-usbl,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.source=gps,SN-dds-gps_deg SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.source=lbl,SN-dds-lbl_xy,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.source=mocap,SN-dds-mocap_cm,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.source=odometry,SN-dds-odometry_check,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.source=other,SN-dds-other_check,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.name=given,SN-dds-usbl,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.drop_when=given,SN-dds-gps_deg SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.drop_when.column=given,SN-dds-gps_deg SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.drop_when.above=given,SN-dds-gps_rad,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.drop_when.below=given,SN-dds-gps_deg,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.delay_s=given,SN-dds-usbl,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.max_speed_mps=given,SN-dds-mocap_cm,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:position.noise_m=given,SN-dds-usbl,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth=given,SN-dds-depth_m SN-dds-depth_cm_up SN-dds-depth_mm SN-dds-press_Pa SN-dds-press_bar SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.column=given,SN-dds-depth_m SN-dds-depth_cm_up SN-dds-depth_mm SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.unit=m,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.unit=cm,SN-dds-depth_cm_up,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.unit=mm,SN-dds-depth_mm,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.positive=down,SN-dds-depth_m SN-dds-depth_mm,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.positive=up,SN-dds-depth_cm_up,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure=given,SN-dds-press_Pa SN-dds-press_hPa SN-dds-press_kPa SN-dds-press_mbar SN-dds-press_bar SN-dds-press_psi,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.column=given,SN-dds-press_Pa SN-dds-press_hPa SN-dds-press_kPa SN-dds-press_mbar SN-dds-press_bar SN-dds-press_psi,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.unit=Pa,SN-dds-press_Pa,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.unit=hPa,SN-dds-press_hPa,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.unit=kPa,SN-dds-press_kPa,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.unit=mbar,SN-dds-press_mbar,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.unit=bar,SN-dds-press_bar,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.unit=psi,SN-dds-press_psi,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.water=fresh,SN-dds-press_Pa SN-dds-press_kPa,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.water=salt,SN-dds-press_hPa SN-dds-press_psi,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.pressure.surface=auto,SN-dds-press_hPa SN-dds-press_kPa SN-dds-press_mbar,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.name=given,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.drop_when=given,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.drop_when.column=given,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.drop_when.above=given,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.drop_when.below=given,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:depth.delay_s=given,SN-dds-depth_m,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer=given,SN-dds-acc SN-dds-acc_g_mount SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.x=given,SN-dds-acc SN-dds-acc_g_mount SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.y=given,SN-dds-acc SN-dds-acc_g_mount SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.z=given,SN-dds-acc SN-dds-acc_g_mount SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.unit=m/s^2,SN-dds-acc,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.unit=g,SN-dds-acc_g_mount,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.mount_rpy_deg=given,SN-dds-acc_g_mount,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.drop_when=given,SN-dds-acc,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.drop_when.column=given,SN-dds-acc,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.drop_when.above=given,SN-dds-acc,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.drop_when.below=given,SN-dds-acc,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:accelerometer.delay_s=given,SN-dds-acc,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:skip_checks=gyro_vs_orientation,SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:skip_checks=accelerometer,SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:skip_checks=depth_vs_position,SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:skip_checks=depth_vs_thrust,SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:skip_checks=dvl_vs_depth,SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:skip_checks=heading_vs_position,SN-dds-skips,the sensor suite's round trip through this format against the CSV route (#96)
+dds|spec:fins=given,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:fins.source=measured,exempt,proved by LF-dds-source-measured in #97 (stress/matrix_97.csv)
+dds|spec:fins.source=commanded,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:fins.channels=given,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:fins.unit=deg,exempt,proved by LF-dds-unit-deg in #97 (stress/matrix_97.csv)
+dds|spec:fins.unit=rad,exempt,proved by LF-dds-unit-rad in #97 (stress/matrix_97.csv)
+dds|spec:fins.unit=percent,exempt,proved by LF-dds-unit-percent in #97 (stress/matrix_97.csv)
+dds|spec:fins.unit=pwm_us,exempt,proved by LF-dds-unit-pwm in #97 (stress/matrix_97.csv)
+dds|spec:fins.full_scale_deg=given,exempt,proved by LF-dds-unit-percent in #97 (stress/matrix_97.csv)
+dds|spec:fins.pwm_center_us=given,exempt,proved by LF-dds-pwm-center in #97 (stress/matrix_97.csv)
+dds|spec:fins.pwm_us_per_deg=given,exempt,proved by LF-dds-unit-pwm in #97 (stress/matrix_97.csv)
+dds|spec:fins.positive_turns=starboard,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:fins.positive_turns=port,exempt,proved by LF-dds-turns-port in #97 (stress/matrix_97.csv)
+dds|spec:fins.positive_pitches=nose_up,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:fins.positive_pitches=nose_down,exempt,proved by LF-dds-pitches-down in #97 (stress/matrix_97.csv)
+dds|spec:fins.positive_rolls=starboard,exempt,proved by LF-dds-rolls-starboard in #97 (stress/matrix_97.csv)
+dds|spec:fins.positive_rolls=port,exempt,proved by LF-dds-rolls-port in #97 (stress/matrix_97.csv)
+dds|spec:propeller=given,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:propeller.column=given,exempt,proved by LF-dds in #97 (stress/matrix_97.csv)
+dds|spec:propeller.unit=rpm,exempt,proved by LF-dds-prop-rpm in #97 (stress/matrix_97.csv)
+dds|spec:propeller.unit=rad_s,exempt,proved by LF-dds-prop-rad_s in #97 (stress/matrix_97.csv)
+dds|spec:propeller.unit=rev_s,exempt,proved by LF-dds-prop-rev_s in #97 (stress/matrix_97.csv)
+dds|spec:gimbal=given,exempt,proved by LF-dds-gimbal-deg in #97 (stress/matrix_97.csv)
+dds|spec:gimbal.y=given,exempt,proved by LF-dds-gimbal-deg in #97 (stress/matrix_97.csv)
+dds|spec:gimbal.z=given,exempt,proved by LF-dds-gimbal-deg in #97 (stress/matrix_97.csv)
+dds|spec:gimbal.unit=deg,exempt,proved by LF-dds-gimbal-deg in #97 (stress/matrix_97.csv)
+dds|spec:gimbal.unit=rad,exempt,proved by LF-dds-gimbal-rad in #97 (stress/matrix_97.csv)
+dds|spec:moving_mass=given,exempt,proved by LF-dds-mass-m in #97 (stress/matrix_97.csv)
+dds|spec:moving_mass.column=given,exempt,proved by LF-dds-mass-m in #97 (stress/matrix_97.csv)
+dds|spec:moving_mass.unit=m,exempt,proved by LF-dds-mass-m in #97 (stress/matrix_97.csv)
+dds|spec:moving_mass.unit=mm,exempt,proved by LF-dds-mass-mm in #97 (stress/matrix_97.csv)
+dds|spec:moving_mass.unit=cm,exempt,proved by LF-dds-mass-cm in #97 (stress/matrix_97.csv)
+dds|spec:buoyancy_engine=given,exempt,proved by LF-dds-buoyancy-N in #97 (stress/matrix_97.csv)
+dds|spec:buoyancy_engine.column=given,exempt,proved by LF-dds-buoyancy-N in #97 (stress/matrix_97.csv)
+dds|spec:buoyancy_engine.unit=N,exempt,proved by LF-dds-buoyancy-N in #97 (stress/matrix_97.csv)
+dds|spec:buoyancy_engine.unit=litre,exempt,proved by LF-dds-buoyancy-litre in #97 (stress/matrix_97.csv)
+dds|spec:skip_checks=fin_direction,exempt,proved by LF-dds-direction in #97 (stress/matrix_97.csv)
+dds|spec:buoyancy_engine.water_density_kg_m3=given,exempt,proved by LF-dds-buoyancy-litre-fresh in #97 (stress/matrix_97.csv)
+dds|spec:body_velocity.angular_delay_s=given,SN-dds-attitude_delay,the sensor suite's round trip through this format against the CSV route (#98)
+dds|spec:orientation.delay_s=given,SN-dds-attitude_delay,the sensor suite's round trip through this format against the CSV route (#98)
+dds|spec:source.dds_types=given,K-dds-own_idl D-dds-wrong_types,"types from your own .idl files, right and wrong"
+dds|column:keyed instance,K-dds-keyed,one of several instances on a keyed topic
+px4|spec:source.dds_types=given,X-px4-dds_types_elsewhere,refused: DDS only
+moos|spec:source.dds_types=given,X-moos-dds_types_elsewhere,refused: DDS only
+lcm|spec:source.dds_types=given,X-lcm-dds_types_elsewhere,refused: DDS only
