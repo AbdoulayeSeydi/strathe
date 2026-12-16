@@ -111,7 +111,7 @@ def test_every_layout_of_up_to_six_numbers():
                     b = bytearray(b"\xaa" * size)
                     for p, i, v in zip(at, combo, vals):
                         struct.pack_into(e + PRIMS[i][1], b, p, v)
-                    assert list(cdr._decode(enc + b"\0\0" + bytes(b), t, "final", True).values()) == vals, idl
+                    assert list(cdr._decode(enc + b"\0\0" + bytes(b), t, cdr.Reading("final")).values()) == vals, idl
                     done += 1
     assert done == 4 * sum(4 ** k for k in range(1, 7)) == 21840
     assert reached[1] == {(p, n) for n in (1, 2, 4, 8) for p in range(0, 8, n)}
@@ -137,7 +137,7 @@ def test_values_come_out_bit_for_bit(idl, code, bits):
     t = _type(f"@final struct S {{ sequence<{idl}> x; }};")
     for enc in (b"\0\1", b"\0\7"):
         pad = b"\0" * (4 if enc == b"\0\1" and bits == 64 else 0)      # XCDR1 puts 8-byte numbers on multiples of 8
-        got = cdr._decode(enc + b"\0\0" + struct.pack("<I", len(pats)) + pad + raw, t, "final", True)["x"]
+        got = cdr._decode(enc + b"\0\0" + struct.pack("<I", len(pats)) + pad + raw, t, cdr.Reading("final"))["x"]
         back = bytes(got) if code == "B" else struct.pack(f"<{len(got)}{code}", *got)
         if code in "fd":
             a, b = (np.frombuffer(x, "<f4" if code == "f" else "<f8") for x in (raw, back))
@@ -168,6 +168,145 @@ def test_cyclonedds_messages_read_as_the_values_given(cyclone):
             encs.add(b[:2].hex())
     assert encs == {"0000", "0001", "0002", "0003", "0006", "0007", "0008", "0009", "000a", "000b"}
     assert sum(len(raw) for _, _, raw in cyclone) == 2560
+
+
+def _as_set(got, want):
+    """Is this the value Fast DDS was given? Its maps are written as their pairs."""
+    if isinstance(want, dict) and "$map" in want:
+        return len(got) == len(want["$map"]) and all(k in got and _as_set(got[k], x) for k, x in want["$map"])
+    if isinstance(want, dict):
+        return list(got) == list(want) and all(_as_set(got[k], x) for k, x in want.items())
+    if isinstance(want, list):
+        return len(got) == len(want) and all(map(_as_set, got, want))
+    return repr(got) == repr(want)
+
+
+def test_fast_dds_messages_read_as_the_values_given():
+    """Messages of 160 random types and a tenth of eProsima's own test types, made by Fast DDS 3.6.3, which writes some maps,
+    arrays, wide strings and XCDR1 parameters in its own way. Only what LOG_FORMATS.md lists is refused."""
+    d = json.loads(gzip.open(os.path.join(FIX, "fastdds_3_6_3_types.json.gz")).read())
+    types = {f: cdr.parse_idl([(text, f)]) for f, text in d["idl"].items()}
+    right, refused, encs = 0, set(), set()
+    for r in d["rows"]:
+        raw = [bytes.fromhex(h) for h, _ in r["messages"]]
+        codec = cdr.Codec(types[r["file"]][r["type"]], raw)
+        for b, (_, want) in zip(raw, r["messages"]):
+            try:
+                got = codec.decode(b)
+            except cdr.CdrError as e:
+                refused.add(str(e))
+                continue
+            assert _as_set(got, want), (r["type"], b.hex(), got, want)
+            encs.add(b[:2].hex())
+            right += 1
+    assert refused == {"a long double field, which isn't read", "a wchar field, which isn't read",
+                       "a wstring in XCDR1, which vendors write in different ways"}
+    assert encs == {"0000", "0001", "0002", "0003", "0006", "0007", "0008", "0009", "000a", "000b"}
+    assert right == 2213
+
+
+def test_where_fast_dds_writes_its_own_way():
+    """Each habit on its own, in bytes Fast DDS 3.6.3 wrote: read right, and not as the standard's layout would have it."""
+    for idl, enc, body, want in (
+            ("@final struct S { map<string, int8> m; };", "0007", "01000000040000006b31350034", {"m": {"k15": 52}}),
+            ("@mutable struct S { map<string, int8> m; string s; };", "000b",
+             "20000000" "00000050" "01000000" "040000006b383800" "80000000" "01000050" "02000000" "5a00", None),
+            ("typedef unsigned short T[1]; @final struct S { T m[3]; };", "0007", "060000000000672b0000", {"m": [[0], [11111], [0]]}),
+            ("@final struct S { wstring w; };", "0007", "0400000037005a005a005800", {"w": "7ZZX"})):
+        b = bytes.fromhex(enc + "0000" + body)
+        if want is None:                               # the map's size in the message is its count, 1: it's 13 bytes long
+            b = b[:4] + struct.pack("<I", len(b) - 8) + b[8:]
+            want = {"m": {"k88": -128}, "s": "Z"}
+        t = _type(idl)
+        assert _plain(cdr.Codec(t, [b]).decode(b)) == want, idl
+        with pytest.raises((cdr.CdrError, AssertionError)):
+            assert _plain(cdr._decode(b, t, cdr.Reading())) == want
+
+
+def test_alignment_after_a_mutable_part_in_xcdr1():
+    """After a @mutable part, CycloneDDS aligns 8-byte numbers from the message's start and Fast DDS from the part's last
+    member. Each is read as it was written, and a message that fits both with different values is refused."""
+    t = _type("@mutable struct M { long a; }; @final struct S { M m; double d; };")
+    head = bytes.fromhex("00010000" "00000400" "07000000" "023f0000")        # d then starts 12 bytes in, 8 after `a`
+    for pad in (b"\0" * 4, b""):
+        b = head + pad + struct.pack("<d", 2.5)
+        assert cdr.Codec(t, [b]).decode(b) == {"m": {"a": 7}, "d": 2.5}
+    t = _type("@mutable struct M { long a; }; @final struct S { M m; double d; M n; long e; double f; };")
+    #                  m: header, a=7, end           d, n: one way's bytes 4 ahead of the other's        e, f
+    body = bytes.fromhex("00000400" "07000000" "023f0000" + "01000000" * 2 + "00000400" "00000400" "023f0000" "023f0000"
+                         "05000000" + "00000000" "0000f03f")
+    both = [cdr._decode(bytes.fromhex("00010000") + body, t, cdr.Reading(returns=r)) for r in (True, False)]
+    assert (both[0]["n"], both[0]["e"], both[0]["f"]) == ({"a": 0x3f02}, 5, 1.0)
+    assert (both[1]["n"], both[1]["e"], both[1]["f"]) == ({"a": 0x40000}, 0x3f02, 1.0)
+    b = bytes.fromhex("00010000") + body
+    assert "two ways" in cdr.Codec(t, [b]).why_not() and "dds_writer" in cdr.Codec(t, [b]).why_not()
+    assert [cdr.Codec(t, [b], w).decode(b) for w in ("cyclonedds", "fastdds")] == both
+
+
+def test_dds_writer_settles_it_from_the_ingest_spec(tmp_path):
+    """The message above in a recording: refused, then read either way as the spec says. Where only one way fits, a wrong
+    dds_writer is refused rather than believed."""
+    idl = "@mutable struct M { long a; }; @final struct S { M m; double d; M n; long e; double f; };"
+    body = bytes.fromhex("00010000" "00000400" "07000000" "023f0000" "0100000001000000" "0000040000000400" "023f0000023f0000"
+                         "05000000" "00000000" "0000f03f")
+    p, cols = str(tmp_path / "a.mcap"), ["T.e"]
+    write_mcap(p, [("T", "S", "omgidl", idl, "cdr")], [(0, k * 10 ** 8, k * 10 ** 8, body) for k in range(1, 30)])
+    with pytest.raises(dr.DdsLogError, match="dds_writer"):
+        dr.read_log(p, cols, 10)
+    for writer, e in (("cyclonedds", 5), ("fastdds", 0x3f02)):
+        assert set(dr.read_log(p, cols, 10, writer=writer)[0]["T.e"]) == {e}
+    plain = bytes.fromhex("00010000" "00000400" "07000000" "023f0000") + struct.pack("<d", 2.5)       # Fast DDS's
+    t = _type("@mutable struct M { long a; }; @final struct S { M m; double d; };")
+    assert cdr.Codec(t, [plain], "fastdds").decode(plain)["d"] == 2.5
+    assert cdr.Codec(t, [plain], "cyclonedds").why_not()
+
+
+def test_padding_settles_only_when_nothing_else_does():
+    """Both ways fit, but one skips a 3 as if it were padding: the other is right. With something in both ways' padding,
+    as Fast DDS can leave there, neither is believed."""
+    t = _type("@mutable struct M { long a; }; @final struct S { M m; double d; M n; long e; double f; };")
+    def message(gap, last):
+        return bytes.fromhex("00010000" "00000400" "07000000" "023f0000") + struct.pack("<I", gap) + bytes.fromhex(
+            "01000000" "0000040000000400" "023f0000023f0000" "05000000") + struct.pack("<I", last) + bytes.fromhex("0000f03f")
+    fits = [cdr._decode(message(0, 0), t, cdr.Reading(returns=r)) for r in (True, False)]
+    assert fits[0] != fits[1]
+    codec = cdr.Codec(t, [message(0, 0)])
+    assert codec.ways[b"\0\1"][0] == cdr.Reading() and "padding" in codec.note       # Fast DDS's way would skip the 5
+    assert "two ways" in cdr.Codec(t, [message(3, 0)]).why_not()
+
+
+def test_alignment_after_an_optional_member_in_xcdr1():
+    """The same for an optional member, there or absent: the first two are Fast DDS 3.6.3's bytes, the last CycloneDDS's way."""
+    t = _type("@final struct S { @optional long o; double d; };")
+    for body, o in (("00000000" "0000000000000440", None), ("00000400" "07000000" "0000000000000440", 7),
+                    ("00000000" "00000000" "0000000000000440", None)):
+        b = bytes.fromhex("00010000" + body)
+        assert cdr.Codec(t, [b]).decode(b) == {"o": o, "d": 2.5}
+
+
+def test_text_with_zero_bytes_settles_which_reading_is_right():
+    """An array of one-string arrays, by Fast DDS's run-time types: each string's own size could be read as the string's
+    length, and its length as four characters, three of them zero."""
+    t = _type("typedef string T[1]; @final struct S { T m[2]; };")
+    b = bytes.fromhex("00070000" "19000000" "07000000" "03000000" "613700" "00" "06000000" "02000000" "5800" "0000")
+    b = b[:4] + struct.pack("<I", 22) + b[8:-2]
+    assert [cdr._decode(b, t, cdr.Reading(headers=h))["m"] for h in ("standard", "levels")] == [
+        [["\3\0\0\x00a7"], ["\2\0\0\0X"]], [["a7"], ["X"]]]
+    assert cdr.Codec(t, [b]).decode(b) == {"m": [["a7"], ["X"]]}
+
+
+def test_a_bare_autoid_is_hashed():
+    """XTypes gives @autoid's value the default HASH; reading it as SEQUENTIAL would lose the fields without an error."""
+    ids = [[m.id for m in _type(f"@mutable {a} struct S {{ long color; long size; }};").members]
+           for a in ("@autoid", "@autoid(HASH)", "@autoid(SEQUENTIAL)", "")]
+    assert ids[0] == ids[1] and ids[2] == ids[3] == [0, 1]
+
+
+def test_custom_annotations_and_bitsets_that_inherit():
+    t = _type("@annotation Unit { string value default \"m\"; enum K { A, B }; K k default A; }; bitset P { bitfield<3> a; "
+              "bitfield<2>; }; bitset Q : P { bitfield<4, short> b; }; @final struct S { @Unit(value=\"s\") Q q; };")
+    got = cdr._decode(b"\0\7\0\0" + struct.pack("<H", 5 | 0b11 << 3 | 0b1110 << 5), t, cdr.Reading())
+    assert got == {"q": {"a": 5, "b": -2}}
 
 
 def test_a_message_cut_short_anywhere_is_refused(cyclone):
@@ -273,7 +412,7 @@ def test_bounded_strings_in_lists_and_shifts():
     """sequence<string<20>> ends in >>, which is also IDL's shift: it closes two brackets inside a type, as in C++11."""
     t = _type("const long K = 64 >> 2; @final struct S { sequence<string<20>> a; long b[K]; };")
     body = struct.pack("<III3sxI2s2x", 18, 2, 3, b"hi\0", 2, b"x\0")      # 18 bytes: the padding after isn't counted
-    got = cdr._decode(b"\0\7\0\0" + body + struct.pack("<16i", *range(16)), t, "final", True)
+    got = cdr._decode(b"\0\7\0\0" + body + struct.pack("<16i", *range(16)), t, cdr.Reading("final"))
     assert (list(got["a"]), list(got["b"])) == (["hi", "x"], list(range(16)))
 
 
@@ -336,7 +475,7 @@ def test_bitsets_bit_by_bit():
               "@final struct S { sequence<B> x; };")
     n = 1 << 16
     body = struct.pack("<I", n) + np.arange(n, dtype="<u2").tobytes()
-    got = cdr._decode(b"\0\1\0\0" + body, t, "final", True)["x"]
+    got = cdr._decode(b"\0\1\0\0" + body, t, cdr.Reading("final"))["x"]
     for v in range(n):
         s = format(v, "016b")[::-1]
         u = [int(s[i:j][::-1], 2) for i, j in ((0, 3), (5, 9), (9, 10), (10, 11), (11, 16))]
@@ -390,9 +529,9 @@ def test_an_unknown_enum_value_alone_says_nothing():
     c = cdr.Codec(_type(idl), [b])
     assert c.decode(b)["e"] == 9 and c.decode(b)["f"] == {"X": 1, "Y": 0} and c.note == ""
     odd = []
-    cdr._decode(b, _type(idl), "final", True, odd)
-    cdr._decode(b"\0\7\0\0" + struct.pack("<iIIi", 1, 3, 4, 0), _type(idl), "final", True, odd)
-    assert odd == [2, 0]
+    cdr._decode(b, _type(idl), cdr.Reading("final"), odd)
+    cdr._decode(b"\0\7\0\0" + struct.pack("<iIIi", 1, 3, 4, 0), _type(idl), cdr.Reading("final"), odd)
+    assert [x[0] for x in odd] == [2, 0]
 
 
 def test_hashed_member_ids_are_cyclonedds_ids():
@@ -432,7 +571,7 @@ def test_the_older_list_of_members_ends_where_it_says():
 
 def test_what_is_left_open_is_found_in_maps_too():
     t = _type("enum E { A, B }; @final struct S { map<long, E> m; };")
-    assert cdr._open_questions(t) == (False, True)
+    assert [r.headers for r in cdr._readings(t, True)] == ["standard", "bare"]
     for headed in (True, False):
         b = struct.pack("<Iii", 1, 5, 1)
         assert _read("enum E { A, B }; @final struct S { map<long, E> m; };", "0007", (struct.pack("<I", 12) if headed else b"") + b)["m"] == {5: 1}

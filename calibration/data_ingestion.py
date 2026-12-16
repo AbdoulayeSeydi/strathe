@@ -156,6 +156,7 @@ class SourceSpec(BaseModel):
     message_types: list[str] = Field(default_factory=list)  # rosbag: .msg files for custom types in .db3 bags
     lcm_types: list[str] = Field(default_factory=list)      # lcm: your .lcm message definitions (globs) (#94)
     dds_types: list[str] = Field(default_factory=list)      # dds: your .idl files, when the recording has no types (#102)
+    dds_writer: Optional[Literal["cyclonedds", "fastdds"]] = None      # dds: asked for when messages fit both's ways
 
 
 class TimeSpec(BaseModel):
@@ -649,6 +650,8 @@ class IngestSpec(BaseModel):
             raise ValueError("lcm_types only applies to lcm sources")
         if self.source.format != "dds" and self.source.dds_types:
             raise ValueError("dds_types only applies to dds sources")
+        if self.source.format != "dds" and self.source.dds_writer:
+            raise ValueError("dds_writer only applies to dds sources")
         if "stamp" in self.source.model_fields_set and self.source.format not in ("rosbag", *TYPED_LOGS):
             raise ValueError(f"stamp only applies to rosbag, lcm and dds sources (a {self.source.format} log has one clock)")
         names = [p.name for p in self.positions() if p.use == "calibrate"] + [d.name for d in self.depths()]
@@ -806,6 +809,8 @@ def _read_source(spec: IngestSpec, path: str) -> tuple:
         reader = importlib.import_module(LOG_FORMATS[spec.source.format])
         extra = ({"type_files": getattr(spec.source, TYPED_LOGS[spec.source.format]), "stamp": spec.source.stamp}
                  if spec.source.format in TYPED_LOGS else {})
+        if spec.source.dds_writer:
+            extra["writer"] = spec.source.dds_writer
         try:
             df, src_rep = reader.read_log(path, spec.columns(), spec.resample_hz, hold, quat, angle_columns=angles,
                                           **extra, **sensors)

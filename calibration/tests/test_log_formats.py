@@ -139,11 +139,13 @@ def test_the_spec_says_what_doesnt_belong(fmt):
     if fmt != "dds":
         with pytest.raises(Exception, match="dds_types only applies"):
             di.IngestSpec.model_validate({**base, "source": {**base["source"], "dds_types": ["t.idl"]}})
+        with pytest.raises(Exception, match="dds_writer only applies"):
+            di.IngestSpec.model_validate({**base, "source": {**base["source"], "dds_writer": "fastdds"}})
     if fmt == "lcm":
         with pytest.raises(Exception, match="lcm_types"):
             di.IngestSpec.model_validate({**base, "source": {"files": "x", "format": "lcm"}})
     elif fmt == "dds":   # dds_types is optional: a recording usually carries its types
-        for keys in ({"stamp": "receive"}, {"dds_types": ["t.idl"]}):
+        for keys in ({"stamp": "receive"}, {"dds_types": ["t.idl"]}, {"dds_writer": "cyclonedds"}):
             di.IngestSpec.model_validate({**base, "source": {**base["source"], **keys}})
         with pytest.raises(Exception, match="lcm_types only applies"):
             di.IngestSpec.model_validate({**base, "source": {**base["source"], "lcm_types": ["t.lcm"]}})

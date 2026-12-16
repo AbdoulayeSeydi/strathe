@@ -337,9 +337,10 @@ def write_mcap(path: str, channels: list, messages: list, compression: str = "zs
 
 
 def write_dds(path: str, topics: dict, styles=DDS_STYLES, compression: str = "zstd", idl_dir: Optional[str] = None,
-              extra: Optional[dict] = None, receive_delay_s: float = 0.0) -> list:
+              extra: Optional[dict] = None, receive_delay_s: float = 0.0, raw: Optional[dict] = None) -> list:
     """One DDS topic per Topic, each in the next of `styles`, its type in the log, or with idl_dir in .idl files there
-    instead (their paths are returned). extra: {topic: {unit number: Topic}}, more instances of a keyed topic."""
+    instead (their paths are returned). extra: {topic: {unit number: Topic}}, more instances of a keyed topic.
+    raw: {topic: (type name, IDL, [(time, message)])}, topics whose messages are already made."""
     chans, msgs, files = [], [], []
     for k, (name, tp) in enumerate(topics.items()):
         style = styles[k % len(styles)]
@@ -357,5 +358,8 @@ def write_dds(path: str, topics: dict, styles=DDS_STYLES, compression: str = "zs
                 row = {f: float(v[i]) for f, v in src.fields.items()}
                 ns = whole_ns(float(t)) + whole_ns(receive_delay_s)
                 msgs.append((k, ns, ns, dds_message(style, layout, row, t, unit)))
+    for name, (tname, text, made) in (raw or {}).items():
+        chans.append((name, tname, "omgidl", text, "cdr"))
+        msgs += [(len(chans) - 1, whole_ns(float(t)), whole_ns(float(t)), m) for t, m in made]
     write_mcap(path, chans, sorted(msgs, key=lambda m: m[1]), compression)
     return files

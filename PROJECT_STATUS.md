@@ -4412,8 +4412,11 @@ outside the project; a small set of them is in `tests/fixtures/dds/`, so the tes
 
 | Made by | What was compared | Result |
 |---|---|---|
-| CycloneDDS 11.1.1 | 3,000 random types in XCDR1 and XCDR2, final, appendable and mutable, both byte orders: 48,000 messages | every value identical |
+| CycloneDDS 11.1.1 | 3,000 random types in XCDR1 and XCDR2, final, appendable and mutable, both byte orders: 48,000 messages, and as many again from each of two fresh sets | every value identical with `dds_writer: cyclonedds`; without it, 56 of the 144,000 refused, none wrong |
 | CycloneDDS, live | BlueROV2 (4 days) and ALPHA RISE, REMUS 600, and a simulated Tethys and LAUV: recordings published by one process and received by another in XCDR2 | the CSV route's ingest, within 1.2e-13 |
+| Fast DDS 3.6.3, types built at run time | random types and values, XCDR1 and XCDR2: 3,000 in the row, then 15,000 not used while fixing (120,000 messages) | 119,952 identical, none wrong; 48, of 12 types, refused because they fit two programs' ways |
+| Fast DDS 3.6.3, eProsima's generated code | 744 of the 746 types in its own test set, both byte orders: 117,428 messages read in the same five runs | every value identical; only `long double`, `wchar` and XCDR1's `wstring` refused |
+| Fast DDS, live | ALPHA RISE, REMUS 600 and a simulated Tethys, between two processes in XCDR2 | the CSV route's ingest, within 1.2e-13 |
 | eProsima's DDS Recorder | the 5 recordings in its own repository (XCDR1), 12 topics | every value right |
 | TH Lübeck's DAVE research vessel | its own 6.6 GB recording, untouched: GPS, wind, lidar and camera, 13,752 messages, 6.6 billion values, against `rosbags` | every value identical; as many messages as the lab's own metadata says |
 | Foxglove's decoder, as a third opinion | 4,240 of the CycloneDDS messages, of types made of numbers, strings, lists and nested types | all three agree |
@@ -4421,6 +4424,38 @@ outside the project; a small set of them is in `tests/fixtures/dds/`, so the tes
 Foxglove's decoder read the other 43,760 messages of that comparison differently, or not at all, or they hold features it does
 (optional members, mutable types, unions, lists of enums or strings, an appendable type inside a final one). In each case looked
 at by hand, the bytes agreed with CycloneDDS and with us, so those messages rest on two programs, not three.
+
+**Fast DDS (16 Dec).** It writes some types its own way, in both encodings, and the reader as merged in PR 110 didn't know that: on
+the 120,000 fresh random messages above it refused 5,933 and gave **94 wrong values without an error**. `LIMITS.md` had said a
+vendor that departs from the standard would most likely be refused; this is how often it wasn't (0.08%). Now read:
+- **Maps (XCDR2):** Fast DDS goes by the values alone when it decides on a size header, so `map<string, int8>` has none.
+- **Such a map in a `@mutable` type** is given its count as its size (`size` 1 for 13 bytes), a fault in Fast-CDR 2.5.0.
+- **Typedef'd arrays (XCDR2):** its run-time types give each typedef level its own header; its generated code writes one array.
+- **XCDR1:** after an optional member or a `@mutable` part, 8-byte numbers are aligned from that part's last member. CycloneDDS
+  goes back to counting from before it.
+- **`wstring` (XCDR2):** its length counts characters, not bytes.
+
+The reader tries these beside the standard's layout and keeps the one that fits. When two fit with different values, text with
+zero bytes in it now counts against a reading, as an unknown enum value did, and then data in what it takes for padding. If that
+doesn't settle it, the topic is refused and `dds_writer: cyclonedds` or `fastdds` says which it is.
+- **This cost something.** In XCDR1 a few CycloneDDS types that used to be read now fit Fast DDS's way too: 56 messages of 144,000,
+  judged on 4 messages a type (a recording gives 25). The reader used to take CycloneDDS's way for both, which is where 65 of the
+  94 wrong values came from. With the setting, all 144,000 are read.
+- Fast DDS doesn't clear its padding, so the padding rule was tried with every padding byte of all 264,000 messages replaced by
+  junk: more are refused (176), and none is wrong.
+
+The check also found faults of ours:
+- **A bare `@autoid` was taken as sequential** where the standard says hashed, so a `@mutable` type's fields came out empty.
+- Custom `@annotation` definitions, bitsets that inherit and `L'a'` labels were refused. They're read now.
+- For a feature that isn't read, the reason given could be a size that didn't fit. It now names the feature.
+
+Two of eProsima's types couldn't be checked (a bitmask in a map with `wstring` keys: Fast DDS's run-time types lose such keys). The
+rule for the random types was first "none refused"; it became "under 1%, and only as fitting two ways" after the first 3,000 had 7
+such types. Fifteen faults planted one at a time in the new code are each caught by the test suite.
+
+`dds_writer` has its own stress rows (`K-dds-writer_*`): a real recording whose DVL messages fit both layouts. With the right program
+named it ingests as the CSV does; without the setting it's refused, saying so; with the wrong one named it's refused or gives other numbers,
+so a wrong `dds_writer` can give wrong values without an error. Set it only when you know.
 
 **Proven by argument, and checked** (`tests/test_dds_proofs.py`):
 - **Times** are the double nearest to the nanoseconds sent, so within 0.12 us. Whole nanoseconds are divided once, and Python
@@ -4459,7 +4494,10 @@ has 1,912 passes and 9 skips (simulators not built here, and one for Windows). `
 One test outside the suite CI runs fails, and did before this: `tests/test_dynamics_regressions.py` in the top folder still expects the model to have 22
 values; the fins (#97) made it 50.
 
-**Not proven:** XCDR2 written by RTI Connext or Fast DDS (none was available); a lab's recording from a DDS vehicle without ROS, taken
+**Final runs with Fast DDS added (16 Dec):** all 182 DDS stress rows and the 24 `LF-dds*` rows pass on the final reader, among them the 14 vehicle
+runs, the calibration problem (`E-*`) and the 5 deliberate faults; the test suite has 1,921 passes and the same 9 skips and one old failure.
+
+**Not proven:** XCDR2 written by RTI Connext (it needs a licence); Fast DDS versions other than 3.6.3; a lab's recording from a DDS vehicle without ROS, taken
 all the way to a calibration (the canal recording has no thruster commands); RTI's SQLite recordings, which aren't read.
 
 ## Honest open items
