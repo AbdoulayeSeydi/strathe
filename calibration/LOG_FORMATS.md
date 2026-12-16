@@ -119,7 +119,7 @@ and its end must agree.
 
 **What this has been proven on** (`PROJECT_STATUS.md` #102): messages made by CycloneDDS 11.1.1 and by eProsima's Fast DDS 3.6.3 in every encoding above, recordings
 made by eProsima's DDS Recorder and by a lab's own research vessel, and five vehicles' recordings (three real, two simulated) sent over a real DDS network.
-RTI Connext's own XCDR2 files haven't been tried: none was available.
+RTI Connext's own XCDR2 files haven't been tried (none was available), nor have other versions of Fast DDS.
 
 **Times** are the nearest number a computer can hold to the nanoseconds in the recording: within 0.12 microseconds.
 
@@ -157,6 +157,7 @@ The same holds for ROS bags and ArduPilot logs.
 | A topic logged for several instances, with no `[i]` | Refused, listing the instances |
 | LCM: no type file matches a channel's messages | Refused, naming the channel |
 | DDS: a topic's messages don't fit its type | Refused, naming the topic and what didn't fit |
+| DDS: a topic's messages can be read two ways | Refused, asking for `dds_writer: cyclonedds` or `fastdds` (the program that wrote the recording's messages) |
 | DDS: a keyed topic with several instances and no `[key=value]` | Refused, listing them |
 | DDS: a damaged block (its checksum is wrong) | That block's messages are lost, and the blocks are counted; the rest is read |
 | A key that doesn't apply (`time:`, or `stamp:` on PX4/MOOS, `lcm_types:`, `dds_types:` or `dds_writer:` elsewhere) | Refused, saying why |

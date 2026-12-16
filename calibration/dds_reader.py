@@ -20,6 +20,9 @@ A topic that holds several instances and doesn't say which is refused: mixing tw
 Message types: a recording usually carries each topic's type (OMG IDL or ROS 2 .msg text). If it doesn't, or to use
 your own, list your .idl files in `source.dds_types`; a type found there is used instead of the recording's.
 
+Writers: DDS programs lay a few types out differently, and a message doesn't say which wrote it. The way that fits is
+used; if two fit and nothing settles it, the topic is refused until `source.dds_writer` says cyclonedds or fastdds.
+
 Time: `stamp: header` (the default) uses the message's own stamp when it has one (a `header.stamp`, or a stamp /
 timestamp / timeStamp field made of seconds and nanoseconds), else the time the writer sent it (DDS's source timestamp);
 `stamp: receive` uses the time the recorder logged it. All are Unix time.
