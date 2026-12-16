@@ -4775,7 +4775,7 @@ report-only; without them every fit and score is what it was.
   recording that used its thrusters. The reference tank logs read 0.98 (0.88 thinned to 2 Hz); this repo's synthetic
   logs, a new random force every sample, read 0 and do warn.
 
-### 102. Payloads and other thrusters (PRs 107, 108 and 111, 2026-12-03 to 2026-12-16)
+### 103. Payloads and other thrusters (PRs 107, 108 and 111, 2026-12-03 to 2026-12-16)
 
 **Other thrusters (PR 107).** `curve: t500` is the T200 curve's shape scaled to the T500's published maxima, approximate and labelled so: Blue Robotics' full tables carry no
 licence, so none ships. `max_thrust_by_voltage:` lets any thruster's own curve follow the battery voltage. The T200 is unchanged, checked against the previous code on 12 set-ups.
