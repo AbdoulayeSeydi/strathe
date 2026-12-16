@@ -207,7 +207,7 @@ result than "still investigating" — see Part 3, item 29.
 > | 8. Payload | **Done in simulation (#102):** `strathe payload` carries a fixed payload through mass, buoyancy, CG, CB, inertia, drag and added mass together, predicts what changes and retunes position-hold gains (calibration/PAYLOAD.md). `--buoyancy` still changes net buoyancy alone (#58). Not checked on a real vehicle with and without a payload; a payload that moves isn't modelled. |
 > | Water current (open water) | **Done, off by default (#55):** speed and direction (fixed or drawn per episode), vertical flow, slow fluctuation, and whether teammate models know it. Works in both engines, the fleet, the single-vehicle env, the CLI, the web page and training. Calibration accepts a known current, or estimates each recording's constant current from the logs (#57: `--estimate-current`, with checks for currents that changed). Not built: a current that changes within a recording, or varies across space. |
 > | 6. Vehicle-class bound templates | **Done (#95):** `describe-vehicle` writes a whole description, each range with its reason, from a tape measure and a scale (a frame, or a torpedo from its diameter) or from a Gazebo, URDF, MuJoCo or HoloOcean model; `--steering fin` adds the fins (calibration/DESCRIBE_VEHICLE.md). Generated descriptions are scored against hand-written ones on the same real logs (STRESS_TEST_93_95.md). |
-> | 11. More log formats | **Done (#94):** PX4 `.ulg`, MOOS-IvP `.alog` and LCM logs read directly, with no converter; a damaged or cut-off log keeps what can be read and says what was skipped (calibration/LOG_FORMATS.md). |
+> | 11. More log formats | **Done (#94):** PX4 `.ulg`, MOOS-IvP `.alog` and LCM logs read directly, with no converter; a damaged or cut-off log keeps what can be read and says what was skipped (calibration/LOG_FORMATS.md). DDS recordings (`.mcap`) too (#102): reading only, no live connection. |
 > | One field day | **Done (#93):** calibration from a single field day. Recordings within the day, or the last part of one long recording, are held out, and the report says that check is easier than a new day (calibration/ONE_SESSION.md). |
 > | 10. Sensor suite | **Done (#96):** see item 10. Four real vehicles were calibrated with their velocity hidden: the reference tank's BlueROV2, DFKI's, URI's ALPHA RISE and KTH's Marinarium BlueROV2 (PX4, ROS 2 bags; calibration/examples/marinarium/). |
 > | 2, 7. Fin-steered vehicles, off-diagonal added mass | **Done (#97):** see items 2 and 7. All 15 off-diagonal entries of the mass matrix, fitted or held (calibration/DESCRIBE_VEHICLE.md). |
@@ -292,7 +292,7 @@ just what's missing but why it matters.
     project's own dataset already had) rather than silently miscalibrate
     against unfamiliar customer data — realistically 4-8 weeks for
     something genuinely trustworthy, not 1-2.
-    **Done (#56, #57, #94):** CSV, ROS bags, ArduPilot (#57), PX4, MOOS-IvP and LCM logs read directly, with guards
+    **Done (#56, #57, #94, #102):** CSV, ROS bags, ArduPilot (#57), PX4, MOOS-IvP and LCM logs and DDS recordings read directly, with guards
     against unit, frame and time errors (calibration/LOG_FORMATS.md).
 12. **Raw-PWM-only datasets** — ties directly to item 3; if a customer's
     logs don't already have pre-computed forces, the pipeline currently

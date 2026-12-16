@@ -297,7 +297,7 @@ def render() -> str:
         pass
     cards = []
     for f, line in (("93", "Calibrate from one field day: whole recordings, or the last part of one, held out."),
-                    ("94", "PX4 .ulg, MOOS-IvP .alog and LCM logs read directly, with no converter."),
+                    ("94", "PX4 .ulg, MOOS-IvP .alog and LCM logs and DDS .mcap recordings read directly, with no converter."),
                     ("95", "A vehicle description from a tape measure and a scale, or from any simulator model."),
                     ("96", "Calibrate from the sensors the vehicle has: position fixes, depth, a DVL with gaps, or none."),
                     ("97", "Fin-steered vehicles: fin force worked out in the physics, every simulator, the full mass matrix."),

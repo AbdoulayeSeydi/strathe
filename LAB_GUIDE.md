@@ -72,6 +72,7 @@ column or topic names, units and frame. Each template's comments say what every 
 | PX4 `.ulg` | `ingest_px4_ulog.yaml` |
 | MOOS-IvP `.alog` | `ingest_moos_alog.yaml` |
 | LCM logs, with your `.lcm` types | `ingest_lcm.yaml` (`pip install lcm`) |
+| DDS recordings (`.mcap`), without ROS | `ingest_dds_mcap.yaml` |
 | **No DVL**, CSV: thrust, gyro, attitude, depth, and USBL / LBL / motion-capture fixes | `ingest_csv_usbl.yaml` |
 | **No DVL**, ArduSub `.bin`: its IMU, depth sensor and (if any) a USBL / UGPS fix | `ingest_ardusub_no_dvl.yaml` |
 | ROS bags with the vehicle's own sensors: IMU, pressure, GPS, USBL, a DVL with gaps | `ingest_rosbag_sensors.yaml` |
@@ -87,10 +88,11 @@ gyro's or an orientation's latency is never looked for: give it as `body_velocit
 `orientation.delay_s` if you know it ([calibration/SENSORS.md](calibration/SENSORS.md)).
 
 **Other formats:**
-- **PX4, MOOS-IvP and LCM** are read directly: how to name what to read, and what happens to a damaged log, is in
+- **PX4, MOOS-IvP, LCM and DDS** are read directly: how to name what to read, and what happens to a damaged log, is in
   [calibration/LOG_FORMATS.md](calibration/LOG_FORMATS.md).
 - **ROS 2 bags from a PX4 vehicle:** [examples/marinarium/](calibration/examples/marinarium/README.md) reads KTH's
   Marinarium BlueROV2 (PX4, motion capture, no DVL or pressure sensor) directly, step by step, with what was checked.
+- **RTI Connext recordings (SQLite):** export to CSV with RTI's Converter.
 - **DUNE/IMC, vendor binaries:** export to CSV, one table per recording.
 - **One CSV per sensor:** merge the files onto one time base first ([examples/dfki_tether/](calibration/examples/dfki_tether/README.md) does exactly that, step by step).
 

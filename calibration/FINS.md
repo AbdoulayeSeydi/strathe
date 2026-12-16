@@ -91,7 +91,8 @@ If the autopilot also rolls the vehicle with its fins, log the `aileron` channel
 command is taken as zero, and calibration warns: the fit then can't see what holds the roll, and makes up for it elsewhere. OOI's
 REMUS 600s log one, and their first real fits were run without it (#97).
 
-Templates: `ingest_fin_csv.yaml`, `ingest_fin_moos.yaml`, `ingest_fin_rosbag.yaml`.
+Templates: `ingest_fin_csv.yaml`, `ingest_fin_moos.yaml`, `ingest_fin_rosbag.yaml`. PX4, LCM and DDS logs take the same `fins:` block in
+their own templates (`LOG_FORMATS.md`).
 
 ## What ingestion checks
 
