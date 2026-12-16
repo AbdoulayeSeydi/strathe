@@ -363,3 +363,65 @@ def test_ingest_reads_the_cable_from_the_log_or_says_why_it_cannot(tmp_path):
         else:
             with pytest.raises(IngestError, match="can't be read from this recording"):
                 convert_file(spec, path)
+
+
+def test_claim_7_a_scale_error_in_the_thrust_leaves_the_length_and_scales_the_pull():
+    from tether import read_cable
+    t, end, thrust = _held_log(60, 160, 70)
+    one = read_cable(t, end, np.zeros(3), thrust, axial_stiffness_n=1e12)
+    for s in (0.7, 1.5):
+        got = read_cable(t, end, np.zeros(3), s * thrust, axial_stiffness_n=1e12)
+        assert abs(got["length_m"] - one["length_m"]) < 1e-3
+        assert abs(got["anchor_stiffness_n_per_m"] / one["anchor_stiffness_n_per_m"] / s - 1) < 5e-3
+
+
+def test_claim_8_the_drag_error_stays_under_its_bound_and_falls_when_the_taut_stretches_are_cut():
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        n = 400
+        v, a = rng.normal(0, 0.4, n), rng.normal(0, 0.3, n)
+        Phi, T = np.stack([a, v], 1), np.where(rng.random(n) < 0.4, rng.uniform(10, 60, n), rng.uniform(0, 2, n)) * np.sign(v)
+        e = 0.3 * T * np.sign(rng.normal(0.5, 1, n))                       # the modelled pull is up to 30% wrong, with a bias
+        err = np.linalg.lstsq(Phi, e, rcond=None)[0]
+        assert np.linalg.norm(err) <= np.linalg.norm(e) / np.linalg.svd(Phi, compute_uv=False)[-1] * (1 + 1e-9)
+        keep = np.abs(T + e) <= 5
+        cut = np.linalg.lstsq(Phi[keep], e[keep], rcond=None)[0]
+        bound = np.sqrt(keep.sum()) * 0.3 * 5 / 0.7 / np.linalg.svd(Phi[keep], compute_uv=False)[-1]
+        assert np.linalg.norm(cut) <= bound * (1 + 1e-9)
+
+
+def test_claim_9_roll_driven_only_by_its_autopilot_fits_a_whole_line_of_vehicles():
+    rng = np.random.default_rng(0)
+    phi, p = rng.normal(0, 0.05, 500), rng.normal(0, 0.1, 500)
+    loop = np.stack([-30 * phi - 3 * p, -phi, -p], 1)                     # columns of g, c, d
+    s = np.linalg.svd(loop / np.linalg.norm(loop, axis=0), compute_uv=False)
+    assert s[-1] < 1e-12 * s[0]                                            # one direction can't be seen at all
+    stick = loop + np.outer(rng.normal(0, 1.0, 500), [1, 0, 0])            # a pilot who moves the stick breaks the tie
+    assert np.linalg.svd(stick / np.linalg.norm(stick, axis=0), compute_uv=False)[-1] > 0.05
+
+
+def test_the_taut_stretches_can_be_cut_and_the_rest_is_still_corrected(tmp_path):
+    import pandas as pd
+    from data_ingestion import IngestSpec, convert_file, split_excluded
+    t, end, thrust = _held_log(60, 160, 70)
+    pull = 160 * np.maximum(end[:, 0] - 6.0, 0)
+    path = str(tmp_path / "2025-01-01.csv")
+    pd.DataFrame({"t": t, "x": end[:, 0], "y": end[:, 1], "z": end[:, 2], "u": np.gradient(end[:, 0], t), "fx": thrust[:, 0], "T": pull,
+                  "zero": 0.0, "one": 1.0}).to_csv(path, index=False)
+    base = {"vehicle": "x", "source": {"files": "*.csv"}, "time": {"column": "t", "unit": "s"}, "resample_hz": 10,
+            "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})", "format": "%Y-%m-%d"},
+            "body_velocity": {"columns": {"u": "u", **{c: "zero" for c in "vwpqr"}}},
+            "orientation": {"quaternion": {"x": "zero", "y": "zero", "z": "zero", "w": "one"}},
+            "wrench": {"columns": {"Fx": "fx", **{c: "zero" for c in ("Fy", "Fz", "Tx", "Ty", "Tz")}}},
+            "skip_checks": ["force_direction", "orientation_vs_position"]}
+    tie = {"tension_column": "T", "position": {"x": "x", "y": "y", "z": "z"}, "anchor_m": [0, 0, 0]}
+    whole = convert_file(IngestSpec(**base, tether=tie), path)[0]
+    out, report = convert_file(IngestSpec(**base, tether={**tie, "drop_above_n": 5.0}), path)
+    kept = split_excluded(out, 10.0, 2.0)
+    assert 0.1 < report["tether"]["share_dropped"] < 0.9 and report["excluded_by_rule"]["tether drop_above_n"] > 0
+    assert sum(len(k) for k in kept) < len(whole)
+    assert list(whole.columns) == [c for c in out.columns if c in whole.columns] and len(whole) == len(out)   # nothing else changed
+    assert np.allclose(whole["Fx"], out["Fx"])                                                                   # still corrected
+    near = np.array([pull[max(0, i - 4):i + 5].max() > 5 for i in range(len(pull))])
+    dropped = out[[c for c in out.columns if c not in whole.columns][0]].to_numpy(dtype=bool)
+    assert dropped[near[:len(dropped)]].all()
