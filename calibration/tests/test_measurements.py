@@ -286,7 +286,35 @@ def test_a_dvl_mounted_away_from_the_reference_point():
     assert max(np.abs(x).max() for x in ms.raw_channel_residuals(TRUTH, run, SPEC.vehicle, 100)) < 1e-9
 
 
+def _mounted(df, **over):
+    mounts = ms.sensor_mounts({"sensors": {"dvl": {"position_m": [-0.3, 0.1, 0.2], **over}}})
+    return convert_run_dataframe(df, "a-01-11-2026-run1.csv", DatasetConfig(sampling_rate_hz=RATE, sensors=("dvl",),
+                                                                           lever_arms=mounts))
+
+
+def test_a_mounted_dvl_turned_by_the_logged_rates():
+    """rates: logged: at the truth nothing changes; with roll and pitch predicted badly, their error no longer reaches
+    u, v, w through the lever arm. Off, or said as simulated, it is what it was."""
+    from dataclasses import replace
+    df, nu, _ = truth_frame(n=500)
+    df[["Bu", "Bv", "Bw"]] = nu[:, :3] + np.cross(nu[:, 3:6], [-0.3, 0.1, 0.2])
+    logged, simulated, said = _mounted(df, rates="logged"), _mounted(df), _mounted(df, rates="simulated")
+    assert np.allclose(logged.real_nu[:, :3], nu[:, :3])
+    assert np.array_equal(simulated.real_nu, said.real_nu) and np.array_equal(simulated.real_nu[:, :3],
+                                                                             df[["Bu", "Bv", "Bw"]].to_numpy())
+    for run in (logged, simulated):
+        sm.set_anchors([run], TRUTH, SPEC.vehicle, 0.01, {})
+    assert max(np.abs(x).max() for x in ms.raw_channel_residuals(TRUTH, logged, SPEC.vehicle, 100)) < 1e-9
+    bad = replace(TRUTH, Kp=TRUTH.Kp * 0.3, Mq=TRUTH.Mq * 0.3, cg_cb_offset_z=TRUTH.cg_cb_offset_z * 0.2)
+    e = {k: rmse_by_dof(bad, r, SPEC.vehicle) for k, r in (("logged", logged), ("simulated", simulated))}
+    assert np.allclose(e["logged"][3:], e["simulated"][3:])
+    assert (e["logged"][:3] < e["simulated"][:3]).all()
+    assert np.linalg.norm(e["logged"][:3]) < 0.75 * np.linalg.norm(e["simulated"][:3])
+
+
 @pytest.mark.parametrize("bad, message", [
+    ({"dvl": {"rates": "gyro"}}, "simulated or logged"),
+    ({"usbl": {"rates": "logged"}}, "for a DVL only"),
     ({"usbl": {"position_m": [1, 2]}}, "three numbers"),
     ({"dvl": {"track": "seabed"}}, "bottom or water"),
     ({"usbl": {"track": "water"}}, "only a DVL"),

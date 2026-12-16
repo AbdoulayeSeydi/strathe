@@ -89,7 +89,7 @@ def _positive(x) -> bool:
 
 def sensor_mounts(raw_spec: dict) -> dict:
     """The vehicle description's sensors: section -> {name: {"position_m": (3,), "track": "bottom"|"water", "grade",
-    "noise", "range_m"}}. Refused, with what's wrong, if malformed."""
+    "noise", "range_m"[, "rates": "logged"]}}. Refused, with what's wrong, if malformed."""
     out = {}
     grades = None
     for name, m in ((raw_spec or {}).get("sensors") or {}).items():
@@ -103,6 +103,10 @@ def sensor_mounts(raw_spec: dict) -> dict:
             raise ValueError(f"vehicle description sensors.{name}.track: bottom or water, got {track!r}")
         if track == "water" and name != "dvl":
             raise ValueError(f"vehicle description sensors.{name}.track: only a DVL has a track (bottom or water)")
+        rates = m.get("rates")
+        if rates is not None and (name != "dvl" or rates not in ("simulated", "logged")):
+            raise ValueError(f"vehicle description sensors.{name}.rates: for a DVL only, simulated or logged (whose "
+                             f"turning rates its lever arm is turned by), got {rates!r}")
         noise, grade, rng = m.get("noise"), m.get("grade"), m.get("range_m")
         if noise is not None and not _positive(noise):
             raise ValueError(f"vehicle description sensors.{name}.noise: one reading's standard deviation, a positive "
@@ -125,7 +129,8 @@ def sensor_mounts(raw_spec: dict) -> dict:
             raise ValueError(f"vehicle description sensors.{name}.delay_s: how long after the vehicle was there the "
                              f"sensor reports, a number of seconds (0 or more), got {delay!r}")
         out[name] = {"position_m": np.asarray(pos, dtype=float), "track": track, "grade": grade, "noise": noise,
-                     "range_m": rng, "delay_s": None if delay is None else float(delay)}
+                     "range_m": rng, "delay_s": None if delay is None else float(delay),
+                     **({"rates": rates} if rates == "logged" else {})}
     return out
 
 
@@ -207,6 +212,7 @@ def channels_from_frame(df, use: Sequence[str] = ("auto",), use_accelerometer: b
     use_accelerometer (or named). lever_arms: {name: (3,)} or sensor_mounts()' {name: {position_m, track}}."""
     lever_arms = lever_arms or {}
     tracks = {k: v.get("track", "bottom") for k, v in lever_arms.items() if isinstance(v, dict)}
+    logged_rates = {k for k, v in lever_arms.items() if isinstance(v, dict) and v.get("rates") == "logged"}
     lever_arms = {k: (v["position_m"] if isinstance(v, dict) else v) for k, v in lever_arms.items()}
     pick = set(use)
     everything = bool(pick & {"auto", "all"})
@@ -218,7 +224,12 @@ def channels_from_frame(df, use: Sequence[str] = ("auto",), use_accelerometer: b
     if {"Bu", "Bv", "Bw"} <= set(df.columns) and wanted("dvl"):
         v = df[["Bu", "Bv", "Bw"]].to_numpy(dtype=float)
         if np.isfinite(v).any():
-            out.append(Channel("dvl", "dvl", ("u", "v", "w"), v, _arm(lever_arms.get("dvl")),
+            arm = _arm(lever_arms.get("dvl"))
+            if arm is not None and "dvl" in logged_rates:
+                # rates: logged. The gyro says how fast the DVL swung round the reference point, so take that off the
+                # readings; with the simulated rates instead, a badly predicted roll or pitch shows up as u, v, w error
+                v, arm = v - np.cross(out[0].values, arm), None
+            out.append(Channel("dvl", "dvl", ("u", "v", "w"), v, arm,
                                tracks.get("dvl", "bottom")))
     for c in sorted(df.columns):
         if c.startswith("pos_") and c.endswith("_n"):

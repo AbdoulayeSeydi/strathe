@@ -55,7 +55,7 @@ from dynamics_model import CalibrationParameters
 from stall_watchdog import StallWatchdog
 from objective import read_currents_file
 from objective import (DatasetConfig, RunData, compute_zero_baseline_scales, load_run, mean_run_rmse,
-                       rmse_by_dof, skill_vs_zero, stable_mean_run_rmse, stable_rmse_by_dof, zero_baseline_rmse)
+                       mean_run_rmse_where_stable, rmse_by_dof, rmse_by_dof_where_stable, skill_vs_zero, zero_baseline_rmse)
 from optimizer import (
     LoadedVehicleSpec, load_vehicle_spec, initial_parameters,
     CalibrationConfig, RestartsFailed, calibrate, calibrate_parallel, held_by_bounds, parameter_bounds,
@@ -542,6 +542,7 @@ class PerDofSummary:
     zero_heldout: Optional[np.ndarray] = None
     skill_heldout: Optional[np.ndarray] = None          # whole-run replay
     skill_heldout_short: Optional[np.ndarray] = None    # SKILL_EVAL_HORIZON_S windows
+    zero_heldout_short: Optional[np.ndarray] = None     # zero_heldout over the recordings those windows survived
     diverged_heldout: Optional[dict] = None  # held-out runs where the calibrated simulation blew up:
         # {"full_replay": n, "short_windows": n, "runs": total}; their skill is over the rest
 
@@ -889,23 +890,32 @@ def sensor_fit_summary(default_params, cal, train_runs: list, heldout_runs: list
     no motion gets wrong on the held-out ones, and the held-out skill (1 - RMSE / still RMSE)."""
     import measurements as ms
 
-    def avg(params, runs):
-        rows = []
+    def rows(params, runs):
+        vals, kept = [], []
         for r in runs:
             try:
-                rows.append(ms.channel_rmse(params, r, vehicle, r._horizon))
+                vals.append(ms.channel_rmse(params, r, vehicle, r._horizon))
             except FloatingPointError:
-                pass
-        return ms.summarise(rows)
-    out = {"default_train": avg(default_params, train_runs), "default_heldout": avg(default_params, heldout_runs),
-           "calibrated_train": avg(cal, train_runs), "calibrated_heldout": avg(cal, heldout_runs),
-           "still_heldout": ms.summarise([ms.still_rmse(r, r._horizon) for r in heldout_runs])}
-    out["skill_heldout"] = {k: (1.0 - out["calibrated_heldout"][k] / v if np.isfinite(v) and v > 0 and
-                                np.isfinite(out["calibrated_heldout"].get(k, np.nan)) else float("nan"))
-                            for k, v in out["still_heldout"].items()}
-    out["skill_heldout_default"] = {k: (1.0 - out["default_heldout"][k] / v if np.isfinite(v) and v > 0 and
-                                        np.isfinite(out["default_heldout"].get(k, np.nan)) else float("nan"))
-                                    for k, v in out["still_heldout"].items()}
+                continue
+            kept.append(r)
+        return ms.summarise(vals), kept
+
+    def still(runs):
+        return ms.summarise([ms.still_rmse(r, r._horizon) for r in runs])
+
+    def skill(err, zero):
+        return {k: (1.0 - err[k] / v if np.isfinite(v) and v > 0 and np.isfinite(err.get(k, np.nan)) else float("nan"))
+                for k, v in zero.items()}
+    # everything covers the recordings the calibrated values survive (all of them, if they survive none)
+    cal_train, ok_train = rows(cal, train_runs)
+    cal_heldout, ok_heldout = rows(cal, heldout_runs)
+    default_heldout, ok_default = rows(default_params, ok_heldout or heldout_runs)
+    out = {"default_train": rows(default_params, ok_train or train_runs)[0], "default_heldout": default_heldout,
+           "calibrated_train": cal_train, "calibrated_heldout": cal_heldout,
+           "still_heldout": still(ok_heldout or heldout_runs)}
+    out["skill_heldout"] = skill(cal_heldout, out["still_heldout"])
+    # the default values can blow up on some of those too: their skill is over the rest
+    out["skill_heldout_default"] = skill(default_heldout, still(ok_default or heldout_runs))
     return out
 
 
@@ -1039,6 +1049,10 @@ def _save_artifacts(report: CalibrationReport, output_dir: str) -> None:
             "zero_heldout": report.per_dof.zero_heldout.tolist(),
             "calibrated_heldout_full_replay": report.per_dof.skill_heldout.tolist(),
             "calibrated_heldout_short_windows": report.per_dof.skill_heldout_short.tolist(),
+            # only when some recordings diverged: the two skills may then be over different ones
+            **({"zero_heldout_short_windows": report.per_dof.zero_heldout_short.tolist()}
+               if (report.per_dof.diverged_heldout or {}).get("full_replay")
+               or (report.per_dof.diverged_heldout or {}).get("short_windows") else {}),
             "short_window_s": SKILL_EVAL_HORIZON_S,
             "diverged_heldout": report.per_dof.diverged_heldout,
             "meaning": "1 - RMSE/RMSE_zero per axis [u,v,w,p,q,r]; <= 0 = no better than predicting no motion",
@@ -1289,24 +1303,31 @@ def run_pipeline(config: PipelineConfig) -> CalibrationReport:
     t_eval = time.monotonic()
     cal = cal_result.parameters
     # a calibrated set can blow up on recordings it wasn't fitted to: counted and reported, not a crash
+    # what each calibrated error is read against (default values, no motion) covers the recordings it survived, the same
+    # ones; if it survived none, the calibrated error is NaN and the others cover them all
+    cal_train_mean, ok_train = mean_run_rmse_where_stable(cal, train_runs, vehicle)
+    cal_heldout_mean, ok_heldout = mean_run_rmse_where_stable(cal, heldout_runs, vehicle)
     rmse = RmseSummary(
-        default_train=mean_run_rmse(default_params, train_runs, vehicle),
-        default_heldout=mean_run_rmse(default_params, heldout_runs, vehicle),
-        calibrated_train=stable_mean_run_rmse(cal, train_runs, vehicle)[0],
-        calibrated_heldout=stable_mean_run_rmse(cal, heldout_runs, vehicle)[0],
+        default_train=mean_run_rmse(default_params, ok_train or train_runs, vehicle),
+        default_heldout=mean_run_rmse(default_params, ok_heldout or heldout_runs, vehicle),
+        calibrated_train=cal_train_mean,
+        calibrated_heldout=cal_heldout_mean,
     )
-    cal_heldout, diverged_full = stable_rmse_by_dof(cal, heldout_runs, vehicle)
+    cal_train, ok_train = rmse_by_dof_where_stable(cal, train_runs, vehicle)
+    cal_heldout, ok_heldout = rmse_by_dof_where_stable(cal, heldout_runs, vehicle)
     per_dof = PerDofSummary(
-        default_train=_average_rmse_by_dof(default_params, train_runs, vehicle),
-        default_heldout=_average_rmse_by_dof(default_params, heldout_runs, vehicle),
-        calibrated_train=stable_rmse_by_dof(cal, train_runs, vehicle)[0],
+        default_train=_average_rmse_by_dof(default_params, ok_train or train_runs, vehicle),
+        default_heldout=_average_rmse_by_dof(default_params, ok_heldout or heldout_runs, vehicle),
+        calibrated_train=cal_train,
         calibrated_heldout=cal_heldout,
     )
-    per_dof.zero_heldout = zero_baseline_rmse(heldout_runs)
+    per_dof.zero_heldout = zero_baseline_rmse(ok_heldout or heldout_runs)
     per_dof.skill_heldout = skill_vs_zero(per_dof.calibrated_heldout, per_dof.zero_heldout)
     short = max(2, int(round(SKILL_EVAL_HORIZON_S * config.sampling_rate_hz)))
-    cal_short, diverged_short = stable_rmse_by_dof(cal, heldout_runs, vehicle, short)
-    per_dof.skill_heldout_short = skill_vs_zero(cal_short, per_dof.zero_heldout)
+    cal_short, ok_short = rmse_by_dof_where_stable(cal, heldout_runs, vehicle, short)
+    per_dof.zero_heldout_short = zero_baseline_rmse(ok_short or heldout_runs)
+    per_dof.skill_heldout_short = skill_vs_zero(cal_short, per_dof.zero_heldout_short)
+    diverged_full, diverged_short = len(heldout_runs) - len(ok_heldout), len(heldout_runs) - len(ok_short)
     per_dof.diverged_heldout = {"full_replay": diverged_full, "short_windows": diverged_short,
                                 "runs": len(heldout_runs)}
     if diverged_full or diverged_short:

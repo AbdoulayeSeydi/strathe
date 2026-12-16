@@ -479,7 +479,7 @@ def score(result: str, data: str, heldout, spec: str, whole: bool = False) -> di
     import yaml
     from dataclasses import replace
     from dynamics_model import CalibrationParameters
-    from objective import load_run, read_currents_file, stable_rmse_by_dof, zero_baseline_rmse
+    from objective import load_run, read_currents_file, rmse_by_dof_where_stable, zero_baseline_rmse
     from optimizer import load_vehicle_spec
     from validation import dataset_config_from_metrics, trajectory_drift
     metrics = json.load(open(os.path.join(result, "metrics.json"), encoding="utf-8"))
@@ -501,7 +501,8 @@ def score(result: str, data: str, heldout, spec: str, whole: bool = False) -> di
         sp = ds.split_by_date(files(data), heldout_dates=heldout)
         targets, held = sp.heldout_files, sp.heldout_groups
     runs = [load_run(f, dc) for f in targets]
-    c, z = stable_rmse_by_dof(params, runs, vehicle)[0], zero_baseline_rmse(runs)
+    c, stable = rmse_by_dof_where_stable(params, runs, vehicle)
+    z = zero_baseline_rmse(stable or runs)
     skill = (1 - np.asarray(c) / np.asarray(z)).round(3).tolist()
     drift = trajectory_drift({"calibrated": params}, runs, vehicle)
     return {"skill": skill, "mean_skill": round(float(np.mean(skill)), 3), "heldout": held[:6],
