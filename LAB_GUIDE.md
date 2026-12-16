@@ -192,7 +192,15 @@ python strathe.py fit-sim --sim external --simulator my_sim.yaml --ingest-spec m
 python strathe.py arena --params calibration_output_my_rov/calibrated_parameters.yaml --spec my_vehicle_spec.yaml --thrusters my_rov.yaml --task station_keeping --compare-generic
 python strathe.py train-fleet --params calibration_output_my_rov/calibrated_parameters.yaml --spec my_vehicle_spec.yaml --thrusters my_rov.yaml --out my_policy
 python strathe.py fleet --params calibration_output_my_rov/calibrated_parameters.yaml --vehicle-spec my_vehicle_spec.yaml --thrusters my_rov.yaml --policies my_policy.zip --link-calibration my_link/link_calibration.yaml
+
+# 6. (optional) you've bolted something on since: what changes, what your controller needs, and the loaded vehicle's files
+#    (calibration/PAYLOAD.md; start from calibration/templates/payload_template.yaml)
+python strathe.py payload --params calibration_output_my_rov/calibrated_parameters.yaml --spec my_vehicle_spec.yaml --payload my_payload.yaml --thrusters my_rov.yaml --out loaded
 ```
+
+**After adding a payload,** read `loaded/payload_report.md` before you fly: anything to fix comes first. Then use the files in
+`loaded/` in place of the originals in step 5. It's a prediction that hasn't been checked on a real vehicle, so log a session
+with the payload and recalibrate if you can.
 
 The BlueROV2 Heavy needs no `--spec` (it's the default) and can use `--thrusters bluerov2_heavy`. Train your own
 fleet policy before running `fleet` on another vehicle: the shipped policies were trained on the BlueROV2.

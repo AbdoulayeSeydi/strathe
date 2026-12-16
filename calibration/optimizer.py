@@ -255,6 +255,7 @@ def load_vehicle_spec(yaml_path: str) -> LoadedVehicleSpec:
     _validate_flat_targets(flat)
     _check_mass_couplings(raw, flat)
 
+    from loaded_terms import LoadedTerms
     from steering import actuators_from
     import actuator_dynamics
     hydro = raw.get("hydrostatics") or {}
@@ -263,6 +264,7 @@ def load_vehicle_spec(yaml_path: str) -> LoadedVehicleSpec:
     vehicle = VehicleConstants(mass_kg=raw["fixed_parameters"]["mass_kg"]["value"], actuators=actuators_from(raw),
                                restoring=str(hydro.get("restoring", "simplified")),
                                attitude_hold=str(raw.get("attitude_hold", "sample")),
+                               loaded=LoadedTerms.from_dict(raw.get("loaded")),
                                thruster_dynamics=actuator_dynamics.from_spec(raw, os.path.dirname(os.path.abspath(yaml_path))))
     vehicle.validate()
     if worst_mass_margin(flat, vehicle.mass_kg) <= 0:
