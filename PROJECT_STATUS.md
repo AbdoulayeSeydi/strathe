@@ -4453,9 +4453,9 @@ round, a number off by one, a check removed), from a list of up to 600 picked at
 found the bitset error above and gave 20 more tests. Planted again, 38 were still missed. Four of those got tests. The rest were read,
 not tested: they move an internal limit by one, change an error's wording or which check refuses a message, or change nothing.
 
-**Final runs, all on the same reader code:** 165 DDS rows and the 24 `LF-dds*` fin rows pass, with none failing; the vehicle runs pass 14 of 14 twice at
-once, started from two other folders; the 5 deliberate reader faults are caught in every format; the test suite
-has 1,899 passes and 9 skips (simulators not built here, and one for Windows). `STRESS_TEST_93_95.md` is regenerated.
+**Final runs, repeated with main (PR 109) merged in:** 165 DDS rows and the 24 `LF-dds*` fin rows pass, with none failing; the vehicle runs pass 14 of 14 (and,
+before the merge, 14 of 14 twice at once, started from two other folders); the 5 deliberate reader faults are caught in every format; the test suite
+has 1,912 passes and 9 skips (simulators not built here, and one for Windows). `STRESS_TEST_93_95.md` is regenerated.
 One test outside the suite CI runs fails, and did before this: `tests/test_dynamics_regressions.py` in the top folder still expects the model to have 22
 values; the fins (#97) made it 50.
 
