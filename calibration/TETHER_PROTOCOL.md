@@ -91,3 +91,7 @@ Six cases: each vehicle with its anchor surveyed as a lab would, and with it 1 m
 ## G. DFKI, again
 
 Not blind: these 4 test runs have been scored many times, so passing would show little and nothing will be tuned on them. With `--check-tethered` and the shared give: average skill at most 0.01 below free runs alone.
+
+## H. DFKI's tethered runs alone, with the shared give (added before any run of E to H started)
+
+Not blind either, and no pass mark: does the shared give recover any of what test C lacked? Two fits, taut stretches cut and not cut, against 0.76 and 0.74 surge skill with each recording read alone and 0.79 from free runs.
