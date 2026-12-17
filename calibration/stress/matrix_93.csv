@@ -9,6 +9,7 @@ consumer:simfit/core.py,E18 E19 E20,load_runs for fit-sim and fit-stonefish
 consumer:simfit/runner.py,E18 E19,fit-sim through MuJoCo and Gazebo (Docker)
 consumer:stonefish_export.py,E21 F10,export-stonefish scored on the last part of a recording; density by recording
 consumer:stonefish_fit.py,E20,fit-stonefish on one recording (Docker)
+consumer:strathe_cli.py,exempt,calibrate --check-tethered only: it refuses a one-recording split; the rest is tested in tests/test_tether_check.py
 consumer:validation.py,E1 E6 E17,validation/ written by calibrate and by strathe validate
 flag:calibration_report.py:ap,F9,alias of --heldout-dates
 flag:finalize_checkpoint.py:ap,F9 E16,alias of --heldout-dates

@@ -253,7 +253,18 @@ def split(lin, quad, inverse_mass, nu, dt: float) -> int:
     return 1 if rate * dt <= 0.5 else int(min(math.ceil(rate * dt / 0.5), 400)) if math.isfinite(rate) else 1
 
 
-def read_cable(t, end, anchor, thrust, length_m=None, hold_n_per_m=None, axial_stiffness_n: float = TetherConfig.axial_stiffness_n) -> dict:
+def held_s(s, V, f, L: float, far: float, dt: float) -> float:
+    """Seconds held at the cable's end: past half its stretch, pushing outwards with half the recording's hard thrust or
+    more, and slower than 0.1 m/s, for 2 s or more at a time. Free water doesn't allow it: that push would move the
+    vehicle (turning round, it's only still for a moment)."""
+    still = (np.linalg.norm(V, axis=1) < 0.1) & (f > 0.5 * np.percentile(f, 95)) & (s > L + 0.5 * (far - L))
+    edge = np.flatnonzero(np.diff(np.concatenate([[0], still.astype(int), [0]])))
+    n = edge[1::2] - edge[::2]
+    return float(n[n * dt >= 2.0].sum() * dt)
+
+
+def read_cable(t, end, anchor, thrust, length_m=None, hold_n_per_m=None, axial_stiffness_n: float = TetherConfig.axial_stiffness_n,
+               shared: bool = False) -> dict:
     """The cable's free length and how much what holds it gives, from a log with no tension: the force balance along the
     cable while it's taut (TETHER_MATH.md, claim 6).
 
@@ -261,7 +272,11 @@ def read_cable(t, end, anchor, thrust, length_m=None, hold_n_per_m=None, axial_s
 
     t, end: the attachment point's track (world, m); thrust: the thrusters' force (world, N). k, length, m and d are
     solved for by robust least squares; a length_m or hold_n_per_m that is given is kept. Raises ValueError where the
-    log doesn't show the cable going taut: there's nothing to read the length from."""
+    log doesn't show the cable going taut: there's nothing to read the length from.
+
+    shared: hold_n_per_m was read from other recordings of the same rig. The length is then read with it, and this
+    recording doesn't have to show the thrust growing with the distance (a vehicle that only ever holds still at the
+    cable's end can't), if it shows the vehicle held instead: pushing outwards, and not moving (held_s)."""
     from scipy.signal import savgol_filter
     t, end, thrust = np.asarray(t, float), np.asarray(end, float), np.asarray(thrust, float)
     dt = min(float(np.median(np.diff(t))), 0.25)
@@ -332,14 +347,30 @@ def read_cable(t, end, anchor, thrust, length_m=None, hold_n_per_m=None, axial_s
     given = None if hold_n_per_m is None else total(float(hold_n_per_m), length_m or far)
     if length_m is not None and not length_m < far:
         raise ValueError(f"the vehicle got {far:.2f} m from the anchor, not past the cable's {length_m:g} m")
-    seen, L = balance(None, length_m)
-    reach = seen * (far - L)                      # the pull at the furthest, N
     push = float(np.percentile(f, 95))
-    if not seen > 0 or not 0.4 * push < reach < 2.5 * push or (given is not None and seen < 0.2 * given):
-        raise ValueError("the thrust doesn't grow with the distance at the furthest the vehicle got, so the cable wasn't "
-                         "pulled taut")
-    if given is not None and length_m is None:
-        L = balance(given, None)[1]
+
+    def taut_shown():
+        """The stiffness and length read from this recording alone, if it shows the thrust growing with the distance."""
+        k, l = balance(None, length_m)
+        if not k > 0 or not 0.4 * push < k * (far - l) < 2.5 * push or (given is not None and k < 0.2 * given):
+            raise ValueError("the thrust doesn't grow with the distance at the furthest the vehicle got, so the cable "
+                             "wasn't pulled taut")
+        return k, l
+
+    if shared and given is not None and length_m is None:
+        try:
+            taut_shown()
+            shown = True
+        except ValueError:
+            shown = False
+        seen, L = balance(given, None)
+        if not shown and held_s(s, V, f, L, far, dt) < 5.0:
+            raise ValueError("the thrust doesn't grow with the distance, and the vehicle is never held at the cable's end "
+                             "(pushing outwards for seconds without moving), so nothing shows the cable was pulled taut")
+    else:
+        seen, L = taut_shown()
+        if given is not None and length_m is None:
+            L = balance(given, None)[1]
     give = 1.0 / seen - L / axial_stiffness_n
     hold = float(hold_n_per_m) if hold_n_per_m is not None else 1.0 / give if give > 0 else math.inf
     return {"length_m": float(L), "anchor_stiffness_n_per_m": hold, "seen_n_per_m": float(seen), "furthest_m": far,

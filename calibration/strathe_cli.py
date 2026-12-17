@@ -45,6 +45,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from typing import Callable, Optional
@@ -644,6 +645,12 @@ def cmd_calibrate(args, runner=None) -> int:
         print("ℹ️  --restart-whole-fit only matters with --estimate-current (there's one round otherwise); "
               "--restarts alone does the same for a one-round fit.")
         whole = False
+    if getattr(args, "check_tethered", False):
+        return _calibrate_checking_tethered(args, runner, out, data, seed)
+    if not getattr(args, "tethered_checked", False):     # an earlier run's record would describe the wrong calibration
+        import tether_check
+        if os.path.exists(os.path.join(out, tether_check.RECORD)):
+            os.remove(os.path.join(out, tether_check.RECORD))
     if whole:
         return _calibrate_whole_fit_restarts(args, runner, out, restarts, seed)
     if restarts > 1:
@@ -846,6 +853,86 @@ def checks_and_report_steps(out: str, data: str, spec: str, args) -> list:
              "The comparison with the real vehicle failed; the report is written without that section.", False),
             ("Writing the plain-language report", lambda: report_argv(out, data, spec, args.heldout_dates),
              "The report couldn't be written; the calibration itself is saved in the output folder.", True)]
+
+
+def _calibrate_checking_tethered(args, runner, out: str, data: str, seed: int) -> int:
+    """--check-tethered (TETHER.md): four fits on halves of the free training recordings decide whether the tethered ones are
+    used, then the calibration runs on what was chosen."""
+    import copy
+
+    import tether_check as tc
+    from data_split import _rows, discover_csv_files, recording_name, split_by_date
+    if args.finish:
+        print("❌ --check-tethered can't be finished from a checkpoint. Run it again without --finish: the fits that had "
+              "finished are kept.")
+        return 2
+    if args.ingest_spec:
+        print("\nConverting your logs into Strathe's layout", flush=True)
+        rc = run_step(ingest_argv(args.ingest_spec, data) + ["--no-next-step"], runner)
+        if rc != 0:
+            print("\n❌ Your logs couldn't be converted; the message above says what's wrong with them or with the ingestion "
+                  "spec (templates are in calibration/templates/).")
+            return rc
+    report = ingest_summary(data)
+    try:
+        split = split_by_date(discover_csv_files(data)[0], heldout_dates=args.heldout_dates)
+    except ValueError as e:
+        print(f"❌ {e}")
+        return 2
+    free, tied = tc.groups(report, split.train_files)
+    if split.mode == "time block" or len(free) < 2 or not tied:
+        print(f"❌ --check-tethered needs at least two free recordings and one tethered one to train on, besides the held-out "
+              f"ones; there are {len(free)} and {len(tied)}. Which are tethered comes from the ingestion spec's tether: block "
+              f"(its files: says which). Leave --check-tethered out to calibrate on them all.")
+        return 2
+    tied_files = sorted(p for v in tied.values() for p in v)
+    halves = tc.halves(free, _rows)
+    print(f"ℹ️  Do the {len(tied)} tethered recording(s) help? Four fits on halves of the {len(free)} free ones decide, then the "
+          f"calibration runs: about five times as long.", flush=True)
+    want = {"seed": seed, "max_nfev": args.max_nfev, "spec": spec_path(args.spec), "halves": halves, "tethered": tied_files}
+    scores = {w: [] for w in tc.WAYS}
+    for k in (0, 1):
+        for way in tc.WAYS:
+            name = f"half{k + 1}_{way}"
+            dest = os.path.join(out, tc.FOLDER, name)
+            stamp = os.path.join(dest, "check_inputs.json")
+            files = sorted(halves[0] + halves[1] + (tied_files if way == tc.WAYS[1] else []))
+            print(f"\n{'#' * 70}\n# Predicting half {k + 1} of the free recordings, "
+                  f"{'with' if way == tc.WAYS[1] else 'without'} the tethered ones\n{'#' * 70}", flush=True)
+            inputs = {**want, "files": [[os.path.basename(p), os.path.getsize(p)] for p in files]}
+            if os.path.exists(os.path.join(dest, "metrics.json")) and os.path.exists(stamp) and \
+                    json.load(open(stamp, encoding="utf-8")) == inputs:
+                print("ℹ️  This fit had finished; kept as it is.", flush=True)
+            else:
+                shutil.rmtree(dest, ignore_errors=True)
+                sub = copy.copy(args)
+                sub.check_tethered, sub.fit_only, sub.ingest_spec, sub.seed, sub.out = False, True, None, seed, dest
+                sub.data = os.path.join(dest, "logs")
+                tc.stage(sub.data, files, data)
+                sub.heldout_dates = [recording_name(p) for p in halves[k]]
+                rc = cmd_calibrate(sub, runner)
+                if rc != 0 or not os.path.exists(os.path.join(dest, "metrics.json")):
+                    print(f"\n❌ This fit didn't finish, so whether the tethered recordings help isn't known. Run the same "
+                          f"command again with --seed {seed} (finished fits are kept), or leave --check-tethered out.")
+                    return rc or 1
+                with open(stamp, "w", encoding="utf-8") as f:
+                    json.dump(inputs, f)
+            with open(os.path.join(dest, "metrics.json"), encoding="utf-8") as f:
+                scores[way].append(tc.score(json.load(f)))
+    record = {"chosen": tc.choose(scores), "scores": scores, "axes": ["surge", "sway", "heave", "yaw"], "seed": seed,
+              "halves": [[os.path.basename(p) for p in h] for h in halves],
+              "tethered": [os.path.basename(p) for p in tied_files]}
+    with open(os.path.join(out, tc.RECORD), "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2)
+    print("\nℹ️  " + tc.sentence(record).replace("**", ""), flush=True)
+    sub = copy.copy(args)
+    sub.check_tethered, sub.ingest_spec, sub.seed, sub.out, sub.data = False, None, seed, out, data
+    sub.tethered_checked = True
+    sub.heldout_dates = list(split.heldout_groups)
+    if record["chosen"] == tc.WAYS[0]:
+        sub.data = os.path.join(out, "free_logs")
+        tc.stage(sub.data, sorted(halves[0] + halves[1] + list(split.heldout_files)), data)
+    return cmd_calibrate(sub, runner)
 
 
 WHOLE_FIT_FILE = "whole_fit_starts.json"
@@ -1601,6 +1688,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="with --estimate-current and --restarts N: run the whole fit (every round) from N starting "
                         "points (seeds S..S+N-1) and keep the lowest FINAL training cost. For a calibration whose "
                         "rounds can go two ways; N times as long")
+    c.add_argument("--check-tethered", action="store_true",
+                   help="some recordings were tethered (the ingestion spec's tether: block) and some free: use the tethered "
+                        "ones only if fits with them predict free recordings better than fits without (TETHER.md). About 5x "
+                        "the time")
     c.add_argument("--torque-reference-offset-m", type=float, nargs=3, metavar=("X", "Y", "Z"),
                    help="advanced: re-express logged torques about another point (default: what the ingestion "
                         "recorded, else vehicle_spec.yaml; see run_calibration.py --help)")
