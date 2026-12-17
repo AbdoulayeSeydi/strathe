@@ -1078,7 +1078,8 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
                                          axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
                 except ValueError as e:
                     raise IngestError(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
-                                      f"length_m in metres, or leave the recording out of tether files:") from None
+                                      f"length_m in metres, or take the recording out of source files: (leaving it out of tether "
+                                      f"files: alone would treat it as if it had no cable)") from None
                 c["length_m"] = read["length_m"]
                 if np.isfinite(read["anchor_stiffness_n_per_m"]):
                     c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]

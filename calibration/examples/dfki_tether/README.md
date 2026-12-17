@@ -47,7 +47,7 @@ python strathe.py calibrate --ingest-spec calibration/examples/dfki_tether/inges
 | tethered runs without the taut stretches, plus free runs (`ingest_dfki_tether_slack.yaml`) | +0.75 |
 | free runs only | +0.79 |
 
-- **Or give the fit the pull** (#104, [TETHER.md](../../TETHER.md)): on the tethered runs alone, surge skill goes to 0.74. `add_tether_force.py` turns the load
+- **Or give the fit the pull** (#104, [TETHER.md](../../TETHER.md)): on the tethered runs alone, surge skill goes to 0.74, the same as dropping their taut stretches. `add_tether_force.py` turns the load
   cell's reading into the cable's tension, `check_tether_gain.py` checks it against the vehicle, and `prepare_tether_study.py` and `score_tether_study.py` make the comparison.
 - **Thrust and battery:** each sample's thrust is scaled to its logged battery voltage (`voltage_column: battery_v`; 13.1–15.3 V here).
 

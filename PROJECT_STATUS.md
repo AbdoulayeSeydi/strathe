@@ -4857,6 +4857,21 @@ with no tension used. Dropping the taut stretches and adding free runs does as w
 
 **Not done:** a second real vehicle or cable (no public logs found), simulator exports, a web form.
 
+### 105. Tethers: blind tests, and what they changed (2026-12-16 to 2026-12-17)
+
+#104's weak points were: a modest gain, simulated scores on Strathe's own cable, and a no-tension method tested on the recordings it was developed on. The tests and pass marks were committed before the
+runs (`calibration/TETHER_PROTOCOL.md`):
+- **Unseen rigs: passed.** 100 random rigs on MuJoCo's cable with realistic logging errors: all read, average pull within 25% on 98.
+- BSTATUS
+- **Cutting the taut stretches on DFKI (`drop_above_n`, new, opt-in): failed 2 of 3 marks.** Surge 0.76 from tethered runs with no tension used (0.74 before, 0.79 from free runs); sway and heave lost 0.03 and 0.05.
+- **Tethered and free runs together: failed.** 0.77 against 0.79 from free runs alone.
+- **With a tension log, dropping the taut stretches is enough:** 0.75, the same as correcting them. The tether block earns its place when there's no tension log.
+- **Proved** (`TETHER_MATH.md`, claims 7 to 9): a thrust scale error leaves the length alone; how far a wrong pull can move the drag; roll and pitch can't be identified from logs
+  where only an autopilot moved them, which is DFKI's case.
+
+**Found wrong on the way:** the first run of the simulated tests was thrown out, because MuJoCo was adding its own drag to the vehicle (recorded in the protocol); and the message for an unreadable recording told labs to
+leave it out of `tether: files:`, which would have trained on it as if it had no cable.
+
 ---
 
 ## What's actually next
