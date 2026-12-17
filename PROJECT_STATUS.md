@@ -4862,7 +4862,8 @@ with no tension used. Dropping the taut stretches and adding free runs does as w
 #104's weak points were: a modest gain, simulated scores on Strathe's own cable, and a no-tension method tested on the recordings it was developed on. The tests and pass marks were committed before the
 runs (`calibration/TETHER_PROTOCOL.md`):
 - **Unseen rigs: passed.** 100 random rigs on MuJoCo's cable with realistic logging errors: all read, average pull within 25% on 98.
-- BSTATUS
+- **Calibrating three simulated vehicles on MuJoCo's cable: two passed, the third only on a second try.** No tension used, taut stretches cut: surge skill goes from 0.53-0.66 to 0.94-0.96 and surge drag
+  error from 63-131% to 9% or less. On the 45 kg vehicle 2 of 9 recordings couldn't be read and the calibration stopped; it passes with them left out.
 - **Cutting the taut stretches on DFKI (`drop_above_n`, new, opt-in): failed 2 of 3 marks.** Surge 0.76 from tethered runs with no tension used (0.74 before, 0.79 from free runs); sway and heave lost 0.03 and 0.05.
 - **Tethered and free runs together: failed.** 0.77 against 0.79 from free runs alone.
 - **With a tension log, dropping the taut stretches is enough:** 0.75, the same as correcting them. The tether block earns its place when there's no tension log.

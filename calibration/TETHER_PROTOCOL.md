@@ -54,3 +54,9 @@ cable model or the pass marks changed. **The second run uses new seeds: 2027 for
 
 C's result raised a question the protocol had missed: does correcting the slack part do anything, or is cutting enough? Two more fits on the tethered runs alone, taut stretches
 dropped by the logged tension and **no** correction, keeping pieces of 3 s or more (as in C) and of 10 s or more (Strathe's default). No pass mark: they're a comparison, and they're reported whatever they say.
+
+## Results
+
+A passed (its "refuse the rest" mark had no rigs to try). B passed on two vehicles; the third stopped at two unreadable recordings, and passes with them left out, which is a change made after
+seeing the failure. C failed marks 2 and 3. D failed. Numbers: [TETHER.md](TETHER.md); A's rigs one by one: `stress/results_tether_rigs.csv`. C's ingest spec is the
+no-tension one in TETHER.md with `drop_above_n: 5` and `min_segment_s: 3`.

@@ -180,7 +180,23 @@ random starts each; they agreed to 0.01 except where a range is shown:
   the tether (surge skill 0.77 against 0.82; now 0.97). It now reads the stretch from the thrust.
 - The simulated cable is Strathe's own model, which flatters these numbers. Below is the same on someone else's cable.
 
-BTABLE
+**The same on MuJoCo's cable, with a lab's logging errors** (`stress/tether_rigs.py make` and `score`). Three new vehicles and cables, no tension used:
+
+| Vehicle | Tether | Surge skill | Sway skill | Heave skill | Yaw skill | Surge drag error | Sway | Heave |
+|---|---|---|---|---|---|---|---|---|
+| 12 kg | ignored | 0.53 | 0.71 | 0.61 | 0.54 | +131% | -5% | +15% |
+| | `from_positions` | 0.92 | 0.77 | 0.90 | 0.57 | +9% | +7% | +1% |
+| | and taut stretches cut | 0.94 | 0.78 | 0.91 | 0.96 | +6% | +3% | +1% |
+| 45 kg, two recordings left out | ignored | 0.55 | 0.68 | 0.83 | 0.80 | +77% | -15% | +1% |
+| | `from_positions` | 0.94 | 0.83 | 0.92 | 0.89 | +9% | +9% | -1% |
+| | and taut stretches cut | 0.96 | 0.83 | 0.93 | 0.98 | 0% | +1% | 0% |
+| 180 kg | ignored | 0.66 | 0.72 | 0.48 | 0.85 | +63% | -3% | +19% |
+| | `from_positions` | 0.92 | 0.81 | 0.86 | 0.93 | +17% | -1% | -1% |
+| | and taut stretches cut | 0.94 | 0.82 | 0.89 | 0.90 | +9% | +5% | 0% |
+
+- **Its pass marks** (surge better, and drag errors at least halved, on all three) were met on the 12 and 180 kg vehicles. **The 45 kg one failed as first run:** two of its nine tethered recordings
+  couldn't be read, so it didn't calibrate at all. With those two taken out, as the error message says, it meets both.
+- Cutting the taut stretches helped surge on all three here, and by less than correcting did.
 
 ## Trying to break it
 
