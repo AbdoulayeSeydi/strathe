@@ -538,6 +538,8 @@ class TetherSpec(BaseModel):
     anchor_m: Optional[tuple[float, float, float]] = None
     attach_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
     files: Optional[str] = None        # only recordings whose file name matches this regular expression were tethered
+    drop_above_n: Optional[float] = Field(default=None, gt=0)   # cut out the stretches where the cable pulls harder than
+    drop_margin_s: float = Field(default=0.5, ge=0)             # this, and this long either side; the rest is still corrected
     model_config = {"extra": "forbid"}
 
     @model_validator(mode="after")
@@ -596,6 +598,9 @@ class IngestSpec(BaseModel):
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
     _thruster_cfg: object = PrivateAttr(default=None)
+
+    def drops_samples(self) -> bool:
+        return bool(self.exclude_samples) or (self.tether is not None and self.tether.drop_above_n is not None)
 
     @model_validator(mode="after")
     def _moved_by_something(self):
@@ -1027,9 +1032,9 @@ def _grid_rule_values(df, column, t_rows, finite, grid, resampled, native, path)
 
 
 def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str, report: dict,
-                   thrusters: np.ndarray) -> np.ndarray:
+                   thrusters: np.ndarray) -> tuple:
     """The tether's force and torque on the vehicle (FRD body) at every row. R: body to NED. thrusters: their own force and
-    torque, which is what a taut cable is holding back (length_m: from_positions)."""
+    torque, which is what a taut cable is holding back (length_m: from_positions). Also which rows to drop (drop_above_n), or None."""
     import tether as tm
     T, flu = spec.tether, spec.frame == "flu"
     attach = np.asarray(T.attach_m, dtype=float) @ (FLU_TO_FRD if flu else np.eye(3))
@@ -1073,7 +1078,8 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
                                          axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
                 except ValueError as e:
                     raise IngestError(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
-                                      f"length_m in metres, or leave the recording out of tether files:") from None
+                                      f"length_m in metres, or take the recording out of source files: (leaving it out of tether "
+                                      f"files: alone would treat it as if it had no cable)") from None
                 c["length_m"] = read["length_m"]
                 if np.isfinite(read["anchor_stiffness_n_per_m"]):
                     c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]
@@ -1103,7 +1109,16 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
     info.update(mean_pull_n=round(float(size.mean()), 2), p95_pull_n=round(float(np.percentile(size, 95)), 1),
                 share_above_5n=round(float((size > 5).mean()), 3))
     report["tether"] = info
-    return np.hstack([F, np.cross(np.broadcast_to(attach, F.shape), F)])
+    taut = None
+    if T.drop_above_n is not None:
+        hit = ~(size <= T.drop_above_n)
+        # within drop_margin_s of a hit: the nearest one before and after each sample
+        at = np.where(hit, t, np.nan)
+        before = pd.Series(at).ffill().to_numpy()
+        after = pd.Series(at).bfill().to_numpy()
+        taut = (t - before <= T.drop_margin_s + 1e-9) | (after - t <= T.drop_margin_s + 1e-9)
+        info.update(dropped_above_n=T.drop_above_n, share_dropped=round(float(taut.mean()), 3))
+    return np.hstack([F, np.cross(np.broadcast_to(attach, F.shape), F)]), taut
 
 
 def convert_file(spec: IngestSpec, path: str) -> tuple:
@@ -1268,9 +1283,11 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
         if spec.wrench is not None and spec.wrench.columns is not None:  # PWM-derived wrenches are already FRD
             wrench = np.hstack([wrench[:, :3] @ FLU_TO_FRD, wrench[:, 3:] @ FLU_TO_FRD])
         R = ENU_TO_NED @ R @ FLU_TO_FRD
+    taut = None
     if spec.tether is not None and (spec.tether.files is None
                                     or re.search(spec.tether.files, os.path.basename(path))):
-        wrench = wrench + _tether_wrench(spec, df, t, R, path, report, wrench)
+        pull, taut = _tether_wrench(spec, df, t, R, path, report, wrench)
+        wrench = wrench + pull
     for p in spec.positions():
         if p.use != "check":
             continue
@@ -1322,6 +1339,9 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
             hit |= x < rule.below
         report.setdefault("excluded_by_rule", {})[rule.label(spec.exclude_samples)] = int(hit.sum())
         drop |= hit | ~np.isfinite(x)
+    if taut is not None:
+        report.setdefault("excluded_by_rule", {})["tether drop_above_n"] = int(taut.sum())
+        drop |= taut
     t_rows = t
     finite = np.all(np.isfinite(data), axis=1)
     finite_mask = None
@@ -1397,7 +1417,7 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
         report.setdefault("sensors", {})[ch["name"] if ch["kind"] != "accelerometer" else "acc"] = \
             {k: v for k, v in ch.items() if not k.startswith("_")}
 
-    if spec.exclude_samples:
+    if spec.drops_samples():
         out[DROP_COLUMN] = drop
     Rq = Rotation.from_quat(out[["qx", "qy", "qz", "qw"]].values)
     step = (Rq[1:] * Rq[:-1].inv()).magnitude()
@@ -1732,7 +1752,7 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
     for path in files:
         df_all, rep0 = convert_file(spec, path)
         pieces = split_excluded(df_all, rep0["sampling_rate_hz"], spec.min_segment_s)
-        if spec.exclude_samples:
+        if spec.drops_samples():
             kept = sum(len(p) for p in pieces)
             rep0["kept_after_exclusions"] = f"{kept} of {len(df_all)} samples, in {len(pieces)} piece(s)"
         for j, df in enumerate(pieces):
@@ -1750,7 +1770,9 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             rep0["warnings"].append(f"nothing left after exclude_samples (no stretch of {spec.min_segment_s:g} s)")
             reports.append(rep0)
     if not frames:
-        raise IngestError("nothing left to calibrate on after exclude_samples; loosen the rules or min_segment_s")
+        raise IngestError("nothing left to calibrate on after exclude_samples; loosen the rules or min_segment_s"
+                          + (" (tether drop_above_n drops samples too)" if spec.tether is not None and
+                             spec.tether.drop_above_n is not None else ""))
     if max(rates) - min(rates) > 0.01 * min(rates):
         raise IngestError(f"files have different sampling rates ({sorted(set(round(r, 3) for r in rates))} Hz); "
                           f"set resample_hz so every run shares one rate")
@@ -1859,7 +1881,8 @@ def main(argv=None) -> int:
     for w in s.get("warnings", []):
         print(f"WARNING: {w}")
     print(f"Ingested {s['n_files']} file(s)"
-          + (f" into {s['n_recordings']} recording(s) after exclude_samples" if spec.exclude_samples else "")
+          + (f" into {s['n_recordings']} recording(s) after exclude_samples" if spec.exclude_samples else " after dropping the taut stretches"
+             if spec.drops_samples() else "")
           + f" at {s['sampling_rate_hz']} Hz across {len(s['sessions'])} session date(s) "
           f"-> {args.out} ({n_warn} warning(s); see ingest_report.json)")
     if not args.no_next_step:

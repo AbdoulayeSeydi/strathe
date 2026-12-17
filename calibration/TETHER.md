@@ -61,7 +61,33 @@ How close it gets, against the load cell:
 | DFKI's 14 runs | within 16 cm of the load cell's own answer | 74 to 179 N/m (one rig, about 100) | median 1.04 (0.96 to 1.32) |
 | Three simulated vehicles, 24 runs | 1 cm short to 7 cm long, of 5 m | 11% low to 17% high | median 0.89 (0.78 to 0.98) |
 
-The method was worked out on these recordings, so a new rig may do worse.
+The method was worked out on these recordings. So it was then frozen and tried on **100 random rigs it had never seen**, with MuJoCo's cable instead of Strathe's and a lab's errors in the logs
+(thrust off by a scale, a late position clock, a misplaced anchor, noise, a current). Pass marks were fixed first ([TETHER_PROTOCOL.md](TETHER_PROTOCOL.md)):
+
+| | Pass mark | Result |
+|---|---|---|
+| Rigs read | 90% | 100 of 100 |
+| Average pull, median (in the log's own newtons) | within 10% | 2% low |
+| Average pull within 25% | 80% of rigs | 98 of 100; the worst two about half the truth |
+| Taut or slack right, median | 85% of the time | 97% |
+| Cable length | none set | median 0.4 cm long; 80% of rigs between 12 cm short and 14 cm long |
+
+Every one of those rigs ran its cable out, so the "refuse the rest" mark wasn't exercised; 12 simulated logs with no cable at all were all refused.
+
+- **If your thrust is off by a scale, that's fine here:** the length doesn't change and the pull comes out in the log's own newtons (TETHER_MATH.md, claim 7).
+- **It can refuse a recording that did pull taut.** On one simulated vehicle it refused 2 of 9, and one refusal stops the ingestion. Give the length, or take those recordings out of `source: files:`.
+
+### Cutting out the taut stretches
+
+```yaml
+tether:
+  cable: {length_m: from_positions}
+  drop_above_n: 5                    # drop the samples where the cable pulls harder than this, 0.5 s either side (drop_margin_s)
+  ...
+min_segment_s: 3                     # optional: keep shorter pieces than the default 10 s
+```
+The rest is still corrected. Off unless you set it. A pull that's wrong by a share of itself does most harm where the pull is biggest (claim 8), and with no tension log this is how to find
+those stretches. Whether it's worth it is below: a little on surge and yaw, at a cost on sway and heave.
 
 ## Simulating a tether
 
@@ -115,12 +141,22 @@ random starts each; they agreed to 0.01 except where a range is shown:
 | Tethered runs, logged tension | **0.74** | 0.70 | 0.53 | 0.52 | 31 N |
 | Tethered runs, tension and the cable's tracked direction | 0.75 | 0.69 | 0.52 | 0.51 | 29 N |
 | Tethered runs, cable model, no tension used | **0.74** | 0.70 | 0.54 | 0.52 | 30 N |
+| Tethered runs, no tension used, taut stretches cut (`drop_above_n`) | 0.76 | 0.67 | 0.49 | 0.57 | 26 N |
+| Tethered runs, tension, taut stretches cut, the rest corrected | 0.75 | 0.67 | 0.53 | 0.57 | 26 N |
+| Tethered runs, taut stretches dropped by the tension log, nothing corrected | 0.75 | 0.67 | 0.54 | 0.56 | 26 N |
+| Tethered (cut, no tension used) and free runs | 0.77 | 0.67 | 0.51 | 0.57 | 26 N |
 | Taut stretches dropped, free runs added | 0.75 | 0.67 | 0.55 | 0.56 | 26 N |
 | Free runs only | 0.79 | 0.67 | 0.53 | 0.55 | 27 N |
 
-- **The pull was being learned as drag:** accounting for it takes the surge drag from 44 to 50 N down to about 30 N; free runs give 27 N.
+- **The pull was being learned as drag:** accounting for it takes the surge drag from 44 to 50 N down to about 30 N; free runs give 27 N, and cutting the taut stretches 26 N.
 - **The cable model does as well as the load cell.**
-- **If you have free runs, use them.** The tether block is for when the tethered runs are what you have. Roll and pitch didn't improve.
+- **If you have free runs, use them, and only them.** Adding the tethered runs made surge a little worse (0.77 against 0.79), which failed the test set for it.
+- **If you log tension, dropping the taut stretches is enough** (`exclude_samples:`). It matched correcting them.
+- **If you don't log tension, the cable model is what finds them.** That's where the tether block earns its place.
+- **Cutting failed its test.** It had to beat 0.74 on surge (it did), come within 0.02 of free runs (it was 0.03 short), and cost no other axis more than 0.02 (sway lost 0.03 and
+  heave 0.05; yaw gained 0.05). So it's an option, not the default. Quick per-axis models had predicted 0.80.
+- **Roll and pitch can't be calibrated from these logs**, by any method: nobody touched either stick, and then a whole line of vehicles fits equally well (claim 9).
+  Do a free-decay test ([FREE_DECAY_PROTOCOL.md](FREE_DECAY_PROTOCOL.md)).
 
 **Three vehicles whose drag is known.** Simulated, on a 5 m cable, then calibrated from the tethered recordings and judged on free ones:
 
@@ -142,7 +178,25 @@ random starts each; they agreed to 0.01 except where a range is shown:
 - **A slim vehicle's forward drag stays uncertain:** it's small beside a cable's pull, so even a perfect tension log leaves it tens of percent off. Take it from free runs.
 - **This found a fault:** `from_positions` first took off a fixed 0.36 m of stretch, which fitted DFKI's rig only. On the work ROV it did worse than ignoring
   the tether (surge skill 0.77 against 0.82; now 0.97). It now reads the stretch from the thrust.
-- The simulated cable is Strathe's own model, so this shows the method works on other vehicles, not that the model matches other cables.
+- The simulated cable is Strathe's own model, which flatters these numbers. Below is the same on someone else's cable.
+
+**The same on MuJoCo's cable, with a lab's logging errors** (`stress/tether_rigs.py make` and `score`). Three new vehicles and cables, no tension used:
+
+| Vehicle | Tether | Surge skill | Sway skill | Heave skill | Yaw skill | Surge drag error | Sway | Heave |
+|---|---|---|---|---|---|---|---|---|
+| 12 kg | ignored | 0.53 | 0.71 | 0.61 | 0.54 | +131% | -5% | +15% |
+| | `from_positions` | 0.92 | 0.77 | 0.90 | 0.57 | +9% | +7% | +1% |
+| | and taut stretches cut | 0.94 | 0.78 | 0.91 | 0.96 | +6% | +3% | +1% |
+| 45 kg, two recordings left out | ignored | 0.55 | 0.68 | 0.83 | 0.80 | +77% | -15% | +1% |
+| | `from_positions` | 0.94 | 0.83 | 0.92 | 0.89 | +9% | +9% | -1% |
+| | and taut stretches cut | 0.96 | 0.83 | 0.93 | 0.98 | 0% | +1% | 0% |
+| 180 kg | ignored | 0.66 | 0.72 | 0.48 | 0.85 | +63% | -3% | +19% |
+| | `from_positions` | 0.92 | 0.81 | 0.86 | 0.93 | +17% | -1% | -1% |
+| | and taut stretches cut | 0.94 | 0.82 | 0.89 | 0.90 | +9% | +5% | 0% |
+
+- **Its pass marks** (surge better, and drag errors at least halved, on all three) were met on the 12 and 180 kg vehicles. **The 45 kg one failed as first run:** two of its nine tethered recordings
+  couldn't be read, so it didn't calibrate at all. With those two taken out, as the error message says, it meets both.
+- Cutting the taut stretches helped surge on all three here, and by less than correcting did.
 
 ## Trying to break it
 

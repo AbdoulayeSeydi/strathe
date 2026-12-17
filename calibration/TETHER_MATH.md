@@ -99,6 +99,40 @@ Which samples are taut depends on `L`, so the two are solved in turn until `L` s
 logs, not proved. Neglected: the cable's weight and bow, the vehicle's net buoyancy, and a current. Each adds a force `e` along the cable and moves
 `L` by `e / k`.
 
+## Claim 7. Thrust that's off by a scale doesn't matter to the cable
+
+Thrust from a PWM curve is usually off by some factor `s`. Claim 6's balance is homogeneous: if `(k, L, m, d)` solves `f = k (r - L) + m r'' + d r'`, then
+`(s k, L, s m, s d)` solves it for `s f`, with the same residuals times `s`. So **the length read is unchanged and the pull comes out in the log's own newtons**, scaled like
+the thrust. The vehicle's equation is homogeneous in the same way, so the calibration sees one consistent factor on every force, and predicts the same motion. A load cell
+doesn't have this property: its true newtons disagree with mis-scaled thrust, which puts an error `(1 - s) T` into the fit. (Exact for `k`, the give of cable and
+rig together; splitting it into the two uses the cable's known stiffness.)
+
+## Claim 8. What an error in the pull does to the drag, and why cutting helps
+
+Write the force balance along an axis as `y = Phi theta + T`, with `theta` the mass and drag and `T` the cable's pull. With a pull that's wrong by `e(t)`, least squares returns
+
+    theta^ - theta = (Phi' Phi)^-1 Phi' e     =>     |theta^ - theta| <= |e| / sigma_min(Phi)
+
+(`Phi (Phi'Phi)^-1` has norm `1 / sigma_min`). More data doesn't remove it: `|e|` and `sigma_min` both grow as `sqrt(n)`. Say the model's error is
+at most a share `rho` of the pull, plus `e0`. Keep only samples whose modelled pull is at most `c`: each then has `|e| <= (rho c + e0)/(1 - rho)` at most, so
+
+    |theta^ - theta| <= sqrt(n_kept) (rho c + e0) / ((1 - rho) sigma_min(Phi_kept))
+
+while correcting every stretch carries `rho T` at the full pull. The bound falls with `c` and rises as `sigma_min(Phi_kept)` shrinks. So **cutting helps when
+what's left still moves the vehicle enough, and not otherwise**: a theorem about when, not a promise that it always does. Ignoring the cable is `rho = 1` at the full pull.
+
+Strathe's fit replays the motion instead of solving this line, so the bound describes its linearisation; how much it gains is measured.
+
+## Claim 9. Roll and pitch can't be calibrated from logs where nobody commanded them
+
+Suppose the roll torque is only ever the autopilot's answer to the roll itself, `tau = -K phi - D p`. The model is `p' = g tau - c sin(phi) - d p`. For any `a`, in small angles,
+
+    (g, c, d)  and  (g + a, c - a K, d - a D)     give the same p' at every instant.
+
+A whole line of different vehicles fits the logs equally well, whatever the amount of data or the method. Only a torque that doesn't come from the roll itself breaks the
+tie: a stick movement or a free-decay test. On DFKI the roll and pitch sticks were off centre 0% of the time in every recording. With noise the fit picks some point on that line: in a simulated
+closed loop with a true gain of 3.85, it returned -4.1, 13.4 and 8.6.
+
 ## What isn't proved
 
 - **That a real cable behaves like this.** Bending stiffness, snagging, waves, vortex-induced vibration and a current that varies with depth are left out.
