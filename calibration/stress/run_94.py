@@ -574,8 +574,11 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
     elif kind:
         s["tether"] = {"position": {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]},
                        "anchor_m": [0.0, 0.0, -2.0], "attach_m": [-0.2, 0.0, 0.05],
-                       **({"tension_column": col("u"), "tension_delay_s": 0.3} if kind == "tension" else
+                       **({"tension_column": col("u"), "tension_delay_s": 0.3} if kind.startswith("tension") else
                           {"files": ".", "cable": {"length_m": 3.0, "anchor_stiffness_n_per_m": 100}})}
+        if kind == "tension_cut":
+            s["tether"].update(drop_above_n=0.25, drop_margin_s=0.2)
+            s["min_segment_s"] = 2.0
     if v["position"] != "none":
         s["position"] = {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]}
     if v["exclude"] != "none":   # a speed glitch rule; with min_segment_s, shorter pieces are discarded
@@ -1237,7 +1240,7 @@ def x_max_thrust_by_voltage() -> None:
                f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
 
 
-TETHER_ROWS = {"pull_world": "none", "pull_body": "none", "tension": "cm", "cable": "mm", "tension_m": "m"}
+TETHER_ROWS = {"pull_world": "none", "pull_body": "none", "tension": "cm", "cable": "mm", "tension_m": "m", "tension_cut": "m"}
 
 
 def x_tether() -> None:
@@ -1246,8 +1249,10 @@ def x_tether() -> None:
         for kind, pos in TETHER_ROWS.items():
             v = {**BASE, "tether": kind.replace("_m", "") if kind == "tension_m" else kind, "position": pos}
             res = round_trip(fmt, recordings("sample")[:1], v, f"X-{fmt}-tether_{kind}")
+            cut = kind == "tension_cut"      # the sample has 2000 rows uncut: some must go, and some must stay
             record(F, f"X-{fmt}-tether_{kind}", "tether", kind, f"{fmt}: the tether's pull from {kind}", "bluerov sample",
-                   res, f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
+                   res, f"same as the CSV route (< {TOL:g})" + (", with some samples cut" if cut else ""),
+                   _ok(res) and (not cut or 0 < res["rows"] < 1990), res.get("seconds", 0))
 
 
 def c_check() -> None:
