@@ -541,7 +541,8 @@ class TetherSpec(BaseModel):
     files: Optional[str] = None        # only recordings whose file name matches this regular expression were tethered
     drop_above_n: Optional[float] = Field(default=None, gt=0)   # cut out the stretches where the cable pulls harder than
     drop_margin_s: float = Field(default=0.5, ge=0)             # this, and this long either side; the rest is still corrected
-    model_config = {"extra": "forbid"}
+    unreadable: Literal["stop", "leave_out"] = "stop"   # length_m: from_positions on a recording whose cable can't be read:
+    model_config = {"extra": "forbid"}                  # stop, or leave that recording out of everything and say so
 
     @model_validator(mode="after")
     def _one_source(self):
@@ -1036,6 +1037,10 @@ def _grid_rule_values(df, column, t_rows, finite, grid, resampled, native, path)
     return np.where(idx >= 0, xr[np.clip(idx, 0, len(xr) - 1)], np.nan)
 
 
+class _CableUnread(IngestError):
+    """length_m: from_positions, and nothing in this recording shows the cable pulled taut."""
+
+
 class _GiveRead(Exception):
     """One recording's reading of how much the rig gives (N/m), while ingest() reads them all for shared."""
 
@@ -1051,9 +1056,7 @@ def shared_give(spec: IngestSpec, files: list) -> dict:
             convert_file(spec, path)
         except _GiveRead as e:
             read[os.path.basename(path)] = float(e.args[0])
-        except IngestError as e:
-            if "the cable's length can't be read" not in str(e):
-                raise
+        except _CableUnread as e:
             not_read[os.path.basename(path)] = str(e)
     if not read:
         raise IngestError("tether: anchor_stiffness_n_per_m: shared: no recording shows how much the rig gives. "
@@ -1115,10 +1118,11 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
                                          hold_n_per_m=given, shared=shared,
                                          axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
                 except ValueError as e:
-                    raise IngestError(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
+                    raise _CableUnread(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
                                       f"length_m in metres," + ("" if shared else " try anchor_stiffness_n_per_m: shared in cable: "
                                       "(one give for the whole rig),") + f" or take the recording out of source files: (leaving it out of tether "
-                                      f"files: alone would treat it as if it had no cable)") from None
+                                      f"files: alone would treat it as if it had no cable), or set unreadable: leave_out in tether: to "
+                                      f"leave out every such recording") from None
                 if shared and given is None:
                     raise _GiveRead(read["anchor_stiffness_n_per_m"])
                 c["length_m"] = read["length_m"]
@@ -1796,8 +1800,17 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
     give = None
     if spec.tether is not None and (spec.tether.cable or {}).get("anchor_stiffness_n_per_m") == "shared":
         give = shared_give(spec, files)
+    left_out = []
     for path in files:
-        df_all, rep0 = convert_file(spec, path, *([give["n_per_m"]] if give else []))
+        try:
+            df_all, rep0 = convert_file(spec, path, *([give["n_per_m"]] if give else []))
+        except _CableUnread as e:
+            if spec.tether.unreadable != "leave_out":
+                raise
+            left_out.append(os.path.basename(path))
+            reports.append({"file": path, "output": None, "rows_out": 0,
+                            "warnings": [f"left out (tether unreadable: leave_out): {e}"]})
+            continue
         pieces = split_excluded(df_all, rep0["sampling_rate_hz"], spec.min_segment_s)
         if spec.drops_samples():
             kept = sum(len(p) for p in pieces)
@@ -1816,6 +1829,9 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             rep0["output"], rep0["rows_out"] = None, 0
             rep0["warnings"].append(f"nothing left after exclude_samples (no stretch of {spec.min_segment_s:g} s)")
             reports.append(rep0)
+    if not frames and left_out:
+        raise IngestError(f"tether: the cable's length can't be read from any recording ({len(left_out)} left out by "
+                          f"unreadable: leave_out); give length_m in metres")
     if not frames:
         raise IngestError("nothing left to calibrate on after exclude_samples; loosen the rules or min_segment_s"
                           + (" (tether drop_above_n drops samples too)" if spec.tether is not None and
@@ -1830,6 +1846,11 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
                "next_step": f"python strathe.py calibrate --data {out_dir} --name {spec.vehicle}"}
     if give:
         summary["tether_shared_give"] = give
+    if left_out:
+        summary["tether_left_out"] = left_out
+        summary.setdefault("warnings", []).append(
+            f"tether: {len(left_out)} of {len(files)} recordings left out because nothing in them shows the cable pulled "
+            f"taut, so its length can't be read (unreadable: leave_out): {', '.join(left_out)}")
     sens = sensors_summary(reports, frames)
     if sens["sensors"] or sens["axes_not_seen"]:
         summary["sensors"] = sens

@@ -357,6 +357,7 @@ def check_make(out: str) -> None:
                  "wrench": {"columns": {k: k for k in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz")}},
                  "tether": {"files": "_tethered_", "position": {k: k for k in "xyz"},
                             "cable": {"length_m": "from_positions", "anchor_stiffness_n_per_m": "shared"},
+                            "unreadable": "leave_out",     # a wrong anchor can hide a recording's taut stretches
                             "anchor_m": (np.array(c["anchor"]) + c["err"]["anchor"] + off).tolist(),
                             "attach_m": (np.array(c["attach"]) + c["err"]["attach"]).tolist()}}
             yaml.safe_dump(s, open(os.path.join(d, f"ingest_{case}.yaml"), "w"), sort_keys=False)
