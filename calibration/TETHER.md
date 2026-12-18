@@ -135,8 +135,9 @@ can't be finished from a checkpoint (`--finish`). Off unless you ask.
 | | 1 m off | free | 0.873 | 0.894 | 0.000 |
 
 - **Passed:** the choice cost at most 0.01 in at least 5 of 6 (it cost nothing in all 6) and never more than 0.03.
-- **What this doesn't show:** with 4 free recordings to train on, the tethered ones hurt in every case, even with the anchor right. So the check was never tested on a case where they help, and
-  could still turn them down there. Its scores come from halves of the free runs, which are small.
+- **Fewer free recordings (test I, pass marks fixed first):** three more vehicles (20, 80 and 200 kg) with only 2 free recordings of 60 s to train on, anchor right or 2 m off. Free alone still
+  beat the tethered recordings in all six cases (by 0.008 to 0.188), the check chose free every time and lost nothing. So I is **inconclusive**: the check has still not been seen to take
+  tethered recordings where they help, and could turn them down there. Its scores come from halves of the free runs, which are small. Details in TETHER_PROTOCOL.md.
 - **Found on the way:** with the anchor 1 m off, all three first stopped at an unreadable recording; `unreadable: leave_out` came from that, and they were then run again (2 or 3 of 6 left out).
 - **On DFKI** it chose the free runs (both halves: 0.64 and 0.59 free, 0.61 and 0.54 with the tethered), so it matches free runs alone, 0.79 on surge (test G, which isn't blind).
 

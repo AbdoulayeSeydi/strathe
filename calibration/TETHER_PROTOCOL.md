@@ -106,3 +106,39 @@ Not blind either, and no pass mark: does the shared give recover any of what tes
 - **H:** no gain. Cut 0.75 surge (0.76 alone), not cut 0.74 (0.74 alone). The shared give's pull is no closer to DFKI's load cell either (average error 9.9% against 10.0%).
 
 Numbers: [TETHER.md](TETHER.md).
+
+# Test I: does `--check-tethered` take the tethered recordings when they help?
+
+Written 18 Dec 2026 and committed before any run. In F the tethered recordings hurt in all six cases, so the check was never asked to choose them. I gives it a case where they should help: a lab that flew
+mostly on the cable.
+
+**Setup** (`stress/tether_rigs.py scarce_make`, `scarce_score`; seed 97): three new vehicles of 20, 80 and 200 kg. Each has 6 tethered recordings of 120 s, only **2 free recordings of 60 s** to train on, and
+4 free recordings of 120 s on another day, held out. Each vehicle is run twice: with the anchor where a lab would survey it ("good"), and with it 2 m off ("bad"). Fits as in F (`--max-nfev 30`, seed 63).
+Both options are always fitted, so what the choice cost can be measured. Judged on the held-out free runs, average skill over surge, sway, heave and yaw.
+
+A case "needs the tethered" if fitting with them beats free alone by more than 0.02 there.
+
+1. **Taking them when they help:** in the cases that need the tethered, the check takes them in all but at most one. **If fewer than 2 cases need them, I is inconclusive**, not a pass.
+2. **Not losing:** as F. The choice costs at most 0.01 against the better option in at least 5 of the 6, and never more than 0.03.
+
+Nothing is tuned on these results; a failure is reported as one.
+
+## Result of I (18 Dec 2026): inconclusive
+
+| Vehicle | Anchor | Chose | Held-out skill: chosen | with the tethered | free alone | lost by the choice |
+|---|---|---|---|---|---|---|
+| 20 kg | good | free | 0.858 | 0.829 | 0.858 | 0.000 |
+| | 2 m off | free | 0.858 | 0.701 | 0.858 | 0.000 |
+| 80 kg | good | free | 0.882 | 0.825 | 0.882 | 0.000 |
+| | 2 m off | free | 0.882 | 0.775 | 0.882 | 0.000 |
+| 200 kg | good | free | 0.929 | 0.921 | 0.929 | 0.000 |
+| | 2 m off | free | 0.929 | 0.741 | 0.929 | 0.000 |
+
+- **Mark 1: inconclusive.** No case needed the tethered recordings: even with only 2 free recordings of 60 s, free alone beat fitting with the tethered ones in all six (by 0.008 to 0.188 on the held-out runs).
+  So I didn't make the case it was written for, and the check still hasn't been seen to take tethered recordings when they help.
+- **Mark 2: passed.** The choice cost nothing in all six.
+- What the check saw (its two halves, free / with the tethered): 20 kg 0.82, 0.83 / 0.79, 0.81 (good) and 0.67, 0.66 (2 m off); 80 kg 0.85, 0.87 / 0.78, 0.81 and 0.72, 0.77;
+  200 kg 0.90, 0.90 / 0.88, 0.92 and 0.69, 0.73. The one split vote (200 kg, good: one half better with the tethered) is also the case where the two were closest on held-out runs (0.008).
+- With the anchor 2 m off, 3, 2 and 3 of the 6 tethered recordings were left out as unreadable (20, 80, 200 kg).
+- Not tried, since it would be tuning after seeing the results: fewer or shorter free recordings still, or a cable model that matches the simulated cable exactly. A case where the tethered recordings help
+  may need free recordings that miss a whole motion (e.g. no heave), which is a different test.

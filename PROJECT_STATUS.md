@@ -4885,6 +4885,12 @@ tests and pass marks was committed before the runs (`calibration/TETHER_PROTOCOL
 
 **Not fixed:** cutting the taut stretches on DFKI is still 0.03 short of free runs on surge. With free runs, use them.
 
+### 107. Does `--check-tethered` take tethered runs when they help? Not shown yet (2026-12-18)
+
+Test I (TETHER_PROTOCOL.md, written before the run) gave three more simulated vehicles (20, 80, 200 kg) only 2 free recordings of 60 s next to 6 tethered ones, anchor right or 2 m off, to make a case
+where the tethered recordings help. They didn't: free alone won all six on the held-out runs (by 0.008 to 0.188). The check chose free each time and lost nothing, but by I's own rule the result is
+**inconclusive**, since no case needed the tethered recordings. `tether_rigs.py` gains `scarce_make` / `scarce_score`; F's logs are unchanged. No code in `calibration/` changed.
+
 ---
 
 ## What's actually next
