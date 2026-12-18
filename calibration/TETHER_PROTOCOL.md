@@ -122,3 +122,23 @@ A case "needs the tethered" if fitting with them beats free alone by more than 0
 2. **Not losing:** as F. The choice costs at most 0.01 against the better option in at least 5 of the 6, and never more than 0.03.
 
 Nothing is tuned on these results; a failure is reported as one.
+
+## Result of I (18 Dec 2026): inconclusive
+
+| Vehicle | Anchor | Chose | Held-out skill: chosen | with the tethered | free alone | lost by the choice |
+|---|---|---|---|---|---|---|
+| 20 kg | good | free | 0.858 | 0.829 | 0.858 | 0.000 |
+| | 2 m off | free | 0.858 | 0.701 | 0.858 | 0.000 |
+| 80 kg | good | free | 0.882 | 0.825 | 0.882 | 0.000 |
+| | 2 m off | free | 0.882 | 0.775 | 0.882 | 0.000 |
+| 200 kg | good | free | 0.929 | 0.921 | 0.929 | 0.000 |
+| | 2 m off | free | 0.929 | 0.741 | 0.929 | 0.000 |
+
+- **Mark 1: inconclusive.** No case needed the tethered recordings: even with only 2 free recordings of 60 s, free alone beat fitting with the tethered ones in all six (by 0.008 to 0.188 on the held-out runs).
+  So I didn't make the case it was written for, and the check still hasn't been seen to take tethered recordings when they help.
+- **Mark 2: passed.** The choice cost nothing in all six.
+- What the check saw (its two halves, free / with the tethered): 20 kg 0.82, 0.83 / 0.79, 0.81 (good) and 0.67, 0.66 (2 m off); 80 kg 0.85, 0.87 / 0.78, 0.81 and 0.72, 0.77;
+  200 kg 0.90, 0.90 / 0.88, 0.92 and 0.69, 0.73. The one split vote (200 kg, good: one half better with the tethered) is also the case where the two were closest on held-out runs (0.008).
+- With the anchor 2 m off, 3, 2 and 3 of the 6 tethered recordings were left out as unreadable (20, 80, 200 kg).
+- Not tried, since it would be tuning after seeing the results: fewer or shorter free recordings still, or a cable model that matches the simulated cable exactly. A case where the tethered recordings help
+  may need free recordings that miss a whole motion (e.g. no heave), which is a different test.
