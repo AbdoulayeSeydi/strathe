@@ -106,3 +106,19 @@ Not blind either, and no pass mark: does the shared give recover any of what tes
 - **H:** no gain. Cut 0.75 surge (0.76 alone), not cut 0.74 (0.74 alone). The shared give's pull is no closer to DFKI's load cell either (average error 9.9% against 10.0%).
 
 Numbers: [TETHER.md](TETHER.md).
+
+# Test I: does `--check-tethered` take the tethered recordings when they help?
+
+Written 18 Dec 2026 and committed before any run. In F the tethered recordings hurt in all six cases, so the check was never asked to choose them. I gives it a case where they should help: a lab that flew
+mostly on the cable.
+
+**Setup** (`stress/tether_rigs.py scarce_make`, `scarce_score`; seed 97): three new vehicles of 20, 80 and 200 kg. Each has 6 tethered recordings of 120 s, only **2 free recordings of 60 s** to train on, and
+4 free recordings of 120 s on another day, held out. Each vehicle is run twice: with the anchor where a lab would survey it ("good"), and with it 2 m off ("bad"). Fits as in F (`--max-nfev 30`, seed 63).
+Both options are always fitted, so what the choice cost can be measured. Judged on the held-out free runs, average skill over surge, sway, heave and yaw.
+
+A case "needs the tethered" if fitting with them beats free alone by more than 0.02 there.
+
+1. **Taking them when they help:** in the cases that need the tethered, the check takes them in all but at most one. **If fewer than 2 cases need them, I is inconclusive**, not a pass.
+2. **Not losing:** as F. The choice costs at most 0.01 against the better option in at least 5 of the 6, and never more than 0.03.
+
+Nothing is tuned on these results; a failure is reported as one.

@@ -332,24 +332,28 @@ def share_score(path: str) -> None:
 CASES = {"small": 14.0, "mid": 60.0, "large": 140.0}
 
 
-def check_make(out: str) -> None:
+SCARCE = {"light": 20.0, "medium": 80.0, "heavy": 200.0}
+
+
+def check_make(out: str, cases: dict = CASES, seed: int = 79, n_free: int = 4, free_s: float = 120.0, off_m: float = 1.0) -> None:
     """Three new vehicles, 6 tethered, 4 free to train on, 4 free held out. Each with the anchor where the lab would have
-    surveyed it (good) and 1 m off (bad), so the tethered recordings should help in some and hurt in others."""
+    surveyed it (good) and 1 m off (bad), so the tethered recordings should help in some and hurt in others.
+    (Test I: other vehicles, and only n_free short free recordings to train on, as when a lab flew mostly on the cable.)"""
     from vehicle_describe import main as describe
-    for j, (name, mass) in enumerate(CASES.items()):
-        c = _scaled([79, j], mass)
+    for j, (name, mass) in enumerate(cases.items()):
+        c = _scaled([seed, j], mass)
         d = os.path.join(out, name)
         os.makedirs(os.path.join(d, "logs"), exist_ok=True)
         json.dump(c, open(os.path.join(d, "truth.json"), "w"), indent=1)
         z = c["size"]
         describe(["--mass", str(mass), "--length", str(z), "--width", str(z), "--height", str(0.6 * z), "--out",
                   os.path.join(d, "vehicle_spec.yaml")])
-        for i in range(14):
-            t = i < 6
-            tag = "2025-03-01_tethered" if t else "2025-03-01_free" if i < 10 else "2025-03-02_free"
-            fly(c, 900 + 20 * j + i, tethered=t, seconds=120).drop(columns=["px", "py", "pz"]).to_csv(
-                os.path.join(d, "logs", f"{tag}_{i:02d}.csv"), index=False)
-        for case, off in (("good", [0, 0, 0]), ("bad", [1.0, 0, 0])):
+        for i in range(10 + n_free):
+            t, held = i < 6, i >= 6 + n_free
+            tag = "2025-03-01_tethered" if t else "2025-03-02_free" if held else "2025-03-01_free"
+            fly(c, 900 + 20 * j + i, tethered=t, seconds=free_s if not (t or held) else 120).drop(
+                columns=["px", "py", "pz"]).to_csv(os.path.join(d, "logs", f"{tag}_{i:02d}.csv"), index=False)
+        for case, off in (("good", [0, 0, 0]), ("bad", [off_m, 0, 0])):
             s = {"vehicle": f"{name}_{case}", "source": {"files": "logs/*.csv"}, "time": {"column": "t", "unit": "s"},
                  "resample_hz": 10, "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})", "format": "%Y-%m-%d"},
                  "body_velocity": {"columns": {k: k for k in "uvwpqr"}},
@@ -363,12 +367,12 @@ def check_make(out: str) -> None:
             yaml.safe_dump(s, open(os.path.join(d, f"ingest_{case}.yaml"), "w"), sort_keys=False)
 
 
-def check_score(out: str) -> None:
+def check_score(out: str, cases: dict = CASES) -> None:
     """<out>/<vehicle>/<case>/{checked,all,free}: the calibration --check-tethered gave, and both it chose between."""
     import tether_check as tc
     print("| vehicle | case | chose | average skill on the held-out runs: chosen | with the tethered | free alone | lost by the choice |")
     print("|---" * 7 + "|")
-    for name in CASES:
+    for name in cases:
         for case in ("good", "bad"):
             d, sk = os.path.join(out, name, case), {}
             for w in ("checked", "all", "free"):
@@ -382,6 +386,10 @@ def check_score(out: str) -> None:
 
 if __name__ == "__main__":
     f, a = sys.argv[1], sys.argv[2:]
+    if f == "scarce_make":      # TETHER_PROTOCOL.md, test I
+        check_make(a[0], SCARCE, seed=97, n_free=2, free_s=60.0, off_m=2.0)
+    if f == "scarce_score":
+        check_score(a[0], SCARCE)
     if f in ("check_make", "check_score", "share_score"):
         {"check_make": check_make, "check_score": check_score, "share_score": share_score}[f](a[0])
     if f == "share":
