@@ -60,3 +60,49 @@ dropped by the logged tension and **no** correction, keeping pieces of 3 s or mo
 A passed (its "refuse the rest" mark had no rigs to try). B passed on two vehicles; the third stopped at two unreadable recordings, and passes with them left out, which is a change made after
 seeing the failure. C failed marks 2 and 3. D failed. Numbers: [TETHER.md](TETHER.md); A's rigs one by one: `stress/results_tether_rigs.csv`. C's ingest spec is the
 no-tension one in TETHER.md with `drop_above_n: 5` and `min_segment_s: 3`.
+
+# Second protocol: one give for the rig, and whether the tethered recordings help
+
+Written 17 Dec 2026 and committed before these runs. Two opt-in additions come from the failures above:
+
+- **`anchor_stiffness_n_per_m: shared`.** The 45 kg vehicle's two unreadable recordings were ones where it only leaned on the cable: distance and thrust hardly changed, so one recording can't tell the cable's length from the
+  rig's give. One rig has one give, so it's read from all of them (the median) and then used for each. It was worked out on test B's three vehicles and DFKI's 14 runs, where it reads all 27 and all 14, and refuses all 20
+  recordings with no cable. So those prove nothing more: E is on new rigs.
+- **`calibrate --check-tethered`.** Test D failed because DFKI's tethered recordings made the fit a little worse. With this, halves of the free training recordings are predicted with and without the tethered ones, which
+  are used only if the average skill over surge, sway, heave and yaw is better. The held-out session takes no part.
+
+## E. Shared give on unseen rigs (`stress/tether_rigs.py share`, 15 rigs, 8 recordings each, seed 3001)
+
+Over tethered recordings whose cable ran out for 10 s or more:
+
+1. Read: at least 97%, and no fewer than when each is read alone.
+2. The 90th percentile of the length error: smaller than alone.
+3. Average pull within 25%: at least 90%, and no fewer than alone.
+
+With no cable: at least 95% refused.
+
+## F. Choosing (`check_make`, `check_score`; new vehicles of 14, 60 and 140 kg, seed 79)
+
+Six cases: each vehicle with its anchor surveyed as a lab would, and with it 1 m off, which should make the tethered recordings harmful. Judged on held-out free runs, average skill:
+
+1. The choice costs at most 0.01 against the better option in at least 5 of the 6.
+2. It never costs more than 0.03.
+
+## G. DFKI, again
+
+Not blind: these 4 test runs have been scored many times, so passing would show little and nothing will be tuned on them. With `--check-tethered` and the shared give: average skill at most 0.01 below free runs alone.
+
+## H. DFKI's tethered runs alone, with the shared give (added before any run of E to H started)
+
+Not blind either, and no pass mark: does the shared give recover any of what test C lacked? Two fits, taut stretches cut and not cut, against 0.76 and 0.74 surge skill with each recording read alone and 0.79 from free runs.
+
+## Results of the second protocol (18 Dec 2026)
+
+- **E passed:** read 90 of 90 (89 alone), 90th-percentile length error 13.2 cm (16.5 alone), pull within 25% on 83 of 90 (78 alone), 30 of 30 cable-free recordings refused. `stress/results_tether_share.csv`.
+- **F passed, on a second run of half its cases.** The three right-anchor cases ran as planned. The three with the anchor 1 m off stopped at their first unreadable recording; `unreadable: leave_out` was
+  added after seeing that (a change made after the failure, like B's), and those three were run again with it. Then all six chose the free runs and lost nothing. The tethered recordings hurt in all six,
+  so the cases where they should help didn't arise: the check's choosing them was not tested.
+- **G passed:** the check chose the free runs, so the fit is free runs alone (surge 0.79, average over the four axes 0.635).
+- **H:** no gain. Cut 0.75 surge (0.76 alone), not cut 0.74 (0.74 alone). The shared give's pull is no closer to DFKI's load cell either (average error 9.9% against 10.0%).
+
+Numbers: [TETHER.md](TETHER.md).

@@ -529,6 +529,7 @@ class TetherSpec(BaseModel):
       cable:           no tension logged: the pull worked out by the cable model (tether.py) from the vehicle's track:
                        needs position. length_m: from_positions reads the free length, and how much what holds the
                        cable gives if anchor_stiffness_n_per_m isn't given, from the thrust while the cable is taut.
+                       anchor_stiffness_n_per_m: shared reads one give for the rig from all its recordings first.
     position and anchor_m are in the spec's world frame, attach_m in its body frame, from the thrusters' origin."""
     pull: Optional[TetherPullColumns] = None
     tension_column: Optional[str] = None
@@ -540,7 +541,8 @@ class TetherSpec(BaseModel):
     files: Optional[str] = None        # only recordings whose file name matches this regular expression were tethered
     drop_above_n: Optional[float] = Field(default=None, gt=0)   # cut out the stretches where the cable pulls harder than
     drop_margin_s: float = Field(default=0.5, ge=0)             # this, and this long either side; the rest is still corrected
-    model_config = {"extra": "forbid"}
+    unreadable: Literal["stop", "leave_out"] = "stop"   # length_m: from_positions on a recording whose cable can't be read:
+    model_config = {"extra": "forbid"}                  # stop, or leave that recording out of everything and say so
 
     @model_validator(mode="after")
     def _one_source(self):
@@ -563,6 +565,10 @@ class TetherSpec(BaseModel):
             c = dict(self.cable)
             if c.get("length_m") == "from_positions":
                 c["length_m"] = 1.0
+            if c.get("anchor_stiffness_n_per_m") == "shared":
+                if self.cable.get("length_m") != "from_positions":
+                    raise ValueError("tether: anchor_stiffness_n_per_m: shared goes with length_m: from_positions")
+                c["anchor_stiffness_n_per_m"] = 1.0
             TetherConfig.from_dict({"anchor_m": self.anchor_m, "attach_m": self.attach_m, **c})
         return self
 
@@ -1031,8 +1037,40 @@ def _grid_rule_values(df, column, t_rows, finite, grid, resampled, native, path)
     return np.where(idx >= 0, xr[np.clip(idx, 0, len(xr) - 1)], np.nan)
 
 
+class _CableUnread(IngestError):
+    """length_m: from_positions, and nothing in this recording shows the cable pulled taut."""
+
+
+class _GiveRead(Exception):
+    """One recording's reading of how much the rig gives (N/m), while ingest() reads them all for shared."""
+
+
+def shared_give(spec: IngestSpec, files: list) -> dict:
+    """anchor_stiffness_n_per_m: shared. One rig has one give, but a recording where the vehicle only holds still at the cable's
+    end can't tell it from the cable's length. So: the median of what the recordings that can tell say."""
+    read, not_read = {}, {}
+    for path in files:
+        if spec.tether.files is not None and not re.search(spec.tether.files, os.path.basename(path)):
+            continue
+        try:
+            convert_file(spec, path)
+        except _GiveRead as e:
+            read[os.path.basename(path)] = float(e.args[0])
+        except _CableUnread as e:
+            not_read[os.path.basename(path)] = str(e)
+    if not read:
+        raise IngestError("tether: anchor_stiffness_n_per_m: shared: no recording shows how much the rig gives. "
+                          + (next(iter(not_read.values())) if not_read else "No file name matches tether files:"))
+    give = float(np.median(list(read.values())))
+    if not np.isfinite(give):
+        raise IngestError("tether: anchor_stiffness_n_per_m: shared: the recordings say the rig doesn't give at all. Leave "
+                          "shared out, or give the stiffness")
+    return {"n_per_m": round(give, 2), "read_from": {k: round(v, 1) if np.isfinite(v) else None for k, v in read.items()},
+            "not_from": sorted(not_read)}
+
+
 def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str, report: dict,
-                   thrusters: np.ndarray) -> tuple:
+                   thrusters: np.ndarray, _rig_give: Optional[float] = None) -> tuple:
     """The tether's force and torque on the vehicle (FRD body) at every row. R: body to NED. thrusters: their own force and
     torque, which is what a taut cable is holding back (length_m: from_positions). Also which rows to drop (drop_above_n), or None."""
     import tether as tm
@@ -1070,24 +1108,34 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
             c = dict(T.cable)
             if c.get("length_m") == "from_positions":
                 given = c.get("anchor_stiffness_n_per_m")
+                shared = given == "shared"
+                if shared:          # ingest() puts the rig's give here; without it, this recording is being read for it
+                    given = _rig_give
                 try:
                     if not np.any(thrusters[:, :3]):
                         raise ValueError("it needs the thrusters' force (wrench:), and there is none")
                     read = tm.read_cable(t, end, anchor, np.einsum("nij,nj->ni", R, np.nan_to_num(thrusters[:, :3])),
-                                         hold_n_per_m=given,
+                                         hold_n_per_m=given, shared=shared,
                                          axial_stiffness_n=c.get("axial_stiffness_n", tm.TetherConfig.axial_stiffness_n))
                 except ValueError as e:
-                    raise IngestError(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
-                                      f"length_m in metres, or take the recording out of source files: (leaving it out of tether "
-                                      f"files: alone would treat it as if it had no cable)") from None
+                    raise _CableUnread(f"{path}: tether: the cable's length can't be read from this recording: {e}. Give "
+                                      f"length_m in metres," + ("" if shared else " try anchor_stiffness_n_per_m: shared in cable: "
+                                      "(one give for the whole rig),") + f" or take the recording out of source files: (leaving it out of tether "
+                                      f"files: alone would treat it as if it had no cable), or set unreadable: leave_out in tether: to "
+                                      f"leave out every such recording") from None
+                if shared and given is None:
+                    raise _GiveRead(read["anchor_stiffness_n_per_m"])
                 c["length_m"] = read["length_m"]
+                if shared:
+                    info["hold_shared"] = True
                 if np.isfinite(read["anchor_stiffness_n_per_m"]):
                     c["anchor_stiffness_n_per_m"] = read["anchor_stiffness_n_per_m"]
                 info.update(length_from_positions_m=round(read["length_m"], 3), furthest_m=round(read["furthest_m"], 3),
                             hold_n_per_m=round(read["anchor_stiffness_n_per_m"], 1), taut_s=round(read["taut_s"], 1))
                 report["warnings"].append(
                     f"tether: cable length read as {c['length_m']:.2f} m from the thrust over the {read['taut_s']:.0f} s it was "
-                    f"taut" + ("" if given else f", and what holds it as giving {read['anchor_stiffness_n_per_m']:.0f} N per "
+                    f"taut" + (f", with the {given:.0f} N per metre of give shared by this rig's recordings" if shared else
+                               "" if given else f", and what holds it as giving {read['anchor_stiffness_n_per_m']:.0f} N per "
                                f"metre") + "; check it against what you know of the rig")
             elif c.get("anchor_stiffness_n_per_m") is None:
                 # a rigid anchor turns each centimetre of position noise into tens of newtons: read the give if the log has it
@@ -1121,7 +1169,7 @@ def _tether_wrench(spec: IngestSpec, df, t: np.ndarray, R: np.ndarray, path: str
     return np.hstack([F, np.cross(np.broadcast_to(attach, F.shape), F)]), taut
 
 
-def convert_file(spec: IngestSpec, path: str) -> tuple:
+def convert_file(spec: IngestSpec, path: str, rig_give: Optional[float] = None) -> tuple:
     """Returns (canonical DataFrame, per-file report dict)."""
     import sensor_ingest as si
     df, report, native = _read_source(spec, path)
@@ -1286,7 +1334,7 @@ def convert_file(spec: IngestSpec, path: str) -> tuple:
     taut = None
     if spec.tether is not None and (spec.tether.files is None
                                     or re.search(spec.tether.files, os.path.basename(path))):
-        pull, taut = _tether_wrench(spec, df, t, R, path, report, wrench)
+        pull, taut = _tether_wrench(spec, df, t, R, path, report, wrench, rig_give)
         wrench = wrench + pull
     for p in spec.positions():
         if p.use != "check":
@@ -1749,8 +1797,20 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     reports, rates, counters = [], [], {}
     frames = []
+    give = None
+    if spec.tether is not None and (spec.tether.cable or {}).get("anchor_stiffness_n_per_m") == "shared":
+        give = shared_give(spec, files)
+    left_out = []
     for path in files:
-        df_all, rep0 = convert_file(spec, path)
+        try:
+            df_all, rep0 = convert_file(spec, path, *([give["n_per_m"]] if give else []))
+        except _CableUnread as e:
+            if spec.tether.unreadable != "leave_out":
+                raise
+            left_out.append(os.path.basename(path))
+            reports.append({"file": path, "output": None, "rows_out": 0,
+                            "warnings": [f"left out (tether unreadable: leave_out): {e}"]})
+            continue
         pieces = split_excluded(df_all, rep0["sampling_rate_hz"], spec.min_segment_s)
         if spec.drops_samples():
             kept = sum(len(p) for p in pieces)
@@ -1769,6 +1829,9 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
             rep0["output"], rep0["rows_out"] = None, 0
             rep0["warnings"].append(f"nothing left after exclude_samples (no stretch of {spec.min_segment_s:g} s)")
             reports.append(rep0)
+    if not frames and left_out:
+        raise IngestError(f"tether: the cable's length can't be read from any recording ({len(left_out)} left out by "
+                          f"unreadable: leave_out); give length_m in metres")
     if not frames:
         raise IngestError("nothing left to calibrate on after exclude_samples; loosen the rules or min_segment_s"
                           + (" (tether drop_above_n drops samples too)" if spec.tether is not None and
@@ -1781,6 +1844,13 @@ def ingest(spec: IngestSpec, out_dir: str) -> dict:
                "sessions": {d: c for d, c in sorted(counters.items())},
                "torque_reference_offset_m": torque_reference_for(spec), "files": reports,
                "next_step": f"python strathe.py calibrate --data {out_dir} --name {spec.vehicle}"}
+    if give:
+        summary["tether_shared_give"] = give
+    if left_out:
+        summary["tether_left_out"] = left_out
+        summary.setdefault("warnings", []).append(
+            f"tether: {len(left_out)} of {len(files)} recordings left out because nothing in them shows the cable pulled "
+            f"taut, so its length can't be read (unreadable: leave_out): {', '.join(left_out)}")
     sens = sensors_summary(reports, frames)
     if sens["sensors"] or sens["axes_not_seen"]:
         summary["sensors"] = sens

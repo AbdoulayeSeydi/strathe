@@ -579,6 +579,8 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
         if kind == "tension_cut":
             s["tether"].update(drop_above_n=0.25, drop_margin_s=0.2)
             s["min_segment_s"] = 2.0
+        if kind == "cable_leave_out":   # the setting is read the same in every format; this recording's cable is readable
+            s["tether"]["unreadable"] = "leave_out"
     if v["position"] != "none":
         s["position"] = {"x": col("px"), "y": col("py"), "z": col("pz"), "unit": v["position"]}
     if v["exclude"] != "none":   # a speed glitch rule; with min_segment_s, shorter pieces are discarded
@@ -1240,7 +1242,8 @@ def x_max_thrust_by_voltage() -> None:
                f"same as the CSV route (< {TOL:g})", _ok(res), res.get("seconds", 0))
 
 
-TETHER_ROWS = {"pull_world": "none", "pull_body": "none", "tension": "cm", "cable": "mm", "tension_m": "m", "tension_cut": "m"}
+TETHER_ROWS = {"pull_world": "none", "pull_body": "none", "tension": "cm", "cable": "mm", "tension_m": "m", "tension_cut": "m",
+               "cable_leave_out": "mm"}
 
 
 def x_tether() -> None:

@@ -250,8 +250,142 @@ def score(out: str) -> None:
             print(f"| {name} | {way} | " + " | ".join(f"{sk[k]:+.3f}" for k in (0, 1, 2, 5)) + " | " + " | ".join(f"{x:+.0%}" for x in e) + " |")
 
 
+# ---- one give for the rig, and whether the tethered recordings help (TETHER_PROTOCOL.md, E and F) ----
+
+def _scaled(seed: list, mass: float) -> dict:
+    """A random rig on a vehicle of this mass, everything scaled with it."""
+    c = rig(np.random.default_rng(seed))
+    f = mass / c["mass"]
+    s = f ** (1 / 3)
+    for k in ("mass", "added", "push", "hold", "righting"):
+        c[k] *= f
+    for k in ("lin", "quad"):
+        c[k] = [x * f for x in c[k]]
+    c["inertia"], c["attach"], c["size"] = [x * f * s * s for x in c["inertia"]], [x * s for x in c["attach"]], c["size"] * s
+    c["err"]["buoyancy"] *= f
+    return c
+
+
+def _share_one(args) -> list:
+    """One rig, 6 tethered recordings and 2 free: each read alone, then with the give they share."""
+    from scipy.spatial.transform import Rotation
+    import tether as tm
+    i, seed = args
+    c = rig(np.random.default_rng([seed, i]))
+    a, logs = np.array(c["anchor"]) + c["err"]["anchor"], []
+    for j in range(8):
+        try:
+            d = fly(c, 100000 * seed + 100 * i + j, tethered=j < 6, seconds=150)
+        except FloatingPointError:
+            continue
+        R = Rotation.from_quat(d[["qx", "qy", "qz", "qw"]].to_numpy()).as_matrix()
+        end = d[["x", "y", "z"]].to_numpy() + R @ (np.array(c["attach"]) + c["err"]["attach"])
+        out_s = 0.1 * float((np.linalg.norm(end - a, axis=1) > c["length"] + 0.1).sum())
+        true = c["err"]["thrust"] * np.linalg.norm(d[["px", "py", "pz"]].to_numpy(), axis=1).mean()
+        logs.append((j, d.t.to_numpy(), end, np.einsum("nij,nj->ni", R, d[["Fx", "Fy", "Fz"]].to_numpy()), out_s, true))
+
+    def get(t, end, F, hold):
+        try:
+            return tm.read_cable(t, end, a, F, hold_n_per_m=hold, shared=hold is not None)
+        except ValueError:
+            return None
+    alone = {j: get(t, e, F, None) for j, t, e, F, _, _ in logs}
+    gives = [g["anchor_stiffness_n_per_m"] for j, g in alone.items() if g and j < 6]
+    give = float(np.median(gives)) if gives and np.isfinite(np.median(gives)) else None
+    rows = []
+    for j, t, e, F, out_s, true in logs:
+        row = dict(rig=i, recording=j, tethered=j < 6, length=c["length"], ran_out_s=out_s, true_mean_pull=true,
+                   hold=c["hold"] * c["err"]["thrust"], shared_hold=give)
+        for way, g in (("alone", alone[j]), ("shared", get(t, e, F, give) if give else None)):
+            row[f"{way}_read"] = g is not None
+            if g and j < 6:
+                k = g["anchor_stiffness_n_per_m"]
+                P = tm.pull_along_track(tm.TetherConfig(anchor_m=tuple(a), length_m=g["length_m"], segments=8,
+                                                        anchor_stiffness_n_per_m=k if np.isfinite(k) else None), t, e)
+                row[f"{way}_length_error"] = g["length_m"] - c["length"]
+                row[f"{way}_pull_ratio"] = np.linalg.norm(P, axis=1).mean() / true
+        rows.append(row)
+    return rows
+
+
+def share(out: str, n: int = 15, seed: int = 3001) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+    os.makedirs(out, exist_ok=True)
+    with ProcessPoolExecutor(3) as ex:
+        d = pd.DataFrame([r for rows in ex.map(_share_one, [(i, seed) for i in range(n)]) for r in rows])
+    d.to_csv(os.path.join(out, f"share_{seed}.csv"), index=False)
+    share_score(os.path.join(out, f"share_{seed}.csv"))
+
+
+def share_score(path: str) -> None:
+    d = pd.read_csv(path)
+    t = d[d.tethered & (d.ran_out_s >= 10)]
+    print(f"{len(d)} recordings, {len(t)} tethered ones that ran the cable out for 10 s or more")
+    for w in ("alone", "shared"):
+        e, q = t[f"{w}_length_error"].abs(), (t[f"{w}_pull_ratio"] - 1).abs()
+        print(f"{w:7s} read {t[f'{w}_read'].sum()} of {len(t)}; length error: median {e.median():.3f} m, 90th percentile "
+              f"{e.quantile(.9):.3f}; pull error: median {q.median():.3f}, within 25% {(q < .25).sum()} of {len(t)}")
+    f = d[~d.tethered]
+    print(f"with no cable, refused: alone {(~f.alone_read).sum()}, shared {(~f.shared_read).sum()} of {len(f)}")
+
+
+CASES = {"small": 14.0, "mid": 60.0, "large": 140.0}
+
+
+def check_make(out: str) -> None:
+    """Three new vehicles, 6 tethered, 4 free to train on, 4 free held out. Each with the anchor where the lab would have
+    surveyed it (good) and 1 m off (bad), so the tethered recordings should help in some and hurt in others."""
+    from vehicle_describe import main as describe
+    for j, (name, mass) in enumerate(CASES.items()):
+        c = _scaled([79, j], mass)
+        d = os.path.join(out, name)
+        os.makedirs(os.path.join(d, "logs"), exist_ok=True)
+        json.dump(c, open(os.path.join(d, "truth.json"), "w"), indent=1)
+        z = c["size"]
+        describe(["--mass", str(mass), "--length", str(z), "--width", str(z), "--height", str(0.6 * z), "--out",
+                  os.path.join(d, "vehicle_spec.yaml")])
+        for i in range(14):
+            t = i < 6
+            tag = "2025-03-01_tethered" if t else "2025-03-01_free" if i < 10 else "2025-03-02_free"
+            fly(c, 900 + 20 * j + i, tethered=t, seconds=120).drop(columns=["px", "py", "pz"]).to_csv(
+                os.path.join(d, "logs", f"{tag}_{i:02d}.csv"), index=False)
+        for case, off in (("good", [0, 0, 0]), ("bad", [1.0, 0, 0])):
+            s = {"vehicle": f"{name}_{case}", "source": {"files": "logs/*.csv"}, "time": {"column": "t", "unit": "s"},
+                 "resample_hz": 10, "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})", "format": "%Y-%m-%d"},
+                 "body_velocity": {"columns": {k: k for k in "uvwpqr"}},
+                 "orientation": {"quaternion": {"x": "qx", "y": "qy", "z": "qz", "w": "qw"}},
+                 "wrench": {"columns": {k: k for k in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz")}},
+                 "tether": {"files": "_tethered_", "position": {k: k for k in "xyz"},
+                            "cable": {"length_m": "from_positions", "anchor_stiffness_n_per_m": "shared"},
+                            "unreadable": "leave_out",     # a wrong anchor can hide a recording's taut stretches
+                            "anchor_m": (np.array(c["anchor"]) + c["err"]["anchor"] + off).tolist(),
+                            "attach_m": (np.array(c["attach"]) + c["err"]["attach"]).tolist()}}
+            yaml.safe_dump(s, open(os.path.join(d, f"ingest_{case}.yaml"), "w"), sort_keys=False)
+
+
+def check_score(out: str) -> None:
+    """<out>/<vehicle>/<case>/{checked,all,free}: the calibration --check-tethered gave, and both it chose between."""
+    import tether_check as tc
+    print("| vehicle | case | chose | average skill on the held-out runs: chosen | with the tethered | free alone | lost by the choice |")
+    print("|---" * 7 + "|")
+    for name in CASES:
+        for case in ("good", "bad"):
+            d, sk = os.path.join(out, name, case), {}
+            for w in ("checked", "all", "free"):
+                p = os.path.join(d, w, "metrics.json")
+                sk[w] = tc.score(json.load(open(p))) if os.path.exists(p) else float("nan")
+            rec = os.path.join(d, "checked", tc.RECORD)
+            chose = json.load(open(rec))["chosen"] if os.path.exists(rec) else "not finished"
+            print(f"| {name} | {case} | {chose} | {sk['checked']:.3f} | {sk['all']:.3f} | {sk['free']:.3f} | "
+                  f"{max(sk['all'], sk['free']) - sk['checked']:.3f} |")
+
+
 if __name__ == "__main__":
     f, a = sys.argv[1], sys.argv[2:]
+    if f in ("check_make", "check_score", "share_score"):
+        {"check_make": check_make, "check_score": check_score, "share_score": share_score}[f](a[0])
+    if f == "share":
+        share(a[0], *(int(x) for x in a[1:]))
     if f in ("make", "score"):
         {"make": make, "score": score}[f](a[0])
     if f == "read":

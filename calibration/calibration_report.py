@@ -325,6 +325,16 @@ def whole_fit_starts(result_dir) -> Optional[dict]:
         return None
 
 
+def tether_check_note(result_dir) -> Optional[str]:
+    """--check-tethered's record: whether the tethered recordings were used, and the scores that decided it."""
+    import tether_check
+    try:
+        with open(os.path.join(result_dir, tether_check.RECORD), encoding="utf-8") as f:
+            return tether_check.sentence(json.load(f))
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def vehicle_description_note(spec, data_dir: Optional[str]) -> Optional[str]:
     """When the calibration used the shipped BlueROV2 Heavy description but the logs' thrusters aren't that vehicle's
     (ingest_report.json): the plain warning, else None. Fitting a different vehicle with a BlueROV2's mass, inertia
@@ -890,12 +900,14 @@ def priors_note(metrics: Optional[dict]) -> Optional[str]:
 def write_report(path, name, verdicts, gen_gap, pinned, implausible, ident, steps, converged, water=None,
                  free_decay=None, diverged=None, validation=None, vehicle_note=None, seed=None, restarts=None,
                  whole_fit=None, current_rounds=False, split_note=None, fit_note=None, sensors=None, vehicle_type=None,
-                 fins=None):
+                 fins=None, tether_note=None):
     L = [f"# Calibration report: {name}\n", f"{datetime.now():%Y-%m-%d}\n"]
     if vehicle_type:
         L.append(f"**{vehicle_type}**\n")
     if fit_note:     # the fit failed, or was retried from more starting points (#93)
         L.append(fit_note + "\n")
+    if tether_note:
+        L.append(tether_note + "\n")
     if split_note:   # one session: an easier check than an unseen day (#93)
         L.append("> ⚠️ " + split_note + "\n")
     if diverged:
@@ -1088,7 +1100,8 @@ def build_report(result_dir: str, spec_path: str = "vehicle_spec.yaml", identifi
                  ((metrics or {}).get("reproducibility") or {}).get("seed"), restart_costs(result_dir, metrics),
                  whole_fit_starts(result_dir), os.path.isdir(os.path.join(result_dir, "current_round1")),
                  ((metrics or {}).get("dataset") or {}).get("split_warning"), fit_note(metrics),
-                 sensors_section(metrics), banner(spec.raw), fins_section(metrics) + attitude_section(metrics))
+                 sensors_section(metrics), banner(spec.raw), fins_section(metrics) + attitude_section(metrics),
+                 tether_check_note(result_dir))
     return {"report": out, "verdicts": verdicts, "pinned": pinned, "implausible": implausible,
             "generalization_ratio": gen_gap, "next_steps": steps, "vehicle_note": vehicle_note}
 

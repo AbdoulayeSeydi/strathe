@@ -75,7 +75,30 @@ The method was worked out on these recordings. So it was then frozen and tried o
 Every one of those rigs ran its cable out, so the "refuse the rest" mark wasn't exercised; 12 simulated logs with no cable at all were all refused.
 
 - **If your thrust is off by a scale, that's fine here:** the length doesn't change and the pull comes out in the log's own newtons (TETHER_MATH.md, claim 7).
-- **It can refuse a recording that did pull taut.** On one simulated vehicle it refused 2 of 9, and one refusal stops the ingestion. Give the length, or take those recordings out of `source: files:`.
+- **It can refuse a recording that did pull taut**: one where the vehicle only leaned on the cable, so distance and thrust hardly change and the length can't be told from how much
+  the rig gives. On one simulated vehicle it refused 2 of 9. Two settings help; both are off unless you set them:
+
+```yaml
+tether:
+  cable: {length_m: from_positions, anchor_stiffness_n_per_m: shared}   # one give for the rig, read from all its recordings
+  unreadable: leave_out              # a recording still unreadable is left out and named, instead of stopping the ingestion
+  ...
+```
+  - **`shared`**: one rig has one give, so it's read from every recording that shows it (the median) and each length is then read with it. A recording that doesn't show the thrust growing with distance is still
+    accepted if the vehicle was held at the cable's end, pushing outward for 5 s or more without moving. The report prints the give and which recordings it came from.
+  - **`unreadable: leave_out`** leaves such a recording out of everything (it isn't used as if it had no cable), and the warning names it. Everything else converts exactly as if it weren't there.
+    It's a last resort: a wrong `anchor_m` hides taut stretches, so if many are left out, check the anchor first.
+  - **Tried on 15 rigs it had never seen** (MuJoCo's cable, a lab's logging errors, 90 tethered recordings and 30 with no cable; pass marks fixed first, test E of [TETHER_PROTOCOL.md](TETHER_PROTOCOL.md)):
+
+| | Each recording read alone | `shared` | Pass mark |
+|---|---|---|---|
+| Read | 89 of 90 | **90 of 90** | 97%, and no fewer than alone |
+| Length error, median / 90th percentile | 6.1 / 16.5 cm | **4.4 / 13.2 cm** | 90th percentile smaller than alone |
+| Average pull within 25% | 78 of 90 | **83 of 90** | 90%, and no fewer than alone |
+| No cable, refused | 30 of 30 | 30 of 30 | 95% |
+
+  Rig by rig: `stress/results_tether_share.csv`. **On DFKI it reads all 14 runs, but the pull is no closer to the load cell** (average error 9.9% against 10.0% alone, worst 39% against 38%), and the fits
+  don't improve (below).
 
 ### Cutting out the taut stretches
 
@@ -88,6 +111,34 @@ min_segment_s: 3                     # optional: keep shorter pieces than the de
 ```
 The rest is still corrected. Off unless you set it. A pull that's wrong by a share of itself does most harm where the pull is biggest (claim 8), and with no tension log this is how to find
 those stretches. Whether it's worth it is below: a little on surge and yaw, at a cost on sway and heave.
+
+### Tethered and free runs together: let the free runs decide
+
+```
+python strathe.py calibrate --ingest-spec my_spec.yaml --check-tethered ...
+```
+If some recordings were tethered and some free, the tethered ones can make the fit worse (on DFKI, they did). With `--check-tethered` the free training recordings are split into two halves; each half
+is predicted by a fit made without it, once with the tethered recordings and once without. The tethered ones are used only if that's better on average over surge, sway, heave and yaw.
+`tether_check.json` and the report say what was chosen and why. The held-out session takes no part. It takes about 5 times as long, needs at least two free recordings and one tethered one to train on, and
+can't be finished from a checkpoint (`--finish`). Off unless you ask.
+
+**Tested on three new simulated vehicles** (14, 60 and 140 kg; 6 tethered and 4 free recordings to train on, 4 free held out), each with its anchor where a lab would survey it and with it 1 m off
+(test F; pass marks fixed first):
+
+| Vehicle | Anchor | Chose | Skill on held-out free runs: with the tethered | free alone | lost by the choice |
+|---|---|---|---|---|---|
+| 14 kg | right | free | 0.862 | 0.932 | 0.000 |
+| | 1 m off | free | 0.733 | 0.932 | 0.000 |
+| 60 kg | right | free | 0.917 | 0.931 | 0.000 |
+| | 1 m off | free | 0.874 | 0.931 | 0.000 |
+| 140 kg | right | free | 0.871 | 0.894 | 0.000 |
+| | 1 m off | free | 0.873 | 0.894 | 0.000 |
+
+- **Passed:** the choice cost at most 0.01 in at least 5 of 6 (it cost nothing in all 6) and never more than 0.03.
+- **What this doesn't show:** with 4 free recordings to train on, the tethered ones hurt in every case, even with the anchor right. So the check was never tested on a case where they help, and
+  could still turn them down there. Its scores come from halves of the free runs, which are small.
+- **Found on the way:** with the anchor 1 m off, all three first stopped at an unreadable recording; `unreadable: leave_out` came from that, and they were then run again (2 or 3 of 6 left out).
+- **On DFKI** it chose the free runs (both halves: 0.64 and 0.59 free, 0.61 and 0.54 with the tethered), so it matches free runs alone, 0.79 on surge (test G, which isn't blind).
 
 ## Simulating a tether
 
@@ -153,6 +204,9 @@ random starts each; they agreed to 0.01 except where a range is shown:
 - **If you have free runs, use them, and only them.** Adding the tethered runs made surge a little worse (0.77 against 0.79), which failed the test set for it.
 - **If you log tension, dropping the taut stretches is enough** (`exclude_samples:`). It matched correcting them.
 - **If you don't log tension, the cable model is what finds them.** That's where the tether block earns its place.
+- **The shared give doesn't help here** (test H, no pass mark): taut stretches cut, surge 0.75, sway 0.67, heave 0.49, yaw 0.57 (0.76, 0.67, 0.49, 0.57 with each recording read alone);
+  not cut, 0.74, 0.70, 0.54, 0.52, the same as alone.
+- **`--check-tethered` keeps the free runs only:** 0.79, 0.67, 0.53, 0.55.
 - **Cutting failed its test.** It had to beat 0.74 on surge (it did), come within 0.02 of free runs (it was 0.03 short), and cost no other axis more than 0.02 (sway lost 0.03 and
   heave 0.05; yaw gained 0.05). So it's an option, not the default. Quick per-axis models had predicted 0.80.
 - **Roll and pitch can't be calibrated from these logs**, by any method: nobody touched either stick, and then a whole line of vehicles fits equally well (claim 9).

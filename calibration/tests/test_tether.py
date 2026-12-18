@@ -444,3 +444,106 @@ def test_the_unseen_rigs_simulator_puts_nothing_but_the_cable_in_the_pull():
     assert np.abs(d.qfrc_fluid[:6]).max() < 1e-3           # MuJoCo adds no drag of its own to the vehicle
     tied = rigs.fly(c, 0, seconds=40)
     assert np.linalg.norm(tied[["px", "py", "pz"]].to_numpy(), axis=1).max() > 0.3 * c["push"]
+
+
+def _still_log(hold=160.0, length=6.0, push=70.0, seed=5):
+    """A pilot who flies out and leans on the cable at full thrust: distance and thrust hardly change while it's taut."""
+    rng, h = np.random.default_rng(seed), 0.005
+    x, v, rows = 4.0, 0.0, []
+    for k in range(int(120 / h)):
+        t = k * h
+        f = push if t % 40 < 30 else -0.4 * push
+        v += h * (f - push / 0.64 * abs(v) * v - 20 * v * (x > length) - hold * max(x - length, 0.0)) / 60
+        x = max(x + h * v, 3.0)
+        if k % 20 == 0:
+            rows.append([t, x + rng.normal(0, 0.01), f * (1 + rng.normal(0, 0.01))])
+    a = np.array(rows)
+    z = np.zeros(len(a))
+    return a[:, 0], np.stack([a[:, 1], z, z], 1), np.stack([a[:, 2], z, z], 1)
+
+
+def test_one_give_for_the_rig_reads_recordings_that_cannot_show_it_themselves(tmp_path):
+    import pandas as pd
+    from data_ingestion import IngestError, IngestSpec, ingest
+    from tether import read_cable
+    t, end, thrust = _still_log()
+    got = read_cable(t, end, np.zeros(3), thrust, hold_n_per_m=160, axial_stiffness_n=1e9, shared=True)
+    assert abs(got["length_m"] - 6.0) < 0.05 and got["anchor_stiffness_n_per_m"] == 160
+    for seed in range(5):                                         # a give from elsewhere isn't a reason to see a cable
+        with pytest.raises(ValueError):
+            read_cable(*(lambda a: (a[0], a[1], np.zeros(3), a[2]))(_held_log(60, 160, 70, tethered=False, seed=seed)),
+                       hold_n_per_m=160, shared=True)
+    logs = tmp_path / "logs"
+    logs.mkdir()
+
+    def write(name, log):
+        t, end, thrust = log
+        pd.DataFrame({"t": t, "x": end[:, 0], "y": 0.0, "z": 0.0, "u": np.gradient(end[:, 0], t), "fx": thrust[:, 0], "zero": 0.0,
+                      "one": 1.0}).to_csv(logs / name, index=False)
+    write("2025-01-01_tied_a.csv", _held_log(60, 160, 70))
+    write("2025-01-01_tied_b.csv", _held_log(60, 160, 70, seed=4))
+    write("2025-01-01_tied_c.csv", _still_log())
+    write("2025-01-02_free.csv", _held_log(60, 160, 70, tethered=False))
+    base = {"vehicle": "x", "source": {"files": str(logs / "*.csv")}, "time": {"column": "t", "unit": "s"}, "resample_hz": 10,
+            "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})", "format": "%Y-%m-%d"},
+            "body_velocity": {"columns": {"u": "u", **{c: "zero" for c in "vwpqr"}}},
+            "orientation": {"quaternion": {"x": "zero", "y": "zero", "z": "zero", "w": "one"}},
+            "wrench": {"columns": {"Fx": "fx", **{c: "zero" for c in ("Fy", "Fz", "Tx", "Ty", "Tz")}}},
+            "skip_checks": ["force_direction", "orientation_vs_position"]}
+
+    def tie(**k):
+        return {"files": "_tied_", "position": {"x": "x", "y": "y", "z": "z"}, "anchor_m": [0, 0, 0],
+                "cable": {"length_m": "from_positions", **k}}
+    s = ingest(IngestSpec(**base, tether=tie(anchor_stiffness_n_per_m="shared")), str(tmp_path / "out"))
+    give = s["tether_shared_give"]
+    assert 110 < give["n_per_m"] < 220 and "2025-01-02_free.csv" not in str(give)
+    read = [f["tether"] for f in s["files"] if "tether" in f]
+    assert len(read) == 3 and all(r["hold_shared"] and r["hold_n_per_m"] == round(give["n_per_m"], 1) for r in read)
+    assert all(abs(r["length_from_positions_m"] - 6.0) < 0.15 for r in read)
+    with pytest.raises(ValueError, match="goes with length_m: from_positions"):
+        IngestSpec(**base, tether={**tie(), "cable": {"length_m": 6.0, "anchor_stiffness_n_per_m": "shared"}})
+    for f in ("2025-01-01_tied_a.csv", "2025-01-01_tied_b.csv", "2025-01-01_tied_c.csv"):
+        write(f, _held_log(60, 160, 70, tethered=False))
+    with pytest.raises(IngestError, match="no recording shows how much the rig gives"):
+        ingest(IngestSpec(**base, tether=tie(anchor_stiffness_n_per_m="shared")), str(tmp_path / "out2"))
+
+
+def test_a_recording_whose_cable_cannot_be_read_stops_ingest_unless_it_is_to_be_left_out(tmp_path):
+    import pandas as pd
+    from data_ingestion import IngestError, IngestSpec, ingest
+    logs = tmp_path / "logs"
+    logs.mkdir()
+
+    def write(name, log):
+        t, end, thrust = log
+        pd.DataFrame({"t": t, "x": end[:, 0], "y": 0.0, "z": 0.0, "u": np.gradient(end[:, 0], t), "fx": thrust[:, 0], "zero": 0.0,
+                      "one": 1.0}).to_csv(logs / name, index=False)
+    write("2025-01-01_tied_a.csv", _held_log(60, 160, 70))
+    write("2025-01-01_tied_b.csv", _held_log(60, 160, 70, tethered=False, seed=7))   # "tethered", but never taut
+    write("2025-01-02_free.csv", _held_log(60, 160, 70, tethered=False))
+    base = {"vehicle": "x", "source": {"files": str(logs / "*.csv")}, "time": {"column": "t", "unit": "s"}, "resample_hz": 10,
+            "session_date": {"from": "filename", "pattern": "(\\d{4}-\\d{2}-\\d{2})", "format": "%Y-%m-%d"},
+            "body_velocity": {"columns": {"u": "u", **{c: "zero" for c in "vwpqr"}}},
+            "orientation": {"quaternion": {"x": "zero", "y": "zero", "z": "zero", "w": "one"}},
+            "wrench": {"columns": {"Fx": "fx", **{c: "zero" for c in ("Fy", "Fz", "Tx", "Ty", "Tz")}}},
+            "skip_checks": ["force_direction", "orientation_vs_position"]}
+    for k in ({}, {"anchor_stiffness_n_per_m": "shared"}):
+        tie = {"files": "_tied_", "position": {"x": "x", "y": "y", "z": "z"}, "anchor_m": [0, 0, 0],
+               "cable": {"length_m": "from_positions", **k}}
+        with pytest.raises(IngestError, match="unreadable: leave_out"):
+            ingest(IngestSpec(**base, tether=tie), str(tmp_path / "stop"))
+        out = tmp_path / ("left" + str(len(k)))
+        s = ingest(IngestSpec(**base, tether={**tie, "unreadable": "leave_out"}), str(out))
+        assert s["tether_left_out"] == ["2025-01-01_tied_b.csv"] and s["n_recordings"] == 2
+        assert any("1 of 3 recordings left out" in w for w in s["warnings"])
+        assert sorted(os.listdir(out)) == sorted([f["output"] for f in s["files"] if f["output"]] + ["ingest_report.json"])
+        os.rename(logs / "2025-01-01_tied_b.csv", tmp_path / "aside.csv")     # the rest converts as if it weren't there
+        same = tmp_path / ("same" + str(len(k)))
+        ingest(IngestSpec(**base, tether=tie), str(same))
+        for name in os.listdir(same):
+            if name != "ingest_report.json":
+                assert (out / name).read_bytes() == (same / name).read_bytes()
+        os.rename(tmp_path / "aside.csv", logs / "2025-01-01_tied_b.csv")
+    with pytest.raises(ValueError):
+        IngestSpec(**base, tether={"files": "_tied_", "position": {"x": "x", "y": "y", "z": "z"}, "anchor_m": [0, 0, 0],
+                                   "cable": {"length_m": "from_positions"}, "unreadable": "skip"})
