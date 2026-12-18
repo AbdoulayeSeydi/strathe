@@ -4873,6 +4873,18 @@ runs (`calibration/TETHER_PROTOCOL.md`):
 **Found wrong on the way:** the first run of the simulated tests was thrown out, because MuJoCo was adding its own drag to the vehicle (recorded in the protocol); and the message for an unreadable recording told labs to
 leave it out of `tether: files:`, which would have trained on it as if it had no cable.
 
+### 106. Tethers: one give for the rig, and whether tethered runs should be used at all (2026-12-17 to 2026-12-18)
+
+#105 left two failures: a calibration that stopped at recordings it couldn't read, and DFKI's tethered runs making a fit with free runs worse. Three opt-in additions, all off by default; a second set of
+tests and pass marks was committed before the runs (`calibration/TETHER_PROTOCOL.md`, E to H):
+- **`anchor_stiffness_n_per_m: shared`** reads one give for the rig from all its recordings. **E passed** on 15 unseen rigs: 90 of 90 read (89 alone), smaller length errors, pull within 25% on 83 of 90 (78).
+  On DFKI it reads all 14 runs, but the pull is no closer to the load cell and the fits don't improve (H: surge 0.75 cut, 0.74 not cut, as before).
+- **`unreadable: leave_out`** leaves out a recording whose cable still can't be read, and names it, instead of stopping. Added after F's anchor-off cases stopped.
+- **`calibrate --check-tethered`** uses the tethered recordings only if they predict halves of the free ones better. **F passed** on three new simulated vehicles (six cases, nothing lost by the choice), and
+  **G passed** on DFKI (it kept the free runs: 0.79 surge). But the tethered runs hurt in every case tried, so choosing them hasn't been tested.
+
+**Not fixed:** cutting the taut stretches on DFKI is still 0.03 short of free runs on surge. With free runs, use them.
+
 ---
 
 ## What's actually next
