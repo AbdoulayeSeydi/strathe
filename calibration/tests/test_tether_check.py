@@ -40,7 +40,7 @@ def _runner(skill, fits):
             while i < len(c) and not c[i].startswith("--"):
                 held.append(c[i])
                 i += 1
-            fits.append((os.path.relpath(out), sorted(f for f in os.listdir(data) if f.endswith(".csv")), held))
+            fits.append((out, sorted(f for f in os.listdir(data) if f.endswith(".csv")), held))
             os.makedirs(out, exist_ok=True)
             x = skill["tethered" if out.endswith("tethered") else "free"]
             with open(os.path.join(out, "metrics.json"), "w") as f:
