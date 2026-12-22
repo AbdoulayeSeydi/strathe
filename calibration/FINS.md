@@ -176,12 +176,15 @@ A fin fit runs in two stages, and takes longer than a hover fit because of it.
 
 1. **Short windows.** Each recording is replayed in 2 s windows, each starting from the real state. A hover fit replays whole recordings,
    but that's wrong for many fin vehicles: see below. `--prediction-horizon-s` changes the length.
-   **Put `attitude_hold: linear` in your vehicle description** (opt-in). The windows replay your logged roll and pitch; by default each
+   **`attitude_hold: linear` in your vehicle description** (opt-in) is worth it for logs at about 10 Hz. The windows replay your logged roll and pitch; by default each
    sample's attitude is held until the next, while the vehicle's turns smoothly. On Strathe's own fin model with clean logs that hold
    left fin lift 2-13% off, and the truth wasn't even the windows' best answer; interpolated, fin lift came out within 0.013% (median)
    and 61 of 65 recovery rows passed against 42, none passing before and failing after (triage, 28 Nov; `stress/run_hold.py`, bars
-   committed before its fits). It matters most at 1 Hz, where each sample is held for a second. It isn't the default yet: the real
-   REMUS rows and the independent-truth rows haven't been rerun with it.
+   committed before its fits). **At 1 Hz, leave it out if heading is what you need.** On OOI's real REMUS logs (1 Hz), the same fit
+   made with each hold and flown on five held-out missions, `linear` was worse on 30 s heading on all five (by 0.05 to 0.70°, and it
+   beat holding course on two missions instead of five), and better on pitch on all five (by 0.5 to 0.9°) and on depth on four
+   (`stress/run_ohold.py`, bars and the rule for changing the default committed before its fits). So it isn't the default. That is
+   one training mission and one seed; with your own logs, fit both ways and compare the report's flights.
 2. **Flights.** The fit goes on from there with the model flying itself for 10 s at a time, on its own attitude, and scores its roll, pitch
    and heading against the log. Windows alone never show the fit what its own pitch does. Recordings shorter than 10 s can't do this,
    and the report says so.
