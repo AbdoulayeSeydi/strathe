@@ -1,7 +1,13 @@
-# Strathe remediation plan (v8.5): implementation specification
+# Strathe remediation plan (v8.6): implementation specification
 
-**Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. v8.5 adds your two decisions from the same day, as amendments **A-084 and A-085** (§16):
+**Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. v8.6 adds the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
+- **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
+- **Starting cleanly (A-087):** the code-checking rule starts by listing the code that already breaks it; HoloOcean stays outside official runs; the Free Trial's limits are stated.
+- **The password manager (A-088):** it holds every key, so its recovery kit is kept off-site.
+- **What to expect (A-089):** Phase 5 needs at least 29 new sessions that don't exist yet, and the first vehicle's fit will most likely be rated `FIT_CONDITIONAL`. The plan now says so.
+
+v8.5 added your two decisions of 22 Dec 2026, as amendments **A-084 and A-085**:
 - **One drive (A-084):** you have only the one external drive. The second copy is therefore an encrypted copy in Google Cloud Storage, in its own locked-down project. That needs a paid Google Cloud account, at well under $1 a month for today's data.
 - **Using data for testing (A-085):** Strathe uses its data for internal testing, not commercially. Data you are allowed to use, including both partners' data by your decision, are used for testing now, with no emails required first. The emails and written terms are needed only before something leaves the project.
 
@@ -44,6 +50,11 @@ A closed-form solution is code-independent but shares the model equations. It ch
   - **Ties** follow the order statistic: `nearest_rank([1, 1, 3, 4], 0.50) == 1`.
   - **It returns an element of the input**, never an interpolated value.
 - **One owner of the convention:** a lint rule (ruff `banned-api`) in Cloud Build T1 forbids `numpy.quantile`, `numpy.percentile`, `numpy.median`, `numpy.nanquantile`, `numpy.nanpercentile`, `numpy.nanmedian`, `statistics.median`, `statistics.quantiles` and pandas `.quantile()` / `.median()` in Strathe's statistical code. The only exemption is `nearest_rank`'s own test, where they serve as reference values.
+- **Starting the rule (A-087):**
+  - **"Statistical code" is listed by path** in `stats_scope.txt`: the modules that compute reported statistics.
+  - **It starts in baseline mode.** The code already has 147 such calls in about 45 files. They are listed in a baseline file, and only **new** calls fail.
+  - **The existing calls are replaced after `CLEAN_REFERENCE`,** under rule 2's sign-off. Replacing them changes results: an even-length median becomes the lower middle value.
+  - **Ruff can't see pandas method calls** such as `.quantile()`, because it matches qualified names. A small syntax-tree check covers them.
 
 **The proof ledger:** `proofs/LEDGER.md`. Each claim has an ID and these fields: claim, kind, independence (code and derivation), assumptions and scope, artifact, re-check test, date last passed, verification tier (§2a). Every computed number in this plan has its script in the ledger (Appendix A is the first). README claims cite only passing entries.
 
@@ -58,7 +69,7 @@ A closed-form solution is code-independent but shares the model equations. It ch
 | F-03 restart selection | **Confirmed; the contract is the bug.** `_best_restart` (`optimizer.py:570`) deliberately picks the lowest cost (#79, from ALPHA RISE); `calibrate()` (`:782`) promises "best CONVERGED"; stability uses a different population | |
 | F-04 fleet truth non-converged, 14/22 at bounds | **Confirmed** | |
 | F-05 stale physics docstring | **Confirmed**: `dynamics_model.py:25–27`; 50 vs 22 parameters | It also calls a rotation a "mirror image" |
-| F-06 RL uses the simple link | **Confirmed**: `fleet_env.py:71` | Closed only by P-6.15 (6B) |
+| F-06 RL uses the simple link | **Confirmed**: the `comm_channel` import at `fleet_env.py:58` | Closed only by P-6.15 (6B) |
 | F-09 three policy seeds | **Confirmed** | |
 | F-10 CI coverage | **Confirmed**: Windows only, hand-picked list | Actions runs (green 18 Dec); branch protection isn't enforced on the private free plan |
 | F-11 no packaging | **Confirmed** | |
@@ -80,7 +91,7 @@ Line references were verified on 19 Dec 2026. Each phase re-verifies them at imp
 4. **Small PRs, one component and one workstream each** (§10).
 5. **Job definitions live in the repo:** `jobs/*.yaml`, validated against `jobs/schema/`. Each covers the command, arguments, container image, machine, data, seeds, limits, cost and outputs (the full field list is in §2c). `scripts/cloud_batch_runner.py` submits them to Google Cloud and writes the manifest. `~/strathe_heavy` schedules only *local, exploratory* runs on the Mac and PC.
 6. **Merge gate, described honestly:**
-   - *Enforced:* server-side rules make unapproved merges impossible (GitHub Pro, for a personally owned private repo).
+   - *Enforced (not adopted; decision #9):* server-side rules would make unapproved merges impossible (GitHub Pro, for a personally owned private repo). Today branch protection isn't enforced on the private repository.
    - *Procedural:* every merge goes through a repo script that checks the **Cloud Build T1 check (`strathe-t1`) on the exact head SHA**, then runs `gh pr merge --match-head-commit`. Acceptable for one contributor and never called enforced. It becomes insufficient with a second contributor.
    - *With GitHub Pro,* `strathe-t1` becomes a required status check on `main`.
 7. **Resource gates:** before any large job (the coverage study, the fleet pilot, the benchmark), a small batch measures runtime, memory and failure rate. The full run is sized from those measurements, and a job that would exceed its budget is **reduced before it starts** (declared family or strata), never cut short after results appear.
@@ -353,6 +364,8 @@ strathe/
 
 A result is citable only when the manifest is complete (P-4.7).
 
+**The Free Trial's limits (A-087).** While on the trial, quota increases and GPUs aren't available, so the regional CPU quota is whatever Google grants by default, which it doesn't publish. The 32-vCPU figures in this plan are illustrations; the first cloud job measures the real quota. $300 is roughly 7,500 vCPU-hours at an illustrative $0.04 each. Large T2 studies (P-2.6, P-2.12, P-2.14) therefore wait for the upgrade to a paid account (A-084), and P-2.12's pilot (decision #19) is the first thing run after it.
+
 **Cost and safety controls.** Real protection comes from limits that **physically** stop spending. Billing alerts don't, and neither do quotas on their own: a CPU quota caps how many VMs run **at once**, not how many VM-hours accumulate.
 
 | Control | Mechanism | What it limits | Hard or soft |
@@ -508,6 +521,7 @@ A result is citable only when the manifest is complete (P-4.7).
 | A mistake, an agent or a runaway job deletes it | It lives in **its own project, `strathe-store`**, with no compute, so no job ever runs there. Only `sa-archive-open` and `sa-archive-restricted` can write to it, and they can create objects but not delete or overwrite them. No agent identity has any role there |
 | Accidental deletion by you | Soft delete is on for open data, for 30 days |
 | Google reading partner data | **Restricted data are encrypted on the Mac before upload,** with a key per partner kept in your password manager, never in the cloud. Google stores only ciphertext |
+| Losing your password manager (A-088) | It holds every key: the drive's volumes and each partner's cloud key. Losing it would make **both** copies unreadable. Its emergency or recovery kit is printed and kept off-site, for example with family |
 | A deletion request (§2d) | Destroying that partner's key makes their cloud copy unreadable at once; the ciphertext is then deleted as well. That is why restricted data have no soft delete and no retention lock |
 | A cloud outage, or losing the account | The drive is copy 1. **Both copies would have to fail together** |
 
@@ -907,7 +921,7 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-085; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-089; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
@@ -939,7 +953,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
 | 1 | Data | **Cloud copy of today's drive (A-084):** the `strathe-store` project and archive bucket; a paid account; per-partner keys; upload, read back, verify | Every file in `MANIFEST.sha256` verifies in the cloud copy, and a sample restores | A Google Cloud account (#17) |
 | 2 | Data | Encrypted open and restricted volumes on the drive, ownership on | The agent account can't read the restricted volume, and every file still verifies | 1 |
 | 3 | Data | Registry records, rights and use history for **everything already held** (A-082), then the external list; vehicle records | Every dataset has a rights status and scope, none is blank, and everything resting on the reference dataset is listed (A-079) | — |
-| 4 | Repo | Commit this plan, `LEDGER.md`, `PLAN_AMENDMENTS.md` and Appendix A's script | P-0.1 and P-0.2 pass | — |
+| 4 | Repo | Commit this plan, `LEDGER.md`, `PLAN_AMENDMENTS.md` and Appendix A's script; store the audit it is based on with its SHA-256, since it isn't in the repository | P-0.1 and P-0.2 pass, with the lint in baseline mode (A-087) | — |
 | 5 | Repo | `pyproject.toml`, `uv.lock`, `Dockerfile`, `toolchain.lock` | The image builds from a clean checkout | 4 |
 | 6 | Cloud | The two projects, budgets, quotas, buckets and registry | Settings match §2c, checked by script | #17, #22 |
 | 7 | Cloud | Cloud Build trigger and `strathe-t1`; the merge script | A PR without a green check on its head is refused | 5, 6, #9 |
@@ -1345,7 +1359,7 @@ Separate fields, never merged: `scipy_success`, `first_order_stationary`, `gradi
       - **One bound for all channels at once (A-074).** v8.2 bounded each channel separately. Six separate 99% bounds can all hold together as rarely as 94% of the time, and the checks use all six. So the bound is now **simultaneous**:
         - Each replicate's errors are divided by a fixed scale per channel, s_c (the average error Gauss–Newton predicts, computed once from the fitted model), and the replicate's score is its **largest** scaled error: M_b = max_c e*_{b,c} / s_c.
         - q = the **198th smallest of the 199** values of M_b, and Q_boot,c = q · s_c for every channel.
-        - The price is small when channels share parameters: about 10% larger bounds in a six-channel example (Appendix A). It grows if channels depend on separate parameters, to at most about 1.5 times in the extreme case of one separate direction each.
+        - The price is small when channels share parameters: about 10% larger bounds in a six-channel example (Appendix A prints it). It grows if channels depend on separate parameters, to at most about 1.5 times in the extreme case of one separate direction each.
       - **What the 99% means (A-075), as three separate statements that are never merged:**
         1. **Nominal, and conditional on the model:** *if* the real error and the bootstrap errors were exchangeable, which needs the fitted model, the noise model and the fitted parameters to stand in perfectly for the truth, the real error would fall below the bound with probability 198/200 = 0.99. They aren't exactly exchangeable: the bootstrap is generated from θ̂, not from the true parameters. **So 0.99 is a design level, not a guarantee.**
         2. **Demonstrated, in named synthetic cases:** P-2.14 measures how often the bound really holds. This is the only coverage figure Strathe quotes, always with its cases.
@@ -1370,7 +1384,7 @@ Separate fields, never merged: `scipy_success`, `first_order_stationary`, `gradi
       - P-2.12 measures power at the hardest allowed threshold, R²* + ρ_max, so its power result covers every channel that is assessed.
     - **What the bundle may say:** the bundle has four fields, and every report prints all four together (A-075):
       - `nominal_level: 0.99 (conditional on the bootstrap model)`
-      - `demonstrated_coverage: at least 0.95, all channels at once, at 95% confidence`, with the P-2.14 cases it was shown in
+      - `demonstrated_coverage: every P-2.14 case passed its test of at least 0.95, all channels at once, at 95% confidence per case`, with the cases named. Quoted together, the cases show 0.946 at 98.75% confidence each, and the field says so (A-086)
       - `conditions: true parameters inside the prior's 95% region; no active bounds; no prior_conflict`
       - `real_vehicle_guarantee: none`
 
@@ -1498,10 +1512,19 @@ A numerically uncertain parameter that doesn't move the declared outputs is not 
 - **Strata:** location (near bounds / interior) × excitation (rich / poor) × noise (low / high), up to **8 strata**. A stratum may be dropped *before* the study if the declared envelope can't reach it (for example, noise fixed at the measured level), and the reason is recorded.
 - **Per claim and stratum:** empirical coverage; its exact one-sided 95% Clopper–Pearson lower bound; the width distribution. The interval score is reported as a **diagnostic**.
 - **Acceptance per claim (preregistered):** lower bound ≥ p_min (0.90 for nominal 0.95) **and** mean relative width ≤ w_max.
-- **`uncertainty.method = VALIDATED` only if every claim in the family passes simultaneously**, with family-wise error controlled (Holm). Otherwise it is `EXPLORATORY`, listing the failing claims. A partial pass never validates a subset after the fact; any sub-family must be declared beforehand.
+- **`uncertainty.method = VALIDATED` only if every claim in the family passes simultaneously.** Requiring every claim to pass already holds the chance of wrongly validating to 5%, with no correction (an intersection-union test, as in 2c). Holm is used only when claims are **quoted side by side** (A-086). Otherwise it is `EXPLORATORY`, listing the failing claims. A partial pass never validates a subset after the fact; any sub-family must be declared beforehand.
 
 **Sample size: sustained values.** Exact binomial power jumps up and down as N grows. The plan uses the **smallest N from which power stays ≥ 0.80 at every larger N**, checked up to **N = 5,000**; the values are identical to a check up to 1,500.
-- **Assumptions:** true coverage 0.95, p_min 0.90, one-sided exact Clopper–Pearson, family-wise α = 0.05 with Bonferroni over M_family claims.
+- **Assumptions:** true coverage 0.95, p_min 0.90, one-sided exact Clopper–Pearson at α = 0.05 per claim.
+- **Sized for the whole family (A-086).** v8 sized N so that **each** claim passes with probability 0.80. But VALIDATED needs **all** of them. At N = 515 with 96 claims, each passes with probability 0.83, so a correct method would pass the whole family at most 23% of the time, even if the claims within each stratum moved together. N is now chosen so that **all claims pass together with probability 0.80**, treating them as independent, which overstates the N needed:
+
+  | Family | Claims M_family | **N per stratum (A-086)** | Synthetic fits | Was |
+  |---|---|---|---|---|
+  | 6 axes × 2 horizons × 8 strata | 96 | **560** | **4,480** | 515 / 4,120 |
+  | 6 axes × 2 horizons × 4 strata | 48 | **504** | **2,016** | 474 / 1,896 |
+  | 3 in-scope axes × 2 horizons × 4 strata | 24 | **459** | **1,836** | 422 / 1,688 |
+
+  With a Bonferroni correction as well, 96 claims would need 1,039. That is the cost of the old design, and it buys nothing here. The Bonferroni table below is kept for quoting claims side by side.
 - **Script:** Appendix A.
 
 | Family size M_family | First N reaching 80% | **Sustained N (use this)** |
@@ -1541,7 +1564,7 @@ Gates: first-order stationarity, curvature on the selected restart, restart stab
 | P-2.11b | State-space branch for irregular sampling: recovery, Δt-dependent discretization, whiteness, no propagation across gaps, shared Jacobian transform, m_data count (2c) | Tested property (statistical), T1 |
 | P-2.12 | **The discrepancy and noise-floor checks, as actually used: error rates and power by an outer Monte Carlo study (A-038, A-045, A-050, A-051, A-053, A-057; a Cloud Batch T2 job).** Every dataset runs the **complete** procedure: K = 5 cross-fitted calibrations, the noise model, the parameter-error bound (Q_GN and Q_prior), the screens and equivalence tests, fold-by-fold tests with the 2·mean merge, both checks in one Holm family, and Besag–Clifford permutations (B_max = 2,000). Data are at the planned size, with a nonstationary mission and a **closed-loop** controller (PID on depth and heading) driven by setpoints. **Scenarios:** (S1) *complete null*, correct dynamics, with noise from a finite-order VAR in half the datasets (A_CI holds) and from a VARMA(1,1) in the other half (it holds only approximately); (S2) *partial null*, an omitted actuator lag in half the channels; (S3) *drift*, a slow drift added to one channel; (S4, reported only, not a gate) S1 data plus a **forbidden** contemporaneous measured velocity, to measure the errors-in-variables artefact that admissibility prevents. **Counts:** S1 3,000; S2 3,000; S3 300; S4 100. The secondary feature set runs on the first 1,000 datasets of S1 and of S2 (by seed index), reported only. **(1) The procedure overall, S1 and S2 separately:** the family-wise false-flag rate counts flags on true-null channels only, estimated as (datasets with ≥ 1 such flag)/N. **Pass** if its one-sided 95% Clopper–Pearson upper bound is ≤ 0.065. At N = 3,000 that passes with probability 0.968 at a true 0.05, and < 0.001 at 0.08. **(2) Each validity label ℓ, an acceptance rule, not a search for problems (A-053):** N_ℓ = datasets in which at least one true-null channel carries label ℓ; FWER_ℓ = the fraction of them with a false flag on a true-null channel labelled ℓ. **Pass** only if the 95% upper bound on FWER_ℓ is ≤ U(N_ℓ), the maximum acceptable rate for that size from the preregistered table (0.065 for N_ℓ ≥ 3,000, 0.070 for ≥ 1,500, 0.075 for ≥ 1,000), **and** the 95% lower bound on label-ℓ power (S2 datasets whose affected channels all carry ℓ) is ≥ 0.80. With N_ℓ < 1,000 the label can't pass. v7.2's rule (a lower bound above 0.05 blocks the label) only caught a clearly bad label; a label with a 12% rate and too few datasets would have slipped through. The design gives each label about 1,500 datasets: the VAR half uses one segment per session and at least 2,500 innovations per channel, so it mostly yields `exact_under_A_CI`; the VARMA half uses several segments per session and is `approximate` (A-066). The pilot counts the labels, and the design is adjusted before the study if either would fall short. At N_ℓ = 1,500 a true 0.05 passes with probability 0.942. **(3) Power, from the same 3,000 S2 datasets:** detection = every lag-affected channel flagged. **Pass** if the 95% lower bound is ≥ 0.80; at N = 3,000 that passes with probability 1.00 at true power 0.85, 0.868 at 0.82 and 0.047 at 0.80. **(4) Routing (S3):** success = the drifting channel is not `PASS`. **Pass** if the 95% lower bound is ≥ 0.90; with 300 datasets that passes with probability 0.951 at a true 0.95, and 0.046 at 0.90. **What a pass means (A-063):** 0.05 is the **nominal** level, which holds in theory when the assumptions hold exactly. The limits 0.065, 0.070 and 0.075 are **acceptance tolerances** for checking the implementation with a finite number of simulated datasets. A pass at 0.070 shows, at 95% confidence, that the rate is at most 0.070 in these simulated scenarios; it does not show 5%. Reports and bundles quote the tolerance, the sample size and the scenarios. **Power is measured at the hardest allowed effect-size threshold, R²* + ρ_max (A-059).** **Workload, pilot and fallback sizes:** below | Tested property (statistical), T2 |
 | P-2.13 | **Feature admissibility and dependence horizons (A-045, A-051).** (a) The checker refuses a feature with no class, any contemporaneous measured feature, any `lagged_measured` feature that violates s < min D(t) − τ_η, any model-simulated feature whose tested residuals violate min D(t) > s₀ + τ_η, any simulated controller started from logged internal state, and any logged command whose dependency M(f, s) can't be reconstructed or reaches into D(t) − τ_η, checked on hand-built cases with latency, an integrator and a post-processed (non-causal) log. (b) Finite memory: perturbing every measurement before s − H_est leaves the state estimate at s bitwise unchanged. (c) The independence argument is written in the ledger: under H₀ and noise assumptions N1–N3 (measurement noise independent of process noise and inputs; measurement noise independent beyond τ_η; process disturbance independent of the past), every admissible `lagged_measured` value is independent of the residual it is paired with, and every `exogenous` series is independent of the whole tested residual series. (d) Numerically, on 10⁶ samples simulated from the model itself with the real residual construction and closed loop: each admissible feature's population R² is ≤ 0.005, and a contemporaneous measured velocity's is clearly larger (showing the check can see the artefact) | Tested property (statistical), T1 |
-| P-2.14 | **Parameter error and the noise floor (A-054, A-059, A-064, A-065, A-073 to A-075).** (a) **Coverage of the bound (A-064, A-065, A-073, A-074).** On a small synthetic vehicle model with known true parameters, the full procedure runs on 500 simulated datasets per case. **A dataset counts as covered only if the bound holds for every channel at once**; the per-cell bound is scored separately, and counts only if it holds for **every channel and cell at once**. Nominal coverage: 99%. **Minimum that must be demonstrated: 95%. Pass** if, in every case and for both bounds, the 95% lower confidence bound on that joint coverage is **≥ 0.95**, i.e. at least 484 of 500. That passes with probability 0.974 at a true 0.98 and > 0.999 at 0.99, but only 0.034 at a true 0.95. **Cases:** (i) an interior nonlinear model; (ii) a high-leverage maneuver where 1 + p_eff/m_data understates the error; (iii) an informative prior with the truth two prior standard deviations from its centre; (iv) **a wrong prior,** with the truth at 1.5 times the radius of the prior's 95% region, so clearly outside it. In (iv) a dataset counts as safe if the bound holds **or** `prior_conflict` was raised, and the two rates are also reported apart. **What a pass claims:** every case has joint coverage of at least 95%. Requiring all of them to pass needs no multiplicity correction, because the chance of passing when any one is truly below 95% is at most 5%. **What it doesn't claim:** that the four quoted lower bounds are all correct at once. When they are quoted side by side they are recomputed at 98.75% confidence each (484 of 500 then shows 0.946, so 0.95 isn't claimed at that level). Per-channel coverage is reported too, labelled `marginal`. **If a case fails,** the bound is multiplied by a factor chosen on separate development seeds and re-tested on fresh ones, and the bundle states the factor. (b) **At a bound:** with a true parameter at its limit, the influenced channel is reported `NOT_ASSESSED`, not flagged as missing physics. (c) **Four-sensor floor:** the known variances are recovered when noises are independent. With correlated noise that still yields **positive** three-sensor estimates, the three-sensor formula is shown to be wrong, and the four-sensor test rejects with power ≥ 0.80 when one pair is correlated by at least 0.3, at the planned data length. With noise correlated equally across all four, the test is shown **not** to reject, and the raised floor covers the truth for shared correlations up to 0.1 when the sensors have similar noise levels. (d) **Colored low-frequency noise:** with white noise plus bias instability and random walk, `spectral_hover` with the Allan terms recovers the floor within tolerance, and the high-frequency level alone is shown to understate it. (e) `reference_hover` recovers a known noise level from simulated hover data with real station-keeping motion, which plain hover variance overstates | Tested property (statistical), T2 (a), T1 (rest) |
+| P-2.14 | **Parameter error and the noise floor (A-054, A-059, A-064, A-065, A-073 to A-075).** (a) **Coverage of the bound (A-064, A-065, A-073, A-074).** On a small synthetic vehicle model with known true parameters, the full procedure runs on **600** simulated datasets per case (A-086). **A dataset counts as covered only if the bound holds for every channel at once**; the per-cell bound is scored separately, and counts only if it holds for **every channel and cell at once**. Nominal coverage: 99%. **Minimum that must be demonstrated: 95%. Pass** if, in every case and for both bounds, the 95% lower confidence bound on that joint coverage is **≥ 0.95**, i.e. at least 580 of 600. Each test passes with probability 0.989 at a true 0.98 and > 0.999 at 0.99, but only 0.032 at a true 0.95. **All eight tests (4 cases × 2 bounds) must pass:** at a true 0.98 that happens with probability 0.92. With v8's 500 datasets it was 0.81 (A-086). **Cases:** (i) an interior nonlinear model; (ii) a high-leverage maneuver where 1 + p_eff/m_data understates the error; (iii) an informative prior with the truth two prior standard deviations from its centre; (iv) **a wrong prior,** with the truth at 1.5 times the radius of the prior's 95% region, so clearly outside it. In (iv) a dataset counts as safe if the bound holds **or** `prior_conflict` was raised, and the two rates are also reported apart. **What a pass claims:** every case has joint coverage of at least 95%. Requiring all of them to pass needs no multiplicity correction, because the chance of passing when any one is truly below 95% is at most 5%. **What it doesn't claim:** that the four quoted lower bounds are all correct at once. When they are quoted side by side they are recomputed at 98.75% confidence each (580 of 600 then shows 0.946, so 0.95 isn't claimed at that level). Per-channel coverage is reported too, labelled `marginal`. **If a case fails,** the bound is multiplied by a factor chosen on separate development seeds and re-tested on fresh ones, and the bundle states the factor. (b) **At a bound:** with a true parameter at its limit, the influenced channel is reported `NOT_ASSESSED`, not flagged as missing physics. (c) **Four-sensor floor:** the known variances are recovered when noises are independent. With correlated noise that still yields **positive** three-sensor estimates, the three-sensor formula is shown to be wrong, and the four-sensor test rejects with power ≥ 0.80 when one pair is correlated by at least 0.3, at the planned data length. With noise correlated equally across all four, the test is shown **not** to reject, and the raised floor covers the truth for shared correlations up to 0.1 when the sensors have similar noise levels. (d) **Colored low-frequency noise:** with white noise plus bias instability and random walk, `spectral_hover` with the Allan terms recovers the floor within tolerance, and the high-frequency level alone is shown to understate it. (e) `reference_hover` recovers a known noise level from simulated hover data with real station-keeping motion, which plain hover variance overstates | Tested property (statistical), T2 (a), T1 (rest) |
 | P-2.15 | **The equivalence tests (A-066).** On simulated innovations at the planned size, without refitting vehicles: (a) with one departure exactly at its margin (autocorrelation 0.1, squared autocorrelation 0.1, or c_h = 0.25), that test wrongly passes in at most 5% of cases (95% upper bound ≤ 0.065 on 3,000 datasets); (b) with no departure, all three pass together with probability ≥ 0.80 (95% lower bound); (c) **with all three departures at their margins at once**, the rotation test's family-wise false-flag rate has a 95% upper bound ≤ 0.075 on 1,000 datasets. If (c) fails, the margins are tightened and the study repeated on fresh seeds before Phase 2's preregistration is frozen | Tested property (statistical), T2 |
 
 **P-2.12 workload (A-050, A-057).** P-2.12 is the largest study in Phase 2. It is not assumed to fit the Google Cloud credit until the resource-gate pilot has measured it, and the table separates what is expected under an exact null from the conservative worst case.
@@ -1550,7 +1573,7 @@ Gates: first-order stationarity, curvature on the selected restart, restart stab
 |---|---|---|
 | Datasets | 6,400 | S1 3,000 + S2 3,000 + S3 300 + S4 100. Power reuses S2, so there is no separate set |
 | Secondary-feature runs | 2,000 | The first 1,000 of S1 and of S2: full permutation tests of their own, reported only |
-| Vehicle calibrations | **32,000** | 6,400 × K = 5 cross-fits. Usually the dominant cost. P-2.14(a) is separate: 4 cases × 500 datasets × 200 cross-fittings × 5 folds = 2.0 million fits of a **small** model, about 560 vCPU-hours (about $22) at an illustrative 1 second each |
+| Vehicle calibrations | **32,000** | 6,400 × K = 5 cross-fits. Usually the dominant cost. P-2.14(a) is separate: 4 cases × 600 datasets × 200 cross-fittings × 5 folds = 2.4 million fits of a **small** model, about 670 vCPU-hours (about $27) at an illustrative 1 second each (A-086) |
 | Noise-model fits | 32,000 | One per fold |
 | Ridge refits per dataset run, m = 6 channels, K = 5 folds | Exact null (S1 with VAR noise): ≈ 1,905. S2 with VAR noise: ≈ 30,970. **Worst case: 60,030** | Besag–Clifford: ≈ 63.5 per null channel per fold where A_CI holds exactly; up to 2,001 otherwise |
 | Noise-floor bootstrap | 2,000 variance ratios per channel per fold per dataset | Negligible |
@@ -1649,6 +1672,7 @@ golden/<suite version>/
   comms/      lifecycle/  timing/  half_duplex/
   backends/   stand_in/  mujoco/  holoocean/      # which subsets apply, and each backend's tolerance
 ```
+- **HoloOcean isn't in the image (A-087).** It isn't on PyPI, its licence is a EULA, and it needs a GPU. Its subset runs on the Mac outside the image, as development evidence, never as part of an official golden-suite pass.
 - Each case declares its inputs, expected outputs, the capability it exercises, and a tolerance **per backend**:
   - `stand_in`: bitwise against the reference trace;
   - MuJoCo and others: within the integration error of P-3.10 / P-3.11.
@@ -1669,7 +1693,7 @@ golden/<suite version>/
 | P-4.6 | **Retry determinism:** a deterministic task killed mid-run (simulated preemption) and retried from its checkpoint produces bitwise-identical outputs; task seeds don't depend on the attempt number | Tested property, T2 |
 | P-4.7 | **Provenance completeness:** every authoritative result's manifest has every §2c field; a result with an incomplete manifest is refused by the ledger tool | Tested property, T1 |
 
-**Exit gate:** CLEAN_REFERENCE calibration passes P-4.1 (two cloud runs), and P-4.2 (a second machine series, and the Mac); P-4.6 and P-4.7 pass; `stand_in` passes golden suite v1.0 in Cloud Build.
+**Exit gate:** CLEAN_REFERENCE calibration passes P-4.1 (two cloud runs), and P-4.2 (a second machine series, and the Mac); P-4.6 and P-4.7 pass; `stand_in` passes golden suite v1.0 in Cloud Build. HoloOcean's subset is development evidence only (A-087).
 
 ---
 
@@ -1677,6 +1701,12 @@ golden/<suite version>/
 
 ### 5a. Confirmatory data
 Only recordings with an empty data-use history count. Sources, in order: the physical track (5f), whose data we own; new partner sessions with written permission; never-scored reference sessions, **only if that dataset is `CLEARED`** (A-079). External datasets (§2e) can confirm that the *procedure* works on their own vehicles (P-5.6), but never validate the reference vehicle, because they come from a different one. If none exist, Phase 5 is non-confirmatory and `validation_status` stays `VALIDATION_PENDING`.
+
+**What Phase 5 needs, and what exists (A-089).**
+- **Needed:** at least n_C = 9 calibration sessions plus n_S = 20 sealed sessions, all **new**, on separate days, from **one** vehicle in one configuration. They should come from one campaign, because the conformal guarantee assumes calibration and sealed sessions are alike. Training sessions are needed on top of that. **That is at least 29 fresh sessions.**
+- **Available today: none.** Every recording held has already been used (§2e), and no pool time or partner campaign is arranged.
+- **Without them,** Phase 5 is non-confirmatory. The deliverable is then a bundle whose validation is labelled exploratory, and `validation_status` stays `VALIDATION_PENDING`. That is an honest result, not a failure of the plan.
+- **The likely fit rating.** The README documents a known roll/pitch modelling gap that fits hide with heavy damping. A sensitive discrepancy test is expected to flag it. **So `FIT_CONDITIONAL` is the most likely rating for the first vehicle,** with the flagged channels named. `FIT_ACCEPTED` needs that gap fixed, which in turn needs deliberate roll and pitch manoeuvres.
 
 **Sealed set, kept practical:**
 1. Encrypt the archive and commit its hash.
@@ -1836,6 +1866,17 @@ Each is reported per region (if Option B), speed range, rate range, maneuver typ
   - **Session outcome:** for each **eligible** sealed session k, Zₖ = 1{Sₖ ≤ q}, i.e. whether the session met the within-session requirement on its valid, in-scope windows. Ineligible sealed sessions count toward the 20% limit above.
   - **Claim tested:** P(Z = 1) ≥ p_req, i.e. a new session from the declared population meets the within-session requirement with at least probability p_req.
   - **Test:** exact one-sided 95% Clopper–Pearson lower bound on ΣZₖ out of n_S. The unit is the **independent session**.
+  - **Sized so a correct method passes (A-086).** If the conformal method is exactly right at a 90% level, each sealed session passes with a probability that varies around 0.9. With n_C = 9, requiring **every** sealed session to pass succeeds only 50% of the time with 9 sessions, and 24% with 29. So n_C, α, n_S and p_req are chosen together, and some failures are allowed. Probability that an exactly correct method passes, at α = 0.10:
+
+    | p_req | n_C | n_S = 10 | 15 | 20 | 30 | 40 |
+    |---|---|---|---|---|---|---|
+    | 0.6 | 9 | 0.74 | 0.77 | **0.80** | 0.90 | 0.92 |
+    | 0.6 | 19 | 0.73 | 0.78 | **0.81** | 0.94 | 0.96 |
+    | 0.7 | 9 | 0.47 | 0.62 | 0.69 | 0.75 | 0.78 |
+    | 0.7 | 19 | 0.42 | 0.59 | 0.68 | 0.76 | **0.81** |
+    | 0.8 | 9 | 0.00 | 0.37 | 0.31 | 0.56 | 0.57 |
+
+  - **The default:** p_req = 0.6, with n_C ≥ 9 and n_S ≥ 20. p_req = 0.7 needs n_C ≥ 19 and n_S ≥ 40. A demonstrated pass rate of 0.8 isn't reachable with tens of sessions at a 90% level.
     - If sealed sessions are clustered (several on one day or campaign), the unit becomes the cluster, Z is defined per cluster (all of its sessions pass), and the preregistration says so.
     - Windows are **never** counted as independent observations: overlapping windows within a session are one unit.
   - **Pass:** the lower bound ≥ p_req (preregistered, decision #15). A pass sets `uncertainty.predictive = VALIDATED_FOR_SCOPE`, and the report quotes the **lower bound**, not the point estimate.
@@ -2176,7 +2217,10 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-082: now, before the external records;
   - A-083: now, for every outside statement; the script in Phase 7;
   - A-084: now, as Phase 0's first step;
-  - A-085: now.
+  - A-085: now;
+  - A-086: before the Phase 2 and Phase 5 preregistrations;
+  - A-087: Phase 0;
+  - A-088, A-089: now.
 
 **What may start when (A-070):**
 
@@ -2248,7 +2292,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 |---|---|---|---|
 | 1 | F-03 selection rule | The 2b rule | Phase 2 |
 | 2 | Accept changed numbers | Yes; legacy archived | Phase 1 |
-| 3 | The T2 family and its size | Declared outputs from the influence analysis; start with 6 axes × 2 horizons × 4 strata (M_family = 48, **~1,900 fits**), widening to 8 strata only if the resource gate allows; p_min = 0.90; w_max from intended use | Phase 2d |
+| 3 | The T2 family and its size | Declared outputs from the influence analysis; start with 6 axes × 2 horizons × 4 strata (M_family = 48, **~2,000 fits**, A-086), widening to 8 strata only if the resource gate allows; p_min = 0.90; w_max from intended use | Phase 2d |
 | 4 | Phase 5 thresholds (also the output scales s_y of 2d) | From engineering requirements, before the refit | Phase 2d |
 | 5 | What a passing bundle certifies | The 5e scope statement plus its capability record and statuses | Phase 5 |
 | 6 | Confirmatory data source and custodian | Data-use ledger first; then a partner (written rights) or your own pool trials; custodian: partner or advisor | Phase 5 |
@@ -2260,7 +2304,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 | 12 | Fleet estimand | Fixed benchmark primary; scenario population secondary | Phase 6 pilot |
 | 13 | Conformal method and session partition | Split conformal with the **joint score** (Option A), a three-role partition, and a 90% within-session requirement on valid, in-scope windows of eligible sessions (A-046). Aim for n_C ≥ 9 (90% level); if sessions are too few, state the achievable level, or use a CV+-type method with its proven 1 − 2α guarantee | Phase 5 preregistration |
 | 14 | Influence thresholds | I* = 0.1, U* = 0.25 relative to the output thresholds | Phase 2d |
-| 15 | p_req for the sealed predictive test, and the sealed session count | Set p_req from what the sealed sessions can show (0.7 needs 9 all-passing independent sessions; 0.8 needs 14; 0.9 needs 29). With fewer, report the lower bound as exploratory evidence | Phase 5 preregistration |
+| 15 | p_req for the sealed predictive test, and the sealed session count | **Chosen with n_C and α so that a correct method passes with probability ≥ 0.8 (A-086):** p_req = 0.6 with n_C ≥ 9 and n_S ≥ 20; or 0.7 with n_C ≥ 19 and n_S ≥ 40. With fewer sessions, the lower bound is reported as exploratory evidence | Phase 5 preregistration |
 | 16 | Discrepancy-check thresholds | R²* = 0.05, plus ρ_c from the parameter-error bound E_c; one Holm family over both checks at family-wise 0.05; cross-fitting K = 5 by session, tests within each fold, merged by 2·mean; the complete cyclic group on standardized innovations, Besag–Clifford h = 10, B_max = 2,000; H_est = 5 × the estimator's slowest time constant; diagnostics: n_s ≥ 200 and ≥ 60 s, Hosking at lags 1–20 (level 0.01), variance ratio within [0.8, 1.25]; L_min = max(20·τ_dec, 60 s) for `approximate`; noise-floor κ = 2 with block bootstrap (B = 2,000); ρ_max = 0.05; parameter-error bound simultaneous over channels at a nominal 99% (198th of B = 199, on the largest scaled error) with a demonstrated joint minimum of 95%; `prior_conflict` at p < 0.01; prior region 95%, with 99.9% as the sensitivity report; equivalence margins ±0.1 (E1, E2) and c_h ≤ 0.25 (E3), confirmed by P-2.15; one segment per session for the exact label; floor source `reference_hover` if a motion reference is available, `redundant_hover` only with ≥ 4 sensors; leave-one-session-out ridge within each fold | Phase 2 |
 | 17 | Google Cloud layout and spending | One region close to you, with residency allowed by the data-rights records; two projects (`strathe-ci`, `strathe-studies`); one machine series for bitwise runs. **While on the Free Trial (a one-time $300, valid 90 days): a trial-lifetime allowance of $250**, of which a shared-overhead line (suggested $15) and the contingency reserve r_max × T_response are held back. With a 32-vCPU quota and a 24-hour response that is about $39; it protects you only if you do respond within 24 hours (A-062). **A monthly allowance only after moving to a paid account with a recurring budget.** Human-approval threshold: suggested $25 per job; `max_concurrent_jobs`: suggested 2 in studies, 4 in CI; budget alerts at 50/90/100%. Expect the trial to cover Phase 0, CLEAN_REFERENCE and pilots, but probably not every T2 study (the 2d family alone is about 1,900 fits); decide on a paid account before Phase 2's large studies | **Phase 0** |
 | 18 | Windows CI | Keep the GitHub Actions Windows job as an optional compatibility check, or retire it; never the merge gate | Phase 4 |
@@ -2280,6 +2324,22 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ---
 
 ## 15. Changes by version
+
+### v8.5 → v8.6 (two independent reviews; fixes only): amendments A-086 to A-089
+An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was withdrawn on 22 Dec 2026, before it was adopted. Its amendment numbers are reused here.
+
+| Amendment | Review finding | Change | Where |
+|---|---|---|---|
+| A-086 | Three tests sized per claim but judged all together, so a correct method would usually fail | P-2.6 sized for the whole family (560 / 504 / 459); P-2.14 at 600 datasets; P-5.3 sized with n_C, α, n_S and p_req together; the bundle's coverage field reworded; VALIDATED described as an intersection-union test | 2d, P-2.14, 5e, §14 #3, #15, Appendix A |
+| A-087 | The lint fails on day one; HoloOcean can't be in the image; the Free Trial's limits; small text errors | Baseline-mode lint; HoloOcean as development evidence; large T2 studies wait for the paid account; the audit stored with its hash; the F-06 line reference; merge enforcement described as not adopted | §0, §2c, Phase 0, Phase 4 |
+| A-088 | The password manager is a single point of failure for both copies | Its recovery kit kept off-site | §2d |
+| A-089 | Fresh data and the fit gate | The plan states that Phase 5 needs at least 29 new sessions, that none exist, and that `FIT_CONDITIONAL` is the likely first rating | 5a |
+
+**Considered and not adopted.** The assumptions review also recommended changes of scope or decision. They remain open, and can be adopted later by amendment:
+- cutting the plan to a 10-step minimum and deferring the coordinator, deletion rehearsal, external-data waves and fleet work;
+- sending the partner and licence emails now, because the new sessions they would ask for are the slowest dependency;
+- making the discrepancy test a reported diagnostic rather than a fit gate for the first vehicle;
+- putting a calendar date on the feature freeze.
 
 ### v8.4 → v8.5 (your decisions of 22 Dec 2026): amendments A-084 and A-085
 | Amendment | Your decision | Change | Where |
@@ -2510,7 +2570,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 - **Tolerances get statistical units.** Restart cost agreement became |Δχ²| ≤ 1 instead of v5's arbitrary 10⁻³ relative difference. (v6.1, A-015: this is a preregistered cost-equivalence tolerance, not a unit of statistical evidence, and f̃ is no longer called χ²/m once a prior is present.)
 - **A decrease is not automatically curvature.** If the witness decrease scales linearly with the step, the restart fails first order instead. Both reject it, but the report gives the right reason.
 - **Policy-caused events need their own identity.** A message that exists in only one arm must not shift the randomness of the messages both arms share. Keying by (sender, receiver, sequence, attempt) does this.
-- **The coverage study's cost is mostly strata.** Halving strata halves the fits, while halving the family barely moves N (515 → 474). That is the lever that keeps T2 from becoming six months.
+- **The coverage study's cost is mostly strata.** Halving strata halves the fits, while halving the family barely moves N (515 → 474; 560 → 504 under A-086). That is the lever that keeps T2 from becoming six months.
 - **Unit invariance** is tested for the allocator, like the objective.
 
 ### v4 → v5 (fourth review)
@@ -2553,7 +2613,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-085 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-089 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2561,7 +2621,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, and v8.5 adds A-084 and A-085), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4 and v8.5. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, and v8.6 adds A-086 to A-089), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5 and v8.6. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
@@ -2613,6 +2673,27 @@ for M_family in (1, 10, 24, 48, 50, 96, 100, 400):   # Bonferroni over M_family 
     print(f"M_family={M_family:4d}  first={first_n(a)}  sustained={sustained_n(a)}")
 # expected sustained: 1:203 10:365 24:422 48:474 50:475 96:515 100:528 400:621
 # (identical with n_max=1500)
+
+# --- P-2.6 / A-086: N so that the whole family passes, not each claim ---
+for M_family, strata in ((24, 4), (48, 4), (96, 8)):
+    n = sustained_n(0.05, target=0.80 ** (1 / M_family), n_max=1500)
+    old = sustained_n(0.05 / M_family, n_max=1500)
+    print(f"M_family={M_family}: old N {old}, family passes {power(old, 0.05 / M_family) ** M_family:.1e} if independent;"
+          f" new N {n} (no correction), {n * strata} fits")
+# expected: old 422/474/515; new 459/504/560; fits 1836/2016/4480
+
+# --- P-5.3 / A-086: does an exactly correct conformal method pass the sealed test? ---
+def sealed_pass(n_c, n_s, p_req, alpha=0.10):
+    k = math.ceil((n_c + 1) * (1 - alpha))
+    xs = np.arange(1, n_s + 1); ok = xs[stats.beta.ppf(0.05, xs, n_s - xs + 1) >= p_req]
+    if ok.size == 0:
+        return 0.0
+    c = np.linspace(0, 1, 20001)[1:-1]                                   # coverage given the calibration draw
+    return float(np.trapezoid(stats.beta.pdf(c, k, n_c + 1 - k) * stats.binom.sf(ok.min() - 1, n_s, c), c))
+print("all-pass rule, n_C = 9:", [round(9 / (9 + n), 2) for n in (9, 14, 29)])
+for p_req, n_c in ((0.6, 9), (0.6, 19), (0.7, 9), (0.7, 19), (0.8, 9)):
+    print(f"p_req {p_req}, n_C {n_c}:", " ".join(f"{sealed_pass(n_c, n_s, p_req):.2f}" for n_s in (10, 15, 20, 30, 40)))
+# expected: 0.5 0.39 0.24; 0.6/9: 0.74 0.77 0.80 0.90 0.92; 0.7/19: ... 0.81 at n_S = 40
 
 # --- 2d: synthetic-fit cost of candidate T2 families ---
 for label, M_family, strata in (("6x2x8", 96, 8), ("6x2x4", 48, 4), ("3x2x4", 24, 4)):
@@ -2769,13 +2850,14 @@ for hours, label in ((24, "24 h response"), (14 * 24, "14 days, Batch's own limi
     print(f"spend-rate cap {r_max:.2f} $/h; exposure over {label}: ${r_max * hours:,.0f}")
 # expected: $37.37; $39.17; 1.62 $/h; $39; $545
 
-# --- P-2.14 / A-064: demonstrating at least 95% coverage (500 datasets, lower bound >= 0.95) ---
+# --- P-2.14 / A-064, A-086: demonstrating at least 95% coverage (600 datasets, lower bound >= 0.95) ---
 for true_cov in (0.99, 0.98, 0.95):
-    print(f"coverage >= 0.95 shown, true {true_cov}: P(pass) = {lower_rule_pass(500, 0.95, true_cov):.3f}")
-x_need = min(x for x in range(501) if cp_lower(x, 500) >= 0.95)
-print(f"needed: {x_need} of 500; nominal level of the 198th of 199: {198 / 200}")
-assert x_need == 484
-# expected: 1.000, 0.974, 0.034; 484; 0.99
+    print(f"coverage >= 0.95 shown, true {true_cov}: P(pass) = {lower_rule_pass(600, 0.95, true_cov):.3f}")
+x_need = min(x for x in range(601) if cp_lower(x, 600) >= 0.95)
+print(f"needed: {x_need} of 600; nominal level of the 198th of 199: {198 / 200}")
+assert x_need == 580
+print(f"all 8 tests pass at true 0.98: 600 datasets {lower_rule_pass(600, 0.95, 0.98) ** 8:.2f}, 500 datasets {lower_rule_pass(500, 0.95, 0.98) ** 8:.2f}")
+# expected: 1.000, 0.989, 0.032; 580; 0.99; 0.92, 0.81
 
 # --- 2c / A-065: bounding the average parameter error does not bound the error in one dataset ---
 def param_bounds(prior_sd, truth_sds, reps=1000, dims=6, m=400, B=199, seed=1):
@@ -2820,7 +2902,7 @@ def joint_bounds(prior_sd, radius, reps=1000, C=6, dims=6, m=400, cells=8, B=199
     q_prior = lambda GG: np.array([chi * np.linalg.eigvalsh(P @ g @ P)[-1] for g in GG])
     scale_of = lambda GG: np.array([np.trace(Ai @ g) for g in GG])
     S = np.linalg.inv(prior_sd ** 2 * np.eye(dims) + np.linalg.inv(A))
-    n = len(X); hits = np.zeros(5)
+    n = len(X); hits = np.zeros(6)
     for _ in range(reps):
         d = rng.standard_normal(dims); truth = d / np.linalg.norm(d) * radius * prior_sd
         y = X @ truth + rng.standard_normal(n); fit = Ai @ (X.T @ y)
@@ -2829,21 +2911,23 @@ def joint_bounds(prior_sd, radius, reps=1000, C=6, dims=6, m=400, cells=8, B=199
         def bound(GG):
             e_b = np.einsum("bi,cij,bj->bc", dev, GG, dev); sc = scale_of(GG)
             q = np.sort((e_b / sc).max(axis=1))[197] * sc                                 # simultaneous: largest scaled error
-            return q, (np.sqrt(q) + np.sqrt(q_prior(GG))) ** 2, np.einsum("i,cij,j->c", fit - truth, GG, fit - truth)
-        q, E, e = bound(G); _, E_cell, e_cell = bound(Gc)
+            widen = float((q / np.sort(e_b, axis=0)[197]).mean())                          # vs separate 99% bounds
+            return q, (np.sqrt(q) + np.sqrt(q_prior(GG))) ** 2, np.einsum("i,cij,j->c", fit - truth, GG, fit - truth), widen
+        q, E, e, widen = bound(G); _, E_cell, e_cell, _ = bound(Gc)
         ls = np.linalg.solve(A, X.T @ y); conflict = ls @ S @ ls > stats.chi2.ppf(0.99, dims)
         ok = bool((e <= E).all())
-        hits += [bool((e <= q).all()), ok, bool((e_cell <= E_cell).all()), conflict, ok or conflict]
+        hits += [bool((e <= q).all()), ok, bool((e_cell <= E_cell).all()), conflict, ok or conflict, widen]
     return hits / reps
 for prior_sd, radius in ((100.0, 0.0), (0.1, 3.0), (0.1, 5.0), (0.03, 5.0), (0.03, 10.0)):
     r = joint_bounds(prior_sd, radius)
     print(f"prior sd {prior_sd}, truth {radius} sd: all channels, bootstrap only {r[0]:.3f}, with prior term {r[1]:.3f},"
           f" all cells {r[2]:.3f}; conflict raised {r[3]:.3f}; covered or flagged {r[4]:.3f}")
     assert r[4] >= 0.95
-# expected: 3.55, 5.60; joint with prior term 0.989 / 1.000 / 1.000 / 1.000 / 0.932; covered or flagged >= 0.978
+    print(f"  simultaneous bound / separate bounds: {r[5]:.2f}x")
+# expected: 3.55, 5.60; joint with prior term 0.989 / 1.000 / 1.000 / 1.000 / 0.932; covered or flagged >= 0.978; widening about 1.1x
 print(f"six separate 99% bounds hold together at least {1 - 6 * 0.01:.2f} of the time;"
       f" one separate direction each: bounds {stats.chi2.ppf(1 - 0.01 / 6, 1) / stats.chi2.ppf(0.99, 1):.2f}x wider")
-print(f"four bounds quoted together, 484 of 500 at 98.75%: {cp_lower(484, 500, 0.0125):.3f}")
+print(f"four bounds quoted together, 580 of 600 at 98.75%: {cp_lower(580, 600, 0.0125):.3f}")
 # expected: 0.94, 1.49; 0.946
 
 # --- §2e / A-077: what a clean sweep over V vehicles shows ---
