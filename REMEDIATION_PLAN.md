@@ -1,14 +1,11 @@
-# Strathe remediation plan (v8.4, freeze edition): implementation specification
+# Strathe remediation plan (v8.5): implementation specification
 
-**Date:** 20 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification**, ready to freeze. It is frozen when you approve it and it is committed (step 4 of Phase 0's work list). v8.4 is v8.3 plus the last review's five corrections, **A-079 to A-083** (§16). Nothing else in v8.3 changed:
-- **Rights block claims (A-079):** a result built on data without a licence is for internal use only, and the block follows everything derived from it. The reference dataset has no licence today, so there is a dated decision and a rehearsed replacement.
-- **Vehicles are counted, not sources (A-080):** the multi-vehicle study counts each physical vehicle once, and each vehicle design once.
-- **A licence must cover the data (A-081):** not just the code beside it. NTNU isn't cleared until its owners confirm.
-- **Data we already hold are registered too (A-082),** including the partner flight logs and pool recordings.
-- **No large claims from large counts (A-083):** fixed wording for generality, checked by a script.
+**Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), your list of 25 external data sources, and checks against `main` at `5cfce2d`
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. v8.5 adds your two decisions from the same day, as amendments **A-084 and A-085** (§16):
+- **One drive (A-084):** you have only the one external drive. The second copy is therefore an encrypted copy in Google Cloud Storage, in its own locked-down project. That needs a paid Google Cloud account, at well under $1 a month for today's data.
+- **Using data for testing (A-085):** Strathe uses its data for internal testing, not commercially. Data you are allowed to use, including both partners' data by your decision, are used for testing now, with no emails required first. The emails and written terms are needed only before something leaves the project.
 
-v8.3 added A-071 to A-078 (archive permissions, deletion, simultaneous bounds, external data, the Phase 0 work list), v8.2 added A-064 to A-070, v8.1 added A-058 to A-063, v8 added A-051 to A-057, v7.2 added A-045 to A-050, v7.1 added A-038 to A-044 (Google Cloud as the authoritative platform), v7 added A-030 to A-037, v6.1 added A-015 to A-029, and v6 was v5 plus A-001 to A-014. The architecture, phase order and Vehicle Model Bundle are unchanged since v5. **Phase 0 is approved to start; partner data stay off the cloud until P-0.12's access tests pass, and Phase 2's statistical acceptance criteria freeze only with A-064 to A-066 and A-073 to A-075.** Each later phase freezes with these amendments before its components are built. From here the plan changes only by numbered amendments. No code has been changed.
+v8.4 added A-079 to A-083 (rights travel with the data, vehicles counted once, licence scope, data already held, wording of generality). v8.3 added A-071 to A-078 (archive permissions, deletion, simultaneous bounds, external data, the Phase 0 work list), v8.2 added A-064 to A-070, v8.1 added A-058 to A-063, v8 added A-051 to A-057, v7.2 added A-045 to A-050, v7.1 added A-038 to A-044 (Google Cloud as the authoritative platform), v7 added A-030 to A-037, v6.1 added A-015 to A-029, and v6 was v5 plus A-001 to A-014. The architecture, phase order and Vehicle Model Bundle are unchanged since v5. **Phase 0 is approved to start; partner data stay off the cloud until P-0.12's access tests pass, and Phase 2's statistical acceptance criteria freeze only with A-064 to A-066 and A-073 to A-075.** Each later phase freezes with these amendments before its components are built. From here the plan changes only by numbered amendments. No code has been changed.
 
 **The objective.** Every engineering claim Strathe makes is **traceable, falsifiable, reproducible and bounded by evidence**. "Mathematically irrefutable" is not the standard; no complex physical simulator can meet it.
 
@@ -134,7 +131,7 @@ A tier counts as passed only on its authoritative platform (§2c).
 | Cloud Storage | Datasets, results, checkpoints and exported logs, in separate buckets (below) | — |
 | Secret Manager | Holds the sealed-set key only during the logged unseal window (5a) | — |
 | **`strathe-coordinator`** (Cloud Run) with Firestore | **The only principal that can create Batch jobs.** Re-checks each job server-side, reserves its worst-case cost and a job slot in one transaction, then submits (A-055) | — |
-| **Archive drive** (external, plugged into the Mac) and its second copy | A verified copy of **everything**: raw data, results, logs, images, the repository and the ledger (§2d, A-069) | A verified copy of an authoritative result, identified by the same SHA-256. Nothing is computed on it |
+| **Archive drive** (external, plugged into the Mac) and its second copy, **in Google Cloud Storage (A-084)** | A verified copy of **everything**: raw data, results, logs, images, the repository and the ledger (§2d, A-069) | A verified copy of an authoritative result, identified by the same SHA-256. Nothing is computed on it |
 | Proof ledger | Each entry cites the result's manifest URI and its SHA-256 | — |
 
 ```
@@ -148,7 +145,7 @@ local edit ──► git commit ──► git push ──► GitHub (exact SHA)
                                               ▼
                        Cloud Storage: results/<job_id>/ (write-once) + manifest.json ──► LEDGER.md
                                               ▼
-                       Archive drive (verified by SHA-256) ──► second copy, kept elsewhere
+                       Archive drive (verified by SHA-256) ──► second copy: encrypted, in the strathe-store archive bucket (A-084)
 ```
 
 **Repository layout added in Phase 0:**
@@ -463,7 +460,7 @@ A result is citable only when the manifest is complete (P-4.7).
 - **Ledger entries** cite `gs://strathe-results/<job_id>/manifest.json` with its SHA-256.
 
 **Data governance in the cloud.**
-- **Upload rule:** a dataset is uploaded only if its data-rights record permits cloud storage and processing in the declared region. The partner flight logs and pool recordings stay local until written permission covers this (5a, A-082).
+- **Upload rule:** a dataset is uploaded only if its data-rights record permits cloud storage and processing in the declared region. **For internal testing, the partner flight logs and pool recordings are permitted by your decision of 22 Dec 2026 (A-085),** once P-0.12's access tests pass, and they are encrypted as A-084 says.
 - **No partner upload before the access tests pass (A-060):** P-0.12 must pass on the real projects first. Until then, `strathe-data-partner` stays empty.
 - **Upload job:** uploads are themselves jobs: SHA-256 before and after, recorded in the data-use ledger.
 - **Sealed set:**
@@ -486,7 +483,7 @@ A result is citable only when the manifest is complete (P-4.7).
 | P-0.12 | **Data access (A-060), attempted through the agent identity and `sa-ci-submit`.** Each fails: reading an open-tier object, a partner object or a sealed object; reading a job's input token; viewing a job's specification; reading a study result; reading the sealed-set key. From a runner, each fails: reading an object its job didn't declare; reading any dataset without a token; reading a sealed object. **Between jobs (A-067),** with jobs A and B running at once under different leased accounts, each fails: runner A asking the coordinator for B's token; runner A impersonating B's account; A's token reading B's inputs, results or checkpoints, or creating an object under B's prefixes; any runner storage call without a token. A deliberately copied token of B works only on B's declared files and fails once it expires, within 15 minutes (this documents the bearer-token limit). After job B ends, its account gets no new token, and the account isn't leased again until B's VMs are gone and its last token has expired. A scan finds no token in logs, manifests, job definitions or results. From the CI coordinator, minting a partner-tier token fails. The sealed-set key is readable only by `sa-unseal`, and only during the window | Tested property (negative tests), T1; **required before any partner upload** |
 | P-0.13 | Cost bound (A-062): (a) over test jobs including forced preemptions, the VMs Batch actually runs at once never exceed N_vm; (b) with the watchdog paused, every task stops within a minute of the deadline through its own guard; (c) while the heartbeat is stale, the coordinator refuses reservations; (d) a specification using a prohibited resource, an existing disk, or raw Batch JSON, is refused; **resource clean-up (A-068):** every disk of every test VM has `autoDelete` on and is gone within L_watch, including after a cancellation, a preemption and a failed task; a planted orphan disk is found and deleted by the sweep, and a planted snapshot raises the alert; with the sweep's delete permission removed, the alert still fires, so a failed clean-up can't be silent; a task that exceeds its object or request limit stops; a deleted checkpoint leaves no billable version; (e) after a week of test jobs, attributed job costs plus the overhead line match the project's billing export within 10% | Tested property, T1 (e: T2) |
 | P-0.14 | **The archive (A-069).** (a) After export, every file of every finalised job, **open and restricted**, is on the drive with the SHA-256 in its manifest, read back from the disk itself, and **every item in §2d's export table was exported by an account that is allowed to read it** (A-071); (a2) `sa-archive-restricted` reads a permitted partner prefix and the sealed ciphertext, but fails to read the sealed-set key, a partner prefix without archive permission, or to delete or overwrite anything; `sa-archive-open` fails to read any restricted object; (a3) every read by either account appears in the data-use ledger as `archived`, matching Cloud Storage's own access log; (b) unplugging the drive in the middle of a copy leaves no file that looks complete, and the export resumes; (c) a file corrupted on purpose is found by the monthly check and restored from the second copy; (d) a wrong, full or unencrypted drive is refused, by volume ID rather than by name; (e) from the agent account, reading the restricted volume, and changing or deleting anything on either volume, fails; (f) a scan finds no key, token or credential on the drive; (g) cloud clean-up refuses any object that lacks two verified copies; (h) **restore test:** on a clean folder with no access to Google Cloud, a CLEAN_REFERENCE result is restored from the drive, its hashes verify, and its archived image loads and passes T1 | Tested property, T1 (h: T2, repeated every quarter) |
-| P-0.15 | **Deletion on request (A-072),** rehearsed with a synthetic "partner" dataset that has been uploaded, used in a job, checkpointed, fitted, archived to both drives and cited in a claim: (a) the tool finds every copy and every derived object from the manifests alone, and a planted extra copy that is in no manifest is found by the hash scan; (b) after deletion, no listing in any bucket, including hidden versions and soft-deleted objects, shows the data, and neither drive holds it; (c) the monthly archive check and the next export **don't bring it back**; (d) the tombstone holds no data values; (e) every claim that depended on it is marked `EVIDENCE_WITHDRAWN`, and the affected bundle's statuses change as §2d says; (f) with the second drive unplugged, the request stays `DELETION_PENDING` and can't be closed; (g) a request touching an object under a retention policy is refused **at upload time**, i.e. partner data can't enter a bucket with retention | Tested property, T1; **required before any partner upload, and before any Bucket Lock** |
+| P-0.15 | **Deletion on request (A-072),** rehearsed with a synthetic "partner" dataset that has been uploaded, used in a job, checkpointed, fitted, archived to the drive and the cloud copy and cited in a claim: (a) the tool finds every copy and every derived object from the manifests alone, and a planted extra copy that is in no manifest is found by the hash scan; (b) after deletion, no listing in any bucket, including hidden versions and soft-deleted objects, shows the data, neither the drive nor the cloud copy holds it, and its key is gone; (c) the monthly archive check and the next export **don't bring it back**; (d) the tombstone holds no data values; (e) every claim that depended on it is marked `EVIDENCE_WITHDRAWN`, and the affected bundle's statuses change as §2d says; (f) with the drive unplugged, the request stays `DELETION_PENDING` and can't be closed; (g) a request touching an object under a retention policy is refused **at upload time**, i.e. partner data can't enter a bucket with retention | Tested property, T1; **required before any Bucket Lock, and before any partner data leave the project (A-085)** |
 | P-0.16 | **Rights travel with the data (A-079).** In a synthetic chain (dataset → fit → bundle → fleet truth → trained policy → claim) with one `UNRESOLVED` input among cleared ones: every descendant is `UNRESOLVED`; building a customer bundle or a README entry from any of them is refused, naming the dataset; internal jobs still run; changing the record to `CLEARED` clears them with no other edit; a file with no recorded inputs counts as `UNRESOLVED`, never as cleared | Tested property, T1 |
 
 ### 2d. The archive: everything on your external drive (A-069)
@@ -500,9 +497,26 @@ A result is citable only when the manifest is complete (P-4.7).
 > **Data is safe only when two verified copies exist on separate devices, one of them kept somewhere else.** Until then the archive shows it as `ONE_COPY`, never as `SAFE`.
 
 - **Copy 1:** the archive drive, plugged into the Mac.
-- **Copy 2:** a second encrypted drive, normally unplugged and kept elsewhere, updated at least monthly and after every authoritative study (decision #25).
-- **The cloud copy** is a third while it exists. It never counts as one of the two, because it can end with the account.
-- **Illustration:** if a drive has a 2% chance of failing in a year, one drive has about a 6% chance of failing within three years. Two independent drives, with a failed one replaced within 30 days, both fail in the same window with a chance of about 0.02%. That covers hardware failure only, which is why the second copy lives elsewhere.
+- **Copy 2 (A-084): an encrypted copy in Google Cloud Storage,** because this drive is the only one you have. Everything below that says "the second drive" or "both drives" means the drive and this cloud copy.
+- **Illustration:** if a drive has a 2% chance of failing in a year, one drive has about a 6% chance of failing within three years. The cloud copy covers that, and also covers the drive being dropped, lost or stolen, because it is somewhere else.
+
+**How the cloud copy is set up, so it is a real second copy and not just more cloud (A-084):**
+
+| Risk | Protection |
+|---|---|
+| The Free Trial ends, and Google deletes everything 30 days later | **Upgrade to a paid account before the trial ends.** Upgrading doesn't charge anything beyond use, and the budget alerts and kill switch (#22) stay. Until it is upgraded, the copy counts as `ONE_COPY`, and the export deadline (below) applies to it as well |
+| A mistake, an agent or a runaway job deletes it | It lives in **its own project, `strathe-store`**, with no compute, so no job ever runs there. Only `sa-archive-open` and `sa-archive-restricted` can write to it, and they can create objects but not delete or overwrite them. No agent identity has any role there |
+| Accidental deletion by you | Soft delete is on for open data, for 30 days |
+| Google reading partner data | **Restricted data are encrypted on the Mac before upload,** with a key per partner kept in your password manager, never in the cloud. Google stores only ciphertext |
+| A deletion request (§2d) | Destroying that partner's key makes their cloud copy unreadable at once; the ciphertext is then deleted as well. That is why restricted data have no soft delete and no retention lock |
+| A cloud outage, or losing the account | The drive is copy 1. **Both copies would have to fail together** |
+
+- **Storage class:** Archive storage, the cheapest class, for data read only in a restore. At an illustrative $0.0012 per GB-month, today's data (tens of GB) cost a few cents a month. A full restore costs a few dollars in retrieval and download. Prices are refreshed as A-076 says.
+- **Archive storage charges for at least 365 days** for each object, even if it is deleted sooner. That makes early deletion cost a little, but doesn't prevent it.
+- **Region:** a different region from the computing project's, so one regional outage can't take both the working data and the copy.
+- **The Mac keeps a small third copy** of what can't be recomputed and is small: the ledger, manifests, registry and a repository bundle (under 1 GB). The Mac has only about 27 GB free, so it can't hold more.
+- **This drive is probably a hard disk** with no readable health data. The monthly check (below) is therefore what warns of failure. Any read error starts a full copy from the cloud onto a replacement drive.
+- **If you later get a second drive,** it becomes copy 2 and the cloud copy becomes a third. Nothing else changes.
 
 **What the drive looks like today** (checked read-only on 20 Dec 2026). The attached volume `Expansion` is a 2 TB external USB drive with about 1.95 TB free. Four things need fixing in Phase 0:
 
@@ -554,7 +568,7 @@ A result is citable only when the manifest is complete (P-4.7).
 3. **Flush to the disk itself, then read the files back** and compare every SHA-256 with the job's manifest. A copy that was only checked in memory isn't checked.
 4. **Move into place** in one step, mark the files read-only, and add them to `MANIFEST.sha256`.
 5. **Write a receipt** to the cloud (job, volume ID, hashes, time), create-only.
-6. **Repeat for the second copy** when that drive is attached.
+6. **Upload to the cloud copy (A-084):** restricted data encrypted first, then read back and compared by SHA-256.
 
 - It runs whenever the drive is attached. If the drive is unplugged, nothing is lost: jobs keep running, results wait in Cloud Storage as `ARCHIVE_PENDING`, and a reminder appears after 7 days.
 - The drive is a **pull** target. No cloud service or job can write to it, so a cloud mistake can't reach it. Deletions are never copied to it either.
@@ -564,7 +578,7 @@ A result is citable only when the manifest is complete (P-4.7).
 **Keeping it healthy:**
 - **Monthly:** re-read every file and compare it with `MANIFEST.sha256`. A mismatch is repaired from the other copy and recorded, unless a tombstone says the file was deleted on request (A-072).
 - **Every quarter:** the restore test, P-0.14(h). A backup that has never been restored isn't known to work.
-- **Second drive:** attach it at least every three months. Flash storage can slowly lose data when left without power, and an unchecked copy is an assumption.
+- **The cloud copy (A-084):** every month, compare its object list and hashes with the drive's manifest. Every three months, restore a sample of files, including a restricted one, and check them.
 - **Before unplugging:** eject the drive. Local scripts that use the old `~/strathe_*` links need it attached.
 
 **Deleting a partner's data on request (A-072).** A partner's permission must cover the copies. If the partner asks for deletion, everything below happens, and it is the one deliberate exception to "never deleted".
@@ -578,18 +592,18 @@ A result is citable only when the manifest is complete (P-4.7).
 | **C. What was learned from them** | Fitted parameters, uncertainty, summary metrics, the vehicle bundle | As the agreement says: `keep`, or `delete` |
 | **D. The record that it happened** | IDs, file hashes, dates, which claims were affected | Kept, as a tombstone with no data values |
 
-**2. How everything is found.** Every manifest lists its inputs by SHA-256, so derived objects are found by following those links from the dataset forward. A hash scan of every bucket and both drives then looks for copies no manifest mentions.
+**2. How everything is found.** Every manifest lists its inputs by SHA-256, so derived objects are found by following those links from the dataset forward. A hash scan of every bucket, the drive, the cloud copy and the Mac then looks for copies no manifest mentions.
 
 **3. The order of deletion.**
 1. **Record the request:** who asked, when, the scope and the deadline from the agreement (30 days if it names none). You approve it in the console, and `sa-deletion` is enabled for this request only.
 2. **Stop use:** the dataset is marked `WITHDRAWN` in the registry. The coordinator refuses any job that names it, and running jobs that use it are cancelled.
 3. **Write the tombstone first,** so nothing restores the data while the deletion is under way.
 4. **Cloud:** delete the objects in every bucket, then list hidden versions and soft-deleted objects to confirm none remain. Google removes data from its own internal systems on its own schedule, and the confirmation to the partner says so.
-5. **Archive drive, then the second drive.** Each partner's data sit in **their own encrypted volume**. Deleting that volume destroys its key, which removes everything in it at once, snapshots included. Deleting single files isn't enough: solid-state drives and APFS snapshots can keep old blocks.
+5. **Archive drive, then the cloud copy.** On the drive, each partner's data sit in **their own encrypted volume**. Deleting that volume destroys its key, which removes everything in it at once, snapshots included. Deleting single files isn't enough: solid-state drives and APFS snapshots can keep old blocks. In the cloud copy, destroy the partner's key, then delete the ciphertext (A-084).
 6. **Other places:** the Mac, the PC, and any custodian. For sealed data, the custodian also destroys the key.
 7. **Verify** by repeating the scan in step 2, then write to the partner with what was deleted, where, when, and what class C treatment applied.
 
-- **A request isn't closed until both drives are done.** If the second drive is elsewhere, the status is `DELETION_PENDING` with a due date.
+- **A request isn't closed until the drive and the cloud copy are both done.** If the drive isn't available, the status is `DELETION_PENDING` with a due date.
 - **Deleted data must not come back.** The monthly check repairs a missing file from the other copy, and the export copies whatever the cloud holds. Either would silently undo a deletion. So both read the tombstones first and skip anything listed there.
 
 **4. What the ledger keeps.** `data_registry/deletions/<request_id>.yaml`: dataset and object IDs, their SHA-256 hashes, dates, the reason category, the locations cleared, and the claims affected. No values, plots, file names that identify a person, or excerpts. If the agreement forbids keeping even hashes, only the request ID, dates and affected claims stay.
@@ -663,7 +677,7 @@ A result is citable only when the manifest is complete (P-4.7).
 |---|---|---|
 | **G1 Registered** | A record in `data_registry/sources/` with its owner, vehicle, version or commit, size, access route and citation | Not a Strathe dataset |
 | **G2 Rights** | The licence text is saved. It allows commercial use, derived models, cloud storage and archive copies. **Its scope covers the data files (A-081).** Attribution wording is recorded | `BLOCKED_RIGHTS`: ask the owner, or drop it |
-| **G3 Acquired** | Downloaded to the archive drive exactly as published, SHA-256 recorded, second copy made. Handled as untrusted: opened in its own folder, no scripts from it run, no pickled objects loaded | `ACQUIRE_FAILED` |
+| **G3 Acquired** | Downloaded to the archive drive exactly as published, SHA-256 recorded, cloud copy made (A-084). Handled as untrusted: opened in its own folder, no scripts from it run, no pickled objects loaded | `ACQUIRE_FAILED` |
 | **G4 Blind inspection** | `inspect_blind.py` lists channel names, types, message counts, rates, time spans, gaps and units. **It never shows a value, a plot or a statistic of a signal** | Values seen by a person make those sessions *used*, and that is recorded |
 | **G5 Suitable** | The channels meet one of the use classes below | Moves to a lower class, or `UNSUITABLE` |
 | **G6 Split and sealed** | Sessions are assigned to roles by a seed fixed in the preregistration, from metadata alone, and the sealed ones are encrypted **before** conversion | Development use only |
@@ -674,9 +688,9 @@ A result is citable only when the manifest is complete (P-4.7).
 | `licence_scope` | Meaning | G2 |
 |---|---|---|
 | `explicit_data` | The licence or a statement by the owner names the data, or it is a data licence attached to the data record (CC BY, CC0) | Passes, if its terms allow our uses |
-| `declared_on_dataset` | A software licence, declared on the page or repository that holds the data | **Pending** until the owner confirms in writing |
+| `declared_on_dataset` | A software licence, declared on the page or repository that holds the data | **Passes for internal testing (A-085).** Outside use waits until the owner confirms in writing |
 | `code_only` | It covers a repository whose data live elsewhere, or excludes them | Fails |
-| `none` | No licence | Fails |
+| `none` | No licence | Data published openly by their owners and already in use (the reference dataset) may be used for internal testing, by your decision (A-085). Anything new without a licence: fails. Outside use: fails |
 
 - **NTNU today is `declared_on_dataset`.** The Hugging Face page that hosts the recordings lists `bsd-3-clause` as the dataset's licence, and so do its README files. But that repository contains no licence file, and the BSD text on the linked GitHub repository speaks of "software" in "source and binary forms". The intent looks clear. One email settles it: *"Does BSD-3-Clause cover the recorded data files, including commercial use and models derived from them?"*
 - **The same question goes to KTH** (MIT, recordings inside the repository) and to Narwhal's owners (MIT, declared on the dataset page).
@@ -690,7 +704,7 @@ A result is citable only when the manifest is complete (P-4.7).
 | Status | Allowed | Not allowed |
 |---|---|---|
 | `CLEARED` | Everything its licence permits | — |
-| `UNRESOLVED` | Internal engineering: debugging, regression tests, comparing versions | **Any use outside the project:** customer bundles, commercial claims, the README, investor or marketing evidence |
+| `UNRESOLVED` | **Internal engineering and testing of any kind (A-085)**: development, calibration, studies, regression tests, comparing versions, in the cloud too | **Any use outside the project:** customer bundles, commercial claims, the README, investor or marketing evidence |
 | `REFUSED` | Nothing new. Remove as the owner asks (§2d) | Everything else |
 
 - "Allowed" here is the plan's rule for lowering risk, not a legal opinion. Without a licence, even internal use isn't formally granted, which is why the question has a deadline.
@@ -709,10 +723,10 @@ A result is citable only when the manifest is complete (P-4.7).
 | The other vehicles in the "already used" table | No, but each has its own rights record |
 
 **The timeline:**
-1. **Now:** email the authors. Ask for written permission for commercial use, derived models, cloud processing and storage, and archive copies. Suggest a standard licence such as CC BY 4.0, which is easier to grant than a custom letter. **You send it.**
-2. **Meanwhile:** engineering continues, and everything derived is marked `UNRESOLVED`.
-3. **Phase 0 builds two clean baselines, not one:** `CLEAN_REFERENCE` as planned, and `CLEAN_REFERENCE_B` on the KTH Marinarium recordings with the same frozen procedure. It costs one more cloud job, and turns the replacement from a plan into something already running.
-4. **30 days after the email, or at Phase 1's exit gate, whichever is later:** decide.
+1. **Before the first outside use, not now (A-085):** email the authors. Ask for written permission for commercial use, derived models, cloud processing and storage, and archive copies. Suggest a standard licence such as CC BY 4.0, which is easier to grant than a custom letter. **You send it.** For internal testing nothing is needed.
+2. **Meanwhile:** engineering and testing continue as normal. Everything derived is marked `UNRESOLVED`, which only stops it leaving the project.
+3. **Two clean baselines:** `CLEAN_REFERENCE` in Phase 0 as planned, and `CLEAN_REFERENCE_B` on the KTH Marinarium recordings with the same frozen procedure. B costs one more cloud job and turns the replacement into something already running. **It may wait until the first outside use is planned (A-085).**
+4. **30 days after the email:** decide.
 
 | Answer | What happens |
 |---|---|
@@ -723,7 +737,7 @@ A result is citable only when the manifest is complete (P-4.7).
 
 **Replacing the reference:**
 - **Why KTH's recordings:** a BlueROV2 Heavy, motor commands, independent motion capture, and already used, so no fresh data are spent. **Its limit:** three recordings over two days, about 50 minutes, so its fit may be less certain. That is reported, not hidden.
-- **The replacement needs clearance too.** KTH's MIT licence is on the repository that holds the recordings, and its scope isn't confirmed yet (A-081). Its email goes out the same day. If KTH can't confirm either, nothing calibrated on real data leaves the project until the physical track (5f) produces a reference we own.
+- **The replacement needs clearance too.** KTH's MIT licence is on the repository that holds the recordings, and its scope isn't confirmed yet (A-081). Its email goes out with the reference dataset's. If KTH can't confirm either, nothing calibrated on real data leaves the project until the physical track (5f) produces a reference we own.
 - **Why not *Ariel*:** it is worth more unseen, for P-5.6. The physical track (5f) produces data we own outright, and becomes the long-term reference.
 - **What carries over:** claims about the *software and method* are re-run on the new reference and stand if they pass there. **What doesn't:** any number. The old scores aren't quoted next to the new ones as if they measured the same thing.
 - **The procedure doesn't change** to make the new reference look good. Any change is an amendment that gives the reason.
@@ -738,9 +752,9 @@ A result is citable only when the manifest is complete (P-4.7).
 | `ooi_remus` | OOI REMUS (#13) | Reuse with credit | Fitted and scored | No |
 | `dfki_tether` | DFKI (#22) | CC BY 4.0 | Pilot and tether studies | No |
 | `solaqua` | SOLAQUA | CC BY-SA 4.0: check what share-alike asks of anything we distribute | Sensor-noise and session studies | No |
-| `partner_a_flights` | **Partner flight logs,** BlueROV2 Heavy class, raw telemetry | **`UNRESOLVED`: no written permission** | Every campaign has been assigned a role and ingested; the test campaigns were scored once, on 17 Dec 2026 | **No** |
-| `partner_a_pool` | **Partner pool recordings,** same partner | **`UNRESOLVED`** | Fitted and scored; the final test is spent | **No** |
-| `partner_b_survey` | A second partner's survey vehicle | **`UNRESOLVED`** until its terms are on file | Lab studies | No |
+| `partner_a_flights` | **Partner flight logs,** BlueROV2 Heavy class, raw telemetry | **Internal testing permitted, by your decision of 22 Dec 2026 (A-085).** Outside use: `UNRESOLVED` | Every campaign has been assigned a role and ingested; the test campaigns were scored once, on 17 Dec 2026 | **No** |
+| `partner_a_pool` | **Partner pool recordings,** same partner | **Internal testing permitted (A-085).** Outside use: `UNRESOLVED` | Fitted and scored; the final test is spent | **No** |
+| `partner_b_survey` | A second partner's survey vehicle | **Internal testing permitted (A-085).** Outside use: `UNRESOLVED` | Lab studies | No |
 | `public_other` | Every other public log on the drive | One record per dataset, from a walk of the folder | To list | Only if its history is empty |
 
 - **Partner records are kept in two parts.** Git holds the ID, rights status and use history. The partner's name, session list, file names, counts and hashes are in the **private record** on the restricted volume, and Git holds only that record's SHA-256. The repository has been public before and may be again.
@@ -805,7 +819,7 @@ A result is citable only when the manifest is complete (P-4.7).
 - Phase 7's script checks the wording (P-7.1).
 
 **What this can't be allowed to do: delay the first vehicle.**
-- **Now:** only the rights emails and the registry records, those for data already held first (A-082).
+- **Now:** only the registry records, those for data already held first (A-082). Rights emails wait until the first outside use (A-085).
 - **Wave 1** starts when Phase 1's exit gate passes, because the splitter is what keeps the data clean. **Wave 2** starts after the reference vehicle's Phase 2 fit is done; **wave 3** when Phase 6 or a sensor question needs it.
 - **At most two sources are in progress at once,** and a source gets two working days of conversion effort before a decision to continue or park it.
 - **New log formats or vehicle types** (such as *Sentry*'s moving wings) are features, so they stay behind the feature freeze (§2 rule 1). The data are kept, and the gap is recorded.
@@ -893,9 +907,9 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-083; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-085; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
-- **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission.
+- **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
 - **The data-use ledger**, for every recording: automated fits and scores, **human inspection** (plots, summaries, notebooks), and model-selection, bound and threshold decisions. Only an empty history is confirmatory-eligible; uncertain history counts as *used*.
 - `jobs/`, the merge gate, the resource-gate template.
@@ -905,7 +919,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
   - **The pinned toolchain:** `toolchain.lock`, and the lint that refuses unpinned images.
   - **The credential boundary:** the `strathe-agent` macOS user (or the no-human-credentials rule), the agent identity, and the approval-required studies trigger.
   - **Storage:** Artifact Registry, the buckets with their settings, and the BigQuery billing export.
-  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a second copy of what is on the external drive today. Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test.
+  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a cloud copy of what is on the external drive today (A-084). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test.
   - **Identity:** the service accounts and IAM bindings in the §2c table.
   - **Build:** a Cloud Build GitHub trigger reporting `strathe-t1`.
   - **Repo files:** `Dockerfile`, `cloudbuild.yaml`, `jobs/schema/`, `scripts/cloud_batch_runner.py`.
@@ -922,9 +936,9 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
 
 | # | Track | Step | Done when | Waits for |
 |---|---|---|---|---|
-| 1 | Data | Second copy of today's drive | Every file in `MANIFEST.sha256` verifies on both drives | Your second drive (#25) |
-| 2 | Data | Encrypted open and restricted volumes on both drives, ownership on | The agent account can't read the restricted volume | 1 |
-| 3 | Data | Registry records, rights and use history for **everything already held** (A-082), then the external list; vehicle records; rights emails sent: the Ocean Systems Lab first, then KTH, NTNU and the partners | Every dataset has a rights status and scope, none is blank, and everything resting on the reference dataset is listed (A-079) | — |
+| 1 | Data | **Cloud copy of today's drive (A-084):** the `strathe-store` project and archive bucket; a paid account; per-partner keys; upload, read back, verify | Every file in `MANIFEST.sha256` verifies in the cloud copy, and a sample restores | A Google Cloud account (#17) |
+| 2 | Data | Encrypted open and restricted volumes on the drive, ownership on | The agent account can't read the restricted volume, and every file still verifies | 1 |
+| 3 | Data | Registry records, rights and use history for **everything already held** (A-082), then the external list; vehicle records | Every dataset has a rights status and scope, none is blank, and everything resting on the reference dataset is listed (A-079) | — |
 | 4 | Repo | Commit this plan, `LEDGER.md`, `PLAN_AMENDMENTS.md` and Appendix A's script | P-0.1 and P-0.2 pass | — |
 | 5 | Repo | `pyproject.toml`, `uv.lock`, `Dockerfile`, `toolchain.lock` | The image builds from a clean checkout | 4 |
 | 6 | Cloud | The two projects, budgets, quotas, buckets and registry | Settings match §2c, checked by script | #17, #22 |
@@ -937,7 +951,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
 | 12 | Security | Per-job runner accounts and tokens | P-0.7 and P-0.12 pass | 10 |
 | 13 | Data | Archive export and restore test | P-0.14 passes | 2, 10 |
 | 14 | Data | Deletion rehearsal with a synthetic partner | P-0.15 passes | 12, 13 |
-| 15 | Science | `CLEAN_REFERENCE` and `CLEAN_REFERENCE_B` (KTH, A-079) as cloud jobs; all three baselines hashed and archived | Both re-run from their manifests, and are on both drives | 8, 11 to 13 |
+| 15 | Science | `CLEAN_REFERENCE` as a cloud job, and `CLEAN_REFERENCE_B` (KTH, A-079) before the first outside use (A-085); the baselines hashed and archived | Both re-run from their manifests, and are on the drive and in the cloud copy | 8, 11 to 13 |
 
 **If time gets short, the order protects the science:** steps 1, 3, 4, 5 and 7 unblock Phase 1. Steps 9 to 14 must be done before the first T2 study or partner upload, not before the first bug fix.
 
@@ -1672,7 +1686,7 @@ Only recordings with an empty data-use history count. Sources, in order: the phy
 
 Alternatively the partner runs the frozen evaluation. Data seen early is reclassified as used.
 
-**Data rights:** written permission covering processing, storage, **the number and location of archive copies, what happens to fitted models if the data are withdrawn (class C, §2d), the deletion deadline,** **cloud processing and storage in the declared Google Cloud region**, derived models, publication and retention. The partner flight logs and pool recordings (A-082) stay excluded, and stay off the cloud, until it exists **and P-0.12 and P-0.15 have passed** (A-060, A-072).
+**Data rights:** written permission covering processing, storage, **the number and location of archive copies, what happens to fitted models if the data are withdrawn (class C, §2d), the deletion deadline,** **cloud processing and storage in the declared Google Cloud region**, derived models, publication and retention. For **confirmatory evidence that leaves the project**, the partner flight logs and pool recordings (A-082) need this written permission, and P-0.12 and P-0.15 to have passed (A-060, A-072). For internal testing they are already permitted (A-085).
 
 ### 5b. Preregistration
 Committed before the refit:
@@ -2146,7 +2160,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-060: Phase 0, and before any partner data are uploaded;
   - A-061 / A-062: Phase 0, before the first authoritative cloud job;
   - A-058 / A-059 / A-063: Phase 2, before 2c is coded and before P-2.12 is sized;
-  - A-069: **the second copy of today's drive now**; the rest in Phase 0, before the first authoritative cloud job;
+  - A-069: **the cloud copy of today's drive first** (A-084); the rest in Phase 0, before the first authoritative cloud job;
   - A-067: Phase 0, before two jobs may run at once and before any partner data are uploaded;
   - A-068: Phase 0, before the first authoritative cloud job;
   - A-070: when P-0.14 passes;
@@ -2156,11 +2170,13 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-076: Phase 0, with the coordinator;
   - A-077: registry and rights emails now; wave 1 after Phase 1's exit gate; P-5.6 after Phase 5;
   - A-078: now;
-  - A-079: the email and the `UNRESOLVED` marking **now**; the second baseline with `CLEAN_REFERENCE`; the decision 30 days after the email or at Phase 1's exit gate, whichever is later;
+  - A-079: the `UNRESOLVED` marking **now**; the email, the second baseline and the decision before the first outside use (A-085);
   - A-080: the vehicle records now; the list of vehicles when P-5.6 is preregistered;
   - A-081: before any source passes G2;
   - A-082: now, before the external records;
-  - A-083: now, for every outside statement; the script in Phase 7.
+  - A-083: now, for every outside statement; the script in Phase 7;
+  - A-084: now, as Phase 0's first step;
+  - A-085: now.
 
 **What may start when (A-070):**
 
@@ -2170,8 +2186,8 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
 | Ledger, repository fixes, deterministic builds, data identity and splits | Start now |
 | Calibration correctness through T1 | Start as soon as `strathe-t1` reports; doesn't wait for the coordinator |
 | Cloud coordinator and reservations | In use after P-0.11 |
-| Partner data in the cloud | After P-0.12, P-0.15 and written rights |
-| Engineering on the reference dataset | Continues, marked `UNRESOLVED` |
+| Partner data in the cloud, for testing | After P-0.12, encrypted (A-084, A-085) |
+| Engineering and testing on the reference and partner data | Continue, marked `UNRESOLVED` (A-085) |
 | Commercial claims or customer bundles resting on the reference dataset | **Blocked** until it is `CLEARED`, or replaced (A-079) |
 | External data: registry and rights emails | Start now |
 | External data: downloads and conversion | After Phase 1's exit gate and the second copy, two sources at a time |
@@ -2254,16 +2270,27 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 | 22 | Billing kill switch | **During the Free Trial:** optional, because the trial stops when its credit runs out (check the current terms), though that is blunt. **On a paid account:** adopt it, with the `strathe-store` project, unless you can commit to answering the watchdog alert within T_response. Without either, a double failure of the in-task guard and the watchdog could cost about $545 over Batch's 14-day limit at a 32-vCPU quota | Phase 0; again before a paid account |
 | 23 | Keeping agents away from your credentials | A separate `strathe-agent` macOS user (recommended, and now also what keeps agents out of the archive drive, §2d); otherwise no human `gcloud` login on the development Mac at all, which leaves the archive export without a safe place to run | **Phase 0** |
 | 24 | Discrepancy-test design | **Within-fold tests merged by 2·mean** (the default: keeps every session for fitting); a separate diagnostic role D if the partner data give enough sessions that P stays adequate without them | Phase 2 preregistration |
-| 25 | The second copy of the archive | **A second external drive of at least 2 TB, encrypted and kept somewhere else** (recommended). Cloud storage could hold the second copy of open data only, since partner recordings may not go there yet. Also: agree to encrypt the current drive after the second copy is verified | **Now**, before the rest of Phase 0 |
-| 26 | The licence of the reference dataset (A-079) | **You email the Ocean Systems Lab now,** asking for CC BY 4.0 or written permission (commercial use, derived models, cloud and archive copies). Nothing resting on it leaves the project until then. With no reply after 30 days, the KTH reference takes over outside the project, once its own licence scope is confirmed (#29) | **Now** |
+| 25 | The second copy of the archive | **Decided 22 Dec 2026: one drive only.** The second copy is an encrypted cloud copy in its own project (A-084), and the account must be upgraded to paid before the trial ends. Encrypt the current drive after the cloud copy is verified | **Now**, before the rest of Phase 0 |
+| 26 | The licence of the reference dataset (A-079) | **Decided 22 Dec 2026 (A-085): not needed while it is used for testing.** Before anything resting on it leaves the project (a customer, an investor, a paper, or a public repository), you email the Ocean Systems Lab asking for CC BY 4.0 or written permission. With no reply after 30 days, the KTH reference takes over outside the project, once its own licence scope is confirmed (#29) | Before the first outside use |
 | 27 | New OOI REMUS downloads | You said no new OOI downloads on 12 Nov, and this list suggests expanding them. Recommendation: **register them, but don't download yet**. Fin-steered vehicles come after the first BlueROV2 Heavy model | Before wave 2 |
 | 28 | What partners agree about fitted models if they withdraw their data (class C) | Ask for `keep` for fitted parameters and summary metrics, and accept `delete` for everything else | Before the next partner agreement |
-| 29 | Confirming licence scope with NTNU, KTH and Narwhal (A-081) | One short email each, now. NTNU's matters most: *Ariel* is a BlueROV2 Heavy with thruster commands and motion capture | Before wave 1 |
-| 30 | Written terms for the data partners already sent (A-082) | Ask both partners, using 5a's list. Until then their recordings are for internal development only | Before anything resting on them is shown outside |
+| 29 | Confirming licence scope with NTNU, KTH and Narwhal (A-081) | One short email each. **Not needed for testing (A-085).** NTNU's matters most: *Ariel* is a BlueROV2 Heavy with thruster commands and motion capture | Before the first outside use |
+| 30 | Written terms for the data partners already sent (A-082) | **Decided 22 Dec 2026: you may use both partners' data for testing (A-085).** If there is an email or message where they agreed, save it in the private record. Written terms covering outside use come before anything resting on their data is shown outside | Before the first outside use |
 
 ---
 
 ## 15. Changes by version
+
+### v8.4 → v8.5 (your decisions of 22 Dec 2026): amendments A-084 and A-085
+| Amendment | Your decision | Change | Where |
+|---|---|---|---|
+| A-084 | "This is the only drive I have, so make that work" | The second copy is an encrypted copy in Google Cloud Storage, in a separate project no job can touch, with per-partner keys kept off the cloud; a small third copy on the Mac; the account upgraded to paid before the trial ends | §2c, §2d, P-0.15, Phase 0, §14 #25 |
+| A-085 | "It is not commercial use, it is just testing", and you may use both partners' data | Internal testing on the reference and partner data goes ahead now, in the cloud too. Emails and written terms move to before the first outside use. Results still can't leave the project until then | §2c, §2e, 5a, §11, §14 #26, #29, #30 |
+
+**What these don't change:**
+- **What counts as outside use:** a customer, an investor, a paper, marketing, or the repository being public. Strathe's eventual purpose is commercial, so the block on outside use stays exactly as A-079 says.
+- **Licences that forbid commercial use** (CC BY-NC, such as Bremen and SeaClear) stay excluded. A company testing its own product is likely to count as commercial use under them, so they need the owner's permission even for testing.
+- **The checks on rights** stay automatic (P-0.16): nothing has to be remembered by hand.
 
 ### v8.3 → v8.4 (fourteenth review, freeze edition): amendments A-079 to A-083
 | Amendment | Review item | Change | Where |
@@ -2526,7 +2553,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-083 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-085 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2534,7 +2561,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, and v8.4 adds A-079 to A-083), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3 and v8.4. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, and v8.5 adds A-084 and A-085), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4 and v8.5. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
