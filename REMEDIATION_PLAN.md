@@ -1,21 +1,17 @@
-# Strathe remediation plan (v9.0): implementation specification
+# Strathe remediation plan (v8.5): implementation specification
 
-**Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews of v8.6 (one technical, one challenging its assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v9.0 is a new major version because A-086 and A-087 changed where authoritative results come from (§16). It adds the fixes from two independent reviews of v8.6, as amendments **A-088 to A-093**. You chose fixes only: no part of the plan was cut, and none of your decisions changed.
-- **One authority, consistently (A-088):** every rule now names the same official runners (the PC, and the cloud during the trial), and Phase 0's exit gate is split into a PC part and a cloud part, so Phase 0 can finish.
-- **Partner data on the PC (A-089):** never in the cloud; decrypted only in memory during a job; agents can't submit jobs that read them.
-- **Tests a correct method passes (A-090):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
-- **Starting cleanly (A-091):** the code-checking rule starts by listing existing code, HoloOcean stays outside official runs, and the cloud trial's real limits are stated.
-- **The archive and the PC (A-092):** honest safety labels, a log of every job attempt, Windows Update held while jobs run, a way to merge when the PC is down, and an off-site recovery kit for your password manager.
-- **What to expect (A-093):** Phase 5 needs at least 29 new sessions that don't exist yet, and the first vehicle's fit will most likely be rated `FIT_CONDITIONAL`. The plan now says so.
+**Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), your list of 25 external data sources, and checks against `main` at `5cfce2d`
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. v8.5 adds your two decisions from the same day, as amendments **A-084 and A-085** (§16):
+- **One drive (A-084):** you have only the one external drive. The second copy is therefore an encrypted copy in Google Cloud Storage, in its own locked-down project. That needs a paid Google Cloud account, at well under $1 a month for today's data.
+- **Using data for testing (A-085):** Strathe uses its data for internal testing, not commercially. Data you are allowed to use, including both partners' data by your decision, are used for testing now, with no emails required first. The emails and written terms are needed only before something leaves the project.
 
-v8.6 added A-086 and A-087 (the PC as an official runner; the $300 trial only). v8.5 added A-084 and A-085. v8.4 added A-079 to A-083 (rights travel with the data, vehicles counted once, licence scope, data already held, wording of generality). v8.3 added A-071 to A-078 (archive permissions, deletion, simultaneous bounds, external data, the Phase 0 work list), v8.2 added A-064 to A-070, v8.1 added A-058 to A-063, v8 added A-051 to A-057, v7.2 added A-045 to A-050, v7.1 added A-038 to A-044 (Google Cloud as the authoritative platform), v7 added A-030 to A-037, v6.1 added A-015 to A-029, and v6 was v5 plus A-001 to A-014. The architecture, phase order and Vehicle Model Bundle are unchanged since v5. **Phase 0 is approved to start; partner data stay off the cloud until P-0.12's access tests pass, and Phase 2's statistical acceptance criteria freeze only with A-064 to A-066 and A-073 to A-075.** Each later phase freezes with these amendments before its components are built. From here the plan changes only by numbered amendments. No code has been changed.
+v8.4 added A-079 to A-083 (rights travel with the data, vehicles counted once, licence scope, data already held, wording of generality). v8.3 added A-071 to A-078 (archive permissions, deletion, simultaneous bounds, external data, the Phase 0 work list), v8.2 added A-064 to A-070, v8.1 added A-058 to A-063, v8 added A-051 to A-057, v7.2 added A-045 to A-050, v7.1 added A-038 to A-044 (Google Cloud as the authoritative platform), v7 added A-030 to A-037, v6.1 added A-015 to A-029, and v6 was v5 plus A-001 to A-014. The architecture, phase order and Vehicle Model Bundle are unchanged since v5. **Phase 0 is approved to start; partner data stay off the cloud until P-0.12's access tests pass, and Phase 2's statistical acceptance criteria freeze only with A-064 to A-066 and A-073 to A-075.** Each later phase freezes with these amendments before its components are built. From here the plan changes only by numbered amendments. No code has been changed.
 
 **The objective.** Every engineering claim Strathe makes is **traceable, falsifiable, reproducible and bounded by evidence**. "Mathematically irrefutable" is not the standard; no complex physical simulator can meet it.
 
 **The centre of the architecture is the Vehicle Model Bundle (§3).** Every calibration, simulator backend and fleet experiment consumes and produces versioned bundles with explicit provenance, compatibility and evidence.
 
-**Where the work happens (§2c).** Code is written locally. Every authoritative test, calibration, study and simulation runs on an **official runner**: **your PC** (A-086), or **Google Cloud** while the $300 trial lasts (A-087). Always from a clean, pushed commit, in an immutable container identified by digest. **Wherever this plan says an authoritative result comes from Google Cloud, Cloud Build or Cloud Batch, the PC runner may produce it instead; after the trial ends, only the PC does.**
+**Where the work happens (§2c).** Code is written locally. Every authoritative test, calibration, study and simulation runs in **Google Cloud**: Cloud Build for T1 and Cloud Batch for T2/T3, from a clean, pushed commit, in an immutable container identified by digest.
 
 **Document manifest.** This document has §0–§3 (including §2c, the execution platform, §2d, the archive, and §2e, external data), Phases 0–7, §10–§16 and Appendix A. Phase 0 commits it with its SHA-256 recorded in the ledger, and a check (P-0.1) fails if any manifest heading, the notation block (§0), the §2c execution-platform section, the §2d archive section, the §2e external-data section, or the IC-1 to IC-10 table (6A), is missing. Appendix A is also committed as its own script, so the numbers survive copy-paste.
 
@@ -47,12 +43,7 @@ A closed-form solution is code-independent but shares the model equations. It ch
   - **Non-numeric values,** including booleans and strings, raise `TypeError`. Python ints and floats and NumPy integer and float scalars are accepted.
   - **Ties** follow the order statistic: `nearest_rank([1, 1, 3, 4], 0.50) == 1`.
   - **It returns an element of the input**, never an interpolated value.
-- **One owner of the convention:** a lint rule (ruff `banned-api`) in T1 forbids `numpy.quantile`, `numpy.percentile`, `numpy.median`, `numpy.nanquantile`, `numpy.nanpercentile`, `numpy.nanmedian`, `statistics.median`, `statistics.quantiles` and pandas `.quantile()` / `.median()` in Strathe's statistical code. The only exemption is `nearest_rank`'s own test, where they serve as reference values.
-- **Starting the rule (A-091):**
-  - **"Statistical code" is listed by path** in `stats_scope.txt`: the modules that compute reported statistics.
-  - **It starts in baseline mode.** The code already has 147 such calls in about 45 files. They are listed in a baseline file, and only **new** calls fail.
-  - **The existing calls are replaced after `CLEAN_REFERENCE`,** under rule 2's sign-off. Replacing them changes results: an even-length median becomes the lower middle value.
-  - **Ruff can't see pandas method calls** such as `.quantile()`, because it matches qualified names. A small syntax-tree check covers them.
+- **One owner of the convention:** a lint rule (ruff `banned-api`) in Cloud Build T1 forbids `numpy.quantile`, `numpy.percentile`, `numpy.median`, `numpy.nanquantile`, `numpy.nanpercentile`, `numpy.nanmedian`, `statistics.median`, `statistics.quantiles` and pandas `.quantile()` / `.median()` in Strathe's statistical code. The only exemption is `nearest_rank`'s own test, where they serve as reference values.
 
 **The proof ledger:** `proofs/LEDGER.md`. Each claim has an ID and these fields: claim, kind, independence (code and derivation), assumptions and scope, artifact, re-check test, date last passed, verification tier (§2a). Every computed number in this plan has its script in the ledger (Appendix A is the first). README claims cite only passing entries.
 
@@ -67,7 +58,7 @@ A closed-form solution is code-independent but shares the model equations. It ch
 | F-03 restart selection | **Confirmed; the contract is the bug.** `_best_restart` (`optimizer.py:570`) deliberately picks the lowest cost (#79, from ALPHA RISE); `calibrate()` (`:782`) promises "best CONVERGED"; stability uses a different population | |
 | F-04 fleet truth non-converged, 14/22 at bounds | **Confirmed** | |
 | F-05 stale physics docstring | **Confirmed**: `dynamics_model.py:25–27`; 50 vs 22 parameters | It also calls a rotation a "mirror image" |
-| F-06 RL uses the simple link | **Confirmed**: the `comm_channel` import at `fleet_env.py:58` | Closed only by P-6.15 (6B) |
+| F-06 RL uses the simple link | **Confirmed**: `fleet_env.py:71` | Closed only by P-6.15 (6B) |
 | F-09 three policy seeds | **Confirmed** | |
 | F-10 CI coverage | **Confirmed**: Windows only, hand-picked list | Actions runs (green 18 Dec); branch protection isn't enforced on the private free plan |
 | F-11 no packaging | **Confirmed** | |
@@ -89,12 +80,12 @@ Line references were verified on 19 Dec 2026. Each phase re-verifies them at imp
 4. **Small PRs, one component and one workstream each** (§10).
 5. **Job definitions live in the repo:** `jobs/*.yaml`, validated against `jobs/schema/`. Each covers the command, arguments, container image, machine, data, seeds, limits, cost and outputs (the full field list is in §2c). `scripts/cloud_batch_runner.py` submits them to Google Cloud and writes the manifest. `~/strathe_heavy` schedules only *local, exploratory* runs on the Mac and PC.
 6. **Merge gate, described honestly:**
-   - *Enforced (not adopted; decision #9):* server-side rules would make unapproved merges impossible (GitHub Pro, for a personally owned private repo). Today branch protection isn't enforced on the private repository.
-   - *Procedural:* every merge goes through a repo script that checks **a passing T1 report from an official runner on the exact head SHA** (the PC's; Cloud Build's `strathe-t1` during the trial; A-088), then runs `gh pr merge --match-head-commit`. Acceptable for one contributor and never called enforced. It becomes insufficient with a second contributor.
+   - *Enforced:* server-side rules make unapproved merges impossible (GitHub Pro, for a personally owned private repo).
+   - *Procedural:* every merge goes through a repo script that checks the **Cloud Build T1 check (`strathe-t1`) on the exact head SHA**, then runs `gh pr merge --match-head-commit`. Acceptable for one contributor and never called enforced. It becomes insufficient with a second contributor.
    - *With GitHub Pro,* `strathe-t1` becomes a required status check on `main`.
 7. **Resource gates:** before any large job (the coverage study, the fleet pilot, the benchmark), a small batch measures runtime, memory and failure rate. The full run is sized from those measurements, and a job that would exceed its budget is **reduced before it starts** (declared family or strata), never cut short after results appear.
 8. **Rollback policy** (§12) applies everywhere.
-9. **Authoritative results come only from an official runner** (§2c, A-086, A-088): **the PC**, or **Google Cloud** while the trial lasts. Each run uses a **clean, committed and pushed** revision, in an image identified by digest, with a complete manifest and an attempt record. The Mac is a development machine. Its runs are never cited in the ledger, except as the weaker "different machine" check in P-4.2.
+9. **Authoritative results come only from Google Cloud** (§2c): a Cloud Build or Cloud Batch run of a **clean, committed and pushed** revision, in an image identified by digest, with a complete manifest. Local runs on the Mac or PC are development aids and are never cited in the ledger.
 
 ### 2a. Three verification tiers
 | Tier | What gets verified | When |
@@ -105,7 +96,7 @@ Line references were verified on 19 Dec 2026. Each phase re-verifies them at imp
 
 **Where each tier runs (A-043):**
 - **T1:** in Cloud Build, inside the built image, on every pushed PR head.
-- **T2 and T3:** on an official runner (the PC; Cloud Batch during the trial), through the runner, behind resource gates.
+- **T2 and T3:** in Cloud Batch, through the runner, behind resource gates.
 
 A tier counts as passed only on its authoritative platform (§2c).
 
@@ -132,16 +123,15 @@ A tier counts as passed only on its authoritative platform (§2c).
 
 | Place | Role | Authoritative? |
 |---|---|---|
-| Local Mac | Code is written here, by you and AI coding agents. Quick unit tests and exploratory runs are optional | **Never.** Nothing run on the Mac is cited in the ledger, except as the "different machine" in P-4.2 |
-| **Your PC, as the official runner (A-086)** | Runs T1 on every PR head, and T2/T3 jobs from a queue, inside the pinned image | **Yes, for T1 and T2/T3**, under the rules below |
+| Local Mac (and PC) | Code is written here, by you and AI coding agents. Quick unit tests and exploratory runs are optional | **Never.** Nothing local is cited in the ledger |
 | GitHub (private repo) | The source of truth. Every authoritative run names an exact commit SHA that exists on the remote | — |
-| **Cloud Build** (during the trial only, A-087) | Builds the image once for the P-0.8 comparison, and may run T1 | **Yes, for T1, during the trial.** Otherwise the PC's T1 report is the authority (A-088) |
-| **Cloud Batch** (during the trial only, A-087) | Runs T2/T3 jobs on open data: the P-4.2 cross-hardware run, and large studies the PC can't finish in time | **Yes, for T2/T3, during the trial** |
+| **Cloud Build** | Builds the immutable Docker image, runs T1 (fast tests, static checks, lint, packaging, integrity, regression), and reports `strathe-t1` on the PR head | **Yes, for T1** |
+| **Cloud Batch** | Runs T2/T3: CLEAN_REFERENCE, calibrations, coverage and Monte Carlo studies, golden suites on heavy backends, fleet pilots and benchmarks | **Yes, for T2/T3** |
 | Artifact Registry | Stores the images. Runs reference images **by digest** (`…@sha256:…`), never by tag | — |
 | Cloud Storage | Datasets, results, checkpoints and exported logs, in separate buckets (below) | — |
-| Secret Manager | **Not used (A-089):** the sealed set is unsealed on the PC, never in the cloud (5a) | — |
+| Secret Manager | Holds the sealed-set key only during the logged unseal window (5a) | — |
 | **`strathe-coordinator`** (Cloud Run) with Firestore | **The only principal that can create Batch jobs.** Re-checks each job server-side, reserves its worst-case cost and a job slot in one transaction, then submits (A-055) | — |
-| **Archive drive** (external, plugged into the Mac) and its second copy, **on the PC (A-087)** | A verified copy of **everything**: raw data, results, logs, images, the repository and the ledger (§2d, A-069) | A verified copy of an authoritative result, identified by the same SHA-256. Nothing is computed on it |
+| **Archive drive** (external, plugged into the Mac) and its second copy, **in Google Cloud Storage (A-084)** | A verified copy of **everything**: raw data, results, logs, images, the repository and the ledger (§2d, A-069) | A verified copy of an authoritative result, identified by the same SHA-256. Nothing is computed on it |
 | Proof ledger | Each entry cites the result's manifest URI and its SHA-256 | — |
 
 ```
@@ -155,62 +145,8 @@ local edit ──► git commit ──► git push ──► GitHub (exact SHA)
                                               ▼
                        Cloud Storage: results/<job_id>/ (write-once) + manifest.json ──► LEDGER.md
                                               ▼
-                       Archive drive (verified by SHA-256) ──► second copy on the PC, partner data encrypted (A-087)
+                       Archive drive (verified by SHA-256) ──► second copy: encrypted, in the strathe-store archive bucket (A-084)
 ```
-
-**The PC as an official runner (A-086).** The PC (Intel i9-9900K, 8 cores and 16 threads, 32 GB, Windows with WSL2 and Docker) already ran Strathe's large fits beside the Mac in November. It becomes an official runner on these conditions, which are what made cloud results trustworthy, not the cloud itself:
-
-| Condition | How the PC meets it |
-|---|---|
-| Exact code | The runner refuses a dirty tree, or a commit that isn't on GitHub (P-0.3) |
-| Exact environment | Jobs run in the pinned image **by digest**, in Docker on WSL2 (Linux, x86-64, the same as the cloud). Python installs outside the image are never used for official runs |
-| A complete record | The same `manifest.json` as a cloud job, plus a **machine fingerprint**: CPU model and microcode, Windows and WSL kernel versions, Docker version, BLAS and thread settings |
-| Results can't be changed afterwards | Results go to a write-once folder named by job ID. At the next export (whenever the drive is attached, and at least weekly), they are copied to the drive and verified by SHA-256; until then the job is `ARCHIVE_PENDING`. The drive copy and the ledger hash are the reference, so a later change on the PC is detected, never trusted |
-| One owner per job, and every attempt recorded | The existing claim-by-folder queue: a job belongs to exactly one machine. A restart deletes an unfinished fit's folder, so **an attempt record (job ID, commit, start time) is pushed to GitHub when each job starts** (A-092). A re-run is then always visible, and selective re-running can't hide |
-| Survives power cuts, sleep and updates | Checkpoints as in P-4.4. While a job runs, the PC doesn't sleep, and **Windows Update is paused, with active hours set around runs** (decision #31, A-092). In November, an update restart killed every running fit |
-
-- **What the PC can't do alone:** show that a result doesn't depend on its hardware. P-4.2 needs a second machine type, which is why the trial and the Mac matter.
-- **Agents and the PC.** An agent submits jobs through **its own SSH key, limited by the PC to the job queue** (a forced command). It can't edit results, the runner or the image. Your own key stays unrestricted. As with the cloud, the protection that matters is that every official result is checked against its manifest and the drive copy, not trust in whoever started it.
-- **Partner and sealed data on the PC (A-089).** The PC is the only place they are processed, so it gets the access rules the cloud had:
-  - **Two folders by tier.** Open data are stored as they are. Restricted data are stored only as ciphertext.
-  - **Mounts come from an allowlist.** The queue, not the job, decides which folders a container sees. **A job submitted with the agent's key can mount only open data and its own output folder.** Jobs on partner or sealed data are submitted only with your key.
-  - **Decrypted only in memory.** A restricted job decrypts its inputs into a memory-backed folder inside its container, which disappears when the job ends. Nothing is written to disk in plaintext.
-  - **Restricted outputs** go to a restricted results folder that only your Windows account can read. They are mirrored to the drive's restricted volume.
-- **How much it can do.** At an illustrative 1 second per small fit, P-2.14(a)'s 2.4 million fits are about 670 CPU-hours: roughly 3.5 days on the PC's 8 cores, at no cost. Each job's planned wall-clock time is checked before it starts, as W is in the cloud.
-- **If the PC is down (A-092):** after 24 hours unreachable, a T1 run on the Mac may stand in **for merging only**, recorded as `t1_runner: mac`. It never makes a T2 result official.
-- **T1 on every pull request:** the PC runs the T1 suite in the image on the exact head and writes a report named by commit SHA. The merge script (decision #9) refuses a PR without a passing report for its head. This is how merges already worked when GitHub Actions was blocked.
-
-**The $300 trial is the whole cloud budget (A-087).** You will use only the one-time $300 Free Trial: no paid account, no second trial.
-- **Nothing can be charged.** The trial stops itself when the credit or the 90 days run out. Money controls then protect against **wasting the credit**, not against a bill.
-- **When the trial ends, Google deletes everything 30 days later.** Everything is exported before that (§2d's deadline), and no copy may live only in the cloud.
-- **Start the trial late, on purpose.** The 90 days begin at sign-up, so Phase 0 is done on the PC first. You sign up when the cloud-only work is ready to run: the large Phase 2 studies (P-2.12, P-2.14), sized by pilots on the PC, and the cross-hardware checks (P-4.1 and P-4.2).
-- **What the $300 is for, in order:**
-  1. The P-4.2 check: `CLEAN_REFERENCE` on a different machine type than the PC (an AMD series).
-  2. The large studies that would take the PC more than about two weeks.
-  3. A Cloud Build run of the image, whose digest must equal the PC's build (P-0.8).
-- **The trial's real limits (A-091):**
-  - **Quota increases and GPUs aren't available** on the trial. The default regional CPU quota is the ceiling, and Google doesn't publish it, so the 32-vCPU figures elsewhere are illustrations; the first cloud job measures the real quota.
-  - **$300 is about 7,500 vCPU-hours** at an illustrative $0.04: roughly 20 days of the PC's 16 threads. It adds capacity, but it isn't a scale-out.
-  - **P-2.12 is sized from a pilot on the PC, before sign-up.** If its measured cost per calibration means two weeks of the PC plus the credit can't cover the planned size, the plan's smaller sizes (1,500, then 1,000) apply, and the consequence is stated.
-  - **The $25 approval threshold** is enforced by `cloud_batch_runner.py`: a job above it waits for you to confirm from your own account. The agent account can't run it.
-  - **P-0.8 across machines** needs the PC to build with the same pinned BuildKit builder image as Cloud Build (a `docker-container` builder), or the digests can't match.
-- **HoloOcean isn't in the image** (A-091). It isn't on PyPI, its licence is a EULA, and it needs a GPU. Its golden subset runs on the Mac or PC outside the image, as development evidence, never as part of an official golden-suite pass.
-- **Partner and sealed data never go to the cloud.** Jobs on them run on the PC. That removes the main reason for per-job runner accounts and partner-data access tests in the cloud.
-
-**What the cloud foundation becomes under A-087:**
-
-| Part of §2c | Under the trial-only budget |
-|---|---|
-| Cloud Build and `strathe-t1` | **Replaced** by the PC's T1 report; one Cloud Build run for P-0.8 |
-| Coordinator on Cloud Run, Firestore reservations (P-0.4, P-0.11) | **Simplified:** `cloud_batch_runner.py` checks W against the credit left, and runs **one job at a time**, so there is nothing to reserve atomically |
-| Watchdog (P-0.10), cost bound (P-0.13) | **Simplified:** every task has Batch's own maximum run time, and W is computed with it. Budget alerts at 50, 90 and 100% of $300 |
-| Per-job runner accounts and partner access tests (P-0.7 partly, P-0.12) | **Reduced to one check:** no partner or sealed object exists in any bucket. P-0.7's write-once test still applies |
-| Kill switch (decision #22) | **Not needed:** the trial can't charge |
-| Cloud copy of the archive (A-084) | **Only during the trial**, as an off-site third copy. Copy 2 is on the PC (§2d) |
-| Credential boundary (P-0.5, P-0.9) | **Kept:** agents still never hold your Google or GitHub credentials |
-
-- These parts aren't deleted from the plan. **If you ever move to a paid account,** the full versions come back by an amendment, before the first paid job.
-- The P-0 claims keep their numbers. Where the table simplifies one, its test checks the simplified version.
 
 **Repository layout added in Phase 0:**
 ```
@@ -524,18 +460,18 @@ A result is citable only when the manifest is complete (P-4.7).
 - **Ledger entries** cite `gs://strathe-results/<job_id>/manifest.json` with its SHA-256.
 
 **Data governance in the cloud.**
-- **Upload rule:** a dataset is uploaded only if its data-rights record permits cloud storage and processing in the declared region. **Partner and sealed data are never uploaded under A-087.** For internal testing, jobs on them run on the PC (A-085, A-089).
+- **Upload rule:** a dataset is uploaded only if its data-rights record permits cloud storage and processing in the declared region. **For internal testing, the partner flight logs and pool recordings are permitted by your decision of 22 Dec 2026 (A-085),** once P-0.12's access tests pass, and they are encrypted as A-084 says.
 - **No partner upload before the access tests pass (A-060):** P-0.12 must pass on the real projects first. Until then, `strathe-data-partner` stays empty.
 - **Upload job:** uploads are themselves jobs: SHA-256 before and after, recorded in the data-use ledger.
 - **Sealed set:**
   - Uploaded **encrypted**.
-  - **The unseal happens on the PC (A-089).** The custodian, or you in the custodian's presence or on a call, enters the key for the logged unseal window only. It is never stored on disk, and the decrypted data live only in memory, as for any restricted job.
+  - The custodian adds the key to Secret Manager **only for the unseal window**, with access logged, and disables the key version afterwards.
   - The unseal job is the only principal granted access.
 - **Human inspection:** viewing data in the console or downloading it counts as human inspection in the data-use ledger. **The one exception is the archive tool (§2d):** it copies and hashes files without showing them, and is logged as `archived`. Opening an archived file counts as inspection, exactly as it would in the cloud.
 
 | ID | Claim | Kind |
 |---|---|---|
-| P-0.3 | The runner refuses: a dirty tree, an unpushed SHA, a SHA without a passing T1 report from an official runner (the PC's, or `strathe-t1` during the trial; A-088), and an image whose revision label differs from the SHA | Tested property (negative tests), T1 |
+| P-0.3 | The runner refuses: a dirty tree, an unpushed SHA, a SHA without a green `strathe-t1`, and an image whose revision label differs from the SHA | Tested property (negative tests), T1 |
 | P-0.4 | The coordinator refuses: E above `max_estimated_cost_usd`; W above `max_cost_usd_hard`; a job that would take committed spending (plus the contingency) over the allowance; a job beyond `max_concurrent_jobs`; a job over the approval threshold submitted to `strathe-ci`; and a T2/T3 job when the price table is over 30 days old, lacks an entry the job needs, or is for another region (A-076). W includes every resource term and the measured L_watch, on hand-worked cases (Appendix A) | Tested property, T1 |
 | P-0.5 | IAM (data access is tested separately in P-0.12): `sa-runner-*` cannot delete or overwrite in `strathe-results`; `sa-ci-submit` and `sa-studies-submit` cannot create Batch jobs directly; `sa-ci-submit` cannot reach `strathe-studies`; nobody can impersonate `sa-studies-submit` or the coordinator accounts; `sa-watchdog` cannot create jobs (each checked by attempting it in a dry-run project) | Tested property, T1 |
 | P-0.6 | A job aborts before computing if any input's SHA-256 differs from the job definition | Tested property, T1 |
@@ -547,9 +483,8 @@ A result is citable only when the manifest is complete (P-4.7).
 | P-0.12 | **Data access (A-060), attempted through the agent identity and `sa-ci-submit`.** Each fails: reading an open-tier object, a partner object or a sealed object; reading a job's input token; viewing a job's specification; reading a study result; reading the sealed-set key. From a runner, each fails: reading an object its job didn't declare; reading any dataset without a token; reading a sealed object. **Between jobs (A-067),** with jobs A and B running at once under different leased accounts, each fails: runner A asking the coordinator for B's token; runner A impersonating B's account; A's token reading B's inputs, results or checkpoints, or creating an object under B's prefixes; any runner storage call without a token. A deliberately copied token of B works only on B's declared files and fails once it expires, within 15 minutes (this documents the bearer-token limit). After job B ends, its account gets no new token, and the account isn't leased again until B's VMs are gone and its last token has expired. A scan finds no token in logs, manifests, job definitions or results. From the CI coordinator, minting a partner-tier token fails. The sealed-set key is readable only by `sa-unseal`, and only during the window | Tested property (negative tests), T1; **required before any partner upload** |
 | P-0.13 | Cost bound (A-062): (a) over test jobs including forced preemptions, the VMs Batch actually runs at once never exceed N_vm; (b) with the watchdog paused, every task stops within a minute of the deadline through its own guard; (c) while the heartbeat is stale, the coordinator refuses reservations; (d) a specification using a prohibited resource, an existing disk, or raw Batch JSON, is refused; **resource clean-up (A-068):** every disk of every test VM has `autoDelete` on and is gone within L_watch, including after a cancellation, a preemption and a failed task; a planted orphan disk is found and deleted by the sweep, and a planted snapshot raises the alert; with the sweep's delete permission removed, the alert still fires, so a failed clean-up can't be silent; a task that exceeds its object or request limit stops; a deleted checkpoint leaves no billable version; (e) after a week of test jobs, attributed job costs plus the overhead line match the project's billing export within 10% | Tested property, T1 (e: T2) |
 | P-0.14 | **The archive (A-069).** (a) After export, every file of every finalised job, **open and restricted**, is on the drive with the SHA-256 in its manifest, read back from the disk itself, and **every item in §2d's export table was exported by an account that is allowed to read it** (A-071); (a2) `sa-archive-restricted` reads a permitted partner prefix and the sealed ciphertext, but fails to read the sealed-set key, a partner prefix without archive permission, or to delete or overwrite anything; `sa-archive-open` fails to read any restricted object; (a3) every read by either account appears in the data-use ledger as `archived`, matching Cloud Storage's own access log; (b) unplugging the drive in the middle of a copy leaves no file that looks complete, and the export resumes; (c) a file corrupted on purpose is found by the monthly check and restored from the second copy; (d) a wrong, full or unencrypted drive is refused, by volume ID rather than by name; (e) from the agent account, reading the restricted volume, and changing or deleting anything on either volume, fails; (f) a scan finds no key, token or credential on the drive; (g) cloud clean-up refuses any object that lacks two verified copies; (h) **restore test:** on a clean folder with no access to Google Cloud, a CLEAN_REFERENCE result is restored from the drive, its hashes verify, and its archived image loads and passes T1 | Tested property, T1 (h: T2, repeated every quarter) |
-| P-0.15 | **Deletion on request (A-072),** rehearsed with a synthetic "partner" dataset that has been uploaded, used in a job, checkpointed, fitted, archived to the drive and the PC copy and cited in a claim: (a) the tool finds every copy and every derived object from the manifests alone, and a planted extra copy that is in no manifest is found by the hash scan; (b) after deletion, no listing in any bucket, including hidden versions and soft-deleted objects, shows the data, neither the drive nor the PC copy holds it, and its key is gone; (c) the monthly archive check and the next export **don't bring it back**; (d) the tombstone holds no data values; (e) every claim that depended on it is marked `EVIDENCE_WITHDRAWN`, and the affected bundle's statuses change as §2d says; (f) with the drive unplugged, the request stays `DELETION_PENDING` and can't be closed; (g) a request touching an object under a retention policy is refused **at upload time**, i.e. partner data can't enter a bucket with retention | Tested property, T1; **required before any Bucket Lock, and before any partner data leave the project (A-085)** |
+| P-0.15 | **Deletion on request (A-072),** rehearsed with a synthetic "partner" dataset that has been uploaded, used in a job, checkpointed, fitted, archived to the drive and the cloud copy and cited in a claim: (a) the tool finds every copy and every derived object from the manifests alone, and a planted extra copy that is in no manifest is found by the hash scan; (b) after deletion, no listing in any bucket, including hidden versions and soft-deleted objects, shows the data, neither the drive nor the cloud copy holds it, and its key is gone; (c) the monthly archive check and the next export **don't bring it back**; (d) the tombstone holds no data values; (e) every claim that depended on it is marked `EVIDENCE_WITHDRAWN`, and the affected bundle's statuses change as §2d says; (f) with the drive unplugged, the request stays `DELETION_PENDING` and can't be closed; (g) a request touching an object under a retention policy is refused **at upload time**, i.e. partner data can't enter a bucket with retention | Tested property, T1; **required before any Bucket Lock, and before any partner data leave the project (A-085)** |
 | P-0.16 | **Rights travel with the data (A-079).** In a synthetic chain (dataset → fit → bundle → fleet truth → trained policy → claim) with one `UNRESOLVED` input among cleared ones: every descendant is `UNRESOLVED`; building a customer bundle or a README entry from any of them is refused, naming the dataset; internal jobs still run; changing the record to `CLEARED` clears them with no other edit; a file with no recorded inputs counts as `UNRESOLVED`, never as cleared | Tested property, T1 |
-| P-0.17 | **The PC's data boundary (A-089).** Using the agent's key: submitting a job that mounts a restricted folder is refused; a container that tries to read a host path outside its mounts fails; reading the restricted results folder fails. After a restricted job, a scan of the PC's disks finds no plaintext of its inputs. Jobs from your key can mount restricted data | Tested property, T1 |
 
 ### 2d. The archive: everything on your external drive (A-069)
 
@@ -561,24 +496,18 @@ A result is citable only when the manifest is complete (P-4.7).
 
 > **Data is safe only when two verified copies exist on separate devices, one of them kept somewhere else.** Until then the archive shows it as `ONE_COPY`, never as `SAFE`.
 
-**Honest labels under one drive and no paid cloud (A-092):** `SAFE_LOCAL` means two verified copies on separate devices, both at home. `SAFE` means one of them is off-site. After the trial ends, the best status is `SAFE_LOCAL`, and the archive shows exactly that.
-
 - **Copy 1:** the archive drive, plugged into the Mac.
-- **Copy 2 (A-084, changed by A-087): the PC's internal disk.** Partner and sealed data are stored there **only as ciphertext**, with the per-partner keys in your password manager. Everything below that says "the cloud copy", "the second drive" or "both drives" means the drive and the PC copy.
-- **During the trial only,** an encrypted cloud copy as well, as an off-site third copy, set up as the table below says.
-- **The PC copy is written only by a mirror job started from your account (A-092).** The agent's key has no write path to it, so a mistake made through an agent can't reach both copies.
-- **Your password manager holds every key.** Its emergency or recovery kit is printed and kept off-site, for example with family. Losing the password manager would otherwise make both copies unreadable.
-- **What remains unprotected without paying:** both permanent copies are in your home. A fire, theft or power surge could take both. Keeping the drive unplugged and away from the PC when it isn't in use lowers the risk. A paid off-site copy costs cents a month (decision #25).
-- **Illustration:** if a drive has a 2% chance of failing in a year, one drive has about a 6% chance of failing within three years. The PC copy covers that, and the drive being dropped or lost. Only an off-site copy also covers fire or theft at home.
+- **Copy 2 (A-084): an encrypted copy in Google Cloud Storage,** because this drive is the only one you have. Everything below that says "the second drive" or "both drives" means the drive and this cloud copy.
+- **Illustration:** if a drive has a 2% chance of failing in a year, one drive has about a 6% chance of failing within three years. The cloud copy covers that, and also covers the drive being dropped, lost or stolen, because it is somewhere else.
 
 **How the cloud copy is set up, so it is a real second copy and not just more cloud (A-084):**
 
 | Risk | Protection |
 |---|---|
-| The Free Trial ends, and Google deletes everything 30 days later | **Under A-087 you don't upgrade, so this copy ends with the trial.** The PC copy carries on. Everything must be exported by §2d's deadline |
+| The Free Trial ends, and Google deletes everything 30 days later | **Upgrade to a paid account before the trial ends.** Upgrading doesn't charge anything beyond use, and the budget alerts and kill switch (#22) stay. Until it is upgraded, the copy counts as `ONE_COPY`, and the export deadline (below) applies to it as well |
 | A mistake, an agent or a runaway job deletes it | It lives in **its own project, `strathe-store`**, with no compute, so no job ever runs there. Only `sa-archive-open` and `sa-archive-restricted` can write to it, and they can create objects but not delete or overwrite them. No agent identity has any role there |
 | Accidental deletion by you | Soft delete is on for open data, for 30 days |
-| Google reading partner data | **Doesn't arise: partner and sealed data are never uploaded (A-087, A-089).** If that ever changes, they are encrypted on the Mac first, with keys that never reach the cloud |
+| Google reading partner data | **Restricted data are encrypted on the Mac before upload,** with a key per partner kept in your password manager, never in the cloud. Google stores only ciphertext |
 | A deletion request (§2d) | Destroying that partner's key makes their cloud copy unreadable at once; the ciphertext is then deleted as well. That is why restricted data have no soft delete and no retention lock |
 | A cloud outage, or losing the account | The drive is copy 1. **Both copies would have to fail together** |
 
@@ -586,7 +515,7 @@ A result is citable only when the manifest is complete (P-4.7).
 - **Archive storage charges for at least 365 days** for each object, even if it is deleted sooner. That makes early deletion cost a little, but doesn't prevent it.
 - **Region:** a different region from the computing project's, so one regional outage can't take both the working data and the copy.
 - **The Mac keeps a small third copy** of what can't be recomputed and is small: the ledger, manifests, registry and a repository bundle (under 1 GB). The Mac has only about 27 GB free, so it can't hold more.
-- **This drive is probably a hard disk** with no readable health data. The monthly check (below) is therefore what warns of failure. Any read error starts a full copy from the PC copy onto a replacement drive (A-092).
+- **This drive is probably a hard disk** with no readable health data. The monthly check (below) is therefore what warns of failure. Any read error starts a full copy from the cloud onto a replacement drive.
 - **If you later get a second drive,** it becomes copy 2 and the cloud copy becomes a third. Nothing else changes.
 
 **What the drive looks like today** (checked read-only on 20 Dec 2026). The attached volume `Expansion` is a 2 TB external USB drive with about 1.95 TB free. Four things need fixing in Phase 0:
@@ -639,9 +568,9 @@ A result is citable only when the manifest is complete (P-4.7).
 3. **Flush to the disk itself, then read the files back** and compare every SHA-256 with the job's manifest. A copy that was only checked in memory isn't checked.
 4. **Move into place** in one step, mark the files read-only, and add them to `MANIFEST.sha256`.
 5. **Write a receipt** to the cloud (job, volume ID, hashes, time), create-only.
-6. **Mirror to the PC copy (A-087):** restricted data encrypted first, then read back and compared by SHA-256. During the trial, also upload to the cloud copy.
+6. **Upload to the cloud copy (A-084):** restricted data encrypted first, then read back and compared by SHA-256.
 
-- It runs whenever the drive is attached. If the drive is unplugged, nothing is lost: jobs keep running, results wait on the PC, or in Cloud Storage during the trial, as `ARCHIVE_PENDING`, and a reminder appears after 7 days.
+- It runs whenever the drive is attached. If the drive is unplugged, nothing is lost: jobs keep running, results wait in Cloud Storage as `ARCHIVE_PENDING`, and a reminder appears after 7 days.
 - The drive is a **pull** target. No cloud service or job can write to it, so a cloud mistake can't reach it. Deletions are never copied to it either.
 
 **When cloud data may be deleted.** Only when all three hold: two verified copies exist, the retention period is over, and you run the clean-up yourself. The ledger then cites the same SHA-256, with the archive as the location.
@@ -649,7 +578,7 @@ A result is citable only when the manifest is complete (P-4.7).
 **Keeping it healthy:**
 - **Monthly:** re-read every file and compare it with `MANIFEST.sha256`. A mismatch is repaired from the other copy and recorded, unless a tombstone says the file was deleted on request (A-072).
 - **Every quarter:** the restore test, P-0.14(h). A backup that has never been restored isn't known to work.
-- **The PC copy (A-087):** every month, compare its files and hashes with the drive's manifest. Every three months, restore a sample of files, including a restricted one, from the PC to a spare folder, and check them.
+- **The cloud copy (A-084):** every month, compare its object list and hashes with the drive's manifest. Every three months, restore a sample of files, including a restricted one, and check them.
 - **Before unplugging:** eject the drive. Local scripts that use the old `~/strathe_*` links need it attached.
 
 **Deleting a partner's data on request (A-072).** A partner's permission must cover the copies. If the partner asks for deletion, everything below happens, and it is the one deliberate exception to "never deleted".
@@ -670,11 +599,11 @@ A result is citable only when the manifest is complete (P-4.7).
 2. **Stop use:** the dataset is marked `WITHDRAWN` in the registry. The coordinator refuses any job that names it, and running jobs that use it are cancelled.
 3. **Write the tombstone first,** so nothing restores the data while the deletion is under way.
 4. **Cloud:** delete the objects in every bucket, then list hidden versions and soft-deleted objects to confirm none remain. Google removes data from its own internal systems on its own schedule, and the confirmation to the partner says so.
-5. **Archive drive, then the PC copy, then any cloud copy.** On the drive, each partner's data sit in **their own encrypted volume**. Deleting that volume destroys its key, which removes everything in it at once, snapshots included. Deleting single files isn't enough: solid-state drives and APFS snapshots can keep old blocks. On the PC and in the cloud, destroy the partner's key, then delete the ciphertext (A-084, A-087).
+5. **Archive drive, then the cloud copy.** On the drive, each partner's data sit in **their own encrypted volume**. Deleting that volume destroys its key, which removes everything in it at once, snapshots included. Deleting single files isn't enough: solid-state drives and APFS snapshots can keep old blocks. In the cloud copy, destroy the partner's key, then delete the ciphertext (A-084).
 6. **Other places:** the Mac, the PC, and any custodian. For sealed data, the custodian also destroys the key.
 7. **Verify** by repeating the scan in step 2, then write to the partner with what was deleted, where, when, and what class C treatment applied.
 
-- **A request isn't closed until the drive and the PC copy are both done.** If the drive isn't available, the status is `DELETION_PENDING` with a due date.
+- **A request isn't closed until the drive and the cloud copy are both done.** If the drive isn't available, the status is `DELETION_PENDING` with a due date.
 - **Deleted data must not come back.** The monthly check repairs a missing file from the other copy, and the export copies whatever the cloud holds. Either would silently undo a deletion. So both read the tombstones first and skip anything listed there.
 
 **4. What the ledger keeps.** `data_registry/deletions/<request_id>.yaml`: dataset and object IDs, their SHA-256 hashes, dates, the reason category, the locations cleared, and the claims affected. No values, plots, file names that identify a person, or excerpts. If the agreement forbids keeping even hashes, only the request ID, dates and affected claims stay.
@@ -748,7 +677,7 @@ A result is citable only when the manifest is complete (P-4.7).
 |---|---|---|
 | **G1 Registered** | A record in `data_registry/sources/` with its owner, vehicle, version or commit, size, access route and citation | Not a Strathe dataset |
 | **G2 Rights** | The licence text is saved. It allows commercial use, derived models, cloud storage and archive copies. **Its scope covers the data files (A-081).** Attribution wording is recorded | `BLOCKED_RIGHTS`: ask the owner, or drop it |
-| **G3 Acquired** | Downloaded to the archive drive exactly as published, SHA-256 recorded, PC copy made (A-087). Handled as untrusted: opened in its own folder, no scripts from it run, no pickled objects loaded | `ACQUIRE_FAILED` |
+| **G3 Acquired** | Downloaded to the archive drive exactly as published, SHA-256 recorded, cloud copy made (A-084). Handled as untrusted: opened in its own folder, no scripts from it run, no pickled objects loaded | `ACQUIRE_FAILED` |
 | **G4 Blind inspection** | `inspect_blind.py` lists channel names, types, message counts, rates, time spans, gaps and units. **It never shows a value, a plot or a statistic of a signal** | Values seen by a person make those sessions *used*, and that is recorded |
 | **G5 Suitable** | The channels meet one of the use classes below | Moves to a lower class, or `UNSUITABLE` |
 | **G6 Split and sealed** | Sessions are assigned to roles by a seed fixed in the preregistration, from metadata alone, and the sealed ones are encrypted **before** conversion | Development use only |
@@ -775,7 +704,7 @@ A result is citable only when the manifest is complete (P-4.7).
 | Status | Allowed | Not allowed |
 |---|---|---|
 | `CLEARED` | Everything its licence permits | — |
-| `UNRESOLVED` | **Internal engineering and testing of any kind (A-085)**: development, calibration, studies, regression tests, comparing versions, on the PC; in the cloud only for open data (A-089) | **Any use outside the project:** customer bundles, commercial claims, the README, investor or marketing evidence |
+| `UNRESOLVED` | **Internal engineering and testing of any kind (A-085)**: development, calibration, studies, regression tests, comparing versions, in the cloud too | **Any use outside the project:** customer bundles, commercial claims, the README, investor or marketing evidence |
 | `REFUSED` | Nothing new. Remove as the owner asks (§2d) | Everything else |
 
 - "Allowed" here is the plan's rule for lowering risk, not a legal opinion. Without a licence, even internal use isn't formally granted, which is why the question has a deadline.
@@ -978,10 +907,10 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-093; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-085; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
-- `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as an official job on the PC runner (A-086)**, and later reproduced in the cloud (P-4.2), (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
+- `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
 - **The data-use ledger**, for every recording: automated fits and scores, **human inspection** (plots, summaries, notebooks), and model-selection, bound and threshold decisions. Only an empty history is confirmatory-eligible; uncertain history counts as *used*.
 - `jobs/`, the merge gate, the resource-gate template.
 - **The cloud foundation (§2c):**
@@ -990,7 +919,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
   - **The pinned toolchain:** `toolchain.lock`, and the lint that refuses unpinned images.
   - **The credential boundary:** the `strathe-agent` macOS user (or the no-human-credentials rule), the agent identity, and the approval-required studies trigger.
   - **Storage:** Artifact Registry, the buckets with their settings, and the BigQuery billing export.
-  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a copy on the PC of what is on the external drive today (A-084, A-087). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test.
+  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a cloud copy of what is on the external drive today (A-084). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test.
   - **Identity:** the service accounts and IAM bindings in the §2c table.
   - **Build:** a Cloud Build GitHub trigger reporting `strathe-t1`.
   - **Repo files:** `Dockerfile`, `cloudbuild.yaml`, `jobs/schema/`, `scripts/cloud_batch_runner.py`.
@@ -1007,42 +936,33 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
 
 | # | Track | Step | Done when | Waits for |
 |---|---|---|---|---|
-| 1 | Data | **PC copy of today's drive (A-087):** check the PC's free space, make per-partner keys, copy, read back, verify | Every file in `MANIFEST.sha256` verifies on the PC, and a sample restores | The PC back on the network, with enough free space |
+| 1 | Data | **Cloud copy of today's drive (A-084):** the `strathe-store` project and archive bucket; a paid account; per-partner keys; upload, read back, verify | Every file in `MANIFEST.sha256` verifies in the cloud copy, and a sample restores | A Google Cloud account (#17) |
 | 2 | Data | Encrypted open and restricted volumes on the drive, ownership on | The agent account can't read the restricted volume, and every file still verifies | 1 |
 | 3 | Data | Registry records, rights and use history for **everything already held** (A-082), then the external list; vehicle records | Every dataset has a rights status and scope, none is blank, and everything resting on the reference dataset is listed (A-079) | — |
-| 4 | Repo | Commit this plan, `LEDGER.md`, `PLAN_AMENDMENTS.md` and Appendix A's script; store the audit it is based on with its SHA-256, since it isn't in the repository | P-0.1 and P-0.2 pass, with the lint in baseline mode (A-091) | — |
-| 5 | Repo | `pyproject.toml`, `uv.lock`, `Dockerfile`, `toolchain.lock` | The image builds from a clean checkout, on the PC | 4 |
-| 6 | PC | **The official runner (A-086):** Docker on WSL2, the job queue in official mode, the machine fingerprint, T1 on every PR head, the merge script, no sleep while jobs run | A dirty tree, an unpushed commit, or a PR without a passing T1 report for its head is refused (P-0.3) | 5, #9, #31 |
-| 7 | Repo | P-0.8: two builds of one commit on the PC, on different days | The digests are equal | 6 |
-| — | | **Phase 1 and the T1 calibration fixes can start here** | | 6 |
-| 8 | Security | The agent macOS account, the credential boundary, and the agent's queue-only key on the PC | P-0.5 and P-0.9 pass, and the agent's key can't open a shell on the PC | #23 |
-| 9 | Data | Export from the PC to the drive, the mirror to the PC copy, the restore test | P-0.14 passes | 2, 6 |
-| 10 | Data | Deletion rehearsal with a synthetic partner | P-0.15 passes | 8, 9 |
-| 11 | Science | `CLEAN_REFERENCE` on the PC, twice; `CLEAN_REFERENCE_B` (KTH, A-079) before the first outside use (A-085); the baselines hashed and archived | Both PC runs give identical scientific hashes (P-4.1 on the PC); on the drive and the PC copy | 7, 9 |
-| 12 | Cloud | **At sign-up, not before (A-087):** one project, budget alerts, one results bucket, Batch with maximum run times, the credit check, one Cloud Build run | P-0.4 and P-0.13 in their simplified form; the Cloud Build digest equals the PC's (P-0.8) | Phase 2's large studies ready to run, #17 |
-| 13 | Cloud | `CLEAN_REFERENCE` on a second machine type; the large studies; export everything | P-4.2 within tolerances; every result on the drive and the PC copy **14 days before the trial ends** | 12 |
+| 4 | Repo | Commit this plan, `LEDGER.md`, `PLAN_AMENDMENTS.md` and Appendix A's script | P-0.1 and P-0.2 pass | — |
+| 5 | Repo | `pyproject.toml`, `uv.lock`, `Dockerfile`, `toolchain.lock` | The image builds from a clean checkout | 4 |
+| 6 | Cloud | The two projects, budgets, quotas, buckets and registry | Settings match §2c, checked by script | #17, #22 |
+| 7 | Cloud | Cloud Build trigger and `strathe-t1`; the merge script | A PR without a green check on its head is refused | 5, 6, #9 |
+| 8 | Repo | P-0.8: two builds of one commit, on different days | The digests are equal | 7 |
+| — | | **Phase 1 and the T1 calibration fixes can start here** | | 7 |
+| 9 | Security | The agent macOS account and the credential boundary | P-0.5 and P-0.9 pass | 6, #23 |
+| 10 | Cloud | Coordinator, reservations and price table | P-0.3, P-0.4, P-0.6 and P-0.11 pass | 6, 7 |
+| 11 | Cloud | Watchdog, deadline guard and resource sweep | P-0.10 and P-0.13 pass, and L_watch is measured | 10 |
+| 12 | Security | Per-job runner accounts and tokens | P-0.7 and P-0.12 pass | 10 |
+| 13 | Data | Archive export and restore test | P-0.14 passes | 2, 10 |
+| 14 | Data | Deletion rehearsal with a synthetic partner | P-0.15 passes | 12, 13 |
+| 15 | Science | `CLEAN_REFERENCE` as a cloud job, and `CLEAN_REFERENCE_B` (KTH, A-079) before the first outside use (A-085); the baselines hashed and archived | Both re-run from their manifests, and are on the drive and in the cloud copy | 8, 11 to 13 |
 
-**If time gets short, the order protects the science:** steps 1, 3, 4, 5 and 6 unblock Phase 1. Steps 8 to 11 must be done before the first T2 study, not before the first bug fix. Steps 12 and 13 wait for the trial (A-087).
+**If time gets short, the order protects the science:** steps 1, 3, 4, 5 and 7 unblock Phase 1. Steps 9 to 14 must be done before the first T2 study or partner upload, not before the first bug fix.
 
 **Next after Phase 0:** Phase 1 (the splitter) and 2a (training-only preprocessing), because every later result depends on them.
 
 **Exit gate:**
-**In two parts (A-088),** because the cloud trial starts only when Phase 2's large studies are ready (A-087):
-- **The PC gate, before the first T2 study on the PC:**
-  - P-0.1 to P-0.3, P-0.5 to P-0.7, P-0.8 (on the PC), P-0.9, and P-0.14 to P-0.17 pass. In particular:
-    - a result built on unlicensed data can't leave the project;
-    - every existing dataset and every finalised result has two verified copies, and a restore from the drive alone has worked;
-    - a rehearsed partner deletion clears every copy and stays cleared;
-    - a job submitted by an agent can't read partner or sealed data on the PC;
-    - the same commit builds to the same image digest.
-  - `LEGACY_REFERENCE` is hashed, and `CLEAN_REFERENCE` comes from the PC runner with a complete manifest. `CLEAN_REFERENCE_B` waits for the first outside use (A-085).
-  - The data-use ledger covers every dataset on the archive drive.
-  - The merge script refuses a PR without a passing T1 report on its head.
-  - The Appendix A script runs to completion on the official runner, with its defensive checks (A-036, A-040).
-- **The cloud gate, at sign-up, before the first cloud job:** P-0.4 and P-0.13 in their simplified form (A-087); P-0.12 reduced to its one check, that no partner or sealed object is in any bucket; and P-0.8 across machines, meaning the Cloud Build digest equals the PC's.
-- **Dormant under A-087:** P-0.10 (the watchdog) and P-0.11 (concurrent reservations). They come back, with the full coordinator, only if you move to a paid account.
-
-Completion test: you can name exactly which code and data produced each reference result.
+- All three baselines are hashed, and CLEAN_REFERENCE and CLEAN_REFERENCE_B come from cloud runs with complete manifests.
+- The data-use ledger covers every dataset on the archive drive, with cloud permission recorded per dataset.
+- The merge script refuses a PR without a green `strathe-t1` on its head.
+- P-0.1 to P-0.16 pass: in particular, a result built on unlicensed data can't leave the project; everything the archive promises to keep is readable by an archive account, and a rehearsed partner deletion clears every copy and stays cleared; every existing dataset and every finalised result has two verified copies, and a restore from the drive alone has worked; no job can reach another job's inputs or outputs; no disk outlives its job unnoticed; neither the agent nor the submission accounts can read any dataset; a lost job-creation response never frees its reservation; every task stops at its deadline even with the watchdog paused; the same SHA builds to the same digest with a fully pinned toolchain; an agent cannot reach human credentials, edit the studies trigger or approve a job; concurrent submissions can't overspend the allowance; and the watchdog's cancellation latency has been measured.
+- The Appendix A script runs to completion in Cloud Build with its defensive checks (A-036, A-040). Completion test: you can name exactly which code and data produced each reference result.
 
 ---
 
@@ -1425,7 +1345,7 @@ Separate fields, never merged: `scipy_success`, `first_order_stationary`, `gradi
       - **One bound for all channels at once (A-074).** v8.2 bounded each channel separately. Six separate 99% bounds can all hold together as rarely as 94% of the time, and the checks use all six. So the bound is now **simultaneous**:
         - Each replicate's errors are divided by a fixed scale per channel, s_c (the average error Gauss–Newton predicts, computed once from the fitted model), and the replicate's score is its **largest** scaled error: M_b = max_c e*_{b,c} / s_c.
         - q = the **198th smallest of the 199** values of M_b, and Q_boot,c = q · s_c for every channel.
-        - The price is small when channels share parameters: about 10% larger bounds in a six-channel example (Appendix A prints it). It grows if channels depend on separate parameters, to at most about 1.5 times in the extreme case of one separate direction each.
+        - The price is small when channels share parameters: about 10% larger bounds in a six-channel example (Appendix A). It grows if channels depend on separate parameters, to at most about 1.5 times in the extreme case of one separate direction each.
       - **What the 99% means (A-075), as three separate statements that are never merged:**
         1. **Nominal, and conditional on the model:** *if* the real error and the bootstrap errors were exchangeable, which needs the fitted model, the noise model and the fitted parameters to stand in perfectly for the truth, the real error would fall below the bound with probability 198/200 = 0.99. They aren't exactly exchangeable: the bootstrap is generated from θ̂, not from the true parameters. **So 0.99 is a design level, not a guarantee.**
         2. **Demonstrated, in named synthetic cases:** P-2.14 measures how often the bound really holds. This is the only coverage figure Strathe quotes, always with its cases.
@@ -1450,7 +1370,7 @@ Separate fields, never merged: `scipy_success`, `first_order_stationary`, `gradi
       - P-2.12 measures power at the hardest allowed threshold, R²* + ρ_max, so its power result covers every channel that is assessed.
     - **What the bundle may say:** the bundle has four fields, and every report prints all four together (A-075):
       - `nominal_level: 0.99 (conditional on the bootstrap model)`
-      - `demonstrated_coverage: every P-2.14 case passed its test of at least 0.95, all channels at once, at 95% confidence per case`, with the cases named. Quoted together, the cases show 0.946 at 98.75% confidence each, and the field says so (A-090)
+      - `demonstrated_coverage: at least 0.95, all channels at once, at 95% confidence`, with the P-2.14 cases it was shown in
       - `conditions: true parameters inside the prior's 95% region; no active bounds; no prior_conflict`
       - `real_vehicle_guarantee: none`
 
@@ -1578,19 +1498,10 @@ A numerically uncertain parameter that doesn't move the declared outputs is not 
 - **Strata:** location (near bounds / interior) × excitation (rich / poor) × noise (low / high), up to **8 strata**. A stratum may be dropped *before* the study if the declared envelope can't reach it (for example, noise fixed at the measured level), and the reason is recorded.
 - **Per claim and stratum:** empirical coverage; its exact one-sided 95% Clopper–Pearson lower bound; the width distribution. The interval score is reported as a **diagnostic**.
 - **Acceptance per claim (preregistered):** lower bound ≥ p_min (0.90 for nominal 0.95) **and** mean relative width ≤ w_max.
-- **`uncertainty.method = VALIDATED` only if every claim in the family passes simultaneously.** Requiring every claim to pass already holds the chance of wrongly validating to 5%, with no correction (an intersection-union test, as in 2c). Holm is used only when claims are **quoted side by side** (A-090). Otherwise it is `EXPLORATORY`, listing the failing claims. A partial pass never validates a subset after the fact; any sub-family must be declared beforehand.
+- **`uncertainty.method = VALIDATED` only if every claim in the family passes simultaneously**, with family-wise error controlled (Holm). Otherwise it is `EXPLORATORY`, listing the failing claims. A partial pass never validates a subset after the fact; any sub-family must be declared beforehand.
 
 **Sample size: sustained values.** Exact binomial power jumps up and down as N grows. The plan uses the **smallest N from which power stays ≥ 0.80 at every larger N**, checked up to **N = 5,000**; the values are identical to a check up to 1,500.
-- **Assumptions:** true coverage 0.95, p_min 0.90, one-sided exact Clopper–Pearson at α = 0.05 per claim.
-- **Sized for the whole family (A-090).** v8 sized N so that **each** claim passes with probability 0.80. But VALIDATED needs **all** of them. At N = 515 with 96 claims, each passes with probability 0.83, so a correct method would pass the whole family at most 23% of the time, even if the claims within each stratum moved together. N is now chosen so that **all claims pass together with probability 0.80**, treating them as independent, which overstates the N needed:
-
-  | Family | Claims M_family | **N per stratum (A-090)** | Synthetic fits | Was |
-  |---|---|---|---|---|
-  | 6 axes × 2 horizons × 8 strata | 96 | **560** | **4,480** | 515 / 4,120 |
-  | 6 axes × 2 horizons × 4 strata | 48 | **504** | **2,016** | 474 / 1,896 |
-  | 3 in-scope axes × 2 horizons × 4 strata | 24 | **459** | **1,836** | 422 / 1,688 |
-
-  With a Bonferroni correction as well, 96 claims would need 1,039. That is the cost of the old design, and it buys nothing here. The Bonferroni table below is kept for quoting claims side by side.
+- **Assumptions:** true coverage 0.95, p_min 0.90, one-sided exact Clopper–Pearson, family-wise α = 0.05 with Bonferroni over M_family claims.
 - **Script:** Appendix A.
 
 | Family size M_family | First N reaching 80% | **Sustained N (use this)** |
@@ -1630,7 +1541,7 @@ Gates: first-order stationarity, curvature on the selected restart, restart stab
 | P-2.11b | State-space branch for irregular sampling: recovery, Δt-dependent discretization, whiteness, no propagation across gaps, shared Jacobian transform, m_data count (2c) | Tested property (statistical), T1 |
 | P-2.12 | **The discrepancy and noise-floor checks, as actually used: error rates and power by an outer Monte Carlo study (A-038, A-045, A-050, A-051, A-053, A-057; a Cloud Batch T2 job).** Every dataset runs the **complete** procedure: K = 5 cross-fitted calibrations, the noise model, the parameter-error bound (Q_GN and Q_prior), the screens and equivalence tests, fold-by-fold tests with the 2·mean merge, both checks in one Holm family, and Besag–Clifford permutations (B_max = 2,000). Data are at the planned size, with a nonstationary mission and a **closed-loop** controller (PID on depth and heading) driven by setpoints. **Scenarios:** (S1) *complete null*, correct dynamics, with noise from a finite-order VAR in half the datasets (A_CI holds) and from a VARMA(1,1) in the other half (it holds only approximately); (S2) *partial null*, an omitted actuator lag in half the channels; (S3) *drift*, a slow drift added to one channel; (S4, reported only, not a gate) S1 data plus a **forbidden** contemporaneous measured velocity, to measure the errors-in-variables artefact that admissibility prevents. **Counts:** S1 3,000; S2 3,000; S3 300; S4 100. The secondary feature set runs on the first 1,000 datasets of S1 and of S2 (by seed index), reported only. **(1) The procedure overall, S1 and S2 separately:** the family-wise false-flag rate counts flags on true-null channels only, estimated as (datasets with ≥ 1 such flag)/N. **Pass** if its one-sided 95% Clopper–Pearson upper bound is ≤ 0.065. At N = 3,000 that passes with probability 0.968 at a true 0.05, and < 0.001 at 0.08. **(2) Each validity label ℓ, an acceptance rule, not a search for problems (A-053):** N_ℓ = datasets in which at least one true-null channel carries label ℓ; FWER_ℓ = the fraction of them with a false flag on a true-null channel labelled ℓ. **Pass** only if the 95% upper bound on FWER_ℓ is ≤ U(N_ℓ), the maximum acceptable rate for that size from the preregistered table (0.065 for N_ℓ ≥ 3,000, 0.070 for ≥ 1,500, 0.075 for ≥ 1,000), **and** the 95% lower bound on label-ℓ power (S2 datasets whose affected channels all carry ℓ) is ≥ 0.80. With N_ℓ < 1,000 the label can't pass. v7.2's rule (a lower bound above 0.05 blocks the label) only caught a clearly bad label; a label with a 12% rate and too few datasets would have slipped through. The design gives each label about 1,500 datasets: the VAR half uses one segment per session and at least 2,500 innovations per channel, so it mostly yields `exact_under_A_CI`; the VARMA half uses several segments per session and is `approximate` (A-066). The pilot counts the labels, and the design is adjusted before the study if either would fall short. At N_ℓ = 1,500 a true 0.05 passes with probability 0.942. **(3) Power, from the same 3,000 S2 datasets:** detection = every lag-affected channel flagged. **Pass** if the 95% lower bound is ≥ 0.80; at N = 3,000 that passes with probability 1.00 at true power 0.85, 0.868 at 0.82 and 0.047 at 0.80. **(4) Routing (S3):** success = the drifting channel is not `PASS`. **Pass** if the 95% lower bound is ≥ 0.90; with 300 datasets that passes with probability 0.951 at a true 0.95, and 0.046 at 0.90. **What a pass means (A-063):** 0.05 is the **nominal** level, which holds in theory when the assumptions hold exactly. The limits 0.065, 0.070 and 0.075 are **acceptance tolerances** for checking the implementation with a finite number of simulated datasets. A pass at 0.070 shows, at 95% confidence, that the rate is at most 0.070 in these simulated scenarios; it does not show 5%. Reports and bundles quote the tolerance, the sample size and the scenarios. **Power is measured at the hardest allowed effect-size threshold, R²* + ρ_max (A-059).** **Workload, pilot and fallback sizes:** below | Tested property (statistical), T2 |
 | P-2.13 | **Feature admissibility and dependence horizons (A-045, A-051).** (a) The checker refuses a feature with no class, any contemporaneous measured feature, any `lagged_measured` feature that violates s < min D(t) − τ_η, any model-simulated feature whose tested residuals violate min D(t) > s₀ + τ_η, any simulated controller started from logged internal state, and any logged command whose dependency M(f, s) can't be reconstructed or reaches into D(t) − τ_η, checked on hand-built cases with latency, an integrator and a post-processed (non-causal) log. (b) Finite memory: perturbing every measurement before s − H_est leaves the state estimate at s bitwise unchanged. (c) The independence argument is written in the ledger: under H₀ and noise assumptions N1–N3 (measurement noise independent of process noise and inputs; measurement noise independent beyond τ_η; process disturbance independent of the past), every admissible `lagged_measured` value is independent of the residual it is paired with, and every `exogenous` series is independent of the whole tested residual series. (d) Numerically, on 10⁶ samples simulated from the model itself with the real residual construction and closed loop: each admissible feature's population R² is ≤ 0.005, and a contemporaneous measured velocity's is clearly larger (showing the check can see the artefact) | Tested property (statistical), T1 |
-| P-2.14 | **Parameter error and the noise floor (A-054, A-059, A-064, A-065, A-073 to A-075).** (a) **Coverage of the bound (A-064, A-065, A-073, A-074).** On a small synthetic vehicle model with known true parameters, the full procedure runs on **600** simulated datasets per case (A-090). **A dataset counts as covered only if the bound holds for every channel at once**; the per-cell bound is scored separately, and counts only if it holds for **every channel and cell at once**. Nominal coverage: 99%. **Minimum that must be demonstrated: 95%. Pass** if, in every case and for both bounds, the 95% lower confidence bound on that joint coverage is **≥ 0.95**, i.e. at least 580 of 600. Each test passes with probability 0.989 at a true 0.98 and > 0.999 at 0.99, but only 0.032 at a true 0.95. **All eight tests (4 cases × 2 bounds) must pass:** at a true 0.98 that happens with probability 0.92. With v8's 500 datasets it was 0.81 (A-090). **Cases:** (i) an interior nonlinear model; (ii) a high-leverage maneuver where 1 + p_eff/m_data understates the error; (iii) an informative prior with the truth two prior standard deviations from its centre; (iv) **a wrong prior,** with the truth at 1.5 times the radius of the prior's 95% region, so clearly outside it. In (iv) a dataset counts as safe if the bound holds **or** `prior_conflict` was raised, and the two rates are also reported apart. **What a pass claims:** every case has joint coverage of at least 95%. Requiring all of them to pass needs no multiplicity correction, because the chance of passing when any one is truly below 95% is at most 5%. **What it doesn't claim:** that the four quoted lower bounds are all correct at once. When they are quoted side by side they are recomputed at 98.75% confidence each (580 of 600 then shows 0.946, so 0.95 isn't claimed at that level). Per-channel coverage is reported too, labelled `marginal`. **If a case fails,** the bound is multiplied by a factor chosen on separate development seeds and re-tested on fresh ones, and the bundle states the factor. (b) **At a bound:** with a true parameter at its limit, the influenced channel is reported `NOT_ASSESSED`, not flagged as missing physics. (c) **Four-sensor floor:** the known variances are recovered when noises are independent. With correlated noise that still yields **positive** three-sensor estimates, the three-sensor formula is shown to be wrong, and the four-sensor test rejects with power ≥ 0.80 when one pair is correlated by at least 0.3, at the planned data length. With noise correlated equally across all four, the test is shown **not** to reject, and the raised floor covers the truth for shared correlations up to 0.1 when the sensors have similar noise levels. (d) **Colored low-frequency noise:** with white noise plus bias instability and random walk, `spectral_hover` with the Allan terms recovers the floor within tolerance, and the high-frequency level alone is shown to understate it. (e) `reference_hover` recovers a known noise level from simulated hover data with real station-keeping motion, which plain hover variance overstates | Tested property (statistical), T2 (a), T1 (rest) |
+| P-2.14 | **Parameter error and the noise floor (A-054, A-059, A-064, A-065, A-073 to A-075).** (a) **Coverage of the bound (A-064, A-065, A-073, A-074).** On a small synthetic vehicle model with known true parameters, the full procedure runs on 500 simulated datasets per case. **A dataset counts as covered only if the bound holds for every channel at once**; the per-cell bound is scored separately, and counts only if it holds for **every channel and cell at once**. Nominal coverage: 99%. **Minimum that must be demonstrated: 95%. Pass** if, in every case and for both bounds, the 95% lower confidence bound on that joint coverage is **≥ 0.95**, i.e. at least 484 of 500. That passes with probability 0.974 at a true 0.98 and > 0.999 at 0.99, but only 0.034 at a true 0.95. **Cases:** (i) an interior nonlinear model; (ii) a high-leverage maneuver where 1 + p_eff/m_data understates the error; (iii) an informative prior with the truth two prior standard deviations from its centre; (iv) **a wrong prior,** with the truth at 1.5 times the radius of the prior's 95% region, so clearly outside it. In (iv) a dataset counts as safe if the bound holds **or** `prior_conflict` was raised, and the two rates are also reported apart. **What a pass claims:** every case has joint coverage of at least 95%. Requiring all of them to pass needs no multiplicity correction, because the chance of passing when any one is truly below 95% is at most 5%. **What it doesn't claim:** that the four quoted lower bounds are all correct at once. When they are quoted side by side they are recomputed at 98.75% confidence each (484 of 500 then shows 0.946, so 0.95 isn't claimed at that level). Per-channel coverage is reported too, labelled `marginal`. **If a case fails,** the bound is multiplied by a factor chosen on separate development seeds and re-tested on fresh ones, and the bundle states the factor. (b) **At a bound:** with a true parameter at its limit, the influenced channel is reported `NOT_ASSESSED`, not flagged as missing physics. (c) **Four-sensor floor:** the known variances are recovered when noises are independent. With correlated noise that still yields **positive** three-sensor estimates, the three-sensor formula is shown to be wrong, and the four-sensor test rejects with power ≥ 0.80 when one pair is correlated by at least 0.3, at the planned data length. With noise correlated equally across all four, the test is shown **not** to reject, and the raised floor covers the truth for shared correlations up to 0.1 when the sensors have similar noise levels. (d) **Colored low-frequency noise:** with white noise plus bias instability and random walk, `spectral_hover` with the Allan terms recovers the floor within tolerance, and the high-frequency level alone is shown to understate it. (e) `reference_hover` recovers a known noise level from simulated hover data with real station-keeping motion, which plain hover variance overstates | Tested property (statistical), T2 (a), T1 (rest) |
 | P-2.15 | **The equivalence tests (A-066).** On simulated innovations at the planned size, without refitting vehicles: (a) with one departure exactly at its margin (autocorrelation 0.1, squared autocorrelation 0.1, or c_h = 0.25), that test wrongly passes in at most 5% of cases (95% upper bound ≤ 0.065 on 3,000 datasets); (b) with no departure, all three pass together with probability ≥ 0.80 (95% lower bound); (c) **with all three departures at their margins at once**, the rotation test's family-wise false-flag rate has a 95% upper bound ≤ 0.075 on 1,000 datasets. If (c) fails, the margins are tightened and the study repeated on fresh seeds before Phase 2's preregistration is frozen | Tested property (statistical), T2 |
 
 **P-2.12 workload (A-050, A-057).** P-2.12 is the largest study in Phase 2. It is not assumed to fit the Google Cloud credit until the resource-gate pilot has measured it, and the table separates what is expected under an exact null from the conservative worst case.
@@ -1639,7 +1550,7 @@ Gates: first-order stationarity, curvature on the selected restart, restart stab
 |---|---|---|
 | Datasets | 6,400 | S1 3,000 + S2 3,000 + S3 300 + S4 100. Power reuses S2, so there is no separate set |
 | Secondary-feature runs | 2,000 | The first 1,000 of S1 and of S2: full permutation tests of their own, reported only |
-| Vehicle calibrations | **32,000** | 6,400 × K = 5 cross-fits. Usually the dominant cost. P-2.14(a) is separate: 4 cases × 600 datasets × 200 cross-fittings × 5 folds = 2.4 million fits of a **small** model, about 670 CPU-hours at an illustrative 1 second each: about 3.5 days on the PC, at no cost (A-090) |
+| Vehicle calibrations | **32,000** | 6,400 × K = 5 cross-fits. Usually the dominant cost. P-2.14(a) is separate: 4 cases × 500 datasets × 200 cross-fittings × 5 folds = 2.0 million fits of a **small** model, about 560 vCPU-hours (about $22) at an illustrative 1 second each |
 | Noise-model fits | 32,000 | One per fold |
 | Ridge refits per dataset run, m = 6 channels, K = 5 folds | Exact null (S1 with VAR noise): ≈ 1,905. S2 with VAR noise: ≈ 30,970. **Worst case: 60,030** | Besag–Clifford: ≈ 63.5 per null channel per fold where A_CI holds exactly; up to 2,001 otherwise |
 | Noise-floor bootstrap | 2,000 variance ratios per channel per fold per dataset | Negligible |
@@ -1665,7 +1576,7 @@ Gates: first-order stationarity, curvature on the selected restart, restart stab
 | 1,000 | 0.075 | 0.949 / 0.013 | 0.993 / 0.043 |
 
 - **Below 1,000** P-2.12 is not run. The residual-adequacy gate then can't be `PASS`, so fits stay at `FIT_CONDITIONAL` at best. That consequence is stated, never worked around.
-- **The $300 Free Trial credit is one-time and valid for 90 days (A-056),** not monthly, and it is the whole cloud budget (A-087). P-2.12 runs on the PC where it fits in about two weeks; otherwise it must fit inside the trial-lifetime allowance together with everything else, and finish before the trial ends. The trial also has its own limits, including on concurrent vCPUs; check the current terms before sizing.
+- **The $300 Free Trial credit is one-time and valid for 90 days (A-056),** not monthly. P-2.12 must fit inside the trial-lifetime allowance together with everything else, and finish before the trial ends. The trial also has its own limits, including on concurrent vCPUs; check the current terms before sizing.
 
 **Exit gate:** T1 claims pass; re-scoring armfix gives a `fit_status` with reasons; T2 studies are scheduled behind the resource gate. Completion test: an independent engineer can ingest a reference recording and get an honest calibration assessment.
 
@@ -1709,7 +1620,7 @@ Also: generate the `dynamics_model.py` docstring from the conventions module, an
 - **Checkpoint envelope:** resume refuses fingerprint mismatches.
 - **Packaging:** `pyproject.toml`, pydantic declared, simulator extras.
 - **CI:** one root command, counts and skip reasons, the root test and `test_c0_1_pose_source_equivalence.py` included.
-  - **Authoritative Linux CI is the official runner's T1 run in the image:** the PC's, or Cloud Build's during the trial (A-086, A-088).
+  - **Authoritative Linux CI is Cloud Build** (`strathe-t1`, §2c).
   - The old Windows GitHub Actions workflow becomes an optional compatibility check (decision #18), never the merge gate.
 
 **The authoritative execution environment (A-043):**
@@ -1719,7 +1630,7 @@ Also: generate the `dynamics_model.py` docstring from the conventions module, an
   - a fixed `OPENBLAS_CORETYPE`, so the same kernels run on every host in the series.
 
   Floating-point results can differ between CPU generations (for example AVX2 versus AVX-512 code paths), so bitwise claims are scoped to one series.
-- **The Mac (arm64) is a development machine; the PC is an official runner (A-086).** The Mac runs the x86 image under emulation, so its agreement with an official result is a weaker numerical check. **The real cross-hardware check (P-4.2) is the cloud AMD run** (A-088).
+- **The Mac (arm64) and the PC are development machines.** Their agreement with the cloud is a numerical-reproducibility check (P-4.2). It is never a source of authoritative results.
 
 **Cross-platform tolerances, frozen before acceptance:**
 1. Write an error budget.
@@ -1750,15 +1661,15 @@ golden/<suite version>/
 
 | ID | Category | Meaning |
 |---|---|---|
-| P-4.1 | Bitwise reproducible | Identical scientific hashes from two independent runs on one official runner (two on the PC, or two Cloud Batch runs) with the same image digest, machine, CPU platform and thread settings (A-086) |
-| P-4.2 | Numerically reproducible | Within frozen tolerances (1) between the PC and a different machine type in Google Cloud (an AMD series, during the trial; A-087), and (2) between the image and a local Mac run |
+| P-4.1 | Bitwise reproducible | Identical scientific hashes from two independent Cloud Batch runs with the same image digest, machine series, CPU platform and thread settings |
+| P-4.2 | Numerically reproducible | Within frozen tolerances (1) between two machine series in Google Cloud (e.g. Intel and AMD), and (2) between the cloud image and a local Mac run |
 | P-4.3 | Experimentally repeatable | Statistically consistent independent reruns (RL) |
 | P-4.4 | Resume with changed inputs is rejected | Tested property |
 | P-4.5 | Every backend that claims a capability passes that capability's golden subset at its declared tolerance; a backend that fails is refused at load; every `supported` capability has at least one non-`self_reference` case | Tested property, T2 |
 | P-4.6 | **Retry determinism:** a deterministic task killed mid-run (simulated preemption) and retried from its checkpoint produces bitwise-identical outputs; task seeds don't depend on the attempt number | Tested property, T2 |
 | P-4.7 | **Provenance completeness:** every authoritative result's manifest has every §2c field; a result with an incomplete manifest is refused by the ledger tool | Tested property, T1 |
 
-**Exit gate:** CLEAN_REFERENCE calibration passes P-4.1 (two runs on one official runner), and P-4.2 (a different machine type in the cloud, and the Mac); P-4.6 and P-4.7 pass; `stand_in` passes golden suite v1.0 on the official runner. HoloOcean's subset is development evidence only (A-091).
+**Exit gate:** CLEAN_REFERENCE calibration passes P-4.1 (two cloud runs), and P-4.2 (a second machine series, and the Mac); P-4.6 and P-4.7 pass; `stand_in` passes golden suite v1.0 in Cloud Build.
 
 ---
 
@@ -1766,12 +1677,6 @@ golden/<suite version>/
 
 ### 5a. Confirmatory data
 Only recordings with an empty data-use history count. Sources, in order: the physical track (5f), whose data we own; new partner sessions with written permission; never-scored reference sessions, **only if that dataset is `CLEARED`** (A-079). External datasets (§2e) can confirm that the *procedure* works on their own vehicles (P-5.6), but never validate the reference vehicle, because they come from a different one. If none exist, Phase 5 is non-confirmatory and `validation_status` stays `VALIDATION_PENDING`.
-
-**What Phase 5 needs, and what exists (A-093).**
-- **Needed:** at least n_C = 9 calibration sessions plus n_S = 20 sealed sessions, all **new**, on separate days, from **one** vehicle in one configuration. They should come from one campaign, because the conformal guarantee assumes calibration and sealed sessions are alike. Training sessions are needed on top of that. **That is at least 29 fresh sessions.**
-- **Available today: none.** Every recording held has already been used (§2e), and no pool time or partner campaign is arranged.
-- **Without them,** Phase 5 is non-confirmatory. The deliverable is then a bundle whose validation is labelled exploratory, and `validation_status` stays `VALIDATION_PENDING`. That is an honest result, not a failure of the plan.
-- **The likely fit rating.** The README documents a known roll/pitch modelling gap that fits hide with heavy damping. A sensitive discrepancy test is expected to flag it. **So `FIT_CONDITIONAL` is the most likely rating for the first vehicle,** with the flagged channels named. `FIT_ACCEPTED` needs that gap fixed, which in turn needs deliberate roll and pitch manoeuvres.
 
 **Sealed set, kept practical:**
 1. Encrypt the archive and commit its hash.
@@ -1781,7 +1686,7 @@ Only recordings with an empty data-use history count. Sources, in order: the phy
 
 Alternatively the partner runs the frozen evaluation. Data seen early is reclassified as used.
 
-**Data rights:** written permission covering processing, storage, **the number and location of archive copies, what happens to fitted models if the data are withdrawn (class C, §2d), the deletion deadline,** **cloud processing and storage in the declared Google Cloud region**, derived models, publication and retention. For **confirmatory evidence that leaves the project**, the partner flight logs and pool recordings (A-082) need this written permission, and P-0.15 and P-0.17 to have passed (A-072, A-089). For internal testing they are already permitted (A-085).
+**Data rights:** written permission covering processing, storage, **the number and location of archive copies, what happens to fitted models if the data are withdrawn (class C, §2d), the deletion deadline,** **cloud processing and storage in the declared Google Cloud region**, derived models, publication and retention. For **confirmatory evidence that leaves the project**, the partner flight logs and pool recordings (A-082) need this written permission, and P-0.12 and P-0.15 to have passed (A-060, A-072). For internal testing they are already permitted (A-085).
 
 ### 5b. Preregistration
 Committed before the refit:
@@ -1931,17 +1836,6 @@ Each is reported per region (if Option B), speed range, rate range, maneuver typ
   - **Session outcome:** for each **eligible** sealed session k, Zₖ = 1{Sₖ ≤ q}, i.e. whether the session met the within-session requirement on its valid, in-scope windows. Ineligible sealed sessions count toward the 20% limit above.
   - **Claim tested:** P(Z = 1) ≥ p_req, i.e. a new session from the declared population meets the within-session requirement with at least probability p_req.
   - **Test:** exact one-sided 95% Clopper–Pearson lower bound on ΣZₖ out of n_S. The unit is the **independent session**.
-  - **Sized so a correct method passes (A-090).** If the conformal method is exactly right at a 90% level, each sealed session passes with a probability that varies around 0.9. With n_C = 9, requiring **every** sealed session to pass succeeds only 50% of the time with 9 sessions, and 24% with 29. So n_C, α, n_S and p_req are chosen together, and some failures are allowed. Probability that an exactly correct method passes, at α = 0.10:
-
-    | p_req | n_C | n_S = 10 | 15 | 20 | 30 | 40 |
-    |---|---|---|---|---|---|---|
-    | 0.6 | 9 | 0.74 | 0.77 | **0.80** | 0.90 | 0.92 |
-    | 0.6 | 19 | 0.73 | 0.78 | **0.81** | 0.94 | 0.96 |
-    | 0.7 | 9 | 0.47 | 0.62 | 0.69 | 0.75 | 0.78 |
-    | 0.7 | 19 | 0.42 | 0.59 | 0.68 | 0.76 | **0.81** |
-    | 0.8 | 9 | 0.00 | 0.37 | 0.31 | 0.56 | 0.57 |
-
-  - **The default:** p_req = 0.6, with n_C ≥ 9 and n_S ≥ 20. p_req = 0.7 needs n_C ≥ 19 and n_S ≥ 40. A demonstrated pass rate of 0.8 isn't reachable with tens of sessions at a 90% level.
     - If sealed sessions are clustered (several on one day or campaign), the unit becomes the cluster, Z is defined per cluster (all of its sessions pass), and the preregistration says so.
     - Windows are **never** counted as independent observations: overlapping windows within a session are one unit.
   - **Pass:** the lower bound ≥ p_req (preregistered, decision #15). A pass sets `uncertainty.predictive = VALIDATED_FOR_SCOPE`, and the report quotes the **lower bound**, not the point estimate.
@@ -1980,7 +1874,7 @@ This produces "controlled physical" evidence. It needs **actual vehicle access**
 | P-5.5 | Window rules (A-046): (a) perturbing every measurement after t₀ leaves the initial state x̂(t₀) bitwise unchanged; (b) measurement matching reproduces hand-built irregular cases (jitter, dropouts, a gap, an exact tie); (c) a window missing one output at one horizon is invalid as a whole; (d) the cell mapping and scope reduction reproduce hand-computed results; permuting the errors changes no exclusion (validity only); and changing C's or the sealed sessions' data changes no in-scope cell (P only, A-052) | Tested property, T1 |
 | P-5.6 | **Does the procedure work on other vehicles? (A-077, A-080)** Over the preregistered list of **unique `vehicle_id`s** with class-D sealed sessions, with the procedure frozen: the number of vehicles that succeed, k of V, **and of designs, k_d of D,** each with the exact 95% lower bound on its pass rate. Every vehicle is named. Refusals and failures stay in V. No minimum is set in advance beyond the claim made: "works on at least X% of vehicles like these" needs the vehicle bound ≥ X, and a claim about vehicle **types** needs the design bound ≥ X | Statistical, T2; **after** the reference vehicle's Phase 5, and not required for it |
 
-**Exit gate:** a hashed bundle with all statuses and a capability record, produced by an official job with a complete manifest, on the PC or in the cloud, and reproduced by a second run on the same runner (P-4.1, A-086). Completion test: Strathe can defend one BlueROV2 Heavy model within a declared scope.
+**Exit gate:** a hashed bundle with all statuses and a capability record, produced by a Cloud Batch job with a complete manifest, and reproduced by a second cloud run (P-4.1). Completion test: Strathe can defend one BlueROV2 Heavy model within a declared scope.
 
 ---
 
@@ -2223,7 +2117,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
 
 | Stage | Work | Completion criterion |
 |---|---|---|
-| 1. Protect the existing research and stand up the cloud | Phase 0 with §2c, **start now** | You can name exactly which code and data produced each reference result, and CLEAN_REFERENCE re-runs on the official runner from its manifest |
+| 1. Protect the existing research and stand up the cloud | Phase 0 with §2c, **start now** | You can name exactly which code and data produced each reference result, and CLEAN_REFERENCE re-runs in the cloud from its manifest |
 | 2. Repair data and calibration | Phases 1, 2 (2a first) | An independent engineer can ingest a reference recording and get an honest calibration assessment |
 | 3. Verify the physics engine | Phase 3 (parallel with Stage 2 where dependencies allow), Phase 4 | Equations and implementation agree in scope; cross-platform reproduction and golden suite pass |
 | 4. Establish the reference vehicle | Phase 5, with 5f in parallel | One BlueROV2 Heavy model defended within a declared scope |
@@ -2263,16 +2157,16 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-055 / A-056: Phase 0, before the first authoritative cloud job;
   - A-051 / A-053 / A-054 / A-057: Phase 2, before 2c is coded and before P-2.12 is sized;
   - A-052: Phase 5 preregistration;
-  - A-060: Phase 0, and before any partner data are uploaded (never, under A-089);
+  - A-060: Phase 0, and before any partner data are uploaded;
   - A-061 / A-062: Phase 0, before the first authoritative cloud job;
   - A-058 / A-059 / A-063: Phase 2, before 2c is coded and before P-2.12 is sized;
-  - A-069: **the PC copy of today's drive first** (A-087); the rest in Phase 0, before the first authoritative cloud job;
-  - A-067: Phase 0, before two jobs may run at once and before any partner data are uploaded (never, under A-089);
+  - A-069: **the cloud copy of today's drive first** (A-084); the rest in Phase 0, before the first authoritative cloud job;
+  - A-067: Phase 0, before two jobs may run at once and before any partner data are uploaded;
   - A-068: Phase 0, before the first authoritative cloud job;
   - A-070: when P-0.14 passes;
   - A-064 / A-065 / A-066 / A-073 / A-074 / A-075: Phase 2, before its acceptance criteria are frozen;
   - A-071: Phase 0, with the archive;
-  - A-072: Phase 0, before any partner data are uploaded (never, under A-089) and before any Bucket Lock; the class C terms go into partner agreements **now**;
+  - A-072: Phase 0, before any partner data are uploaded and before any Bucket Lock; the class C terms go into partner agreements **now**;
   - A-076: Phase 0, with the coordinator;
   - A-077: registry and rights emails now; wave 1 after Phase 1's exit gate; P-5.6 after Phase 5;
   - A-078: now;
@@ -2282,12 +2176,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-082: now, before the external records;
   - A-083: now, for every outside statement; the script in Phase 7;
   - A-084: now, as Phase 0's first step;
-  - A-085: now;
-  - A-086: Phase 0, step 6;
-  - A-087: now; the sign-up when the cloud-only work is ready;
-  - A-088, A-089, A-091, A-092: Phase 0;
-  - A-090: before the Phase 2 and Phase 5 preregistrations;
-  - A-093: now.
+  - A-085: now.
 
 **What may start when (A-070):**
 
@@ -2297,14 +2186,13 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
 | Ledger, repository fixes, deterministic builds, data identity and splits | Start now |
 | Calibration correctness through T1 | Start as soon as `strathe-t1` reports; doesn't wait for the coordinator |
 | Cloud coordinator and reservations | In use after P-0.11 |
-| Partner data in the cloud | **Never under A-087:** jobs on partner data run on the PC |
+| Partner data in the cloud, for testing | After P-0.12, encrypted (A-084, A-085) |
 | Engineering and testing on the reference and partner data | Continue, marked `UNRESOLVED` (A-085) |
 | Commercial claims or customer bundles resting on the reference dataset | **Blocked** until it is `CLEARED`, or replaced (A-079) |
 | External data: registry and rights emails | Start now |
 | External data: downloads and conversion | After Phase 1's exit gate and the second copy, two sources at a time |
 | Multi-vehicle study (P-5.6) | After the reference vehicle's Phase 5 |
-| T2 studies on the PC | After the PC gate of Phase 0 (A-088) |
-| T2 studies in the cloud | After the cloud gate, at sign-up (A-087, A-088) |
+| T2 studies | After P-0.13 and P-0.14 |
 | Discrepancy testing | Held until A-064 to A-066 and A-073 to A-075 are built in and P-2.13 to P-2.15 pass |
 | Fleet confirmation | After a validated vehicle model |
 
@@ -2347,8 +2235,7 @@ Resource gates sit before the P-2.6 study, the fleet pilot and the benchmark.
 - **Two attempts of a deterministic task disagree:** a determinism failure (P-4.6). The job is not citable until the cause is found.
 - **An agent obtains human credentials, approves a job, or submits around the runner:** a security incident. Credentials are revoked and rotated, and results from affected jobs are non-citable until reviewed.
 - **A build is non-hermetic** (same SHA, different digest, a real defect since A-047 makes builds deterministic): the earlier digest stays authoritative. The cause (an unpinned base layer or package, a timestamp, an attestation) is found and pinned.
-- **The two official runners disagree beyond P-4.2 tolerances** (the PC and the cloud): neither result stands. The claim is `NOT_REPRODUCED` until the cause is found and an amendment says which is right (A-088).
-- **The Mac disagrees with an official run:** the official result stands, and the Mac's environment is investigated.
+- **A cloud result disagrees with a local run beyond P-4.2 tolerances:** the cloud result stands, and the local environment is investigated.
 - **Always:** legacy artifacts are tagged and never deleted, and every release names what it supersedes.
 
 ## 13. Deliberately deferred
@@ -2361,63 +2248,38 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 |---|---|---|---|
 | 1 | F-03 selection rule | The 2b rule | Phase 2 |
 | 2 | Accept changed numbers | Yes; legacy archived | Phase 1 |
-| 3 | The T2 family and its size | Declared outputs from the influence analysis; start with 6 axes × 2 horizons × 4 strata (M_family = 48, **~2,000 fits**, A-090), widening to 8 strata only if the resource gate allows; p_min = 0.90; w_max from intended use | Phase 2d |
+| 3 | The T2 family and its size | Declared outputs from the influence analysis; start with 6 axes × 2 horizons × 4 strata (M_family = 48, **~1,900 fits**), widening to 8 strata only if the resource gate allows; p_min = 0.90; w_max from intended use | Phase 2d |
 | 4 | Phase 5 thresholds (also the output scales s_y of 2d) | From engineering requirements, before the refit | Phase 2d |
 | 5 | What a passing bundle certifies | The 5e scope statement plus its capability record and statuses | Phase 5 |
 | 6 | Confirmatory data source and custodian | Data-use ledger first; then a partner (written rights) or your own pool trials; custodian: partner or advisor | Phase 5 |
 | 7 | Scope option, G and cluster weighting | **Option A** for the first vehicle; G from cluster-level power (≥ 6 floor); equal weights | Phase 5 |
 | 8 | Δ for the fleet study | The smallest improvement a customer would act on | Phase 6 pilot |
-| 9 | Merge gate | **The procedural script**, checking the official runner's T1 report on the exact head: the PC's, or Cloud Build's `strathe-t1` during the trial. If the PC has been unreachable for 24 hours, a Mac T1 run may stand in for merging (A-092). GitHub Pro only with a second contributor | **Phase 0** |
+| 9 | Merge gate | **The procedural script**, checking Cloud Build's `strathe-t1` on the exact head, while you are the only contributor; GitHub Pro (making `strathe-t1` a required check) only if you value server-side enforcement, and required with a second contributor | **Phase 0** |
 | 10 | Q-A protocol | Generic training; deployment-plausible mixture fallback (generic + bootstrap-fitted beliefs), triggered by Test B only | Phase 6 pilot |
 | 11 | Restart-agreement thresholds | The 2c defaults (2 SE; 10% of σ; \|Δχ²\| ≤ 1), confirmed in the Phase 2 preregistration | Phase 2 |
 | 12 | Fleet estimand | Fixed benchmark primary; scenario population secondary | Phase 6 pilot |
 | 13 | Conformal method and session partition | Split conformal with the **joint score** (Option A), a three-role partition, and a 90% within-session requirement on valid, in-scope windows of eligible sessions (A-046). Aim for n_C ≥ 9 (90% level); if sessions are too few, state the achievable level, or use a CV+-type method with its proven 1 − 2α guarantee | Phase 5 preregistration |
 | 14 | Influence thresholds | I* = 0.1, U* = 0.25 relative to the output thresholds | Phase 2d |
-| 15 | p_req for the sealed predictive test, and the sealed session count | **Chosen with n_C and α so that a correct method passes with probability ≥ 0.8 (A-090):** p_req = 0.6 with n_C ≥ 9 and n_S ≥ 20; or 0.7 with n_C ≥ 19 and n_S ≥ 40. With fewer sessions, the lower bound is reported as exploratory evidence | Phase 5 preregistration |
+| 15 | p_req for the sealed predictive test, and the sealed session count | Set p_req from what the sealed sessions can show (0.7 needs 9 all-passing independent sessions; 0.8 needs 14; 0.9 needs 29). With fewer, report the lower bound as exploratory evidence | Phase 5 preregistration |
 | 16 | Discrepancy-check thresholds | R²* = 0.05, plus ρ_c from the parameter-error bound E_c; one Holm family over both checks at family-wise 0.05; cross-fitting K = 5 by session, tests within each fold, merged by 2·mean; the complete cyclic group on standardized innovations, Besag–Clifford h = 10, B_max = 2,000; H_est = 5 × the estimator's slowest time constant; diagnostics: n_s ≥ 200 and ≥ 60 s, Hosking at lags 1–20 (level 0.01), variance ratio within [0.8, 1.25]; L_min = max(20·τ_dec, 60 s) for `approximate`; noise-floor κ = 2 with block bootstrap (B = 2,000); ρ_max = 0.05; parameter-error bound simultaneous over channels at a nominal 99% (198th of B = 199, on the largest scaled error) with a demonstrated joint minimum of 95%; `prior_conflict` at p < 0.01; prior region 95%, with 99.9% as the sensitivity report; equivalence margins ±0.1 (E1, E2) and c_h ≤ 0.25 (E3), confirmed by P-2.15; one segment per session for the exact label; floor source `reference_hover` if a motion reference is available, `redundant_hover` only with ≥ 4 sensors; leave-one-session-out ridge within each fold | Phase 2 |
-| 17 | Google Cloud layout and spending | **Decided 22 Dec 2026 (A-087): the $300 Free Trial only.** One project, one region close to you, budget alerts at 50/90/100%, one job at a time, a human-approval threshold of $25 per job. Sign up only when Phase 2's large studies and the cross-hardware checks are ready, because the 90 days start at sign-up | At sign-up |
+| 17 | Google Cloud layout and spending | One region close to you, with residency allowed by the data-rights records; two projects (`strathe-ci`, `strathe-studies`); one machine series for bitwise runs. **While on the Free Trial (a one-time $300, valid 90 days): a trial-lifetime allowance of $250**, of which a shared-overhead line (suggested $15) and the contingency reserve r_max × T_response are held back. With a 32-vCPU quota and a 24-hour response that is about $39; it protects you only if you do respond within 24 hours (A-062). **A monthly allowance only after moving to a paid account with a recurring budget.** Human-approval threshold: suggested $25 per job; `max_concurrent_jobs`: suggested 2 in studies, 4 in CI; budget alerts at 50/90/100%. Expect the trial to cover Phase 0, CLEAN_REFERENCE and pilots, but probably not every T2 study (the 2d family alone is about 1,900 fits); decide on a paid account before Phase 2's large studies | **Phase 0** |
 | 18 | Windows CI | Keep the GitHub Actions Windows job as an optional compatibility check, or retire it; never the merge gate | Phase 4 |
 | 19 | P-2.12 Monte Carlo size | N = 3,000 per null scenario if the pilot's cost allows, otherwise 1,500 or 1,000 from the preregistered table; power from the same S2 datasets; per-label upper-bound acceptance; S3 300 with the exact routing rule; S4 100 and the secondary feature set on 2,000 datasets, reported only; reserved at the worst-case workload | Phase 2, after the pilot |
 | 20 | Window and missing-data rules | Δ_w = h_max; causal initial state; τ_j = ½ local median interval (10 intervals); n_k ≥ 10; f_min = 0.8; cells: preregistered bins, chosen **from P only** (or a separate scope-screening set), ≥ 20 scheduled and ≥ 20 valid windows, v_c ≥ 0.8; ≤ 5% unassignable; ≤ 20% sealed exclusions | Phase 5 preregistration |
 | 21 | Discrepancy feature sets, per dataset | Primary: the largest `exogenous` set (setpoints, open-loop schedules, model-simulated states and commands); secondary: plus `lagged_measured`. Record the controller law if it is known, since it makes closed-loop simulated features possible | Phase 2 preregistration |
-| 22 | Billing kill switch | **Not needed under A-087:** the trial can't charge you. Reconsidered only if you move to a paid account | — |
+| 22 | Billing kill switch | **During the Free Trial:** optional, because the trial stops when its credit runs out (check the current terms), though that is blunt. **On a paid account:** adopt it, with the `strathe-store` project, unless you can commit to answering the watchdog alert within T_response. Without either, a double failure of the in-task guard and the watchdog could cost about $545 over Batch's 14-day limit at a 32-vCPU quota | Phase 0; again before a paid account |
 | 23 | Keeping agents away from your credentials | A separate `strathe-agent` macOS user (recommended, and now also what keeps agents out of the archive drive, §2d); otherwise no human `gcloud` login on the development Mac at all, which leaves the archive export without a safe place to run | **Phase 0** |
 | 24 | Discrepancy-test design | **Within-fold tests merged by 2·mean** (the default: keeps every session for fitting); a separate diagnostic role D if the partner data give enough sessions that P stays adequate without them | Phase 2 preregistration |
-| 25 | The second copy of the archive | **Decided 22 Dec 2026: one drive only (A-084), and no paid cloud (A-087).** Copy 2 is on the PC, encrypted where it holds partner data; during the trial a cloud copy adds an off-site third. Both permanent copies are then at home. **Optional:** a paid off-site copy (cents a month) or a second drive kept elsewhere, if that risk matters to you. Encrypt the drive after the PC copy is verified | **Now**, before the rest of Phase 0 |
+| 25 | The second copy of the archive | **Decided 22 Dec 2026: one drive only.** The second copy is an encrypted cloud copy in its own project (A-084), and the account must be upgraded to paid before the trial ends. Encrypt the current drive after the cloud copy is verified | **Now**, before the rest of Phase 0 |
 | 26 | The licence of the reference dataset (A-079) | **Decided 22 Dec 2026 (A-085): not needed while it is used for testing.** Before anything resting on it leaves the project (a customer, an investor, a paper, or a public repository), you email the Ocean Systems Lab asking for CC BY 4.0 or written permission. With no reply after 30 days, the KTH reference takes over outside the project, once its own licence scope is confirmed (#29) | Before the first outside use |
 | 27 | New OOI REMUS downloads | You said no new OOI downloads on 12 Nov, and this list suggests expanding them. Recommendation: **register them, but don't download yet**. Fin-steered vehicles come after the first BlueROV2 Heavy model | Before wave 2 |
 | 28 | What partners agree about fitted models if they withdraw their data (class C) | Ask for `keep` for fitted parameters and summary metrics, and accept `delete` for everything else | Before the next partner agreement |
 | 29 | Confirming licence scope with NTNU, KTH and Narwhal (A-081) | One short email each. **Not needed for testing (A-085).** NTNU's matters most: *Ariel* is a BlueROV2 Heavy with thruster commands and motion capture | Before the first outside use |
 | 30 | Written terms for the data partners already sent (A-082) | **Decided 22 Dec 2026: you may use both partners' data for testing (A-085).** If there is an email or message where they agreed, save it in the private record. Written terms covering outside use come before anything resting on their data is shown outside | Before the first outside use |
-| 31 | Keeping the PC awake and un-updated while official jobs run (A-086, A-092) | Allow the runner to stop sleep and pause Windows Update only while a job runs, and set both back afterwards. Its sleep timeout is 30 minutes today, which paused fits overnight in November, and an update restart killed every running fit | Before step 6 of Phase 0 |
 
 ---
 
 ## 15. Changes by version
-
-### v8.6 → v9.0 (two independent reviews; fixes only): amendments A-088 to A-093
-| Amendment | Review finding | Change | Where |
-|---|---|---|---|
-| A-088 | Rule 9 and others still said only Google Cloud was authoritative; Phase 0's exit gate needed cloud tests that can only run after Phase 2 starts | One rule naming the official runners; Phase 0's gate split into a PC part and a cloud part; P-0.10 and P-0.11 dormant; a tie-break when the PC and cloud disagree | §2 rule 9, §2c, Phase 0, Phase 4, §11, §12, §14 #9 |
-| A-089 | Some text still allowed partner data in the cloud; nothing said where the PC decrypts them, or stopped an agent's job from reading them | Never in the cloud; decrypted in memory only; mounts from an allowlist; agent jobs open-data only; the unseal on the PC | §2c, §2d, 5a, P-0.17 |
-| A-090 | Three tests sized per claim but judged all-together, so a correct method would usually fail | P-2.6 sized for the whole family (560 / 504 / 459); P-2.14 at 600 datasets; P-5.3 sized with n_C, α, n_S and p_req together | 2d, P-2.14, 5e, §14 #3, #15, Appendix A |
-| A-091 | The lint fails on day one; HoloOcean can't be in the image; the trial's limits | Baseline-mode lint; HoloOcean as development evidence; the trial's real limits, a P-2.12 pilot first, the approval check, matching builders | §0, §2c, Phase 0 |
-| A-092 | Archive labels; PC reliability | `SAFE_LOCAL`; attempt records pushed to GitHub; Windows Update paused during jobs; a Mac merge fallback; a write path to the PC copy only from your account; an off-site recovery kit | §2c, §2d, §14 #9, #31 |
-| A-093 | Fresh data and the fit gate | The plan states that Phase 5 needs at least 29 new sessions, that none exist, and that `FIT_CONDITIONAL` is the likely first rating | 5a |
-
-**Considered and not adopted (your choice: fixes only).** The assumptions review also recommended changes of scope or decision. They remain open, and can be adopted later by amendment:
-- cutting the plan to a 10-step minimum and deferring the cloud coordinator, deletion rehearsal, external-data waves and fleet work;
-- sending the partner and licence emails now, because the new sessions they would ask for are the slowest dependency;
-- making the discrepancy test a reported diagnostic rather than a fit gate for the first vehicle;
-- putting a calendar date on the feature freeze.
-
-### v8.5 → v8.6 (the PC, and the $300 trial only): amendments A-086 and A-087
-| Amendment | Your decision | Change | Where |
-|---|---|---|---|
-| A-086 | "Add the PC" | The PC becomes an official runner for T1 and T2/T3, under the same rules as the cloud: pushed commit, image by digest, manifest with a machine fingerprint, write-once results copied to the drive within the hour | §2c, Phase 0, P-4.1, P-4.2, Phase 5, §14 #31 |
-| A-087 | "I will only use the $300 cloud trial" | The trial is the whole cloud budget. It starts when the cloud-only work is ready; partner data never go to the cloud; the cloud foundation is simplified to match; copy 2 of the archive moves to the PC | §2c, §2d, Phase 0, Phase 2, §14 #17, #22, #25 |
-
-**What these change for the schedule:** the PC does most computing at no cost, so the cloud is no longer what limits the pace. It doesn't change the longest wait, which is fresh recordings for Phase 5.
 
 ### v8.4 → v8.5 (your decisions of 22 Dec 2026): amendments A-084 and A-085
 | Amendment | Your decision | Change | Where |
@@ -2648,7 +2510,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 - **Tolerances get statistical units.** Restart cost agreement became |Δχ²| ≤ 1 instead of v5's arbitrary 10⁻³ relative difference. (v6.1, A-015: this is a preregistered cost-equivalence tolerance, not a unit of statistical evidence, and f̃ is no longer called χ²/m once a prior is present.)
 - **A decrease is not automatically curvature.** If the witness decrease scales linearly with the step, the restart fails first order instead. Both reject it, but the report gives the right reason.
 - **Policy-caused events need their own identity.** A message that exists in only one arm must not shift the randomness of the messages both arms share. Keying by (sender, receiver, sequence, attempt) does this.
-- **The coverage study's cost is mostly strata.** Halving strata halves the fits, while halving the family barely moves N (515 → 474; 560 → 504 under A-090). That is the lever that keeps T2 from becoming six months.
+- **The coverage study's cost is mostly strata.** Halving strata halves the fits, while halving the family barely moves N (515 → 474). That is the lever that keeps T2 from becoming six months.
 - **Unit invariance** is tested for the allocator, like the objective.
 
 ### v4 → v5 (fourth review)
@@ -2691,7 +2553,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-093 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-085 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2699,7 +2561,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 and A-087, and v9.0 adds A-088 to A-093), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4 and v8.5. **v9.0 is a new major version** because A-086 and A-087 changed where authoritative results come from. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, and v8.5 adds A-084 and A-085), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4 and v8.5. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
@@ -2751,27 +2613,6 @@ for M_family in (1, 10, 24, 48, 50, 96, 100, 400):   # Bonferroni over M_family 
     print(f"M_family={M_family:4d}  first={first_n(a)}  sustained={sustained_n(a)}")
 # expected sustained: 1:203 10:365 24:422 48:474 50:475 96:515 100:528 400:621
 # (identical with n_max=1500)
-
-# --- P-2.6 / A-090: N so that the whole family passes, not each claim ---
-for M_family, strata in ((24, 4), (48, 4), (96, 8)):
-    n = sustained_n(0.05, target=0.80 ** (1 / M_family), n_max=1500)
-    old = sustained_n(0.05 / M_family, n_max=1500)
-    print(f"M_family={M_family}: old N {old}, family passes {power(old, 0.05 / M_family) ** M_family:.1e} if independent;"
-          f" new N {n} (no correction), {n * strata} fits")
-# expected: old 422/474/515; new 459/504/560; fits 1836/2016/4480
-
-# --- P-5.3 / A-090: does an exactly correct conformal method pass the sealed test? ---
-def sealed_pass(n_c, n_s, p_req, alpha=0.10):
-    k = math.ceil((n_c + 1) * (1 - alpha))
-    xs = np.arange(1, n_s + 1); ok = xs[stats.beta.ppf(0.05, xs, n_s - xs + 1) >= p_req]
-    if ok.size == 0:
-        return 0.0
-    c = np.linspace(0, 1, 20001)[1:-1]                                   # coverage given the calibration draw
-    return float(np.trapezoid(stats.beta.pdf(c, k, n_c + 1 - k) * stats.binom.sf(ok.min() - 1, n_s, c), c))
-print("all-pass rule, n_C = 9:", [round(9 / (9 + n), 2) for n in (9, 14, 29)])
-for p_req, n_c in ((0.6, 9), (0.6, 19), (0.7, 9), (0.7, 19), (0.8, 9)):
-    print(f"p_req {p_req}, n_C {n_c}:", " ".join(f"{sealed_pass(n_c, n_s, p_req):.2f}" for n_s in (10, 15, 20, 30, 40)))
-# expected: 0.5 0.39 0.24; 0.6/9: 0.74 0.77 0.80 0.90 0.92; 0.7/19: ... 0.81 at n_S = 40
 
 # --- 2d: synthetic-fit cost of candidate T2 families ---
 for label, M_family, strata in (("6x2x8", 96, 8), ("6x2x4", 48, 4), ("3x2x4", 24, 4)):
@@ -2928,14 +2769,13 @@ for hours, label in ((24, "24 h response"), (14 * 24, "14 days, Batch's own limi
     print(f"spend-rate cap {r_max:.2f} $/h; exposure over {label}: ${r_max * hours:,.0f}")
 # expected: $37.37; $39.17; 1.62 $/h; $39; $545
 
-# --- P-2.14 / A-064, A-090: demonstrating at least 95% coverage (600 datasets, lower bound >= 0.95) ---
+# --- P-2.14 / A-064: demonstrating at least 95% coverage (500 datasets, lower bound >= 0.95) ---
 for true_cov in (0.99, 0.98, 0.95):
-    print(f"coverage >= 0.95 shown, true {true_cov}: P(pass) = {lower_rule_pass(600, 0.95, true_cov):.3f}")
-x_need = min(x for x in range(601) if cp_lower(x, 600) >= 0.95)
-print(f"needed: {x_need} of 600; nominal level of the 198th of 199: {198 / 200}")
-assert x_need == 580
-print(f"all 8 tests pass at true 0.98: 600 datasets {lower_rule_pass(600, 0.95, 0.98) ** 8:.2f}, 500 datasets {lower_rule_pass(500, 0.95, 0.98) ** 8:.2f}")
-# expected: 1.000, 0.989, 0.032; 580; 0.99; 0.92, 0.81
+    print(f"coverage >= 0.95 shown, true {true_cov}: P(pass) = {lower_rule_pass(500, 0.95, true_cov):.3f}")
+x_need = min(x for x in range(501) if cp_lower(x, 500) >= 0.95)
+print(f"needed: {x_need} of 500; nominal level of the 198th of 199: {198 / 200}")
+assert x_need == 484
+# expected: 1.000, 0.974, 0.034; 484; 0.99
 
 # --- 2c / A-065: bounding the average parameter error does not bound the error in one dataset ---
 def param_bounds(prior_sd, truth_sds, reps=1000, dims=6, m=400, B=199, seed=1):
@@ -2980,7 +2820,7 @@ def joint_bounds(prior_sd, radius, reps=1000, C=6, dims=6, m=400, cells=8, B=199
     q_prior = lambda GG: np.array([chi * np.linalg.eigvalsh(P @ g @ P)[-1] for g in GG])
     scale_of = lambda GG: np.array([np.trace(Ai @ g) for g in GG])
     S = np.linalg.inv(prior_sd ** 2 * np.eye(dims) + np.linalg.inv(A))
-    n = len(X); hits = np.zeros(6)
+    n = len(X); hits = np.zeros(5)
     for _ in range(reps):
         d = rng.standard_normal(dims); truth = d / np.linalg.norm(d) * radius * prior_sd
         y = X @ truth + rng.standard_normal(n); fit = Ai @ (X.T @ y)
@@ -2989,23 +2829,21 @@ def joint_bounds(prior_sd, radius, reps=1000, C=6, dims=6, m=400, cells=8, B=199
         def bound(GG):
             e_b = np.einsum("bi,cij,bj->bc", dev, GG, dev); sc = scale_of(GG)
             q = np.sort((e_b / sc).max(axis=1))[197] * sc                                 # simultaneous: largest scaled error
-            widen = float((q / np.sort(e_b, axis=0)[197]).mean())                          # vs separate 99% bounds
-            return q, (np.sqrt(q) + np.sqrt(q_prior(GG))) ** 2, np.einsum("i,cij,j->c", fit - truth, GG, fit - truth), widen
-        q, E, e, widen = bound(G); _, E_cell, e_cell, _ = bound(Gc)
+            return q, (np.sqrt(q) + np.sqrt(q_prior(GG))) ** 2, np.einsum("i,cij,j->c", fit - truth, GG, fit - truth)
+        q, E, e = bound(G); _, E_cell, e_cell = bound(Gc)
         ls = np.linalg.solve(A, X.T @ y); conflict = ls @ S @ ls > stats.chi2.ppf(0.99, dims)
         ok = bool((e <= E).all())
-        hits += [bool((e <= q).all()), ok, bool((e_cell <= E_cell).all()), conflict, ok or conflict, widen]
+        hits += [bool((e <= q).all()), ok, bool((e_cell <= E_cell).all()), conflict, ok or conflict]
     return hits / reps
 for prior_sd, radius in ((100.0, 0.0), (0.1, 3.0), (0.1, 5.0), (0.03, 5.0), (0.03, 10.0)):
     r = joint_bounds(prior_sd, radius)
     print(f"prior sd {prior_sd}, truth {radius} sd: all channels, bootstrap only {r[0]:.3f}, with prior term {r[1]:.3f},"
           f" all cells {r[2]:.3f}; conflict raised {r[3]:.3f}; covered or flagged {r[4]:.3f}")
     assert r[4] >= 0.95
-    print(f"  simultaneous bound / separate bounds: {r[5]:.2f}x")
-# expected: 3.55, 5.60; joint with prior term 0.989 / 1.000 / 1.000 / 1.000 / 0.932; covered or flagged >= 0.978; widening about 1.1x
+# expected: 3.55, 5.60; joint with prior term 0.989 / 1.000 / 1.000 / 1.000 / 0.932; covered or flagged >= 0.978
 print(f"six separate 99% bounds hold together at least {1 - 6 * 0.01:.2f} of the time;"
       f" one separate direction each: bounds {stats.chi2.ppf(1 - 0.01 / 6, 1) / stats.chi2.ppf(0.99, 1):.2f}x wider")
-print(f"four bounds quoted together, 580 of 600 at 98.75%: {cp_lower(580, 600, 0.0125):.3f}")
+print(f"four bounds quoted together, 484 of 500 at 98.75%: {cp_lower(484, 500, 0.0125):.3f}")
 # expected: 0.94, 1.49; 0.946
 
 # --- §2e / A-077: what a clean sweep over V vehicles shows ---
