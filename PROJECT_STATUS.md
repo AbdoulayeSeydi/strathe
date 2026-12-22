@@ -4374,6 +4374,18 @@ pushed before any of them ran.
 | FS-mujoco, U-1, U-1b, E-paths, G-gyro-0.2-given, D-real-dfki, R-3, D-3, K-3, B-set-depth | - | Bars or rows overtaken (drift with 0-4 windows; old default; the judge) | Left as found |
 | K-1 (KTH sway), D-3i | not established | **Real, information:** each sits at its own objective's minimum (K-1: the velocity fit's values 4.4% worse on it; D-3i: 1.8% worse). D-3i isn't the Bar30's timing (per-recording delays: 0.4016 against 0.4015, #98b) | LIMITS says so; K-1 also waits on #100 Part 2b's check of values pinned at limits |
 
+**Should `attitude_hold: linear` be the fins' default? No (22 Dec).** OOI's REMUS rows were run with each hold on the same code (`stress/run_ohold.py`, bars `ad097dab5833`: #97's own, plus the rule for the default, committed 2 Dec before either fit). The control reproduces the recorded rows on all five missions.
+
+| Held-out mission | Heading, sample / linear (holding course) | Pitch | Depth, m | Fly bar |
+|---|---|---|---|---|
+| same vehicle | 0.75° / 0.87° (1.18°) | 2.65° / 1.86° | 1.57 / 1.33 | ✅ / ✅ |
+| other vehicle | 1.49° / 1.69° (2.15°) | 3.18° / 2.29° | 1.51 / 0.99 | ❌ / ✅ |
+| years later | 3.50° / 4.20° (3.73°) | 2.88° / 2.25° | 2.12 / 1.81 | ❌ / ❌ |
+| fresh deployment | 0.91° / 0.96° (0.92°) | 3.20° / 2.73° | 1.71 / 2.29 | ❌ / ❌ |
+| unseen | 1.27° / 1.40° (1.35°) | 2.55° / 1.84° | 1.24 / 0.85 | ✅ / ❌ |
+
+Both pass two fly rows, but the rule also asked for lower heading on at least 4 of 5 and `linear` is lower on none. No turning row passes with either (5 to 23 windows). So it stays opt-in, and FINS.md, the template and LIMITS no longer recommend it at 1 Hz: FINS.md had said it mattered most there, which these rows contradict for heading. One training mission, one seed; the sample fit's flight stage used its whole 100 steps, `linear`'s converged in 60. The first run died on 11 Dec with the session that started it, before any row was scored; both fits were restarted from scratch on 18 Dec.
+
 **What changed in the code:** PRs 95 (the converter), 97 (the fin attitude hold) and 98 (the description start), each
 merged after Windows CI passed on its exact head; the roll torque failed its proof and isn't merged; PR 100 holds MuJoCo's fins through each step; a docs PR for the rest. Every default is unchanged, bit for bit (tested); each new behaviour is opt-in until a
 proof on new seeds says otherwise. **Disclosures:** T-prestero-slow's and the CV rows' checks flew held-out flights; the

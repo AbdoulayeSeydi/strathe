@@ -68,9 +68,11 @@ thruster_model:
   note: "Layout and thrust curve are in the ingestion spec's thrusters block."
   future_calibration_targets: {}
 
-# How the fit's short windows use your logged roll and pitch between two samples. Recommended for fin vehicles: linear
-# (on Strathe's own fin model with clean logs it took fin lift from 2.5% off to 0.013%, 61 of 65 recovery rows passing
-# against 42: FINS.md). Left out it's "sample", each sample held until the next, which is every fit before 28 Nov 2026.
+# How the fit's short windows use your logged roll and pitch between two samples. For logs at about 10 Hz, linear is
+# recommended (on Strathe's own fin model with clean logs it took fin lift from 2.5% off to 0.013%, 61 of 65 recovery
+# rows passing against 42). At 1 Hz, on OOI's real REMUS logs, it made pitch better and heading worse on all five
+# held-out missions: leave it out there if heading matters (FINS.md). Left out it's "sample", each sample held until
+# the next.
 # attitude_hold: linear
 
 fixed_parameters:
