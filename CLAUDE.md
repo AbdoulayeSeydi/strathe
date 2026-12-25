@@ -14,7 +14,7 @@ amendments (§16). Read its §0 to §2 before any task, and the section your tas
    need a change elsewhere, write it in your log and stop.
 2. **Your own branch.** Work in your worktree on `agent/<workstream>`. Never commit to `main`,
    never merge, never force-push, never rewrite history. A human reviews and merges.
-3. **Tests before handing back.** Run the tests your task lists, plus `python -m pytest tests -q`
+3. **Tests before handing back.** Run the tests your task lists, plus `cd calibration && python -m pytest tests -q` (as CI runs it)
    for anything under `calibration/`. Paste the summary line into your log.
 4. **New features are opt-in.** Off by default, with identical outputs when off.
 5. **No credentials.** You have no Google Cloud login and must not ask for one. Cloud changes are
