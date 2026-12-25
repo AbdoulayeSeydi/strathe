@@ -40,7 +40,7 @@ from scipy.spatial.transform import Rotation
 
 from arena_core import ArenaState
 from dynamics_model import (CalibrationParameters, NO_CONTROLS, VehicleConstants, SimulationConfig,
-                            _mass_and_damping_arrays)
+                            _mass_and_damping_arrays, HULL_ASYMMETRY, has_hull_asymmetry)
 from fin_force import actuator_wrench, prepare
 from loaded_terms import loaded_wrench
 
@@ -68,6 +68,7 @@ class FastDynamics:
         self._zg = params.cg_cb_offset_z
         self._xg = params.cg_cb_offset_x  # hull terms (#71); all 0 for vehicles without them
         self._lift = (params.Zuw, params.Muw, params.Muq) if (params.Zuw or params.Muw or params.Muq) else None
+        self._asym = tuple(getattr(params, n) for n in HULL_ASYMMETRY) if has_hull_asymmetry(params) else None
         self._act = vehicle.actuators  # fins and a propeller (fin_force.py, #97); None for most vehicles
         self._loaded = vehicle.loaded  # what a payload adds (loaded_terms.py); None without one
         self._params = params
@@ -133,6 +134,10 @@ class FastDynamics:
             rhs[2] += zuw * u * w
             rhs[4] += muw * u * w + muq * u * b
             rhs[5] += -muw * u * vv + muq * u * c
+        if self._asym is not None:  # steady loads of a hull that isn't symmetric (dynamics_model.HULL_ASYMMETRY)
+            uu = u * abs(u)
+            for i, k in enumerate(self._asym, 1):
+                rhs[i] += k * uu
         if self._act is not None:  # the velocity here is already through the water
             if ctl is None:
                 raise ValueError(NO_CONTROLS)

@@ -38,6 +38,11 @@ from typing import Callable, Optional
 DATE_PATTERN = re.compile(r"(\d{2}-\d{2}-\d{4})")
 
 
+def is_log_csv(path) -> bool:
+    """False for the CSVs Strathe itself puts beside the logs: currents.csv (estimate_current.py) is not a recording."""
+    return Path(path).name != "currents.csv"
+
+
 def discover_csv_files(data_dir: str) -> tuple:
     """
     Finds all CSVs under data_dir via rglob, DEDUPLICATED BY FILENAME —
@@ -55,7 +60,7 @@ def discover_csv_files(data_dir: str) -> tuple:
     (skipped_path, kept_path) tuples — callers decide how to surface that
     (log warning, print, etc.), this function only detects it.
     """
-    all_paths = sorted(str(p) for p in Path(data_dir).rglob("*.csv"))
+    all_paths = sorted(str(p) for p in Path(data_dir).rglob("*.csv") if is_log_csv(p))
     seen: dict = {}
     deduped = []
     duplicates = []

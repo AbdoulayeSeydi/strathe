@@ -20,6 +20,8 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.transform import Rotation
 
+from data_split import is_log_csv
+
 
 def reconstruct_position_error_windowed(df, dt, window_seconds):
     Bu, Bv, Bw = df["Bu"].to_numpy(), df["Bv"].to_numpy(), df["Bw"].to_numpy()
@@ -56,7 +58,7 @@ def main():
     parser.add_argument("--max-runs", type=int, default=39)
     args = parser.parse_args()
 
-    csv_paths = sorted(str(p) for p in Path(args.data_dir).rglob("*.csv"))
+    csv_paths = sorted(str(p) for p in Path(args.data_dir).rglob("*.csv") if is_log_csv(p))
     test_paths = csv_paths[:args.max_runs]
     need = {"Bu", "Bv", "Bw", "x", "y", "z"}
     lacking = [p for p in test_paths if not need <= set(pd.read_csv(p, nrows=0).columns)]

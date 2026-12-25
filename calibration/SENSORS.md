@@ -140,6 +140,8 @@ body_velocity:            # leave out u, v, w with no DVL; leave out p, q, r if 
   columns: {p: ..., q: ..., r: ...}
   # angular_delay_s: 0.02   the gyro's latency, if you know it (orientation: {delay_s: ...} for the attitude's)
   # with a DVL: u, v, w too, and linear_gaps: keep so its dropouts stay dropouts
+  # linear_drop_when: [{column: <lock flag or variance>, above: 0.99}]   if it writes 0 when it loses the bottom
+  # linear_scale: 1.0      its own scale, e.g. for the water's real speed of sound
 depth:                    # a depth reading, or a pressure (Pa, hPa, kPa, mbar, bar, psi)
   pressure: {column: ..., unit: mbar, water: salt, surface: auto}
 position:                 # one fix, or a list of them
@@ -293,6 +295,27 @@ sensors:
 
 The skill numbers then describe the reference point's motion, not the DVL's. `position_m` is only as good as the drawing
 it came from.
+
+### A DVL that smooths its own output
+
+Some DVLs run a filter inside, so what they report follows the true velocity late: after a change, a first-order lag. That
+isn't a fixed delay, and shifting the readings doesn't undo it. Give its time constant and the prediction goes through the
+same lag before it's compared:
+
+```yaml
+sensors:
+  dvl: {position_m: [0.25, 0.0, 0.10], lag_s: 0.5}
+```
+
+Windows then start from the smoothed velocity, not from the late reading. It can't be combined with `rates: logged`: the
+swing goes through the lag too. Strathe doesn't look for a lag; it comes from the maker or a measurement.
+
+### Position without the DVL: a small preview
+
+`imu_localization.py` estimates position from the IMU, a depth sensor and the thruster commands, helped by the calibrated
+model, using only the past. It learns its heading, biases and the current while a DVL and fixes are there. It's a preview,
+used from Python only: its limits are at the top of the file. Set `model_min_depth_m` so the model isn't used at the surface,
+where thrusters suck air; a model that runs away is restarted from the filter's own velocity.
 
 ### The noise the calibration assumes
 

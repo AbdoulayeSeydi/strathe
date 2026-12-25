@@ -176,6 +176,15 @@ calibration_targets:
     Muq: {unit: "N*m/((m/s)*(rad/s))", initial_guess: -5.0, bounds: [-150.0, 0.0],
           bounds_rationale: "bare hull: small; fins: large", source: "estimated", confidence: estimated}
 
+  # hull_asymmetry:               # optional: a hull that isn't symmetric (something mounted on one side) feels a steady side
+  #                               # force, lift and moments from moving forward, each x u|u|. Use it when your vehicle
+  #                               # needs constant steering or trim thrust to go straight. Needs steady runs at more
+  #                               # than one speed to tell from an offset thruster. Any not listed are held at 0
+  #   Muu: {unit: "N*m/(m/s)^2", initial_guess: 0.0, bounds: [-40.0, 40.0],
+  #     bounds_rationale: "holds a constant pitch thrust under way", source: "logs", confidence: estimated}
+  #   Nuu: {unit: "N*m/(m/s)^2", initial_guess: 0.0, bounds: [-40.0, 40.0],     # also Yuu, Zuu (N/(m/s)^2), Kuu
+  #     bounds_rationale: "holds a constant yaw thrust under way", source: "logs", confidence: estimated}
+
   # thruster_dynamics:            # optional (PROJECT_STATUS.md #66): fit how fast the thrusters spin up
   #   thruster_time_constant_s: {unit: s, initial_guess: 0.1, bounds: [0.0, 1.0],
   #     bounds_rationale: "first-order spin-up; 0 = instant thrust", source: "fitted from command steps", confidence: estimated}
@@ -194,7 +203,9 @@ validation:
 #   dvl:  {position_m: [-0.20, 0.0, 0.15], track: bottom}   # body FRD m from the torques' reference point;
 #                                                            # track: water for a DVL locked on the water;
 #                                                            # rates: logged takes its swing round the reference
-#                                                            # point off with your gyro (SENSORS.md)
+#                                                            # point off with your gyro (SENSORS.md);
+#                                                            # lag_s: 0.5 a DVL that smooths its own output (a
+#                                                            # Kalman filter inside): its time constant
 #   usbl: {position_m: [0.10, 0.0, -0.20]}                   # the transponder: its fixes are of this point;
 #                                                            # delay_s: 0.3 its latency if you know it (0: on
 #                                                            # time; left out, a clear delay is found and taken off)

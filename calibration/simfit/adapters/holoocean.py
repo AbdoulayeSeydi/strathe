@@ -377,6 +377,9 @@ class StratheFossen:
             u, vv, w, _, q, r = v
             D = D + np.array([0.0, P["Zuw"] * u * vv, P["Zuw"] * u * w, 0.0, P["Muw"] * u * w + P["Muq"] * u * q,
                               -P["Muw"] * u * vv + P["Muq"] * u * r])
+        for i, n in enumerate(("Yuu", "Zuu", "Kuu", "Muu", "Nuu"), 1):   # dynamics_model.HULL_ASYMMETRY
+            if P.get(n):
+                D[i] += P[n] * v[0] * abs(v[0])
         W = MASS * G + (P["net_buoyancy_z"] if RESTORING == "exact" else 0.0)   # dynamics_model.righting_weight
         diff = -P["net_buoyancy_z"]
         g = np.array([diff * math.sin(theta), -diff * math.cos(theta) * math.sin(phi),

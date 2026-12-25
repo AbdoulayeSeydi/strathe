@@ -23,6 +23,9 @@ body_velocity:
     # v: /dvl/twist.twist.twist.linear.y
     # w: /dvl/twist.twist.twist.linear.z
   # linear_gaps: keep
+  # linear_drop_when:          # a DVL that writes 0, not nothing, when it loses the bottom: by its flag or variance
+  #   - {column: "/dvl/twist.twist.covariance[0]", above: 0.99}
+  # linear_scale: 1.0          # u, v, w times this, e.g. for the water's real speed of sound
   # angular_delay_s: 0.02      # the gyro's latency in seconds, if you know it; never looked for (SENSORS.md)
 orientation:
   quaternion: {x: /imu/data.orientation.x, y: /imu/data.orientation.y, z: /imu/data.orientation.z,

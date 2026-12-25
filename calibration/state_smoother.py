@@ -48,6 +48,7 @@ class SmoothResult:
     n_readings: int
     accel_sigma: float
     fallback: Optional[str] = None  # why the estimate fell back to DVL-or-zero, if it did
+    dvl_filter: Optional[np.ndarray] = None   # (N, 3) a lagging DVL's own filter, over ground at the reference point
 
 
 def _blocks(channels) -> list:
@@ -98,6 +99,14 @@ def smooth(run, params, vehicle, accel_sigma: float = 0.1, noise: Optional[dict]
     for _, _, ax in pos_blocks:
         offs.append(dim)
         dim += len(ax)
+    # a DVL that filters its own output (Channel.lag_s): what its filter holds is a state too, and the reading is of that
+    lagging = next((run.channels[ci] for ci, kind, _ in blocks if kind == "dvl" and run.channels[ci].lag_s > 0), None)
+    lag_o = dim if lagging is not None else None
+    if lagging is not None:
+        from measurements import lag_step
+        lag_a, lag_b0, lag_b1 = lag_step(lagging.lag_s, dt)
+        lag_offset = _lagged_offset(run, lagging)
+        dim += 3
 
     def sigma_of(ch):
         s = noise.get(ch.name, DEFAULT_NOISE[ch.kind])
@@ -126,6 +135,10 @@ def smooth(run, params, vehicle, accel_sigma: float = 0.1, noise: Optional[dict]
     dvl = next((run.channels[ci] for ci, kind, _ in blocks if kind == "dvl"), None)
     if dvl is not None and np.all(np.isfinite(dvl.values[0])):
         x[:3] = dvl_over_ground(run, dvl)[0]
+        if lag_o is not None:
+            x[lag_o:lag_o + 3] = x[:3]
+    if lag_o is not None:
+        P[lag_o:lag_o + 3, lag_o:lag_o + 3] = np.eye(3) * INITIAL_VELOCITY_STD ** 2
     q_pos = POSITION_PROCESS_STD ** 2
 
     xf = np.empty((n, dim))
@@ -160,6 +173,14 @@ def smooth(run, params, vehicle, accel_sigma: float = 0.1, noise: Optional[dict]
                 Fm[o:o + len(ax), :3] = dt * R[k - 1][ax, :]
             Q = np.zeros((dim, dim))
             Q[:3, :3] = np.eye(3) * accel_sigma ** 2 * dt
+            if lag_o is not None:
+                lo = slice(lag_o, lag_o + 3)
+                xn[lo] = lag_a * x[lo] + lag_b0 * v + lag_b1 * f0
+                Fm[lo, lo] = lag_a * np.eye(3)
+                Fm[lo, :3] = lag_b0 * np.eye(3) + lag_b1 * J
+                qv = accel_sigma ** 2 * dt   # the unexplained velocity step reaches the filter through its end point
+                Q[lo, :3] = Q[:3, lo] = np.eye(3) * lag_b1 * qv
+                Q[lo, lo] = np.eye(3) * lag_b1 ** 2 * qv
             for o, (_, _, ax) in zip(offs, pos_blocks):
                 Q[o:o + len(ax), o:o + len(ax)] = np.eye(len(ax)) * q_pos
             x = xn
@@ -175,14 +196,14 @@ def smooth(run, params, vehicle, accel_sigma: float = 0.1, noise: Optional[dict]
             s2 = sig[ci] ** 2
             if kind == "dvl":
                 ch = run.channels[ci]
-                over_ground = val
-                if ch.track == "water" and run.current_body is not None:
+                over_ground = val if lag_o is None else val - lag_offset[k]
+                if lag_o is None and ch.track == "water" and run.current_body is not None:
                     over_ground = val + run.current_body[k]   # the state is over ground
-                if ch.lever_arm_m is not None:   # the DVL reads v + w x r: take the rotation's part off
+                if lag_o is None and ch.lever_arm_m is not None:   # the DVL reads v + w x r: take the rotation's part off
                     over_ground = over_ground - np.cross(run.real_nu[k, 3:6], ch.lever_arm_m)
                 for j in range(3):
                     h = np.zeros(dim)
-                    h[j] = 1.0
+                    h[j if lag_o is None else lag_o + j] = 1.0
                     rows.append(h); z.append(over_ground[j]); rv.append(s2)
             else:
                 o = offs[[b[0] for b in pos_blocks].index(ci)]
@@ -224,13 +245,28 @@ def smooth(run, params, vehicle, accel_sigma: float = 0.1, noise: Optional[dict]
     if not np.all(np.isfinite(vel)):
         return _fallback(run, accel_sigma, "the smoothed estimate isn't finite")
     return SmoothResult(velocity=vel, loglik=loglik, nis_mean=(nis / nread) if nread else float("nan"),
-                        n_readings=nread, accel_sigma=accel_sigma)
+                        n_readings=nread, accel_sigma=accel_sigma,
+                        dvl_filter=None if lag_o is None else xs[:, lag_o:lag_o + 3])
+
+
+def _lagged_offset(run, ch) -> np.ndarray:
+    """What a lagging DVL reads beyond the velocity over ground at the reference point, (N, 3): its mount's swing (and the
+    current, off a water-tracking one), through the same lag as the rest of its reading."""
+    from measurements import lagged
+    off = np.zeros((run.n_samples, 3))
+    if ch.lever_arm_m is not None:
+        off = off + np.cross(run.real_nu[:, 3:6], ch.lever_arm_m)
+    if ch.track == "water" and run.current_body is not None:
+        off = off - run.current_body
+    return lagged(off, ch.lag_s, run.dt)
 
 
 def dvl_over_ground(run, ch) -> np.ndarray:
     """A DVL's readings as the body velocity over ground at the reference point (what a window starts from): a
     water-tracking DVL plus the current, minus the rotation's part at the DVL's mount. NaN where it didn't read."""
     v = np.array(ch.values, dtype=float)
+    if ch.lag_s > 0:
+        return v - _lagged_offset(run, ch)
     if ch.track == "water" and run.current_body is not None:
         v = v + run.current_body
     if ch.lever_arm_m is not None:
@@ -463,14 +499,20 @@ def choose_accel_sigma(runs: Sequence, params, vehicle, noise: Optional[dict] = 
 
 
 def set_anchors(runs: Sequence, params, vehicle, accel_sigma: float, noise: Optional[dict] = None) -> dict:
-    """Each run's window-start velocities: the DVL's reading where it read, the smoothed estimate elsewhere.
+    """Each run's window-start velocities: the DVL's reading where it read, the smoothed estimate elsewhere (everywhere,
+    for a DVL whose own filter lags: Channel.lag_s).
     Returns a summary {runs, fallbacks: [...], nis_mean}."""
     fallbacks, nis = [], []
     for r in runs:
         res = smooth(r, params, vehicle, accel_sigma, noise)
         a = res.velocity.copy()
         dvl = next((ch for ch in r.channels if ch.kind == "dvl"), None)
-        if dvl is not None:
+        if dvl is not None and dvl.lag_s > 0:
+            # its reading is the velocity of a moment ago: windows start from the smoothed estimate, and the DVL's own
+            # filter from what it held (back at the DVL's mount, as it reads)
+            y = dvl_over_ground(r, dvl) if res.dvl_filter is None else res.dvl_filter
+            dvl.lag_start = np.where(np.isfinite(y), y, a) + _lagged_offset(r, dvl)
+        elif dvl is not None:
             ok = np.all(np.isfinite(dvl.values), axis=1)
             a[ok] = dvl_over_ground(r, dvl)[ok]
         r.anchor_lin = a

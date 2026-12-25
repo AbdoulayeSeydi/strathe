@@ -168,7 +168,7 @@ def values(r: Rec, v: dict) -> dict:
 # Every case also keeps the gyro and the force direction check honest, so it round-trips with the variant's DVL.
 SENSOR_COLS = {"ux": "usbl", "uy": "usbl", "uz": "usbl", "glat": "gps", "glon": "gps", "gstat": "gps",
                "dep": "depth", "pres": "press", "ax": "acc", "ay": "acc", "az": "acc", "du": "dvlg", "dv": "dvlg",
-               "dw": "dvlg", "surf": "flag"}
+               "dw": "dvlg", "dvar": "dvlg", "dconf": "dvlg", "surf": "flag"}
 SENSOR_CASES = {   # case: (sensor groups written, spec blocks) -- spec built in sensor_spec()
     "usbl": "a USBL fix at 1 Hz, delayed 0.3 s, use: calibrate, source usbl, its own tolerance (noise_m)",
     "mocap_cm": "motion capture in cm at 2 Hz (use: calibrate, source mocap, max_speed_mps)",
@@ -190,6 +190,7 @@ SENSOR_CASES = {   # case: (sensor groups written, spec blocks) -- spec built in
     "acc_g_mount": "an accelerometer in g, mounted yawed 90 degrees",
     "dvl_keep": "a DVL with dropouts, linear_gaps: keep",
     "dvl_interpolate": "the DVL, linear_gaps: interpolate (the default) stated",
+    "dvl_zeros": "a DVL that writes 0 without bottom lock, dropped by its variance (above) and confidence (below); linear_scale",
     "skips": "every sensor check listed in skip_checks",
     "attitude_delay": "the gyro's latency (body_velocity.angular_delay_s 0.2) and the orientation's (delay_s 0.1) (#98)",
 }
@@ -259,6 +260,12 @@ def sensor_values(r: Rec, v: dict, R, B, xyz, Rw) -> dict:
         lin = B[:, :3] if v["frame"] == "frd" else B[:, :3] @ TB
         for c, j in (("du", 0), ("dv", 1), ("dw", 2)):
             out[c] = np.where(m, lin[:, j], np.nan)
+    if case == "dvl_zeros":
+        lost, unsure = (k // 37) % 4 == 0, (k // 37) % 4 == 2   # written as 0 with variance 1; or read, with no confidence
+        lin = B[:, :3] if v["frame"] == "frd" else B[:, :3] @ TB
+        for c, j in (("du", 0), ("dv", 1), ("dw", 2)):
+            out[c] = np.where(lost, 0.0, lin[:, j])
+        out["dvar"], out["dconf"] = np.where(lost, 1.0, 0.0), np.where(unsure, 0.0, 100.0)
     return out
 
 
@@ -358,7 +365,7 @@ PX4_FIELD = {"qw": "q[0]", "qx": "q[1]", "qy": "q[2]", "qz": "q[3]", "p": "xyz[0
              "u": "vx", "v": "vy", "w": "vz", "volt": "voltage_v", "px": "x", "py": "y", "pz": "z",
              **{f"m{i}": f"output[{i}]" for i in range(8)},
              "ux": "x", "uy": "y", "uz": "z", "glat": "lat", "glon": "lon", "gstat": "fix_type", "dep": "depth",
-             "pres": "pressure", "ax": "x", "ay": "y", "az": "z", "du": "vx", "dv": "vy", "dw": "vz",
+             "pres": "pressure", "ax": "x", "ay": "y", "az": "z", "du": "vx", "dv": "vy", "dw": "vz", "dvar": "variance", "dconf": "confidence",
              "surf": "underwater"}
 MOOS_VAR = {"qx": "NAV_QX", "qy": "NAV_QY", "qz": "NAV_QZ", "qw": "NAV_QW", "roll": "NAV_ROLL", "pitch": "NAV_PITCH",
             "yaw": "NAV_YAW", "p": "IMU_P", "q": "IMU_Q", "r": "IMU_R", "u": "DVL_U", "v": "DVL_V", "w": "DVL_W",
@@ -367,7 +374,8 @@ MOOS_VAR = {"qx": "NAV_QX", "qy": "NAV_QY", "qz": "NAV_QZ", "qw": "NAV_QW", "rol
             **{c: f"WRENCH_{c.upper()}" for c in ("Fx", "Fy", "Fz", "Tx", "Ty", "Tz")},
             "ux": "USBL_X", "uy": "USBL_Y", "uz": "USBL_Z", "glat": "GPS_LAT", "glon": "GPS_LON",
             "gstat": "GPS_STATUS", "dep": "DEPTH", "pres": "PRESSURE", "ax": "ACC_X", "ay": "ACC_Y", "az": "ACC_Z",
-            "du": "DVL_BL_U", "dv": "DVL_BL_V", "dw": "DVL_BL_W", "surf": "UNDERWATER"}
+            "du": "DVL_BL_U", "dv": "DVL_BL_V", "dw": "DVL_BL_W", "dvar": "DVL_BL_VAR",
+            "dconf": "DVL_BL_CONF", "surf": "UNDERWATER"}
 LCM_CH = {"att": "ATTITUDE", "gyro": "GYRO", "vel": "DVL", "act": "THRUSTERS", "batt": "BATTERY", "pos": "POSE",
           "usbl": "USBL", "gps": "GPS", "depth": "DEPTH", "press": "PRESSURE", "acc": "ACCEL", "dvlg": "BOTTOMLOCK",
           "flag": "STATUS"}
@@ -377,7 +385,7 @@ LCM_FIELD = {"qx": "q[0]", "qy": "q[1]", "qz": "q[2]", "qw": "q[3]", "p": "rate[
              # each channel's fields its own: LCM types with the same fields have the same fingerprint
              "ux": "fix[0]", "uy": "fix[1]", "uz": "fix[2]", "glat": "lat", "glon": "lon", "gstat": "status",
              "dep": "depth", "pres": "pressure", "ax": "acc[0]", "ay": "acc[1]", "az": "acc[2]", "du": "bl[0]",
-             "dv": "bl[1]", "dw": "bl[2]", "surf": "underwater"}
+             "dv": "bl[1]", "dw": "bl[2]", "dvar": "variance", "dconf": "confidence", "surf": "underwater"}
 
 
 # DDS: long names with :: and a / as UMAA and ROS 2 have them; fields as LCM's
@@ -602,6 +610,10 @@ def spec_for(fmt: str, v: dict, files_glob: str, _unused, folder: str, kind=None
         if case == "dvl_keep":
             s["body_velocity"]["columns"].update({c: col(d) for c, d in zip("uvw", ("du", "dv", "dw"))})
             s["body_velocity"]["linear_gaps"] = "keep"
+        if case == "dvl_zeros":
+            s["body_velocity"]["columns"].update({c: col(d) for c, d in zip("uvw", ("du", "dv", "dw"))})
+            s["body_velocity"].update(linear_gaps="keep", linear_scale=1.05, linear_drop_when=[
+                {"column": col("dvar"), "above": 0.99}, {"column": col("dconf"), "below": 50.0}])
         if case == "dvl_interpolate":
             s["body_velocity"]["linear_gaps"] = "interpolate"
         if case == "attitude_delay":

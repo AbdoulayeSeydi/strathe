@@ -503,6 +503,10 @@ class GazeboAdapter:
         if any(lift.values()):
             for tag, x in lift.items():
                 add(self.plugin, tag, x)
+        from dynamics_model import HULL_ASYMMETRY, has_hull_asymmetry
+        if has_hull_asymmetry(params):
+            notes.append(f"Steady loads from an uneven hull ({', '.join(HULL_ASYMMETRY)}) aren't exported to Gazebo: the "
+                         f"vehicle there won't need the trim thrust the real one does.")
         # added mass through SDF's <fluid_added_mass> (the physics engine's own, with its Coriolis and Munk terms): the
         # plugin's legacy xDotU.. terms estimate accelerations explicitly and mis-turned ALPHA-like vehicles (#82)
         if self.inertial is None:

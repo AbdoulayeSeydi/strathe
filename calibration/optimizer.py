@@ -101,6 +101,16 @@ for _name, _unit, _what in (("cg_cb_offset_x", "m", "centre of gravity ahead of 
         "source": "default", "confidence": "assumed"}
 
 
+# a hull that isn't symmetric: steady loads that grow with speed squared (dynamics_model.HULL_ASYMMETRY)
+for _name, _unit, _what in (("Yuu", "N/(m/s)^2", "side force"), ("Zuu", "N/(m/s)^2", "lift"),
+                            ("Kuu", "N*m/(m/s)^2", "roll moment"), ("Muu", "N*m/(m/s)^2", "pitch moment"),
+                            ("Nuu", "N*m/(m/s)^2", "yaw moment")):
+    OPTIONAL_CALIBRATION_TARGETS[_name] = {
+        "unit": _unit, "initial_guess": 0.0, "bounds": [0.0, 0.0],
+        "bounds_rationale": f"not in this vehicle_spec.yaml: no steady {_what} from moving forward (hull_asymmetry in the "
+                            f"template)", "source": "default", "confidence": "assumed"}
+
+
 # the mass matrix's other off-diagonal entries (#97): held at 0 unless the spec lists them under added_mass_coupling
 for _i, _j, _name in MASS_COUPLINGS:
     if _name not in ("Xq_dot", "Zq_dot"):

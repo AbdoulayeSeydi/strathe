@@ -122,6 +122,16 @@ class HullLift(BaseModel):
     Muq: CalibrationParam
 
 
+class HullAsymmetry(BaseModel):
+    """Optional: steady loads a hull that isn't symmetric feels from moving forward, each x u|u| (dynamics_model.
+    HULL_ASYMMETRY). Any not listed are held at 0."""
+    Yuu: Optional[CalibrationParam] = None
+    Zuu: Optional[CalibrationParam] = None
+    Kuu: Optional[CalibrationParam] = None
+    Muu: Optional[CalibrationParam] = None
+    Nuu: Optional[CalibrationParam] = None
+
+
 class AddedMassCoupling(BaseModel):
     """Optional off-diagonal mass entries (dynamics_model.MASS_COUPLINGS, #97): any not listed are held at 0."""
     symmetry: Literal["xz", "none"] = "xz"
@@ -171,6 +181,7 @@ class CalibrationTargets(BaseModel):
     buoyancy: Buoyancy
     thruster_dynamics: Optional[ThrusterDynamics] = None
     hull_lift: Optional[HullLift] = None
+    hull_asymmetry: Optional[HullAsymmetry] = None
 
 
 class Vehicle(BaseModel):
@@ -224,6 +235,7 @@ class SensorMount(BaseModel):
     grade: Optional[str] = None      # a preset in sensor_grades.yaml: its datasheet noise, when the logs can't measure it
     noise: Optional[float] = None    # one reading's standard deviation (m, or m/s for a DVL): wins over everything
     range_m: Optional[float] = None  # acoustic positioning: the typical range, for a grade given as a share of it
+    lag_s: Optional[float] = None    # a DVL that filters its own output: its first-order time constant
     note: Optional[str] = None
 
 

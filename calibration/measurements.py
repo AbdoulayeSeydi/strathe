@@ -53,6 +53,9 @@ class Channel:
     lever_arm_m: Optional[np.ndarray] = None   # the sensor's position in the body, FRD, from the reference point
     track: str = "bottom"                      # a DVL: bottom (over ground) or water (through the water)
     shifted_s: float = 0.0                     # a late position sensor's delay already taken off (state_smoother)
+    lag_s: float = 0.0                         # a DVL that filters its own output: its first-order time constant
+    lag_start: Optional[np.ndarray] = None     # (N, 3) that filter's output at each sample, where a window starts
+                                               # (state_smoother.set_anchors); None: it had settled on the start velocity
 
     @property
     def labels(self) -> list:
@@ -107,6 +110,13 @@ def sensor_mounts(raw_spec: dict) -> dict:
         if rates is not None and (name != "dvl" or rates not in ("simulated", "logged")):
             raise ValueError(f"vehicle description sensors.{name}.rates: for a DVL only, simulated or logged (whose "
                              f"turning rates its lever arm is turned by), got {rates!r}")
+        lag = m.get("lag_s")
+        if lag is not None and (name != "dvl" or not (_positive(lag) or lag == 0)):
+            raise ValueError(f"vehicle description sensors.{name}.lag_s: for a DVL only, the first-order time constant of "
+                             f"its own output filter, 0 s or more, got {lag!r}")
+        if lag and rates == "logged":
+            raise ValueError(f"vehicle description sensors.{name}: rates: logged takes the swing off each reading as if it "
+                             f"weren't late; with lag_s leave rates out (the swing then goes through the same lag)")
         noise, grade, rng = m.get("noise"), m.get("grade"), m.get("range_m")
         if noise is not None and not _positive(noise):
             raise ValueError(f"vehicle description sensors.{name}.noise: one reading's standard deviation, a positive "
@@ -130,7 +140,7 @@ def sensor_mounts(raw_spec: dict) -> dict:
                              f"sensor reports, a number of seconds (0 or more), got {delay!r}")
         out[name] = {"position_m": np.asarray(pos, dtype=float), "track": track, "grade": grade, "noise": noise,
                      "range_m": rng, "delay_s": None if delay is None else float(delay),
-                     **({"rates": rates} if rates == "logged" else {})}
+                     **({"rates": rates} if rates == "logged" else {}), **({"lag_s": float(lag)} if lag else {})}
     return out
 
 
@@ -213,6 +223,7 @@ def channels_from_frame(df, use: Sequence[str] = ("auto",), use_accelerometer: b
     lever_arms = lever_arms or {}
     tracks = {k: v.get("track", "bottom") for k, v in lever_arms.items() if isinstance(v, dict)}
     logged_rates = {k for k, v in lever_arms.items() if isinstance(v, dict) and v.get("rates") == "logged"}
+    lags = {k: float(v.get("lag_s") or 0.0) for k, v in lever_arms.items() if isinstance(v, dict)}
     lever_arms = {k: (v["position_m"] if isinstance(v, dict) else v) for k, v in lever_arms.items()}
     pick = set(use)
     everything = bool(pick & {"auto", "all"})
@@ -230,7 +241,7 @@ def channels_from_frame(df, use: Sequence[str] = ("auto",), use_accelerometer: b
                 # readings; with the simulated rates instead, a badly predicted roll or pitch shows up as u, v, w error
                 v, arm = v - np.cross(out[0].values, arm), None
             out.append(Channel("dvl", "dvl", ("u", "v", "w"), v, arm,
-                               tracks.get("dvl", "bottom")))
+                               tracks.get("dvl", "bottom"), lag_s=lags.get("dvl", 0.0)))
     for c in sorted(df.columns):
         if c.startswith("pos_") and c.endswith("_n"):
             name = c[4:-2]
@@ -268,7 +279,9 @@ def slice_run(run, a: int, b: int):
                   current_body=None if run.current_body is None else run.current_body[a:b],
                   orientation_quat=None if run.orientation_quat is None else run.orientation_quat[a:b],
                   controls=None if run.controls is None else run.controls[a:b],
-                  channels=None if run.channels is None else [replace(ch, values=ch.values[a:b]) for ch in run.channels],
+                  channels=None if run.channels is None else [
+                      replace(ch, values=ch.values[a:b], lag_start=None if ch.lag_start is None else ch.lag_start[a:b])
+                      for ch in run.channels],
                   anchor_lin=None if run.anchor_lin is None else run.anchor_lin[a:b])
     return out
 
@@ -346,13 +359,15 @@ def path_in_window(nu: np.ndarray, R: np.ndarray, dt: float) -> np.ndarray:
 
 
 def predicted(ch: Channel, nu: np.ndarray, Rw: np.ndarray, path: np.ndarray, dt: float, rel: np.ndarray,
-              current_body: Optional[np.ndarray] = None) -> np.ndarray:
+              current_body: Optional[np.ndarray] = None, start: Optional[int] = None) -> np.ndarray:
     """What channel `ch` reads at window-relative samples `rel`, for simulated velocity nu over the window (velocity
     over ground, dynamics_model._relative_to_water). current_body: the window's water current in body axes, for a
-    water-tracking DVL."""
+    water-tracking DVL. start: the window's first sample in the run, for a DVL whose own filter was already running."""
     if ch.kind == "gyro":
         return nu[rel, 3:6]
     if ch.kind == "dvl":
+        if ch.lag_s > 0:
+            return _lagged_dvl(ch, nu, dt, current_body, start)[rel]
         v = nu[rel, :3]
         if ch.lever_arm_m is not None:
             v = v + np.cross(nu[rel, 3:6], ch.lever_arm_m)
@@ -369,6 +384,37 @@ def predicted(ch: Channel, nu: np.ndarray, Rw: np.ndarray, path: np.ndarray, dt:
         f = vdot + np.cross(nu[:, 3:6], nu[:, :3]) + np.einsum("nji,j->ni", Rw, np.array([0.0, 0.0, -G]))
         return f[rel]
     raise ValueError(f"unknown channel kind {ch.kind!r}")
+
+
+def _lagged_dvl(ch: Channel, nu: np.ndarray, dt: float, current_body, start) -> np.ndarray:
+    """The whole window's readings of a DVL whose own filter follows the velocity with time constant lag_s: exact for a
+    velocity that's a straight line between samples, starting from what the filter read at the window's start."""
+    v = nu[:, :3]
+    if ch.lever_arm_m is not None:
+        v = v + np.cross(nu[:, 3:6], ch.lever_arm_m)
+    if ch.track == "water" and current_body is not None:
+        v = v - current_body
+    return lagged(v, ch.lag_s, dt, None if ch.lag_start is None or start is None else ch.lag_start[start])
+
+
+def lagged(v: np.ndarray, tau: float, dt: float, y0=None) -> np.ndarray:
+    """v (N, k) through a first-order lag of time constant tau, starting at y0 (None: settled on v[0])."""
+    from scipy.signal import lfilter
+    y0 = np.asarray(v[0] if y0 is None else y0, dtype=float)
+    a, b0, b1 = lag_step(tau, dt)
+    y = np.empty_like(v, dtype=float)
+    y[0] = y0
+    if len(v) > 1:
+        y[1:] = lfilter([1.0], [1.0, -a], b0 * v[:-1] + b1 * v[1:], axis=0, zi=(a * y0)[None, :])[0]
+    return y
+
+
+def lag_step(tau: float, dt: float) -> tuple:
+    """(a, b0, b1): y[k+1] = a y[k] + b0 v[k] + b1 v[k+1], a first-order lag of time constant tau over one sample, for v
+    a straight line between samples."""
+    a = float(np.exp(-dt / tau))
+    g = tau / dt * (1.0 - a)
+    return a, g - a, 1.0 - g
 
 
 def raw_channel_residuals(params, run, vehicle, horizon_samples: Optional[int] = None, simulate_fn=None) -> list:
@@ -392,7 +438,7 @@ def raw_channel_residuals(params, run, vehicle, horizon_samples: Optional[int] =
             if ci in pw:
                 idx = pw[ci]
                 cb = None if run.current_body is None else run.current_body[a:b]
-                r = predicted(ch, nu, Rw, path, run.dt, idx - a, cb) - ch.values[idx]
+                r = predicted(ch, nu, Rw, path, run.dt, idx - a, cb, a) - ch.values[idx]
                 if ch.kind in ("position", "depth", "accelerometer"):
                     r = r - r.mean(axis=0)
                 for j in range(k):
@@ -477,7 +523,7 @@ def velocity_view(params, run, vehicle, horizon_samples: Optional[int] = None, s
         dvl = next((ch for ch in run.channels if ch.kind == "dvl"), None)
         sim_lin = nu[1:, :3] if dvl is None else predicted(
             dvl, nu, plan.R[a:b], None, run.dt, np.arange(1, b - a),
-            None if run.current_body is None else run.current_body[a:b])   # as the DVL would read it
+            None if run.current_body is None else run.current_body[a:b], a)   # as the DVL would read it
         res = np.hstack([sim_lin - lin, nu[1:, 3:6] - run.real_nu[a + 1:b, 3:6]])
         rows.append(res)
     return np.vstack(rows) if rows else np.zeros((0, 6))
@@ -502,7 +548,8 @@ MIN_READINGS_TO_SEE = 30     # ...and this many readings in all
 
 # parameters that only matter through an axis's own motion: held at the vehicle description's values when no sensor
 # sees that axis (run_calibration.EXCLUDABLE_AXIS_PARAMS does the same for roll and pitch with --exclude-axes)
-LINEAR_AXIS_PARAMS = {"u": ["Xu", "Xuu", "Xu_dot", "Xq_dot", "Muq", "Xv_dot", "Xw_dot", "Xp_dot", "Xr_dot"],
+LINEAR_AXIS_PARAMS = {"u": ["Xu", "Xuu", "Xu_dot", "Xq_dot", "Muq", "Xv_dot", "Xw_dot", "Xp_dot", "Xr_dot",
+                            "Yuu", "Zuu", "Kuu", "Muu", "Nuu"],
                       "v": ["Yv", "Yvv", "Yv_dot", "Yw_dot", "Yp_dot", "Yq_dot", "Yr_dot"],
                       "w": ["Zw", "Zww", "Zw_dot", "net_buoyancy_z", "Zq_dot", "Zp_dot", "Zr_dot"]}
 COUPLED_PARAMS = {("u", "w"): ["Zuw", "Muw"]}

@@ -26,6 +26,7 @@ import csv
 import sys
 from pathlib import Path
 
+from data_split import is_log_csv
 from objective import REQUIRED_COLUMNS
 
 
@@ -34,7 +35,7 @@ def main():
     parser.add_argument("--data-dir", required=True)
     args = parser.parse_args()
 
-    csv_files = sorted(Path(args.data_dir).rglob("*.csv"))
+    csv_files = sorted(p for p in Path(args.data_dir).rglob("*.csv") if is_log_csv(p))
     if not csv_files:
         print(f"ERROR: no CSV files found under {args.data_dir}")
         sys.exit(1)

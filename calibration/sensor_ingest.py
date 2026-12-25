@@ -351,7 +351,13 @@ def dvl_vs_depth(t: np.ndarray, depth: np.ndarray, R: np.ndarray, body_velocity:
     if ok.sum() < 60:
         return {"note": "too few samples with both the DVL and the depth sensor to compare them"}
     dd = np.gradient(smooth(np.interp(t, t[ok], depth[ok])), t)
-    down = smooth(np.einsum("nij,nj->ni", R, np.nan_to_num(body_velocity))[:, 2])
+    # between readings of a slower DVL (or in a gap): interpolated, as the depth is. Zeros there would pull the average down
+    # and read as a wrong scale. Only samples with a reading are compared
+    v = np.array(body_velocity, dtype=float)
+    if not np.isfinite(v).all():
+        read = np.all(np.isfinite(v), axis=1)
+        v = np.stack([np.interp(t, t[read], v[read, j]) for j in range(3)], axis=1)
+    down = smooth(np.einsum("nij,nj->ni", R, v)[:, 2])
     a, b = down[ok], dd[ok]
     if np.percentile(b, 95) - np.percentile(b, 5) < DVL_DEPTH_MIN_RANGE_MPS:
         return {"note": f"the depth rate swings under {DVL_DEPTH_MIN_RANGE_MPS:g} m/s: too little vertical motion to compare the DVL with it"}

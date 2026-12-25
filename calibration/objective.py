@@ -332,7 +332,10 @@ def convert_run_dataframe(df: pd.DataFrame, filepath: str, dataset_config: Datas
     current_body = None
     if current is not None and np.any(current):
         from scipy.spatial.transform import Rotation
-        current_body = Rotation.from_quat(quats).inv().apply(np.asarray(current, dtype=float))
+        world = np.asarray(current, dtype=float)
+        if world.ndim == 2:   # one current per depth
+            world = current_at_depth(world, frame_depth(df, filepath))
+        current_body = Rotation.from_quat(quats).inv().apply(world)
 
     try:
         date = extract_date(filepath)
@@ -377,8 +380,30 @@ def convert_run_dataframe(df: pd.DataFrame, filepath: str, dataset_config: Datas
     )
 
 
+def frame_depth(df: pd.DataFrame, filepath: str) -> np.ndarray:
+    """Depth (m, down) at every sample, from the recording's depth sensor, between readings too."""
+    cols = sorted(c for c in df.columns if c.startswith("depth_"))
+    if not cols:
+        raise ValueError(f"{filepath}: a current that changes with depth needs a depth sensor in the recording")
+    d = df[cols[0]].to_numpy(dtype=float)
+    ok = np.isfinite(d)
+    if not ok.any():
+        raise ValueError(f"{filepath}: a current that changes with depth needs depth readings; {cols[0]} has none")
+    i = np.arange(len(d))
+    return np.interp(i, i[ok], d[ok])
+
+
+def current_at_depth(profile, depth: np.ndarray) -> np.ndarray:
+    """(N, 3) world current at each depth: profile rows (depth m, vx, vy, vz), straight lines between, held beyond the
+    ends."""
+    p = np.asarray(profile, dtype=float)
+    p = p[np.argsort(p[:, 0])]
+    return np.stack([np.interp(depth, p[:, 0], p[:, k]) for k in (1, 2, 3)], axis=1)
+
+
 def run_with_current(run: RunData, current_world) -> RunData:
-    """The same run, assumed recorded in a constant world-frame current (m/s); None or zero = still water."""
+    """The same run, assumed recorded in a world-frame current (m/s): one (3,) for the whole run, or (N, 3) per sample;
+    None or zero = still water."""
     from dataclasses import replace
     from scipy.spatial.transform import Rotation
     c = None if current_world is None else np.asarray(current_world, dtype=float)
@@ -388,12 +413,20 @@ def run_with_current(run: RunData, current_world) -> RunData:
 
 
 def read_currents_file(path: str) -> tuple:
-    """currents.csv (file, vx_mps, vy_mps, vz_mps; one row per recording) -> DatasetConfig.current_by_file."""
+    """currents.csv (file, vx_mps, vy_mps, vz_mps; one row per recording) -> DatasetConfig.current_by_file. With a depth_m
+    column, a recording has one row per depth and its current changes with depth (current_at_depth)."""
     df = pd.read_csv(path)
     need = {"file", "vx_mps", "vy_mps", "vz_mps"}
     if not need <= set(df.columns):
         raise ValueError(f"{path} needs columns {sorted(need)} (one row per recording), has {list(df.columns)}")
     out = []
+    if "depth_m" in df.columns:
+        for f, g in df.groupby("file", sort=False):
+            rows = g[["depth_m", "vx_mps", "vy_mps", "vz_mps"]].to_numpy(dtype=float)
+            if not np.all(np.isfinite(rows)) or len(np.unique(rows[:, 0])) != len(rows):
+                raise ValueError(f"{path}: {f} needs numbers in every row and each depth once")
+            out.append((os.path.basename(str(f)), tuple(map(tuple, rows.tolist()))))
+        return tuple(out)
     for _, r in df.iterrows():
         c = (float(r["vx_mps"]), float(r["vy_mps"]), float(r["vz_mps"]))
         if not np.all(np.isfinite(c)):

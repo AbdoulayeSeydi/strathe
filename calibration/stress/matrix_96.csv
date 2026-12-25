@@ -43,3 +43,4 @@ consumer:stonefish_export.py,exempt,"export-stonefish needs a Docker Stonefish; 
 consumer:validation.py,E-validation,
 consumer:simfit/sensors.py,FS-mujoco E-fit-sim FS-gazebo,
 consumer:fin_fit.py,exempt,"a fin vehicle needs a speed source: X-no-speed-source refuses one without, and P-position-fixes-long proves the no-DVL path through position fixes in #97"
+mount:lag_s,exempt,"known truth in tests/test_uneven_hull_lagging_dvl.py: the exact response, the smoother undoing it, predictions through it, and lag 0 changing nothing"

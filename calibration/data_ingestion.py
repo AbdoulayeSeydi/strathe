@@ -206,6 +206,11 @@ class VelocitySpec(BaseModel):
     # before anything else reads them. Calibration doesn't look for it: a late gyro and a late orientation can't be told
     # apart from the logs (a thruster spin-up looks like a late gyro), so ingest only says it sees one
     angular_delay_s: Optional[float] = None
+    # u, v, w times this: a DVL's own scale, e.g. from the water's real speed of sound
+    linear_scale: float = Field(default=1.0, gt=0)
+    # a DVL that writes 0 (not nothing) when it loses the bottom: drop those readings, by its lock flag or variance, so a
+    # lost lock isn't read as standing still. Needs linear_gaps: keep
+    linear_drop_when: list["ExcludeRule"] = []
 
     @model_validator(mode="after")
     def _all(self):
@@ -218,6 +223,12 @@ class VelocitySpec(BaseModel):
             raise ValueError("body_velocity.columns is empty: leave the block out if the logs have no DVL and no gyro")
         if self.linear_gaps == "keep" and not self.has_linear:
             raise ValueError("body_velocity.linear_gaps is about the DVL's readings (u, v, w), which aren't given")
+        if (self.linear_drop_when or self.linear_scale != 1.0) and not self.has_linear:
+            raise ValueError("body_velocity.linear_drop_when and linear_scale are about the DVL's readings (u, v, w), "
+                             "which aren't given")
+        if self.linear_drop_when and self.linear_gaps != "keep":
+            raise ValueError("body_velocity.linear_drop_when needs linear_gaps: keep, or the dropped readings would be "
+                             "filled in again by interpolation")
         for name in ("linear_mount_rpy_deg", "angular_mount_rpy_deg"):
             v = getattr(self, name)
             if v is not None and len(v) != 3:
@@ -394,6 +405,7 @@ class ExcludeRule(BaseModel):
                                                if x is not None)
 
 
+VelocitySpec.model_rebuild()   # linear_drop_when
 SENSOR_NAME = r"^[a-z][a-z0-9_]*$"
 
 
@@ -700,8 +712,13 @@ class IngestSpec(BaseModel):
         return list(dict.fromkeys(cols))
 
     def span_exempt_columns(self) -> list:
-        """What the sensors' drop_when rules read: their last value, not limiting the grid's span."""
-        return list(dict.fromkeys(r.column for b in self.sensor_blocks() for r in b.drop_when))
+        """What the sensors' drop_when rules read, and what exclude_samples reads off a sensor (drop everything above
+        1 m by the depth sensor itself): their last value, not limiting the grid's span."""
+        cols = [r.column for b in self.sensor_blocks() for r in b.drop_when]
+        cols += [r.column for r in self.body_velocity.linear_drop_when] if self.body_velocity is not None else []
+        native = set(self.native_columns())
+        cols += [r.column for r in self.exclude_samples if r.column in native]
+        return list(dict.fromkeys(cols))
 
     def columns(self) -> list:
         """Every source column/field the spec reads."""
@@ -1220,7 +1237,7 @@ def convert_file(spec: IngestSpec, path: str, rig_give: Optional[float] = None) 
     lin = ang = None
     if lin_dense:
         vc = vel.columns
-        lin = np.stack([_col(df, vc[k], path) for k in "uvw"], 1) * LINEAR_UNITS[vel.linear_unit]
+        lin = np.stack([_col(df, vc[k], path) for k in "uvw"], 1) * (LINEAR_UNITS[vel.linear_unit] * vel.linear_scale)
     if vel is not None and vel.has_angular:
         vc = vel.columns
         ang = np.stack([_col(df, vc[k], path) for k in "pqr"], 1) * ANGULAR_UNITS[vel.angular_unit]
@@ -1367,7 +1384,7 @@ def convert_file(spec: IngestSpec, path: str, rig_give: Optional[float] = None) 
     if lin_kept:
         vc = vel.columns
         tb, vb = _block_readings(spec, VelocityBlock([vc[k] for k in "uvw"]), df, t, native, path)
-        vb = vb * LINEAR_UNITS[vel.linear_unit]
+        vb = vb * (LINEAR_UNITS[vel.linear_unit] * vel.linear_scale)
         if "lin" in mounts:
             vb = vb @ mounts["lin"].T
         dvl_kept = {"_t": tb, "_v": vb, "native": si.native_stats(tb, vb)}
@@ -1431,12 +1448,24 @@ def convert_file(spec: IngestSpec, path: str, rig_give: Optional[float] = None) 
             report["velocity_rotated_from_world_frame"] = True
         elif spec.frame == "flu":
             lin_g = lin_g @ FLU_TO_FRD
+        dropped = 0
+        for rule in vel.linear_drop_when:
+            x = _grid_rule_values(df, rule.column, t_rows, finite_mask, t, resampled, native, path)
+            hit = ~np.isfinite(x)
+            if rule.above is not None:
+                hit |= x > rule.above
+            if rule.below is not None:
+                hit |= x < rule.below
+            dropped += int((hit & np.all(np.isfinite(lin_g), axis=1)).sum())
+            lin_g[hit] = np.nan
         for k, c in enumerate(("Bu", "Bv", "Bw")):
             out.insert(out.columns.get_loc("Bp"), c, lin_g[:, k])
         got = int(np.all(np.isfinite(lin_g), axis=1).sum())
         report.setdefault("sensors", {})["dvl"] = {
             "kind": "dvl", "columns": ["Bu", "Bv", "Bw"], "native": dvl_kept["native"], "readings_on_grid": got,
-            "coverage_pct": round(100.0 * got / max(len(out), 1), 1), "gaps": "kept (NaN where no reading)"}
+            "coverage_pct": round(100.0 * got / max(len(out), 1), 1), "gaps": "kept (NaN where no reading)",
+            **({"dropped": {"by_drop_when": dropped}} if vel.linear_drop_when else {}),
+            **({"scale": vel.linear_scale} if vel.linear_scale != 1.0 else {})}
 
     for ch in channels:
         vals = si.place_on_grid(ch.pop("_t"), ch.pop("_v"), t)

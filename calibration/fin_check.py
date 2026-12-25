@@ -78,7 +78,8 @@ def check_channel(angle: np.ndarray, rate: np.ndarray, hz: float, word: str, key
 
 
 def check_folder(data: str, hz: Optional[float] = None) -> dict:
-    files = sorted(glob.glob(os.path.join(data, "**", "*.csv"), recursive=True))
+    from data_split import is_log_csv
+    files = sorted(f for f in glob.glob(os.path.join(data, "**", "*.csv"), recursive=True) if is_log_csv(f))
     slocum = sorted(glob.glob(os.path.join(data, "**", "*.asc"), recursive=True))
     if not files and not slocum:
         raise FileNotFoundError(f"no recordings under {data}: prepare them with `strathe ingest`, or give a Slocum glider's .asc logs")

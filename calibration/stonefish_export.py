@@ -260,6 +260,10 @@ def export_settings(params, mass: float, measure: Callable, part: str, buoyancy_
                        f"real one would be.")
     if params.Zuw or params.Muw or params.Muq:
         e.notes.append("Hull lift (Zuw, Muw, Muq) not carried: Stonefish has no hull-lift term.")
+    from dynamics_model import HULL_ASYMMETRY, has_hull_asymmetry
+    if has_hull_asymmetry(params):
+        e.notes.append(f"Steady loads from an uneven hull ({', '.join(HULL_ASYMMETRY)}) not carried: Stonefish has no term for "
+                       f"them, so the vehicle there won't need the trim thrust the real one does.")
     if params.thruster_time_constant_s:
         e.notes.append(f"Thruster lag ({params.thruster_time_constant_s:.2f} s) not carried: set it on your thrusters.")
     from dynamics_model import MASS_COUPLINGS

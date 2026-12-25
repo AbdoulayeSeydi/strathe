@@ -155,7 +155,8 @@ def _steering_line(spec_path: str, data: Optional[str]) -> int:
             raw = yaml.safe_load(f) or {}
         print(steering.banner(raw), flush=True)
         steering.actuators_from(raw)
-        files = sorted(glob.glob(os.path.join(data, "**", "*.csv"), recursive=True)) if data else []
+        from data_split import is_log_csv
+        files = sorted(f for f in glob.glob(os.path.join(data, "**", "*.csv"), recursive=True) if is_log_csv(f)) if data else []
         if files:
             with open(files[0], encoding="utf-8") as f:
                 steering.check_data(raw, f.readline().strip().split(","))
@@ -210,7 +211,8 @@ def finalize_argv(out: str, data: str, spec: str, heldout_dates: Optional[list],
 
 
 def estimate_current_argv(data: str, params: Optional[str], spec: str, workers: int, rate: Optional[float],
-                          out_csv: Optional[str] = None, sensors: Optional[list] = None) -> list:
+                          out_csv: Optional[str] = None, sensors: Optional[list] = None,
+                          by_depth: Optional[float] = None) -> list:
     argv = ["estimate_current.py", "--data-dir", _abs(data), "--spec", spec, "--workers", str(workers)]
     if sensors and list(sensors) != ["auto"]:   # the same sensors as the fit (#96)
         argv += ["--sensors", *sensors]
@@ -218,6 +220,8 @@ def estimate_current_argv(data: str, params: Optional[str], spec: str, workers: 
         argv += ["--params", _abs(params)]
     if rate is not None:
         argv += ["--sampling-rate-hz", f"{rate:g}"]
+    if by_depth:
+        argv += ["--by-depth", f"{by_depth:g}"]
     return argv + (["--out", _abs(out_csv)] if out_csv else [])
 
 
@@ -713,6 +717,11 @@ def cmd_calibrate(args, runner=None) -> int:
                 "clearly-marked result and writes the report.")
     fit_title = ("Calibrating (this takes a while: minutes on a small log set, about an hour on the reference "
                  "dataset; the machine is kept awake)")
+    if getattr(args, "current_by_depth", None) is not None:
+        if not args.current_by_depth > 0:
+            print("❌ --current-by-depth: metres between depths, a positive number")
+            return 2
+        args.estimate_current = True
     if args.estimate_current and args.current_world_mps:
         print("❌ give either --current-world-mps (a known current) or --estimate-current, not both")
         return 2
@@ -752,7 +761,8 @@ def cmd_calibrate(args, runner=None) -> int:
                           (lambda d=dest: estimate_current_argv(data, os.path.join(d, "calibrated_parameters.yaml"),
                                                                 spec, args.workers, settings()[0],
                                                                 os.path.join(d, "currents.csv"),
-                                                                getattr(args, "sensors", None))),
+                                                                getattr(args, "sensors", None),
+                                                                getattr(args, "current_by_depth", None))),
                           "The current estimate failed; the message above says why.", True))
             prev = os.path.join(dest, "checkpoint.yaml")
         final_currents = os.path.join(out, f"current_round{rounds}", "currents.csv")
@@ -1036,7 +1046,7 @@ def cmd_estimate_current(args, runner=None) -> int:
         print(f"❌ {e}")
         return 2
     return run_step(estimate_current_argv(data, params, spec_path(args.spec), args.workers, args.sampling_rate_hz,
-                                          args.out), runner)
+                                          args.out, by_depth=args.by_depth), runner)
 
 
 def cmd_report(args, runner=None) -> int:
@@ -1701,6 +1711,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--estimate-current", action="store_true",
                    help="open water, current unknown: estimate each recording's (constant) current from the logs, "
                         "alternating with the fit (calibrate, estimate, recalibrate). About 2-3x the time")
+    c.add_argument("--current-by-depth", type=float, metavar="M",
+                   help="like --estimate-current, for a deep dive: a current every M metres of depth, shared by a "
+                        "session's recordings, instead of one per recording. Needs a depth sensor")
     c.add_argument("--current-rounds", type=int, default=2, help="with --estimate-current: rounds (default 2)")
     c.add_argument("--sensors", nargs="+", default=["auto"],
                    help="which of your vehicle's sensors to calibrate from (SENSORS.md). auto (default): the DVL when "
@@ -1744,6 +1757,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--sampling-rate-hz", type=float)
     e.add_argument("--workers", type=int, default=default_workers())
     e.add_argument("--out", help="default: <data>/currents.csv, which calibrate then uses automatically")
+    e.add_argument("--by-depth", type=float, metavar="M", help="a current that changes with depth: one every M metres, "
+                                                               "shared by a session's recordings")
     e.set_defaults(fn=cmd_estimate_current)
 
     r = sub.add_parser("report", help="plain-language report for a calibration result")

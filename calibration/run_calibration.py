@@ -49,7 +49,7 @@ import numpy as np
 import yaml
 
 from checkpoint_io import CheckpointError, read_checkpoint, write_checkpoint
-from data_split import split_by_date, discover_csv_files, DEFAULT_HELDOUT_FRACTION
+from data_split import split_by_date, discover_csv_files, is_log_csv, DEFAULT_HELDOUT_FRACTION
 from steering import SteeringError
 from dynamics_model import CalibrationParameters
 from stall_watchdog import StallWatchdog
@@ -1829,7 +1829,7 @@ def main() -> None:
         sys.exit(EXIT_BLEW_UP if blew_up else 1)
 
     _dataset_dir = Path(args.data_dir)
-    _dataset_files = list(_dataset_dir.rglob("*.csv")) if _dataset_dir.exists() else []
+    _dataset_files = [p for p in _dataset_dir.rglob("*.csv") if is_log_csv(p)] if _dataset_dir.exists() else []
     _dataset_total_size = sum(f.stat().st_size for f in _dataset_files)
     _dataset_modified = max((f.stat().st_mtime for f in _dataset_files), default=0.0)
 

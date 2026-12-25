@@ -38,7 +38,8 @@ def sampling_rate_source(data_dir: str, requested_hz: float) -> tuple:
                 msg += (f" These disagree: pass --sampling-rate-hz {measured:g} (strathe calibrate does this "
                         f"automatically), or the physics will be integrated at the wrong time step.")
             return "ingested", msg, ok
-    files = sorted(glob.glob(os.path.join(data_dir, "**", "*.csv"), recursive=True))
+    from data_split import is_log_csv
+    files = sorted(f for f in glob.glob(os.path.join(data_dir, "**", "*.csv"), recursive=True) if is_log_csv(f))
     if files:
         with open(files[0], encoding="utf-8") as f:
             header = f.readline().strip().split(",")

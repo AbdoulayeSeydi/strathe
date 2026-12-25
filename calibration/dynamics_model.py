@@ -139,7 +139,9 @@ _PARAM_ORDER = (
     "Zp_dot", "Zr_dot", "Kq_dot", "Kr_dot", "Mr_dot",
     "fin_lift_slope_a", "fin_lift_slope_b", "fin_inflow_a", "fin_inflow_b", "fin_drag0",
     "fin_bias_roll", "fin_bias_pitch", "fin_bias_yaw", "fin_servo_T", "thrust_scale",
+    "Yuu", "Zuu", "Kuu", "Muu", "Nuu",
 )
+HULL_ASYMMETRY = ("Yuu", "Zuu", "Kuu", "Muu", "Nuu")
 
 # Every off-diagonal entry of the symmetric mass matrix, by name: (row, column, name) over u, v, w, p, q, r. M[i, j] and
 # M[j, i] are one number, so Nv_dot is Yr_dot and Mw_dot is Zq_dot. Each is the matrix's own entry, the total of rigid
@@ -257,6 +259,15 @@ class CalibrationParameters:
     fin_bias_yaw: float = 0.0
     fin_servo_T: float = 0.0       # the fins' first-order lag, s; commanded angles only
     thrust_scale: float = 1.0      # the propeller curve's true scale
+
+    # A hull that isn't symmetric (a camera or a sensor on one side): the steady side force, lift and moments it feels just
+    # from moving forward, HULL_ASYMMETRY x u|u| with u through the water. The vehicle holds them off with constant
+    # thrust. All 0.0: the model before they existed.
+    Yuu: float = 0.0
+    Zuu: float = 0.0
+    Kuu: float = 0.0
+    Muu: float = 0.0
+    Nuu: float = 0.0
 
     def validate(self) -> None:
         """Cheap sanity checks — called once per construction, not per
@@ -548,13 +559,23 @@ def _restoring_forces(roll, pitch, mass_kg, net_buoyancy_z, cg_cb_offset_z, g=9.
 
 
 def _hull_lift_force(params: CalibrationParameters, v: np.ndarray) -> Optional[np.ndarray]:
-    """Lift, lift moment and speed-dependent rotational damping of a slender hull (CalibrationParameters, #71),
+    """Lift, lift moment and speed-dependent rotational damping of a slender hull (CalibrationParameters, #71), and the
+    steady loads of a hull that isn't symmetric (HULL_ASYMMETRY),
     as a force on the vehicle; None when the vehicle has none, so other vehicles compute exactly as before."""
-    if not (params.Zuw or params.Muw or params.Muq):
+    asym = has_hull_asymmetry(params)
+    if not (params.Zuw or params.Muw or params.Muq or asym):
         return None
     u, vv, w, _p, q, r = v
-    return np.array([0.0, params.Zuw * u * vv, params.Zuw * u * w, 0.0,
-                     params.Muw * u * w + params.Muq * u * q, -params.Muw * u * vv + params.Muq * u * r])
+    f = np.array([0.0, params.Zuw * u * vv, params.Zuw * u * w, 0.0,
+                  params.Muw * u * w + params.Muq * u * q, -params.Muw * u * vv + params.Muq * u * r])
+    if asym:
+        f[1:] += np.array([getattr(params, n) for n in HULL_ASYMMETRY]) * (u * abs(u))
+    return f
+
+
+def has_hull_asymmetry(params) -> bool:
+    """Whether the vehicle has the steady loads of a hull that isn't symmetric (HULL_ASYMMETRY)."""
+    return any(getattr(params, n, 0.0) for n in HULL_ASYMMETRY)
 
 
 class NonPhysicalMass(ValueError):

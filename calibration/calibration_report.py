@@ -69,17 +69,20 @@ PLAIN = {
     "fin_inflow_a": "how much flow angle the steering fins see", "fin_inflow_b": "how much flow angle the pitching fins see",
     "fin_drag0": "fin drag at zero lift", "fin_bias_roll": "fins' zero offset in roll",
     "fin_bias_pitch": "fins' zero offset in pitch", "fin_bias_yaw": "fins' zero offset in yaw",
+    "Yuu": "steady side push from moving forward (uneven hull)", "Zuu": "steady lift from moving forward (uneven hull)",
+    "Kuu": "steady roll from moving forward (uneven hull)", "Muu": "steady pitching from moving forward (uneven hull)",
+    "Nuu": "steady turning from moving forward (uneven hull)",
     "fin_servo_T": "how fast the fins reach a new command", "thrust_scale": "the propeller curve's true scale",
 }
 from steering import banner  # noqa: E402  the line every report opens with
 
 # which parameters mainly drive each axis (for "why" and "what next")
-AXIS_PARAMS = {"u": ["Xu", "Xuu", "Xu_dot", "Xq_dot", "fin_drag0", "thrust_scale"], "v": ["Yv", "Yvv", "Yv_dot", "Zuw", "Yr_dot", "Yp_dot"],
-               "w": ["Zw", "Zww", "Zw_dot", "net_buoyancy_z", "Zuw", "Zq_dot"],
-               "p": ["Ieff_roll", "Kp", "Kpp", "cg_cb_offset_z", "Yp_dot", "Kr_dot", "fin_bias_roll"],
+AXIS_PARAMS = {"u": ["Xu", "Xuu", "Xu_dot", "Xq_dot", "fin_drag0", "thrust_scale"], "v": ["Yv", "Yvv", "Yv_dot", "Zuw", "Yr_dot", "Yp_dot", "Yuu"],
+               "w": ["Zw", "Zww", "Zw_dot", "net_buoyancy_z", "Zuw", "Zq_dot", "Zuu"],
+               "p": ["Ieff_roll", "Kp", "Kpp", "cg_cb_offset_z", "Yp_dot", "Kr_dot", "fin_bias_roll", "Kuu"],
                "q": ["Ieff_pitch", "Mq", "Mqq", "cg_cb_offset_z", "cg_cb_offset_x", "Muw", "Muq", "Xq_dot", "Zq_dot",
-                     "fin_lift_slope_b", "fin_inflow_b", "fin_bias_pitch"],
-               "r": ["Ieff_yaw", "Nr", "Nrr", "Muw", "Muq", "Yr_dot", "Kr_dot", "fin_lift_slope_a", "fin_inflow_a", "fin_bias_yaw"]}
+                     "fin_lift_slope_b", "fin_inflow_b", "fin_bias_pitch", "Muu"],
+               "r": ["Ieff_yaw", "Nr", "Nrr", "Muw", "Muq", "Yr_dot", "Kr_dot", "fin_lift_slope_a", "fin_inflow_a", "fin_bias_yaw", "Nuu"]}
 # a fitted value more than this far from the vehicle's own independent measurement (a calibration target's
 # `reference:` in its vehicle_spec.yaml; PROJECT_STATUS.md #28, #70) is flagged as physically implausible
 MAX_PLAUSIBLE_RATIO = 5.0
@@ -408,14 +411,16 @@ def water_note(metrics: Optional[dict], result_dir: str) -> Optional[str]:
     by_file, cur = obj.get("current_by_file"), obj.get("current_world_mps")
     if by_file:
         import glob
-        speeds = [float(np.hypot(c[0], c[1])) for _, c in by_file]
+        by_depth = any(np.ndim(c) == 2 for _, c in by_file)
+        speeds = [float(np.hypot(*x)) for _, c in by_file for x in (np.asarray(c, float)[:, 1:3] if np.ndim(c) == 2 else [c[:2]])]
         data_dir = ((metrics or {}).get("reproducibility") or {}).get("data_dir") or ""
         est = sorted(glob.glob(os.path.join(result_dir, "current_round*", "current_estimates.md")))
         est = est or [p for p in (os.path.join(data_dir, "current_estimates.md"),) if data_dir and os.path.exists(p)]
         return (f"Each of {len(by_file)} recordings was calibrated with its own water current "
                 f"({100 * min(speeds):.0f}-{100 * max(speeds):.0f} cm/s)"
                 + (f"; how each was estimated and how reliable it is: `{est[-1]}`" if est else "")
-                + ". A current that changed during a recording isn't modelled.")
+                + (". Each current changes with depth, but not with time or place." if by_depth else
+                   ". A current that changed during a recording isn't modelled."))
     if cur and any(cur):
         return (f"The recordings were calibrated in one known water current of "
                 f"{100 * float(np.hypot(cur[0], cur[1])):.0f} cm/s (vertical {100 * float(cur[2]):+.0f} cm/s).")
