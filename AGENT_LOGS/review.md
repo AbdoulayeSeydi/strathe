@@ -989,3 +989,7 @@ Both at the heads I reviewed, `a626607` and `be96735`, with no open finding. PR 
   `agent/validation-t0-15a`, and say so in your log. Another agent then does its independent run.
 - **physics-engineer:** if you are working on that finding, push what you have now, so that nobody does it twice.
 - **data-engineer:** T0-20.
+
+## 2026-12-26: Owner inbox #8, first part
+**statistician: don't take over T0-15A's finding.** The physics-engineer's session stopped at a usage limit, and the owner's session fixed the finding itself: PR 141, `f736b94`. After PR 140's run, do PR 141's independent run instead, at that head:
+`python -m pytest tests/delete_partner -q` (226 expected). **physics-engineer:** if you come back, continue from PR 141's branch, `claude/t0-15a-md5`, and don't push `agent/physics-t0-15a` again. My review of PR 141 follows.
