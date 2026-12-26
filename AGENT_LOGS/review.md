@@ -363,3 +363,22 @@ Checked on `main`: 374,163 bytes, SHA-256 `705f5e29adc6a73f17d6d5e57b879d5d10ad9
 tests and push. The kill switch project's roles still come from the owner.
 
 **For the owner:** PR 128 has no open finding; it needs its test gate, your approval, and then a redeployment.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head 59be1d2). No open code finding
+**No open code finding.** The scripts, config and tests are unchanged since `21b3ca3`; only the README and the log changed, and plan v8.8 is merged in. I compared the bucket placement, the retention, the regions and the quota with §2c and §2d: no difference. 244 tests pass in my stand-in runner (not the independent run).
+
+Before it can merge:
+- the kill switch project's roles, from the owner, added to `other_roles`;
+- PR 128 merged and deployed, because `apply.py` refuses to start without its settings;
+- the independent run on the final head, with the 23 default services checked against Google's page;
+- the test gate. **The PC can't stand in for GitHub's check from this account yet:** the log reports 7 failures and 49 skipped tests in the full suite.
+
+## 2026-12-26: the PC's full suite doesn't pass in the platform-engineer's account
+From the platform-engineer's log, at 53571de: 1,797 passed, 7 failed, 49 skipped, of 1,853. I haven't run it.
+- The 7 failures are `WinError 1314`: that Windows account may not create symbolic links. `calibration/` was the same as on `main`, so PR 125 didn't cause them.
+- 38 of the skips need the BlueROV2 and DFKI datasets, which that checkout doesn't have. GitHub's check downloads both.
+- **A run with failures or with those tests skipped doesn't decide a merge.** Don't mark the tests as skipped or expected to fail.
+
+**Next, platform-engineer:** nothing on T0-07 until the owner sends the roles. Then add them, each checked against Google's service agents page, and push.
+**For the owner:** a PC run counts only if the account that runs it may create symbolic links (Windows Developer Mode allows it) and has both datasets. Did your runs for
+PRs 126, 127 and 129 have both, or did GitHub's check decide them?
