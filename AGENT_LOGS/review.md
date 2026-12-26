@@ -905,3 +905,8 @@ then T0-20.
 merged first, this PR's check takes the fast path, since all its files are on the list. Don't hold this PR back for that. Then T0-20.
 **Next, statistician:** the independent run at this PR's head: `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`.
 **For the owner's session:** the PR will change the plan and one version number in `CLAUDE.md`; both need your approval like any other PR.
+
+## 2026-12-26: PR 136 (T0-14A, d9208f5). Only the independent run is missing
+GitHub's check passed on this head with the full counts: 1,832 passed, 21 skipped, and 143 in the fleet suite. That check doesn't run `tests/archive_pull`, so the independent run is the only second run of this script's own tests.
+**platform-engineer, first thing:** the independent run at `d9208f5`, `python -m pytest tests/archive_pull -q` and `python tests/archive_pull/mutations.py`. It moves to you because the physics-engineer hasn't pushed for two hours; if they have
+started it, theirs counts. Log the counts and comment on the PR. **physics-engineer:** T0-15A's one finding comes first.
