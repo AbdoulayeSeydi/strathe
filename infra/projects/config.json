@@ -1,0 +1,49 @@
+{
+  "compute_region": "us-central1",
+  "kill_switch": {
+    "project": "strathe-remediation-plan",
+    "function": "billing-stop",
+    "function_region": "us-central1",
+    "topic": "billing-budget-alerts",
+    "service_account": "sa-billing-stop@strathe-remediation-plan.iam.gserviceaccount.com",
+    "role": "roles/billing.projectManager",
+    "gross_budget": "strathe hard cap 300 USD",
+    "gross_stop_usd": 250,
+    "net_budget": "strathe net charge stop",
+    "net_stop_usd": 0.01
+  },
+  "budget_start_date": "2026-12-25",
+  "budget_thresholds": [0.5, 0.9, 1.0],
+  "projects": {
+    "strathe-ci": {
+      "compute": true,
+      "services": ["artifactregistry.googleapis.com", "cloudquotas.googleapis.com", "compute.googleapis.com", "storage.googleapis.com"],
+      "cpu_quota": 32,
+      "alert_budget_usd": 40,
+      "registry": "strathe",
+      "buckets": {
+        "strathe-data-open": {"versioning": true},
+        "strathe-results": {"versioning": true, "retention_days": 90}
+      }
+    },
+    "strathe-studies": {
+      "compute": true,
+      "services": ["cloudquotas.googleapis.com", "compute.googleapis.com", "storage.googleapis.com"],
+      "cpu_quota": 32,
+      "alert_budget_usd": 200,
+      "buckets": {
+        "strathe-data-partner": {"versioning": false, "soft_delete": false},
+        "strathe-results-restricted": {"versioning": false, "soft_delete": false},
+        "strathe-sealed": {"versioning": false, "soft_delete": false},
+        "strathe-checkpoints": {"versioning": false, "soft_delete": false, "delete_after_days": 30}
+      }
+    },
+    "strathe-store": {
+      "compute": false,
+      "services": ["storage.googleapis.com"],
+      "alert_budget_usd": 10,
+      "archive_region": "us-east1",
+      "buckets": {}
+    }
+  }
+}
