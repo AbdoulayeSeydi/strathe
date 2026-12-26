@@ -1,0 +1,708 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data registry record",
+  "description": "One YAML file per record, named after its ID: 'source' and 'partner_source' in data_registry/sources/, 'vehicle' in data_registry/vehicles/. Check with python scripts/registry_check.py, which also holds the rules this file can't express. Don't guess: UNRESOLVED and 'unknown' are valid answers, a blank isn't. Never put a partner's name, sessions, file names, counts or hashes here (A-082)",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/source"
+    },
+    {
+      "$ref": "#/$defs/partner_source"
+    },
+    {
+      "$ref": "#/$defs/vehicle"
+    }
+  ],
+  "$defs": {
+    "source": {
+      "title": "Source record",
+      "description": "One data source that is not a partner's (plan 2e, A-077, A-079, A-081, A-082)",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "source"
+          ]
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^(?!partner_)[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "owner": {
+          "description": "Who holds the rights",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "held": {
+          "description": "A copy is already on the drive, the Mac or the PC (A-082)",
+          "type": "boolean"
+        },
+        "version": {
+          "description": "Version, commit or DOI",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "access_route": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "citation": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repeat_of": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "vehicle_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "minItems": 0
+        },
+        "gate": {
+          "description": "The last gate passed; gates are passed in order",
+          "enum": [
+            "G1",
+            "G2",
+            "G3",
+            "G4",
+            "G5",
+            "G6",
+            "G7"
+          ]
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "BLOCKED_RIGHTS",
+            "ACQUIRE_FAILED",
+            "UNSUITABLE",
+            "PARKED",
+            "WITHDRAWN"
+          ]
+        },
+        "state_reason": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "rights_status": {
+          "description": "Plan 2e (A-079). Everything built from the source takes the worst status among its inputs",
+          "enum": [
+            "CLEARED",
+            "UNRESOLVED",
+            "REFUSED"
+          ]
+        },
+        "licence_scope": {
+          "description": "Whether the licence covers the data files (A-081)",
+          "enum": [
+            "explicit_data",
+            "declared_on_dataset",
+            "code_only",
+            "none"
+          ]
+        },
+        "licence": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "As published; 'none' if there is none",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "text_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "page": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "read_on": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "attribution": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "owner_confirmation": {
+              "description": "The saved written reply",
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "date",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "name",
+            "page",
+            "read_on"
+          ],
+          "additionalProperties": false
+        },
+        "permissions": {
+          "type": "object",
+          "properties": {
+            "commercial_use": {
+              "enum": [
+                "allowed",
+                "not_allowed",
+                "unknown"
+              ]
+            },
+            "derived_models": {
+              "enum": [
+                "allowed",
+                "not_allowed",
+                "unknown"
+              ]
+            },
+            "cloud_storage": {
+              "enum": [
+                "allowed",
+                "not_allowed",
+                "unknown"
+              ]
+            },
+            "archive_copies": {
+              "enum": [
+                "allowed",
+                "not_allowed",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "commercial_use",
+            "derived_models",
+            "cloud_storage",
+            "archive_copies"
+          ],
+          "additionalProperties": false
+        },
+        "internal_testing": {
+          "description": "Internal testing only; never outside use",
+          "type": "object",
+          "properties": {
+            "permitted": {
+              "type": "boolean"
+            },
+            "basis": {
+              "description": "The amendment, decision or licence it rests on, e.g. A-085",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "permitted",
+            "basis"
+          ],
+          "additionalProperties": false
+        },
+        "use_history": {
+          "description": "Every use so far. Archiving is not a use",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "pattern": "^(\\d{4}-\\d{2}-\\d{2}|unknown)$"
+              },
+              "use": {
+                "enum": [
+                  "ingestion",
+                  "fit",
+                  "score",
+                  "human_inspection",
+                  "model_selection",
+                  "threshold_choice",
+                  "noise_study",
+                  "other"
+                ]
+              },
+              "note": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "date",
+              "use"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "use_history_complete": {
+          "description": "False if any use may be missing: uncertain history counts as used",
+          "type": "boolean"
+        },
+        "confirmatory_eligible": {
+          "description": "True only with an empty and complete history",
+          "type": "boolean"
+        },
+        "use_class": {
+          "description": "Gate G5: dynamics, navigation, environment, multi-vehicle",
+          "type": "array",
+          "items": {
+            "enum": [
+              "D",
+              "N",
+              "E",
+              "M"
+            ]
+          },
+          "minItems": 1
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "type": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "unit": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rate_hz": {
+                "type": "number",
+                "minimum": 0
+              },
+              "command": {
+                "enum": [
+                  "requested",
+                  "applied",
+                  "measured"
+                ]
+              },
+              "reference": {
+                "enum": [
+                  "estimated_reference",
+                  "independent_reference"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "files": {
+          "description": "Every copy we hold. A converted file names the raw file it came from",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "form": {
+                "enum": [
+                  "raw",
+                  "converted"
+                ]
+              },
+              "raw_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "places": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "drive",
+                    "mac",
+                    "pc",
+                    "cloud"
+                  ]
+                },
+                "minItems": 1
+              },
+              "path": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "sha256",
+              "bytes",
+              "form",
+              "places"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "raw_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "start_time": {
+                "description": "ISO 8601, or 'unknown'",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "independent_unit": {
+                "description": "The dive or day this session belongs to. Two sessions have different units only if they are on separate days or dives (plan 2e, sealing rule). Needed before sessions are split",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "vehicle_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "configuration_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "role": {
+                "enum": [
+                  "unassigned",
+                  "development",
+                  "proper_training",
+                  "conformal_calibration",
+                  "sealed"
+                ]
+              },
+              "uses": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "ingestion",
+                    "fit",
+                    "score",
+                    "human_inspection",
+                    "model_selection",
+                    "threshold_choice",
+                    "noise_study",
+                    "other"
+                  ]
+                },
+                "minItems": 0
+              }
+            },
+            "required": [
+              "session_id",
+              "raw_sha256",
+              "start_time",
+              "vehicle_id",
+              "configuration_id",
+              "role",
+              "uses"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "source_id",
+        "title",
+        "owner",
+        "held",
+        "version",
+        "access_route",
+        "citation",
+        "size_bytes",
+        "vehicle_ids",
+        "gate",
+        "state",
+        "rights_status",
+        "licence_scope",
+        "licence",
+        "permissions",
+        "internal_testing",
+        "use_history",
+        "use_history_complete",
+        "confirmatory_eligible"
+      ],
+      "additionalProperties": false
+    },
+    "partner_source": {
+      "title": "Partner source record",
+      "description": "The public half of a partner's record (A-082). Names, sessions, files, counts and hashes stay in the private record",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "partner_source"
+          ]
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^partner_[a-z]_[a-z0-9]+$"
+        },
+        "held": {
+          "description": "A copy is already on the drive, the Mac or the PC (A-082)",
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "BLOCKED_RIGHTS",
+            "ACQUIRE_FAILED",
+            "UNSUITABLE",
+            "PARKED",
+            "WITHDRAWN"
+          ]
+        },
+        "rights_status": {
+          "description": "Plan 2e (A-079). Everything built from the source takes the worst status among its inputs",
+          "enum": [
+            "CLEARED",
+            "UNRESOLVED",
+            "REFUSED"
+          ]
+        },
+        "licence_scope": {
+          "description": "Whether the licence covers the data files (A-081)",
+          "enum": [
+            "explicit_data",
+            "declared_on_dataset",
+            "code_only",
+            "none"
+          ]
+        },
+        "internal_testing": {
+          "description": "Internal testing only; never outside use",
+          "type": "object",
+          "properties": {
+            "permitted": {
+              "type": "boolean"
+            },
+            "basis": {
+              "description": "The amendment, decision or licence it rests on, e.g. A-085",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "permitted",
+            "basis"
+          ],
+          "additionalProperties": false
+        },
+        "use_history": {
+          "description": "Every use so far. Archiving is not a use. No free text, so no partner detail can slip in",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "pattern": "^(\\d{4}-\\d{2}-\\d{2}|unknown)$"
+              },
+              "use": {
+                "enum": [
+                  "ingestion",
+                  "fit",
+                  "score",
+                  "human_inspection",
+                  "model_selection",
+                  "threshold_choice",
+                  "noise_study",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "date",
+              "use"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "use_history_complete": {
+          "description": "False if any use may be missing: uncertain history counts as used",
+          "type": "boolean"
+        },
+        "confirmatory_eligible": {
+          "description": "True only with an empty and complete history",
+          "type": "boolean"
+        },
+        "fitted_models_on_withdrawal": {
+          "description": "Class C treatment (plan 2d, A-072)",
+          "enum": [
+            "keep",
+            "delete",
+            "not_agreed"
+          ]
+        },
+        "archive_copies": {
+          "enum": [
+            "allowed",
+            "not_allowed",
+            "unknown"
+          ]
+        },
+        "private_record_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the private record on the restricted volume, which holds the name, sessions, file names, counts and hashes"
+        }
+      },
+      "required": [
+        "kind",
+        "source_id",
+        "held",
+        "state",
+        "rights_status",
+        "licence_scope",
+        "internal_testing",
+        "use_history",
+        "use_history_complete",
+        "confirmatory_eligible",
+        "fitted_models_on_withdrawal",
+        "archive_copies",
+        "private_record_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "vehicle": {
+      "title": "Vehicle record",
+      "description": "One physical vehicle (A-080). It counts once, however many sources or configurations it has",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "vehicle"
+          ]
+        },
+        "vehicle_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "design_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "The vehicle's type; a claim about types counts these"
+        },
+        "identity": {
+          "description": "How we know it is one physical vehicle: hull, name or serial number",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "used_in_development": {
+          "description": "If true it never counts in a multi-vehicle claim, even with new sessions",
+          "type": "boolean"
+        },
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "minItems": 1
+        },
+        "configurations": {
+          "description": "A changed payload, thruster layout or ballast",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "configuration_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "description": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "configuration_id",
+              "description"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "possible_same_as": {
+          "description": "Vehicles that may be this one; the claim is then worked out both ways",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "minItems": 0
+        },
+        "evidence": {
+          "description": "Ledger IDs",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "vehicle_id",
+        "design_id",
+        "identity",
+        "used_in_development",
+        "source_ids",
+        "configurations",
+        "possible_same_as",
+        "evidence"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
