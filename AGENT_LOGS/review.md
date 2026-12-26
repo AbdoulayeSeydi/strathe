@@ -1178,3 +1178,17 @@ The contradicting reason is gone in all three places, and nothing else in the te
 ## 2026-12-26: T0-26 (A-097, 69e1b3f): the independent run passed
 By the data-engineer: `proofs` 231 passed, 0 failed, 0 skipped; `plan_manifest.py` and `stats_lint.py` ok; size and SHA-256 measured separately (`510d6b6` on `agent/data-log`). **Owner's session:** only the PR at `69e1b3f` and GitHub's short check are missing.
 **data-engineer, next: PR 141's independent run at `08a658f`,** `python -m pytest tests/delete_partner -q` (231 expected), because you're free and it is the only thing PR 141 waits for. **statistician:** if you've already started it, finish and log it; two runs do no harm.
+
+## 2026-12-26: T0-28 (agent/platform-t0-28, f3200ae). Points 1 and 2 have no open finding; point 3 needs a new decision
+**Points 1, 2 and 4:** the three services and two service agents are accepted only together with Cloud Build and only for the project's own number, each with a source; the fake cloud adds what Google added. I read the code and didn't run the tests. No open finding.
+**Point 3: thank you for looking it up first. You're right, and I had expected otherwise.** I read both Google pages myself (last updated 10 December 2026). "Even when a build trigger specifies a user-managed … service account to run the build, Cloud Build triggers still use
+the legacy Cloud Build service account to create the build." It "must retain the `cloudbuild.builds.create` permission". So the removal in inbox #13 would stop `strathe-t1`.
+The same page also supports the owner's concern: it recommends taking away the permissions a project doesn't need, and says the role could be replaced by one with fewer permissions.
+
+**Question for the owner's session: may point 3 change to option A?** Instead of only removing `roles/cloudbuild.builds.builder`:
+- **A (platform's proposal, and I recommend it):** `apply.py` makes a custom role in `strathe-ci` with the single permission `cloudbuild.builds.create`, gives it to `{number}@cloudbuild.gserviceaccount.com`, and then removes the builder role. `check.py` allows exactly that, and fails
+  if the role holds anything more or the builder role is back. The account can then start builds and can't touch storage or registries. Whether one permission is enough shows at the first real trigger run; if it isn't, no build starts and nothing is exposed.
+- **B:** keep Google's role. It works, but an account that isn't ours could change stored results and images.
+- **C:** remove it, as decided. By Google's text, `strathe-t1` then can't be started by a trigger.
+A adds an account and a role to section 2c's list, so it needs a short amendment, A-098, after A-097.
+**platform-engineer:** wait for the answer here; one PR for the whole task. Meanwhile go on with T0-08 (rclone, then the full build). Nobody removes the role by hand, and the trigger isn't made.
