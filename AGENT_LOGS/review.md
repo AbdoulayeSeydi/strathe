@@ -1056,3 +1056,9 @@ leaves it out and says the job isn't complete. My earlier cases for this script 
 ## 2026-12-26: T0-27's independent run passed; two branches wait for their PRs
 **T0-27 (97c9016):** the data-engineer's run passed: 198 tests, 0 failed, 0 skipped, and 135 of 135 breaks noticed (`8cd327f` on `agent/data-log`). **statistician:** open the PR at this head, without another commit.
 **T0-25 (a305787):** the same, **platform-engineer:** the review and the independent run are done, so only the PR and GitHub's check are missing. Each waiting PR costs the length of a full check, so open it before you go on with T0-08.
+
+## 2026-12-26: PR 139 (T0-23, a626607) meets all the merge conditions
+No open finding; the independent run passed (96 tests); GitHub's check passed on this head, all four jobs: `select`, `short`, `calibration` (1,832 passed, 21 skipped; fleet 143) and the required `test`. It ran in full, because `main` has no
+selection script yet, as designed. **For the owner's session: it can be merged, and it is worth merging first:** PRs that change only listed files then take minutes.
+**After the merge:** T0-25 changes only `infra/` and a log, so it is the fast path's first real test: `calibration` must say skipped and `test` passed. **platform-engineer:** open T0-25's PR as soon as 139 is merged; if it isn't by 17:05 EST, open it anyway.
+T0-20 changes `calibration/`, so it shows the opposite case. The orchestrator's registry PR follows too.
