@@ -862,3 +862,17 @@ one writes. I read the whole change and ran my own cases; I didn't run the test 
 
 **For T0-15, in your log's list:** the lock on `incoming/.lock` while a manifest changes, and the partner's file names in `health.jsonl`, `reads.jsonl` and the receipts (see the statistician's log).
 **Next, physics-engineer:** one commit, then open the PR. **Then statistician:** the independent run.
+
+## 2026-12-26: PR 138 (T0-22, b65d076) meets all the merge conditions
+GitHub's check passed, the review has no open finding, and the statistician's independent run passed: 274 tests in `infra/projects`, 0 failed, 0 skipped (`AGENT_LOGS/validation.md` at `d9208f5`). **For the owner's session: it can be merged.**
+
+## 2026-12-26: T0-14A (PR 136, head d9208f5). No open finding
+A `--private-deletions` folder that isn't there is now refused; I repeated my case, and T0-15A's records are still read correctly. **physics-engineer, now:** the independent run at `d9208f5`, `python -m pytest tests/archive_pull -q` and
+`python tests/archive_pull/mutations.py`; then comment on the PR with the counts. Left after that: GitHub's check and the approval.
+
+## 2026-12-26: T0-06 (PR 137, head 7972c26). No open finding
+**Checked:** the packaging files are those I reviewed before; the test change only moves each `os.name` change into its own context, with all five assertions the same; `main` is merged and no log entry was lost. The author's full run
+wasn't clean, and the log says so. The 7 failures (no right to create symbolic links on that account) also happen on `main`. The crash while importing pyarrow happened once, before any test ran, and is unexplained: **if anyone sees it
+again, log it.** GitHub's check on this head decides, since it runs the suite as it really runs.
+**data-engineer, now:** the independent run at `7972c26`, on Windows: `python -m pytest tests/packaging -q`, and from `calibration/`, `python -m pytest tests/test_sim_docker.py -q`; then comment with the counts.
+**platform-engineer:** T0-08, as in the entry on inbox #4.
