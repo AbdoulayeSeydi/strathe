@@ -42,9 +42,9 @@ def test_a_wrong_or_missing_size_or_hash_is_found():
     assert len(m.problems(PLAN, ledger.replace("| `REMEDIATION_PLAN.md` |", "| the plan |"), m.read(m.AMENDMENTS))) == 2
 
 
-def test_amendments_run_from_001_to_095_and_a_lost_or_repeated_one_is_found():
+def test_amendments_run_from_001_to_096_and_a_lost_or_repeated_one_is_found():
     text, ledger = m.read(m.AMENDMENTS), m.read(m.LEDGER)
-    assert set(m.recorded_amendments(text)) == {f"A-{i:03d}" for i in range(1, 96)}
+    assert set(m.recorded_amendments(text)) == {f"A-{i:03d}" for i in range(1, 97)}
     lost = "\n".join(x for x in text.split("\n") if not x.startswith("| A-045 |"))
     assert any("A-045" in x for x in m.problems(PLAN, ledger, lost))
     assert "amendment numbers have a gap" in m.problems(PLAN, ledger, lost)
@@ -57,7 +57,7 @@ def test_amendments_are_in_the_plans_own_words():
         found = [line.strip("| ").split(" | ") for line in text.split("\n") if m.recorded_amendments(line)]
         return {cells[0]: cells[1:4] for cells in found}                      # prompted by, change, where
     plan = rows(m.section(PLAN, "## 15. ", "## 16. "))
-    assert len(plan) == 95 and all(len(cells) == 3 for cells in plan.values())
+    assert len(plan) == 96 and all(len(cells) == 3 for cells in plan.values())
     assert rows(m.read(m.AMENDMENTS)) == plan
 
 

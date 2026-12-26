@@ -618,3 +618,18 @@ unchanged, in date order, checked by script. `schema.json`, `registry_check.py` 
 (228 + 3). `registry_check.py`: ok, 0 records. `stats_lint.py`: ok, 176 uses in 47 files, 0 new. `plan_manifest.py`: ok, plan v8.8. No new test, so nothing new to break.
 
 **Needed before merging:** GitHub's check and an independent run of `tests/registry` on this head. GitHub's check doesn't run them.
+
+## 2026-12-26 · T0-21 · Plan v8.11: amendment A-096 (branch `agent/data-t0-21`)
+Written from the review log's entry "owner's decision for amendment A-096", which inbox #5 released.
+
+**Changed in the plan:** section 2d (the monthly check, the class D row, deletion steps 3 and 5, "must not come back", and part 4), P-0.15 (b), (c) and (d), the A-096 row in section 15, and the version lines (title, status, and the lines that say
+"A-001 to A-0xx"). Nothing else. P-0.15 only gets stricter. Recorded in `PLAN_AMENDMENTS.md`, `LEDGER.md` (v8.11, 383,378 bytes, `ae575106...e550`) and `test_p0_1.py` (96 amendments).
+
+**Tests on the PC (Windows, Python 3.13):** `proofs` 231 passed; `plan_manifest.py` ok; `stats_lint.py` ok (176 uses, 0 new). The hash and size are those of the committed file with LF line ends, checked with `sha256sum` and `wc -c` too.
+**Shown to fail in `test_p0_1.py`,** 8 breaks, all caught, with an unbroken control passing: the row lost from the list, lost from the plan, recorded twice or numbered 097; wording that differs between the two; the plan edited after hashing; a wrong size; a wrong hash.
+
+**For the reviewer:**
+1. **If hashes may not be kept,** the owner's decision says there is no private record. T0-15A keeps one while the request is pending and removes it at closing, and the review accepted that. I wrote "no private record is kept", which allows it, and
+   didn't add the pending period to the plan, because the owner's decision doesn't mention it.
+2. **Left alone, outside section 2d and P-0.15:** the folder tree still calls `data_registry/deletions/` "tombstones", and the `sa-deletion` row still says it creates the tombstone. Neither contradicts A-096.
+3. My other branches also add to this log, so whichever merges second needs `main` merged in, keeping every entry.
