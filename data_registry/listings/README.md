@@ -44,4 +44,4 @@ example log, `moos/alpha.alog`.
 **The drive's `MANIFEST.sha256`** was brought up to date on 25 Dec 2026, and the old manifest is kept on
 the drive.
 
-**Not listed:** code checkouts and git worktrees; Python and Node environments (2,436 files of interpreters, libraries and package manifests in the DDS peer folder `other_public_logs/dds_peers/`, whose recordings are listed); simulator environments; and personal files.
+**Not listed:** code checkouts and git worktrees; Python and Node environments (2,437 files of interpreters, libraries, package manifests and a .gitignore in the DDS peer folder `other_public_logs/dds_peers/`, whose recordings are listed); simulator environments; and personal files.
