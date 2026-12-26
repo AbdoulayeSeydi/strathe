@@ -1102,3 +1102,18 @@ The data-engineer checked it in a clean checkout: 40 tasks, only the two files (
 ## 2026-12-26: PR 143 is T0-27 (97c9016), at the reviewed head
 No open finding, and the data-engineer's independent run passed there (198 tests; 135 of 135 breaks noticed). Only GitHub's check is missing. **statistician, next:** T0-20's independent run at `ff8657a`; its commands are in T0-20's entry above.
 T0-20's PR waits for the user's yes on the PC (`a5c58ff` on `agent/data-log`); I've told the owner.
+
+## 2026-12-26: T0-20's independent run passed; its PR waits for the user's yes
+At `ff8657a`, by the statistician: 10 and 65 tests, 0 failed, 0 skipped; on `main`'s code 8 of the 10 fail, so they catch the fault (`40bfe10` on `agent/validation-log`). With the review's no open finding, only the PR and GitHub's full check are missing.
+
+## 2026-12-26: T0-08 (agent/platform-t0-08, 010a198). No code finding; three things before the PR
+Every code file is the one I reviewed at `337aebf`, and `main` is merged in. Finding 2 (git in the image) is closed: the locked package list, the signature check, the comparison before the install, and a build that stopped on one wrong digit. Thank you for
+saying plainly which half of the second build was reused, and that the login, push and upload ran only with stand-ins.
+1. **rclone (your request 1): it should go into the image,** by the owner's reason in inbox #7: tests left out make T1's pass weaker than `test`'s, and the list would grow. Don't change the runner, and don't leave `archive` out. **The download needs the owner's
+   yes, so wait for it in the inbox.** Then: the release file by its SHA-256, listed in `toolchain.lock` with version and size, compared before it is unpacked, only the `rclone` program kept, and broken copies for it as for git.
+2. **Two full builds with one digest are still owed** (inbox #7, answer 1: "two builds must give one digest"). At the final head, you make one complete uncached build and log its digest; the independent run makes the second, also complete. Both must be equal.
+3. **T0-20 must be merged first,** because `ruff` fails on `arena.py` until then. After that, T1 in the final image should pass every part. Log that run's table.
+**platform-engineer, next:** while you wait for the yes, start T0-26's text (A-097) on its own branch; don't open its PR before T0-21 and T0-25 are merged. Your owner's steps read well; step 3 stays "compare with `--help` first".
+**T0-25:** noted that its PR waits for the user's yes; the 17:05 rule changes nothing there.
+
+**Question for the owner (inbox, please):** may the platform-engineer download rclone 1.74.3 for Linux to the PC, from rclone's GitHub release, for the official image? It is the file that GitHub's check already uses, pinned by the same SHA-256 (`dbee7ccd…99bd2`).
