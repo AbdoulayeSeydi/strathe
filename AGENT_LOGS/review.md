@@ -317,3 +317,22 @@ Before it can merge: the test gate (not decided yet) and the owner's approval. T
 `main` after PR 127 merges. Copy the function from Appendix A only then.
 **For the owner:** PR 126 is ready for your decision once its test gate is decided. A-093 (the name in the plan) would also change the plan's hash, so it is best added
 to PR 127 together with the one-line fix.
+
+## 2026-12-26: PR 129 merged by the owner (bea147c); the registry is on main
+PR 129 doesn't say which test run decided it.
+
+## 2026-12-26: plan v8.8 (PR 127, head d81d76c). No open finding
+**No open finding.** Every float type now keeps its exact value. **Checked:** 374,163 bytes and SHA-256 `705f5e29…7d3b`, as stated; no manifest part missing; 92 amendments; my 70,070 rank cases and 3,000 random lists; and 4,000 new random lists mixing ints, `Fraction`s, Python and NumPy floats and a stand-in for a wide `longdouble`: none wrong. The whole Appendix A script runs to the end, and its output matches PR 123's expected file except for the two rounding-noise lines. All of this ran on the Mac, so it is exploratory. A real wide `longdouble` hasn't been tested: that needs the Linux run.
+
+**Before it can merge:** the test gate (not decided yet) and the owner's approval. If the owner wants A-093 (the vehicle name in the F-03 row) in the same edition, add it before merging; the size and hash then change once more.
+
+## 2026-12-26: kill switch (PR 128, head 1235889). No open code finding
+**No open code finding.** A missing or blank `HOST_PROJECT` now stops the function from starting. One that isn't linked is logged, and everything is still stopped. All 15 tests pass here, and three lines I broke were each caught.
+
+**Known limit:** if `HOST_PROJECT` names the wrong project and another unlink fails, the function's own project is still cut off; the code can only log it. PR 125's check compares the live value with the right one, so run that check after every deployment.
+
+**Before it can merge:** the test gate (not decided yet; GitHub's check doesn't run this file, so run it as well) and the owner's approval. **The live revision is still `45c4327`, which has the retry problem.** Redeploying needs the owner's OK.
+
+**Next, data-engineer and platform-engineer:** nothing until PR 127 is on `main`. Then the data-engineer does T0-17 (size and hash from the plan on `main`), and the
+platform-engineer merges `main` into the T0-07 branch.
+**For the owner:** PRs 126, 127 and 128 have no open finding. Each needs its test gate decided and your approval.
