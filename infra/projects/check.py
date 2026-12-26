@@ -92,7 +92,8 @@ class Checker:
         have = c.enabled_services(self.g, name)
         missing = set(spec["services"]) - have
         self.add(name, "services enabled", not missing, "missing: " + ", ".join(sorted(missing)))
-        extra = sorted(have - set(spec["services"]) - set(self.cfg["default_services"]))
+        along = {s for svc in spec["services"] for s in self.cfg.get("services_enabled_with", {}).get(svc, [])}
+        extra = sorted(have - set(spec["services"]) - set(self.cfg["default_services"]) - along)
         self.add(name, "only known services", not extra, "not in config.json: " + ", ".join(extra))
         if not spec["compute"]:
             banned = have & {f"{s}.googleapis.com" for s in (
@@ -101,10 +102,11 @@ class Checker:
             self.add(name, "has no compute (§2d)", not banned, "enabled: " + ", ".join(sorted(banned)))
 
     def broad_roles(self, name):
-        """§2c least privilege. Google's own API service agent is the one exception."""
+        """§2c least privilege: no service account is Owner or Editor, Google's own API service agent included
+        (it had an exception until T0-22; the live projects showed it doesn't need one)."""
         bad = sorted({m for b in c.iam_policy(self.g, name).get("bindings", [])
                       if b["role"] in ("roles/owner", "roles/editor") for m in b.get("members", [])
-                      if m.startswith("serviceAccount:") and not m.endswith("@cloudservices.gserviceaccount.com")})
+                      if m.startswith("serviceAccount:")})
         self.add(name, "no broad roles for service accounts", not bad, "Owner or Editor: " + ", ".join(bad))
 
     def allowed_roles(self, name, number, *others):
