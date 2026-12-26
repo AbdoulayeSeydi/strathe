@@ -281,23 +281,26 @@ GH = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$LOG"
 case "$*" in
 "api repos/AbdoulayeSeydi/strathe/pulls/137") [ -z "$PR_FAILS" ] || exit 1; cat "$DIR/pr.json" ;;
-*check-runs*) [ -z "$RUNS_FAIL" ] || exit 1; cat "$DIR/runs.json" ;;
+*check-runs*check_name=test*) [ "$RUNS_FAIL" != test ] || exit 1; cat "$DIR/test.json" ;;
+*check-runs*check_name=strathe-t1*) [ "$RUNS_FAIL" != t1 ] || exit 1; cat "$DIR/t1.json" ;;
 "pr merge"*) ;;
 *) exit 9 ;;
 esac
 """
 CHECK = {"name": "strathe-t1 (strathe-ci)", "head_sha": SHA, "status": "completed", "conclusion": "success", "app": {"id": 10529}}
+TEST = {**CHECK, "name": "test", "app": {"id": 15368}}
 OPEN = {"state": "open", "draft": False, "base": {"ref": "main"}, "head": {"sha": SHA, "repo": {"full_name": "AbdoulayeSeydi/strathe"}}}
 MERGED = f"pr merge 137 --repo AbdoulayeSeydi/strathe --merge --match-head-commit {SHA}"
 
 
-def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), total=None, **env):
+def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0, **env):
     if not BASH or not Path(BASH).exists():
         pytest.skip("needs bash")
     (tmp_path / "gh").write_text(GH, newline="\n")
     (tmp_path / "gh").chmod(0o755)
     (tmp_path / "pr.json").write_text(json.dumps(pr))
-    (tmp_path / "runs.json").write_text(json.dumps({"total_count": len(runs) if total is None else total, "check_runs": list(runs)}))
+    for name, listed in (("t1", runs), ("test", test)):
+        (tmp_path / f"{name}.json").write_text(json.dumps({"total_count": len(listed) + extra * (name == env.get("HIDE")), "check_runs": list(listed)}))
     log = tmp_path / "calls"
     script = (ROOT / "scripts/merge.sh").read_text(encoding="utf-8")
     env = {**os.environ, "PR_FAILS": "", "RUNS_FAIL": "", "PYTHON": Path(sys.executable).as_posix(), "DIR": tmp_path.as_posix(),
@@ -310,7 +313,9 @@ def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), total=None, **env):
 def test_a_pr_with_a_passing_check_on_its_head_is_merged_at_that_head(tmp_path):
     code, error, calls, _ = merge(tmp_path)
     assert (code, error) == (0, "") and calls[-1] == MERGED
-    assert f"commits/{SHA}/check-runs" in calls[1] and "app_id=10529" in calls[1] and "check_name=strathe-t1 (strathe-ci)" in calls[1]
+    assert len(calls) == 4 and all(f"commits/{SHA}/check-runs" in c for c in calls[1:3])
+    assert "app_id=10529" in calls[1] and "check_name=strathe-t1 (strathe-ci)" in calls[1]
+    assert "app_id=15368" in calls[2] and "check_name=test " in calls[2]
 
 
 def test_check_only_changes_nothing(tmp_path):
@@ -318,18 +323,20 @@ def test_check_only_changes_nothing(tmp_path):
     assert code == 0 and not merged
 
 
-@pytest.mark.parametrize("runs", [
-    (), ({**CHECK, "conclusion": "failure"},), ({**CHECK, "conclusion": "neutral"},), ({**CHECK, "conclusion": "skipped"},),
-    ({**CHECK, "conclusion": "cancelled"},), ({**CHECK, "conclusion": "timed_out"},), ({**CHECK, "status": "in_progress", "conclusion": None},),
-    ({**CHECK, "status": "queued", "conclusion": None},), ({**CHECK, "head_sha": "f" * 40},), ({**CHECK, "app": {"id": 15368}},),
-    ({**CHECK, "name": "strathe-t1"},), ({**CHECK, "name": "test"},), (CHECK, {**CHECK, "conclusion": "failure"})])
-def test_a_pr_without_a_passing_check_on_its_head_is_refused(tmp_path, runs):
-    code, error, _, merged = merge(tmp_path, runs=runs)
-    assert code == 1 and error.startswith("refused: ") and not merged
+@pytest.mark.parametrize("which, good", [("runs", CHECK), ("test", TEST)])
+@pytest.mark.parametrize("change", [
+    None, {"conclusion": "failure"}, {"conclusion": "neutral"}, {"conclusion": "skipped"}, {"conclusion": "cancelled"},
+    {"conclusion": "timed_out"}, {"status": "in_progress", "conclusion": None}, {"status": "queued", "conclusion": None},
+    {"head_sha": "f" * 40}, {"app": {"id": 1}}, {"name": "strathe-t1"}, "one of two failed"])
+def test_a_pr_without_both_checks_passing_on_its_head_is_refused(tmp_path, which, good, change):
+    runs = () if change is None else (good, {**good, "conclusion": "failure"}) if isinstance(change, str) else ({**good, **change},)
+    code, error, _, merged = merge(tmp_path, **{which: runs})
+    assert code == 1 and error.startswith("refused: ") and good["name"] in error and not merged
 
 
-def test_checks_that_github_did_not_list_are_a_refusal(tmp_path):
-    code, _, _, merged = merge(tmp_path, total=2)
+@pytest.mark.parametrize("which", ["t1", "test"])
+def test_checks_that_github_did_not_list_are_a_refusal(tmp_path, which):
+    code, _, _, merged = merge(tmp_path, extra=1, HIDE=which)
     assert code == 1 and not merged
 
 
@@ -341,7 +348,7 @@ def test_a_pr_that_cannot_go_into_main_is_refused(tmp_path, change):
     assert code == 1 and error.startswith("refused: it") and len(calls) == 1 and not merged
 
 
-@pytest.mark.parametrize("env", [{"PR_FAILS": "1"}, {"RUNS_FAIL": "1"}])
+@pytest.mark.parametrize("env", [{"PR_FAILS": "1"}, {"RUNS_FAIL": "t1"}, {"RUNS_FAIL": "test"}])
 def test_an_answer_that_cannot_be_read_is_a_refusal(tmp_path, env):
     code, error, _, merged = merge(tmp_path, **env)
     assert code == 1 and "can't read" in error and not merged

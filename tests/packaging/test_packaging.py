@@ -63,6 +63,7 @@ def test_the_toolchain_lock_lists_the_same_images():
     pinned = {k: f"{t['image']}@{t['digest']}" for k, t in TOOLS.items()}
     assert [k for k, v in pinned.items() if not PINNED.fullmatch(v)] == []
     assert pinned.pop("buildkit").startswith("docker.io/moby/buildkit:v")       # it runs the build, so no line names it
+    assert pinned.pop("cloud_build_step").startswith("docker.io/library/docker:")   # tests/cloudbuild compares it with cloudbuild.yaml
     assert sorted(pinned.values()) == sorted(images())
 
 

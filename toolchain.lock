@@ -1,6 +1,6 @@
 # Every tool that builds the official image, pinned by digest (plan §2c, A-056). TOML.
 # Digests are the registries' own, read on 26 Dec 2026. A change here means P-0.8 runs again (plan §12).
-# T0-08 adds the image of each Cloud Build step.
+# [cloud_build_step] is the image of every step in cloudbuild.yaml: Docker, buildx and git.
 
 [base]                  # the image's operating system and Python
 image = "docker.io/library/python:3.14.11-slim-trixie"
@@ -17,3 +17,7 @@ digest = "sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0
 [uv]
 image = "ghcr.io/astral-sh/uv:0.14.0"
 digest = "sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f"
+
+[cloud_build_step]
+image = "docker.io/library/docker:29.10.2-cli"
+digest = "sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439"

@@ -514,3 +514,27 @@ A clean detached worktree at the exact head, on the PC (Windows, Python 3.13). I
 - `python tests/archive_pull/mutations.py`: 116 of 116 breaks noticed, exit 0.
 
 I ran the tests; I didn't review the code. The tests use stand-ins on this PC, not the drive or Google Cloud.
+
+## 2026-12-26 · T0-08 · Fixes for the review of head 1408e7d
+
+**Status:** finding 1 and request 1 are done. Finding 2 (git in the image) waits for the owner's yes to a download. Nothing has run in Google Cloud.
+
+**Files changed:** `scripts/merge.sh`, `tests/cloudbuild/test_cloudbuild.py`, `toolchain.lock`, `tests/packaging/test_packaging.py`, this log.
+
+**Finding 1, `merge.sh` also requires GitHub's `test`:** the same function now checks both: the name, the app, the exact head, `completed` and
+`success`, and that GitHub listed every run. App 15368 is GitHub Actions (<https://api.github.com/apps/github-actions>). GitHub's real answer for
+PR 137's head has the form the script expects: one run, `test`, app 15368, completed, success.
+
+**Request 1:** the step image is in `toolchain.lock`. `tests/cloudbuild` compares it with `cloudbuild.yaml`; the packaging test takes out only that
+entry and BuildKit, and still compares every other one with the Dockerfile.
+
+**Tests:** `tests/cloudbuild` and `tests/packaging`: 119 passed, 0 failed, 0 skipped (PC, Windows).
+**Rule 7:** 26 broken copies of `merge.sh` and `toolchain.lock`, all caught. They include: `test` not required, `strathe-t1` not required, `test`
+from any app, a refusal that is ignored, the step image missing from the lock or another version, and an extra image nobody uses.
+The 45 broken copies of `cloudbuild.yaml` and `t1.py` weren't repeated: neither file changed, nor the tests that cover them.
+
+**Finding 2, what the download would be:** git 2.47.3-0+deb13u1 and the 30 packages it needs that the image lacks, without recommended ones:
+31 packages, 23.6 MB, by the sizes on packages.debian.org today; plus the snapshot's package lists. The snapshot's versions may differ slightly.
+Showing that two builds give one digest also means building the whole image again, about 640 MB, because I removed that cache.
+
+**Still missing from T1, as the plan requires them:** type checks (T0-24) and the golden `stand_in` subset (Phase 4).
