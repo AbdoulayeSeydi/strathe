@@ -14,11 +14,18 @@ Each record is checked against its schema in data_registry/schema.json, then:
              a role; G7 a converted file; BLOCKED_RIGHTS stays at G1; a state
              other than ACTIVE needs its reason; REFUSED can't be ACTIVE or used for testing
   unlicensed licence scope 'none' may be used for testing only if the data are already held (A-085)
-  history    confirmatory_eligible needs an empty, complete history and no used session; a session's uses are all in its source's
-             history; a sealed session has no use, or was scored once
-  leakage    all sessions cut from one raw file have the same role
-  vehicles   used_in_development may be false only if every use of the vehicle's sources is explained by the frozen procedure: see
-             development_reasons()
+  history    a session's uses are all in its source's history, and are ones its role allows; a sealed session has no use, or was
+             scored once; a source with a sealed or calibration session has a complete history that its sessions explain
+  leakage    all sessions cut from one raw file, or in one independent unit, have the same role
+  sealing    a split source has at least 3 independent units, each session naming its own, and at least a third of them, rounded up,
+             is sealed
+  eligible   confirmatory_eligible needs an ACTIVE source that isn't REFUSED, an empty and complete history, and 3 independent units.
+             A partner can't be eligible yet: its record has nowhere to show them
+  repeats    sources joined by repeat_of, in either direction and through chains, share their uses: none is eligible, or has a sealed or
+             calibration session, if another was used or may have been, and only one of them may be split
+  vehicles   used_in_development may be false only if every use of the vehicle's sources is explained by the frozen procedure (see
+             development_reasons()) and it can't be the same as a development vehicle, through any chain of possible_same_as;
+             possible_same_as is recorded on both sides
   files      a converted file names a raw file of the same record, a raw file belongs to one record, and a session's raw file is listed; a
              hash given as evidence (licence, confirmation, private record) isn't a data file's
   links      vehicles, sources, configurations and repeats exist, and vehicle and source records name each other
@@ -38,6 +45,8 @@ NOT_RECORDS = {"listings", "deletions"}
 # What the frozen procedure does to a session, by its preregistered role (plan sections 2e and 5a); any other use develops Strathe
 FROZEN_USES = {"proper_training": {"ingestion", "fit", "score"}, "conformal_calibration": {"ingestion", "score"},
                "sealed": {"ingestion", "score"}}
+FRESH = {"sealed", "conformal_calibration"}     # roles whose sessions nothing may have seen before (plan section 5e)
+MIN_UNITS = 3                                   # plan section 2e, sealing rule: below this, everything is for development
 LATEST_ZONE = datetime.timedelta(hours=14)      # the zone furthest ahead of UTC (IANA tz database: Pacific/Kiritimati, UTC+14)
 FOLDER = {"source": "sources", "partner_source": "sources", "vehicle": "vehicles"}
 KEYWORDS = {"$schema", "title", "description", "type", "properties", "required", "additionalProperties", "enum", "pattern",
@@ -89,19 +98,28 @@ def matches(pattern, value):
     return re.search(re.sub(r"\$$", r"\\Z", pattern), value, re.ASCII)
 
 
+def show(value):
+    """repr(), except for an integer too long for Python to write out."""
+    try:
+        return repr(value)
+    except ValueError:
+        return "a value with a very long number"
+
+
 def schema_errors(value, schema, where=""):
     if value is None or (isinstance(value, str) and not value.strip()):
         return [f"{where}: blank"]
     if "enum" in schema and value not in schema["enum"]:
-        return [f"{where}: {value!r} is not one of {', '.join(schema['enum'])}"]
+        return [f"{where}: {show(value)} is not one of {', '.join(schema['enum'])}"]
     kind = schema.get("type")
     if kind and (not isinstance(value, TYPES[kind]) or (isinstance(value, bool) and kind != "boolean")):
-        return [f"{where}: {value!r} should be {kind}"]
+        return [f"{where}: {show(value)} should be {kind}"]
     out = []
     if kind == "object":
         here = f"{where}." if where else ""
         out += [f"{here}{k}: missing" for k in schema["required"] if k not in value]
         for k, v in value.items():
+            k = k if isinstance(k, str) else show(k)
             if k in schema["properties"]:
                 out += schema_errors(v, schema["properties"][k], f"{here}{k}")
             elif not schema.get("additionalProperties", True):
@@ -112,11 +130,11 @@ def schema_errors(value, schema, where=""):
         for i, v in enumerate(value):
             out += schema_errors(v, schema["items"], f"{where}[{i}]")
     elif kind == "string" and "pattern" in schema and not matches(schema["pattern"], value):
-        out.append(f"{where}: {value!r} doesn't match {schema['pattern']}")
+        out.append(f"{where}: {show(value)} doesn't match {schema['pattern']}")
     elif isinstance(value, float) and not math.isfinite(value):
-        out.append(f"{where}: {value!r} isn't a finite number")
+        out.append(f"{where}: {show(value)} isn't a finite number")
     elif "minimum" in schema and not value >= schema["minimum"]:
-        out.append(f"{where}: {value!r} is below {schema['minimum']}")
+        out.append(f"{where}: {show(value)} is below {schema['minimum']}")
     return out
 
 
@@ -159,6 +177,8 @@ def rights_errors(r, today):
         out.append("internal_testing: a WITHDRAWN source can't be used")
     if testing and r["licence_scope"] in ("none", "code_only") and not r["held"]:
         out.append("internal_testing: data without a licence may be tested on only if already held (A-085)")
+    if r["confirmatory_eligible"] and (r["state"] != "ACTIVE" or r["rights_status"] == "REFUSED"):
+        out.append("confirmatory_eligible: needs an ACTIVE source that isn't REFUSED")
     if r["confirmatory_eligible"] and (r["use_history"] or not r["use_history_complete"]):
         out.append("confirmatory_eligible: needs an empty and complete use history")
     return out
@@ -168,6 +188,37 @@ def partner_errors(r, today):
     out = rights_errors(r, today)
     if r["rights_status"] == "CLEARED":
         out.append("rights_status: a partner can't be CLEARED until its record can hold the evidence (a date and a SHA-256)")
+    if r["confirmatory_eligible"]:
+        out.append("confirmatory_eligible: a partner's record can't show 3 independent sessions, so it can't be eligible yet")
+    return out
+
+
+def unexplained_uses(source):
+    """Uses in the source's history that none of its sessions has."""
+    return sorted({u["use"] for u in source["use_history"]} - {u for s in source.get("sessions", []) for u in s["uses"]})
+
+
+def sealing_errors(r):
+    """The plan's sealing rule (section 2e), for a source that is split, or that says it can support a confirmatory claim."""
+    sessions, out = r.get("sessions", []), []
+    roles = {s["role"] for s in sessions}
+    if not (r["confirmatory_eligible"] or roles & set(FROZEN_USES)):
+        return []
+    out += [f"sessions[{i}].independent_unit: missing, so independence can't be shown" for i, s in enumerate(sessions)
+            if "independent_unit" not in s]
+    if out:
+        return out
+    units = {s["independent_unit"] for s in sessions}
+    for u in sorted(units):
+        mixed = sorted({s["role"] for s in sessions if s["independent_unit"] == u})
+        if len(mixed) > 1:
+            out.append(f"sessions: independent unit {u} has sessions in more than one role ({', '.join(mixed)})")
+    need = -(-len(units) // 3)                                       # a third, rounded up
+    sealed = len({s["independent_unit"] for s in sessions if s["role"] == "sealed"})
+    if len(units) < MIN_UNITS:
+        out.append(f"sessions: {len(units)} independent units; with fewer than {MIN_UNITS} everything is for development")
+    elif roles != {"unassigned"} and sealed < need:
+        out.append(f"sessions: {sealed} of {len(units)} independent units sealed, and the rule is at least {need}")
     return out
 
 
@@ -226,16 +277,33 @@ def source_errors(r, today):
             out.append(f"sessions[{i}].uses: this session was used, but the source's record says otherwise")
         elif set(s["uses"]) - history:
             out.append(f"sessions[{i}].uses: {', '.join(sorted(set(s['uses']) - history))} isn't in the source's use_history")
+        wrong = sorted(set(s["uses"]) - FROZEN_USES[s["role"]]) if s["role"] in FROZEN_USES else []
+        if s["role"] != "sealed" and wrong:
+            out.append(f"sessions[{i}].uses: a {s['role']} session can't have been used for {', '.join(wrong)}")
         if s["role"] == "sealed" and s["uses"] and sorted(s["uses"]) not in (["score"], ["ingestion", "score"]):
             out.append(f"sessions[{i}].uses: a sealed session may only be scored, once, and ingested for that")
         if s["vehicle_id"] not in r["vehicle_ids"]:
             out.append(f"sessions[{i}].vehicle_id: {s['vehicle_id']} isn't in vehicle_ids")
-    return out
+    if FRESH & {s["role"] for s in sessions} and (unexplained_uses(r) or not r["use_history_complete"]):
+        out.append("sessions: sealed or calibration sessions need a complete use history that the sessions explain")
+    return out + sealing_errors(r)
 
 
 def vehicle_errors(r, today):
     return (repeat_errors("source_ids", r["source_ids"]) + repeat_errors("possible_same_as", r["possible_same_as"])
             + repeat_errors("configurations", [c["configuration_id"] for c in r["configurations"]]))
+
+
+def groups(links):
+    """{name: every name joined to it, itself included}, from {name: names it points to}; direction doesn't matter."""
+    out = {name: {name} for name in links}
+    for name, others in links.items():
+        for other in others:
+            if other in out:
+                out[name] |= out[other]
+                for member in out[other]:
+                    out[member] = out[name]
+    return out
 
 
 def development_reasons(vehicle_id, source):
@@ -244,10 +312,9 @@ def development_reasons(vehicle_id, source):
     counts against every vehicle of the source. Not seen: a development use of the same kind as a frozen one, if no session shows it."""
     sessions = source.get("sessions", [])
     out = [] if source["use_history_complete"] else ["its use history may be incomplete"]
-    unexplained = {u["use"] for u in source["use_history"]} - {u for s in sessions for u in s["uses"]}
-    out += [f"its history has {u}, which no session explains" for u in sorted(unexplained)]
+    out += [f"its history has {u}, which no session explains" for u in unexplained_uses(source)]
     for s in sessions:
-        if s["vehicle_id"] == vehicle_id:
+        if s["vehicle_id"] == vehicle_id or vehicle_id not in source["vehicle_ids"]:      # a repeat may name the vehicle otherwise
             out += [f"session {s['session_id']} ({s['role']}) was used for {u}"
                     for u in sorted(set(s["uses"]) - FROZEN_USES.get(s["role"], set()))]
     return out
@@ -278,6 +345,8 @@ def link_errors(records):
     def get(group, key):
         return ids.get((group, key), (None, None))[1]
 
+    repeats = groups({key: [r["repeat_of"]] if "repeat_of" in r else [] for (group, key), (_, r) in ids.items() if group == "source"})
+    same = groups({key: r["possible_same_as"] for (group, key), (_, r) in ids.items() if group == "vehicle"})
     data = {f["sha256"]: name for name, r in records.items() for f in r.get("files", [])}
     for name, r in records.items():
         out += [(name, f"{field}: this is the hash of a data file in {data[h]}") for field, h in evidence_hashes(r) if h in data]
@@ -289,11 +358,16 @@ def link_errors(records):
                 elif other["kind"] == "source" and r["vehicle_id"] not in other["vehicle_ids"]:
                     out.append((name, f"source_ids: {s} doesn't list vehicle {r['vehicle_id']}"))
                 if other and not r["used_in_development"]:
-                    out += [(name, f"used_in_development: can't be false, because of {s}: {why}")
-                            for why in development_reasons(r["vehicle_id"], other)]
+                    out += [(name, f"used_in_development: can't be false, because of {copy}: {why}")
+                            for copy in sorted(repeats[s]) for why in development_reasons(r["vehicle_id"], get("source", copy))]
             for v in r["possible_same_as"]:
                 if v == r["vehicle_id"] or get("vehicle", v) is None:
                     out.append((name, f"possible_same_as: no other vehicle {v}"))
+                elif r["vehicle_id"] not in get("vehicle", v)["possible_same_as"]:
+                    out.append((name, f"possible_same_as: {v} doesn't list {r['vehicle_id']} back"))
+            if not r["used_in_development"]:
+                out += [(name, f"used_in_development: can't be false while this may be {v}, which was used")
+                        for v in sorted(same[r["vehicle_id"]]) if get("vehicle", v)["used_in_development"]]
         elif r["kind"] == "source":
             for v in r["vehicle_ids"]:
                 other = get("vehicle", v)
@@ -307,6 +381,16 @@ def link_errors(records):
                     out.append((name, f"sessions[{i}].configuration_id: vehicle {s['vehicle_id']} has no {s['configuration_id']}"))
             if "repeat_of" in r and (r["repeat_of"] == r["source_id"] or get("source", r["repeat_of"]) is None):
                 out.append((name, f"repeat_of: no other source {r['repeat_of']}"))
+            roles = {s["role"] for s in r.get("sessions", [])}
+            for copy in sorted(repeats[r["source_id"]] - {r["source_id"]}):
+                other = get("source", copy)
+                if other["use_history"] or not other["use_history_complete"]:
+                    if r["confirmatory_eligible"]:
+                        out.append((name, f"confirmatory_eligible: can't be true, because its repeat {copy} was used or may have been"))
+                    if roles & FRESH:
+                        out.append((name, f"sessions: none can be sealed or for calibration, because the repeat {copy} was used or may have been"))
+                if roles & set(FROZEN_USES) and {s["role"] for s in other.get("sessions", [])} & set(FROZEN_USES):
+                    out.append((name, f"sessions: split, and so are those of its repeat {copy}; only one of them may be"))
     return out
 
 
@@ -329,7 +413,7 @@ def check(folder=ROOT / "data_registry", today=None):
         count += 1
         try:
             r = yaml.load(path.read_text(encoding="utf-8"), Loader)
-        except (yaml.YAMLError, UnicodeDecodeError) as e:
+        except Exception as e:                       # PyYAML raises many kinds on a bad value: ValueError, KeyError, RecursionError...
             out.append(f"{name}: can't be read: {' '.join(str(e).split())}")
             continue
         kind = r.get("kind") if isinstance(r, dict) else None
@@ -350,7 +434,9 @@ def check(folder=ROOT / "data_registry", today=None):
 
 def main(argv):
     count, found = check(*argv[1:2])
-    print("\n".join(found) if found else f"ok: {count} records")
+    text = "\n".join(found) if found else f"ok: {count} records"
+    encoding = sys.stdout.encoding or "utf-8"
+    print(text.encode(encoding, "backslashreplace").decode(encoding))
     return 1 if found else 0
 
 

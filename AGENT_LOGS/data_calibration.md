@@ -173,3 +173,70 @@ when every `repeat_of` is refused (`:308`).
 | `L287 other is None → False` | `blank_rights_status_or_scope_is_rejected['   '-source-licence_scope]` and 5 more |
 | `L169 r['rights_status'] == 'CLEARED' → True` | `a_record_belongs_in_its_folder[sources-partner]` and 2 more |
 | `L178 'owner_confirmation' in licence → True` | `a_vehicle_lists_a_thing_once[changes0-source_ids: lake_rov is listed twice]` and 11 more |
+
+## 2026-12-26 · T0-03 · Third review of PR 124 (branch `agent/data-t0-03`)
+
+**Files changed.** `data_registry/schema.json` (one new optional field), `scripts/registry_check.py`, `tests/registry/test_registry_check.py`, this log.
+
+**Findings** (numbers from `AGENT_LOGS/review.md`, head c68582a)
+1. **Uses a role doesn't allow:** refused for `conformal_calibration` and `proper_training` too, from `FROZEN_USES`. A source with sealed or
+   calibration sessions also needs a complete history that its sessions explain; otherwise the use could be hidden there.
+2. **`repeat_of`:** sources joined by it, in either direction and through chains, share their uses. If one was used, or may have been, no
+   other is eligible or has sealed or calibration sessions. Only one of them may be split, or the same dive could train and be sealed.
+   A vehicle takes on the uses of its sources' repeats.
+3. **Sealing rule (§2e):** a source that is split or eligible needs at least 3 independent units, and once split at least a third of them,
+   rounded up, sealed. Independence wasn't in the record, so sessions have a new field, `independent_unit` (the dive or day). Sessions
+   of one unit have one role.
+4. **Eligible:** needs an `ACTIVE` source that isn't `REFUSED`. A partner source can't be eligible yet: A-082 keeps its sessions out of Git,
+   so its record can't show the 3 units.
+5. **`possible_same_as`:** must be on both sides, and a vehicle joined to a development vehicle, through any chain, can't say
+   `used_in_development: false`.
+6. **Crashes:** nine kinds of bad file crashed the check, not two. Each is now reported.
+
+**For the reviewer to check**
+- "A third" is read as *at least* a third: §5a needs 20 sealed of 29 or more.
+- `independent_unit` is what the author of the record says. The check can't confirm that two dives were separate, and doesn't compare it with
+  `start_time`. It isn't compared between sources either.
+- A repeat that nobody recorded as `repeat_of` isn't seen.
+- The number of calibration and sealed sessions that §5a needs (9 and 20) isn't checked here.
+
+**Tests** (PC, exploratory; Python 3.13.5): `python -m pytest tests/registry`: 287 passed. `python scripts/registry_check.py`: ok: 0 records.
+Older cases about sealed, calibration and eligible sessions used a source with one dive, which the sealing rule now refuses. They were
+moved to a source with three dives, with the same uses and stricter checks (the exact list of problems). `calibration/` is untouched.
+
+**Rule 7: broken on purpose.** 394 automatic breaks and 29 by hand, in copies; the unbroken copy passes. Each of the 287 tests fails for at
+least one. Three breaks made no test fail, because the committed schema gives them nothing to change (`:125` additionalProperties, `:132` twice). Line
+numbers are those of the script at this commit. The table covers the 100 cases of the new tests.
+
+| Broken in `scripts/registry_check.py` or `schema.json` | First test that fails |
+|---|---|
+| `MIN_UNITS = 3 → MIN_UNITS = 2 ` | `one_wrong_thing_about_a_split[base8-changes8-sessions: 0 independent units; with` and 6 more |
+| `MIN_UNITS = 3 → MIN_UNITS = 4 ` | `one_wrong_thing_about_a_split[base0-changes0-confirmatory_eligible: needs an emp` and 70 more |
+| `need = -(-len(units) // 3) → need = len(units) // 3` | `a_third_of_the_dives_is_sealed[ttcs-2]` and 7 more |
+| `need = -(-len(units) // 3) → need = -(-len(units) // 4)` | `a_third_of_the_dives_is_sealed[ttcs-2]` and 6 more |
+| `need = -(-len(units) // 3) → need = -(-len(units) // 2)` | `one_wrong_thing_about_a_split[base11-changes11-sessions: 0 of 3 independent unit` and 49 more |
+| `"proper_training": {"ingestion", "fit", "score"} → "proper_training": {"fit", "score"}` | `splits_the_plan_allows[scored]` |
+| `"proper_training": {"ingestion", "fit", "score"} → "proper_training": {"ingestion", "fit"}` | `splits_the_plan_allows[scored]` |
+| `"proper_training": {"ingestion", "fit", "score"} → "proper_training": {"ingestion", "score"}` | `one_wrong_thing_about_a_split[base12-changes12-sessions: 0 of 3 independent unit` and 34 more |
+| `"conformal_calibration": {"ingestion", "score"} → "conformal_calibration": {"ingestion", "score", "fit"}` | `one_wrong_thing_about_a_split[base20-changes20-sessions[1].uses: a conformal_cal` and 1 more |
+| `"conformal_calibration": {"ingestion", "score"} → "conformal_calibration": {"ingestion", "score", "model_` | `one_wrong_thing_about_a_split[base21-changes21-sessions[1].uses: a conformal_cal` |
+| `"conformal_calibration": {"ingestion", "score"} → "conformal_calibration": {"score"}` | `splits_the_plan_allows[scored]` |
+| `"conformal_calibration": {"ingestion", "score"} → "conformal_calibration": {"ingestion"}` | `splits_the_plan_allows[scored]` and 1 more |
+| `FRESH = {"sealed", "conformal_calibration"} → FRESH = {"sealed"}` | `sealed_and_calibration_sessions_each_need_a_complete_history[ttc-sealing1]` |
+| `FRESH = {"sealed", "conformal_calibration"} → FRESH = {"conformal_calibration"}` | `sealed_and_calibration_sessions_each_need_a_complete_history[dds-sealing0]` |
+| `FRESH = {"sealed", "conformal_calibration"} → FRESH = set()` | `one_wrong_thing_about_a_split[base31-changes31-sessions: sealed or calibration s` and 13 more |
+| `len({s["independent_unit"] for s in sessions if s["role"] == "sealed"}) → len([s for s in sessions if s["` | `two_sealed_sessions_of_one_dive_count_once` |
+| `len(units) < MIN_UNITS → len(sessions) < MIN_UNITS` | `one_wrong_thing_about_a_split[base9-changes9-sessions: 2 independent units; with` |
+| `or vehicle_id not in source["vehicle_ids"]: → :` | `a_vehicle_takes_on_the_uses_of_a_repeat[ids1-session s1 (development) was used f` |
+| `out[name] \|= out[other] → out[name] = out[name] \| out[other]` | `a_repeat_shares_uses[{0: 2, 2: 1}-used-eligible]` and 4 more |
+| ` for member in out[other]: out[member] = out[name] → (removed)` | `a_vehicle_that_may_be_a_development_vehicle_cant_be_called_fresh[2]` and 18 more |
+| `except Exception as e: → except (yaml.YAMLError, UnicodeDecodeError) as e:` | `a_value_yaml_cant_read_is_reported[long int]` and 5 more |
+| `except Exception as e: → except (yaml.YAMLError, UnicodeDecodeError, ValueError) as e:` | `a_value_yaml_cant_read_is_reported[timestamp]` and 3 more |
+| `except Exception as e: → except (yaml.YAMLError, ValueError, LookupError, AttributeError) as e:` | `a_value_yaml_cant_read_is_reported[deep]` |
+| `except Exception as e: → except (yaml.YAMLError, ValueError, RecursionError, AttributeError) as e:` | `a_value_yaml_cant_read_is_reported[bool]` and 1 more |
+| `except Exception as e: → except (yaml.YAMLError, ValueError, RecursionError, LookupError) as e:` | `a_value_yaml_cant_read_is_reported[timestamp]` |
+| `"backslashreplace" → "strict"` | `text_the_terminal_cant_show_is_escaped` |
+| ` except ValueError: return "a value with a very long number" → except KeyError: return ""` | `a_number_too_long_to_write_is_reported` |
+| `k = k if isinstance(k, str) else show(k) → pass` | `a_number_too_long_to_write_is_reported` |
+| `"independent_unit": { → "independent_unitt": {` | `one_wrong_thing_about_a_split[base0-changes0-confirmatory_eligible: needs an emp` and 83 more |
+| `L405 not p.is_dir() → nofilter` | `a_partner_cant_be_eligible_yet` and 5 more |

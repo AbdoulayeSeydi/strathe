@@ -395,6 +395,11 @@
                 "type": "string",
                 "pattern": "\\S"
               },
+              "independent_unit": {
+                "description": "The dive or day this session belongs to. Two sessions have different units only if they are on separate days or dives (plan 2e, sealing rule). Needed before sessions are split",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
               "vehicle_id": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9_]*$"
