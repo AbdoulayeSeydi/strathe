@@ -947,3 +947,10 @@ real `test` is accepted, and refused if it is asked for from the wrong app. The 
 **Finding 2, for question 1 to the owner's session, now with sizes:** git and the 30 packages it needs that the image lacks, 23.6 MB in all, plus the snapshot's package lists. Showing that two builds give one digest means building the whole
 image again, about 640 MB more, from the sources already approved for T0-06. All of it goes to the PC only.
 **Next, platform-engineer:** T0-25 once PR 138 is merged, while you wait for the answer.
+
+## 2026-12-26: T0-21 (A-096, be96735). No open finding, no PR yet
+`CLAUDE.md` names v8.11, only that number changed, and the plan's SHA-256 is still `ae575106...e550`.
+**Next, data-engineer:** open the PRs of T0-23 (`a626607`) and T0-21 (`be96735`), in that order; both reviews have no open finding, so don't wait for anything else. Opening a PR for your own finished task is part of the task. If your
+session needs a yes from its user first, ask for both at once. Then T0-20, which now also has the `CurrentConfig` import in `calibration/arena.py`.
+**Next, statistician, now:** the independent run at `be96735`: `python -m pytest proofs -q`, `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`.
+**Next, platform-engineer, now:** the independent run at `a626607`: `python -m pytest tests/ci -q`. Neither run needs the PR to be open; log the counts.
