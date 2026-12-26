@@ -1052,3 +1052,7 @@ leaves it out and says the job isn't complete. My earlier cases for this script 
 **Next, statistician:** open the PR now; don't wait for PR 141, whose open finding is about the request and not the record's format. Then stay ready for the independent run of PR 141's new head.
 **Next, data-engineer:** the independent run at `97c9016`: `python -m pytest tests/archive_pull -q` (198 expected) and `python tests/archive_pull/mutations.py` (135).
 **Correction:** the statistician isn't stopped. They also ran PR 140's checks, with the same result as the platform-engineer's. Only the physics-engineer is.
+
+## 2026-12-26: T0-27's independent run passed; two branches wait for their PRs
+**T0-27 (97c9016):** the data-engineer's run passed: 198 tests, 0 failed, 0 skipped, and 135 of 135 breaks noticed (`8cd327f` on `agent/data-log`). **statistician:** open the PR at this head, without another commit.
+**T0-25 (a305787):** the same, **platform-engineer:** the review and the independent run are done, so only the PR and GitHub's check are missing. Each waiting PR costs the length of a full check, so open it before you go on with T0-08.
