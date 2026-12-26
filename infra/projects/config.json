@@ -48,10 +48,13 @@
       "roles/artifactregistry.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]
     },
     "cloudbuild.googleapis.com": {
-      "roles/cloudbuild.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"]
+      "roles/cloudbuild.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"],
+      "roles/containerregistry.ServiceAgent": ["serviceAccount:service-{number}@containerregistry.iam.gserviceaccount.com"],
+      "roles/pubsub.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-pubsub.iam.gserviceaccount.com"]
     }
   },
   "services_enabled_with": {
+    "cloudbuild.googleapis.com": ["containerregistry.googleapis.com", "iamcredentials.googleapis.com", "pubsub.googleapis.com"],
     "compute.googleapis.com": ["backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"]
   },
   "sources": {
@@ -59,6 +62,9 @@
     "google_agents compute.googleapis.com roles/compute.instanceGroupManagerServiceAgent": "https://cloud.google.com/compute/docs/access/iam (Google APIs Service Agent, {number}@cloudservices); seen on strathe-ci and strathe-studies, 26 Dec 2026",
     "google_agents artifactregistry.googleapis.com roles/artifactregistry.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Artifact Registry Service Agent)",
     "google_agents cloudbuild.googleapis.com roles/cloudbuild.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Cloud Build Service Agent), read 26 Dec 2026",
+    "google_agents cloudbuild.googleapis.com roles/containerregistry.ServiceAgent": "https://cloud.google.com/iam/docs/service-agents (Container Registry Service Agent), read 26 Dec 2026; seen on strathe-ci, 26 Dec 2026",
+    "google_agents cloudbuild.googleapis.com roles/pubsub.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Cloud Pub/Sub Service Agent), read 26 Dec 2026; seen on strathe-ci, 26 Dec 2026",
+    "services_enabled_with cloudbuild.googleapis.com": "No Google page found. The owner's observation on 26 Dec 2026: apply.py enabled cloudbuild.googleapis.com and iam.googleapis.com in strathe-ci, and check.py then named these three, which the dry run before it did not list",
     "services_enabled_with compute.googleapis.com": "No Google page found. The owner's observation on 26 Dec 2026: enabling compute.googleapis.com in strathe-ci and strathe-studies also enabled these three; strathe-store, without Compute Engine, has none of them"
   },
   "projects": {

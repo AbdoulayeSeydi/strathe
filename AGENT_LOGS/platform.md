@@ -466,3 +466,35 @@ passed unnoticed on a project role; I added a test for it.
 **A fail for one of the two reasons above is expected at first:** send me the lines.
 
 **Plan references:** section 2c, A-060, A-091. No P-check is claimed.
+
+## 2026-12-26 · T0-28: what Google adds with Cloud Build (branch `agent/platform-t0-28`)
+
+**Status: a decision is needed on point 3.** Points 1 and 2 are done. The removal isn't written.
+
+**Point 3 and point 5: the trigger needs the older account, so removing its role would stop `strathe-t1` from starting.** Google's pages, read 26 Dec 2026:
+- <https://cloud.google.com/build/docs/cloud-build-service-account>: "Even when a build trigger specifies a user-managed or Compute Engine default service account to run the build,
+  Cloud Build triggers still use the legacy Cloud Build service account to create the build." It must keep the permission `cloudbuild.builds.create`.
+- <https://cloud.google.com/build/docs/cloud-build-service-account-updates> warns against removing its roles, for the same reason.
+
+The owner's concern holds too: that page's table gives `roles/cloudbuild.builds.builder` the right to read, change and delete Cloud Storage objects, and to upload to Artifact Registry.
+
+**Three ways, for the owner:**
+- **A. My proposal: a role of our own with one permission.** `apply.py` makes a custom role in `strathe-ci` with only `cloudbuild.builds.create`, gives it to
+  `{number}@cloudbuild.gserviceaccount.com`, and only then removes `roles/cloudbuild.builds.builder`. `check.py` allows exactly that, and fails if the role holds any other permission. It is the
+  one permission Google names; **that it is enough can only be shown by the first real trigger run.** If it isn't, the trigger doesn't start, and nothing is exposed.
+- **B. Leave Google's role** and allow it by name. This surely works, but an account that isn't ours could change stored results. Only Google's trigger service uses it, and any
+  build started without naming an account.
+- **C. Remove it, as decided.** By Google's text, the trigger then can't start a build.
+
+A and B add an account to section 2c's list, so I think they need an amendment. Until this is decided, `check.py` keeps failing on that one line, and the trigger must not be made.
+
+**Files changed:** `infra/projects/` (`config.json`, `test_projects.py`, `README.md`), this log. `apply.py` and `check.py` didn't need a change.
+- **Point 1:** `containerregistry`, `iamcredentials` and `pubsub` under `cloudbuild.googleapis.com`. I found no Google page that lists them, so the source is the owner's observation of 26 Dec 2026.
+  `apply.py` enabled `iam` in the same command, so the observation can't tell which of the two brought each one; I followed the owner's decision.
+- **Point 2:** the two service agents, from <https://cloud.google.com/iam/docs/service-agents>, for this project's own number only.
+
+**Point 4, tests:** `python -m pytest infra -q`: 375 passed, 0 failed, 0 skipped (13 new). The fake cloud adds what Google added; apply, then check, passes; each service and agent fails in
+the two projects without Cloud Build, and so does another project's agent. The older account's role already fails, by a test from T0-25; the fake doesn't add it by itself until point 3 is decided.
+**Rule 7:** 12 broken copies of `config.json` and `check.py`, all noticed.
+
+**Plan references:** section 2c, A-091. No P-check is claimed.
