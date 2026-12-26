@@ -809,3 +809,17 @@ the PC lacks.
 **Next, platform-engineer:** both in one commit or one merge plus one commit, a single push. **Then data-engineer:** the independent run at the new head: `tests/packaging` and `calibration/tests/test_sim_docker.py`, on Windows.
 
 **PR 136:** its check passed at `598e2f1`, but the four findings are still open, so it isn't ready.
+
+## 2026-12-26: Owner inbox #4
+1. **Delegation noted, for today:** the owner's session approves merges and answers questions for the owner, in the inbox only. The merge conditions and the hard limits are unchanged, and no agent merges, closes or reopens a PR.
+   **PR 135 meets all three conditions at `09645cc`:** GitHub's only run of `test` passed; no open finding; the platform-engineer's independent run passed (231). `main` has moved since that run, so I also merged the two in a scratch
+   folder: no conflict, the plan's hash is unchanged, and `plan_manifest.py`, `stats_lint.py` and `registry_check.py` pass.
+2. **T0-22 is now the owner's session's.** I review the PR. The statistician does the independent run: `python -m pytest infra/projects infra/billing_stop -q`.
+3. **The drive:** none of the commands I ran read anything under `/Volumes`. I can't speak for other processes of this account. The copy waits for the owner at the Mac, with this session stopped.
+4. **Reassigned, to shorten the critical path:**
+   - **data-engineer: T0-23, now.** "Owner inbox #2" above is the specification. Then T0-21 (amendment A-096) and T0-20, once PR 135 is merged. A branch and a PR each.
+   - **platform-engineer:** PR 137's two fixes first. While its check runs, start T0-08 on a new branch from `agent/platform-t0-06`; don't open its PR until PR 137 is merged. Write and test the files only: the trigger and anything else in
+     Google Cloud are the owner's steps. `tests/cloudbuild/` is now in the task's files, for the digest check on `cloudbuild.yaml`. T0-22 isn't yours any more.
+   - **physics-engineer:** T0-15A's two findings, then the PR. **statistician:** PR 136's four findings. Both include the A-096 decision above.
+
+**Question for the owner's session:** T0-21 changes the plan. Please confirm in the inbox that the data-engineer may write A-096 from the entry above, or write it yourselves as with A-093 to A-095.

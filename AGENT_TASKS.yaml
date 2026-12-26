@@ -77,9 +77,9 @@ tasks:
     machine: pc
     depends_on: [T0-06, T0-07]
     decisions: ["#9"]
-    files: [cloudbuild.yaml, scripts/merge.sh]
+    files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
-    status: pending
+    status: ready   # the code can start on top of agent/platform-t0-06; its PR waits for PR 137, and the trigger is the owner's step
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -178,15 +178,15 @@ tasks:
     status: review   # PR 135
   - id: T0-22
     title: List what Google added when Compute Engine was enabled (three services, one service-agent role) in the cloud check
-    owner: platform
-    machine: pc
+    owner: admin   # the owner's session: only it can run check.py on the live projects
+    machine: mac
     depends_on: []
     files: [infra/projects/config.json, infra/projects/check.py, infra/projects/test_projects.py, infra/projects/README.md]
     done_when: The additions are accepted only in projects with Compute Engine and only for the exact account and role; anything else still fails; the source of each is written down; the owner's next check.py run has no failure outside T0-01
-    status: ready
+    status: in_progress
   - id: T0-23
     title: Fast path in GitHub's check for PRs that can't affect calibration (owner's request, 26 Dec 2026)
-    owner: platform
+    owner: data
     machine: pc
     depends_on: []
     files: [.github/workflows/tests.yml, scripts/ci_select.py, tests/ci/]
