@@ -296,3 +296,41 @@ temporary folder. None of them selects or skips a test. Checked separately: the 
 **Limits:** Windows only, so a real wide `np.longdouble` isn't tested. The run is local and exploratory (plan rule 9). The full calibration suite
 wasn't run on this commit. Its `calibration/` is the same as on `main`; that suite has to come from GitHub's check, or from an account that can
 make symbolic links and has both datasets.
+
+## 2026-12-26 · T0-07 · The kill switch project's roles, and `main` with PR 128 merged in
+
+**Status:** `other_roles` holds the 11 role holders the owner read from the live policy on 26 Dec 2026 (review log, same day).
+**Owner's decision, 26 Dec 2026: Editor is left off.** The default Compute Engine and App Engine accounts hold it. Either could switch the kill
+switch off, so `check.py` fails and names both until the owner removes the role, and again if it comes back.
+**Files changed:** `config.json`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+**Domain:** the list is what the owner reported; I haven't seen the live policy. The tests use the offline fake.
+
+**Each Google-made account against Google's [service agents page](https://docs.cloud.google.com/iam/docs/service-agents)** (last updated 16 Dec 2026):
+all seven are there: Artifact Registry, Cloud Build (its agent and the legacy account), Cloud Functions, Container Registry, Eventarc, Pub/Sub and
+Cloud Run. Six have the role that page gives them. **One differs:** for `gcf-admin-robot` the page gives `roles/cloudfunctions.serviceAgent`, marked
+deprecated; the project has `roles/cloudfunctions.standardServiceAgent`, which Google's
+[role reference](https://docs.cloud.google.com/iam/docs/roles-permissions/cloudfunctions) calls "Cloud Functions Service Agent", not deprecated.
+The other two accounts, `sa-billing-stop` and `sa-fn-build`, are the project's own, so no Google page lists them.
+
+**Test results** (PC, offline fake cloud, the author's own run, on the tree with `main` merged): `259 passed`.
+
+**One older test changed.** `test_check_catches` used the Cloud Run agent as its example of an account nobody listed; it is listed now. Two cases
+replace it: a Google agent that isn't listed (Dataflow), and the Cloud Run agent with a role it isn't listed for. The rule tested is the same.
+
+**Rule 7.** With the old, empty list, `test_the_kill_switch_projects_listed_roles_pass` and `test_listed_agents_of_another_project_fail` fail.
+The 78 earlier broken copies: 77 caught by tests, one refused when the config is loaded. New ones, all caught:
+
+| Broken | Fail |
+|---|---|
+| the listed roles ignored in the host project | 15 |
+| any member of a listed role accepted | 16 |
+| any role of a listed member accepted | 2 |
+| the project's number not compared | 15 |
+| Editor listed for the Compute Engine / App Engine account | 3 / 2 |
+| `roles/run.invoker` / `sa-fn-build` dropped from the list | 1 / 1 |
+
+**PR 128:** `infra/billing_stop/` on `main` is the version this check was compared with (1235889).
+
+**Still waiting:** GitHub's check on this head, the orchestrator's review, the independent run with the 23 default services, and the owner removing
+Editor from the two accounts. Nothing here has run against Google Cloud.

@@ -44,9 +44,11 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **Project roles:** you (the account logged in to `gcloud`) as Owner, the kill switch, and the agents
   Google creates for the enabled services (`google_agents`, from Google's
   [service agents page](https://cloud.google.com/iam/docs/service-agents)).
-- **Roles in `strathe-remediation-plan`,** where the kill switch lives: you as Owner and the kill switch's own
-  role, plus whatever `other_roles` lists (a list of members for each role). It is empty until the owner has read that project's policy, so
-  **this check is expected to fail at first** and names each role it finds.
+- **Roles in `strathe-remediation-plan`,** where the kill switch lives: you as Owner, the kill switch's own role, and
+  the 11 role holders in `other_roles` (a list of members for each role), which the owner read from the live policy on
+  26 Dec 2026. The Google-made ones are on the service agents page above. **Editor is left out on purpose:** the default
+  Compute Engine and App Engine accounts could use it to switch the kill switch off. So the check fails and names them
+  until the owner removes that role.
 - **Services:** those in the config, and the 23 that Google enables in every new project
   ([its list](https://cloud.google.com/service-usage/docs/enabled-service)). An API that Google switches on along
   with another one isn't on that list, so it fails by name until it is reviewed.

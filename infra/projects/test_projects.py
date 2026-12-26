@@ -552,7 +552,9 @@ BREAKS = {
        for r, m in (("roles/owner", "user:other@example.com"), ("roles/cloudfunctions.admin", "serviceAccount:x@y"),
                     ("roles/billing.projectManager", "user:other@example.com"),
                     ("roles/viewer", "group:g@example.com"),
-                    ("roles/run.serviceAgent", "serviceAccount:service-1@serverless-robot-prod.iam.gserviceaccount.com"))},
+                    # A Google agent nobody listed, and a listed one with another role.
+                    ("roles/dataflow.serviceAgent", "serviceAccount:service-1@dataflow-service-producer-prod.iam.gserviceaccount.com"),
+                    ("roles/run.admin", "serviceAccount:service-1@serverless-robot-prod.iam.gserviceaccount.com"))},
     "host project missing": (lambda cl: cl.projects[KILL["project"]].update(lifecycleState="DELETE_REQUESTED"),
                              "strathe-remediation-plan: only allowed roles"),
     # Finding 2: services, by allowlist.
@@ -700,6 +702,46 @@ def test_two_members_of_one_role_can_both_be_listed(cloud):
         chk = check.Checker(cloud, c.validate(cfg), ACCOUNT)
         chk.all()
         assert [d for ok, _, _, d in chk.results if not ok] == [f"roles/editor: {m.format(number=n)}" for m in missing]
+
+
+HOST_LISTED = [(r, m) for r, ms in KILL["other_roles"].items() for m in ms]
+
+
+def _host_problems(cloud, extra=()):
+    """What the role check says about the kill switch's project when its policy also has every listed role, and extra."""
+    n = cloud.projects[KILL["project"]]["projectNumber"]
+    _policy(cloud, KILL["project"]).extend(
+        {"role": r, "members": [m.format(number=n)]} for r, m in [*HOST_LISTED, *extra])
+    chk = check.Checker(cloud, CFG, ACCOUNT)
+    chk.all()
+    return [d for ok, _, _, d in chk.results if not ok]
+
+
+def test_the_kill_switch_projects_listed_roles_pass(cloud):
+    """The 11 role holders the owner read from the live policy on 26 Dec 2026, Editor left out."""
+    assert len(HOST_LISTED) == 11
+    assert _host_problems(cloud) == []
+
+
+@pytest.mark.parametrize("role", sorted(KILL["other_roles"]))
+def test_a_listed_role_is_only_for_its_listed_members(cloud, role):
+    stranger = "serviceAccount:stranger@elsewhere.iam.gserviceaccount.com"
+    assert _host_problems(cloud, [(role, stranger)]) == [f"{role}: {stranger}"]
+
+
+def test_listed_agents_of_another_project_fail(cloud):
+    """{number} is this project's own number."""
+    other = [(r, m.replace("{number}", "999")) for r, m in HOST_LISTED if "{number}" in m]
+    assert len(other) == 8
+    assert _host_problems(cloud, other) == ["; ".join(f"{r}: {m}" for r, m in sorted(other))]
+
+
+@pytest.mark.parametrize("member", ["serviceAccount:{number}-compute@developer.gserviceaccount.com",
+                                    "serviceAccount:strathe-remediation-plan@appspot.gserviceaccount.com"])
+def test_editor_in_the_kill_switchs_project_fails(cloud, member):
+    """Either default account could switch the kill switch off, so Editor isn't listed."""
+    n = cloud.projects[KILL["project"]]["projectNumber"]
+    assert _host_problems(cloud, [("roles/editor", member)]) == [f"roles/editor: {member.format(number=n)}"]
 
 
 @pytest.mark.parametrize("text", [
