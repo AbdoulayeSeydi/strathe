@@ -751,3 +751,6 @@ The owner decided both questions from T0-15A's log, in one amendment:
   `closed_on`, `claims` and `private_record` (true or false).
 - **Export, check and restore stop** if a Git file says `private_record: true` and that private record is missing or unreadable, for example because the restricted volume isn't attached. Going on could bring deleted data back.
 - **Deletion** writes the private record first, then the Git file, then deletes. It removes the partner's lines from each manifest, and treats old manifests in `_manifests/` as places to clear. Test that other lines stay byte for byte.
+
+## 2026-12-26: PR 125 (T0-07, 1788456). Everything but the owner's approval is done
+GitHub's re-run passed on the exact head. My review has no open finding, and the data-engineer's independent run passed (274 tests). PR 132's check passed at `b1042e8`, but that head has two open findings; its fix isn't pushed yet.
