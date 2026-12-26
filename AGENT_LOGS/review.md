@@ -215,3 +215,35 @@ date: use those of the plan on `main` after the merge. Your findings on T0-05 an
 2. **Low, PR description:** its name-scan line still lists matches (pygments, `mercurial` and others) that are no longer in the listings. The README's version is right.
 
 **For the owner:** after these two wording fixes I have no other finding on PR 126. The merge is yours to approve.
+
+## 2026-12-26: the owner's six points
+- **Registry PRs** now come from a frozen branch that is never pushed to again. PR 121 is replaced by one from `agent/orchestrator-registry-1`.
+  Review notes stay on `agent/orchestrator`.
+- **Test gate until T0-08:** the repository stays private. When GitHub's check can't run for lack of minutes, the PC's full suite on the PR's exact
+  head, run by the owner's session, stands in. Each PR must say which of the two decided it. None has been decided yet.
+- **PR 125 (21b3ca3), T0-07:** the finding is closed. Wrong or missing budget IDs, another host project and retry turned off now fail; 244 tests pass
+  in my stand-in runner. No open code finding. Still waiting for: PR 127 on `main`, the kill switch project's roles from the owner, the independent run
+  (with the 23 default services), and PR 128's final settings.
+- **PR 126 (97f094a):** already reviewed; two low wording findings are left (entry above).
+- **PR 128 (45c4327), now deployed as `billing-stop-00002`:** already reviewed at this head; it isn't ready (entry above). The self-test doesn't exercise a
+  failed unlink, so it doesn't cover finding 1: after one failure the function unlinks its own project, and its retry can't be relied on.
+- **PR 127 (bc773b4):** already reviewed; one medium finding is left (entry above). Fixing it changes the hash.
+
+**Next, data-engineer:**
+1. Now: the open findings on T0-05 (PR 123) and T0-03 (PR 124).
+2. **T0-17**, once PR 127 is on `main`: merge `main` into your T0-05 branch, record A-091 and A-092, and make `proofs/nearest_rank.py` match the new Appendix A
+   exactly. The ledger entry is v8.8 (A-001 to A-092), 371,882 bytes, SHA-256 `b796571a452ab82c8dc4b8a541553cfac76735fed1dc241a87ffb400a5faedb9`. Recompute both from
+   the file on `main` first; if they differ, PR 127 changed again: use the recomputed values and say so in your log.
+3. **T0-18 (new, not ready yet):** remove partner and vehicle names, and partner-derived numbers, from tracked files. Don't start until it is marked `ready`.
+   Never write a real name in a log, commit message, branch name or test. Where a test uses a partner-derived value, replace it with a synthetic case that
+   still fails when the code is broken; don't delete or loosen it.
+
+**Next, platform-engineer:** nothing to change on T0-07 until PR 127 merges. If PR 128 renames a setting, follow it.
+
+**For the owner, on T0-18:**
+- The 668 lines are one vehicle's name, in 49 files. The partner's own name is in other files too; the task lists the 77 files that hold either. Are there other names?
+- Which partner is it, `partner_a` or `partner_b`? The names go to the PC in a private list, never in Git.
+- Which numbers count as partner-derived, and where do they go? Some result tables and documented claims rest on them.
+- The edit doesn't remove names from Git's history. That is acceptable while the repository is private, but not if it is ever made public.
+- PR 118 changes some of the same files: merge it or close it before T0-18 starts.
+- The plan's own mention needs amendment A-093; the draft is with you in the session.
