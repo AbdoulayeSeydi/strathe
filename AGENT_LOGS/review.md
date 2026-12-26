@@ -153,3 +153,17 @@ reports the live values as 250 and 0.01, and the live gross budget as starting o
 2. **Low: `pc/tryton/data/` (46 rows) isn't raw as published.** It appears to be a CRLF copy of the reference dataset, plus a test subset. Say so, or treat it as a converted copy.
 3. **Low: "Not listed: code checkouts", but `bluerov2_gz/` is one, and 57 rows are inside `.git` folders.** Remove the `.git` rows, or say that published repositories are listed whole.
 4. **Low: the name-scan paragraph is out of date.** "autumn", "mercurial", "heuristics" and "SECURITY" no longer match any row. Only `moos/alpha.alog` does.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head c440b74). Strong update, not ready yet
+**Closed:** findings 1 to 5 of the second review, and rule 7. I ran the PR's tests on the Mac with a small stand-in for pytest: 180 passed, the same count as the author's. I broke seven lines of my own choosing, and the tests caught all seven. The stand-in isn't pytest, so this doesn't replace the independent run. Finding 6 (A-091) waits for PR 127.
+
+New, from my own cases on the fake cloud:
+1. **High: `infra/projects/check.py`, `coverage`: the kill switch's own project is checked only for public access.** In `strathe-remediation-plan`, a stranger with `roles/owner`, `roles/cloudfunctions.admin` or `roles/billing.projectManager` passes. Any of these could let someone disable the switch. Fix: apply the role allowlist there too. The agents Google creates for its services have to be listed first, so the owner needs to read that project's policy once (read-only) and give you the roles.
+2. **Medium: `check.py`, `services`: "has no compute" uses a list of forbidden services.** An API that isn't on it passes: `sqladmin.googleapis.com` in `strathe-store` does. `batch.googleapis.com` in `strathe-studies` passes too, though no task has added it to the config yet. Fix: compare the enabled services with the config, plus the ones Google enables by default, as you did for roles.
+3. **Low: `check.py`, `bucket_access`:** `roles/storage.legacyBucketOwner` for `projectViewer` passes, although Viewers only get the reader roles by default. Compare exact pairs.
+
+**Next, platform-engineer:** fix 2 and 3 now. For 1, write the check so that it fails on any role not in the config, and list in your log what the
+owner has to read. Merge `main` once PR 127 is in.
+**Next, data-engineer:** wait for the next head before the independent run of PR 125, so it isn't wasted.
+**For the owner:** finding 1 needs this read-only command, run by you:
+`gcloud projects get-iam-policy strathe-remediation-plan --format=json`. Remove personal e-mail addresses before sharing the output.
