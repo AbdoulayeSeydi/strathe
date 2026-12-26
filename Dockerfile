@@ -31,6 +31,18 @@ RUN export PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_
     && uv sync --frozen --no-build --no-cache --link-mode=copy --no-progress \
     && /opt/venv/bin/python -m compileall -q -f -j 1 --invalidation-mode checked-hash /opt/venv/lib
 
+# rclone, which the archive tests need: the release file is compared with toolchain.lock before it is opened, and only the program is kept.
+FROM base AS rclone
+ADD --checksum=sha256:dbee7ccd7a5d617e4ed4cd4555c16669b511abfe8d31164f61be35ac9e999bd2 \
+    https://github.com/rclone/rclone/releases/download/v1.74.3/rclone-v1.74.3-linux-amd64.zip /tmp/rclone.zip
+RUN --mount=type=bind,source=toolchain.lock,target=/tmp/toolchain.lock set -eu; no() { echo "refused: $1" >&2; exit 1; }; \
+    want=$(python -c 'import tomllib; r = tomllib.load(open("/tmp/toolchain.lock", "rb"))["rclone"]; print(r["size"], r["sha256"], r["version"])'); \
+    v=${want##* }; got="$(stat -c %s /tmp/rclone.zip) $(sha256sum < /tmp/rclone.zip | cut -d' ' -f1)"; \
+    [ "$got $v" = "$want" ] || no "rclone isn't the file in toolchain.lock"; \
+    python -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile("/tmp/rclone.zip").read(sys.argv[1]))' "rclone-v$v-linux-amd64/rclone" > /usr/local/bin/rclone; \
+    chmod 0755 /usr/local/bin/rclone; \
+    [ "$(/usr/local/bin/rclone version | head -n 1)" = "rclone v$v" ] || no "the program isn't rclone $v"
+
 FROM base AS final
 # git, which the tests need, and all that it brings in: exactly the packages in toolchain.lock, from Debian's archive as it was on
 # the date there. apt checks Debian's signature (only the lists' expiry is off, as they are old), then each file is compared with
@@ -63,6 +75,7 @@ ENV PATH=/opt/venv/bin:$PATH HOME=/home/strathe STRATHE_GIT_SHA=$GIT_SHA \
 RUN echo 'strathe:x:10001:10001::/home/strathe:/usr/sbin/nologin' >> /etc/passwd \
     && echo 'strathe:x:10001:' >> /etc/group && install -d -o 10001 -g 10001 -m 0755 /home/strathe
 COPY --from=build /opt/venv /opt/venv
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --chown=0:0 --chmod=0755 . /opt/strathe
 WORKDIR /opt/strathe
 USER 10001:10001

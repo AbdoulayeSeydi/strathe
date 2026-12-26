@@ -22,6 +22,14 @@ digest = "sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7
 image = "docker.io/library/docker:29.10.2-cli"
 digest = "sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439"
 
+# rclone for the image, which the archive tests need. The SHA-256 is the one in rclone's own list,
+# https://downloads.rclone.org/v1.74.3/SHA256SUMS, and the one GitHub shows for the release file. Size in bytes.
+[rclone]
+version = "1.74.3"
+url = "https://github.com/rclone/rclone/releases/download/v1.74.3/rclone-v1.74.3-linux-amd64.zip"
+size = 29254672
+sha256 = "dbee7ccd7a5d617e4ed4cd4555c16669b511abfe8d31164f61be35ac9e999bd2"
+
 # git for the image, with all that it brings in: name, version, size in bytes, SHA-256. From the package lists of
 # snapshot.debian.org at this time (the base image was made from the same one), signed by Debian. The build refuses anything else.
 [debian]

@@ -5,12 +5,14 @@ network is needed, so these also run inside the image. That the image builds, an
 shown by building it (T0-06's log, P-0.8). The Dockerfiles under calibration/ are optional tools, not the official image.
 """
 import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -60,7 +62,7 @@ def test_every_image_is_pinned_by_digest():
 
 
 def test_the_toolchain_lock_lists_the_same_images():
-    pinned = {k: f"{t['image']}@{t['digest']}" for k, t in TOOLS.items() if k != "debian"}
+    pinned = {k: f"{t['image']}@{t['digest']}" for k, t in TOOLS.items() if k not in ("debian", "rclone")}
     assert [k for k, v in pinned.items() if not PINNED.fullmatch(v)] == []
     assert pinned.pop("buildkit").startswith("docker.io/moby/buildkit:v")       # it runs the build, so no line names it
     assert pinned.pop("cloud_build_step").startswith("docker.io/library/docker:")   # tests/cloudbuild compares it with cloudbuild.yaml
@@ -205,10 +207,61 @@ def test_a_lock_without_a_snapshot_or_packages_is_refused(tmp_path, lock):
     assert code == 1 and "in toolchain.lock" in error and calls == []
 
 
+def test_the_lock_pins_rclone():
+    tool = TOOLS["rclone"]
+    assert set(tool) == {"version", "url", "size", "sha256"} and re.fullmatch(r"\d+\.\d+\.\d+", tool["version"])
+    name = f"v{tool['version']}/rclone-v{tool['version']}-linux-amd64.zip"
+    assert tool["url"] == "https://github.com/rclone/rclone/releases/download/" + name
+    assert type(tool["size"]) is int and tool["size"] > 0 and re.fullmatch("[0-9a-f]{64}", tool["sha256"])
+    # GitHub's check uses the same file.
+    assert f"{tool['sha256']}  rclone.zip" in read(".github/workflows/tests.yml") and tool["url"] in read(".github/workflows/tests.yml")
+
+
+def unpack_rclone(tmp_path, change=lambda data: data, says="rclone v1.2.3", inside="rclone-v1.2.3-linux-amd64/rclone", **lock):
+    """Run the Dockerfile's own instruction on a small archive that stands in for the release file."""
+    if sys.platform == "darwin" or not shutil.which("sh"):
+        pytest.skip("needs a shell with GNU tools, as in the image")
+    here = tmp_path.as_posix()
+    (tmp_path / "bin").mkdir()
+    with zipfile.ZipFile(tmp_path / "rclone.zip", "w") as z:
+        z.writestr(inside, f"#!/bin/sh\necho '{says}'\necho '- os/version: x'\n")
+        z.writestr("rclone-v1.2.3-linux-amd64/README.txt", "not the program")
+    data = (tmp_path / "rclone.zip").read_bytes()
+    tool = {"version": "1.2.3", "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), **lock}
+    (tmp_path / "toolchain.lock").write_text("[rclone]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in tool.items()), encoding="utf-8")
+    (tmp_path / "rclone.zip").write_bytes(change(data))
+    script, = [i for i in instructions() if "/tmp/rclone.zip" in i and i.startswith("RUN ")]
+    script = script.split(" ", 2)[2].replace("/tmp/", here + "/").replace("/usr/local/bin/", here + "/bin/")
+    env = {**os.environ, "PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]}
+    run = subprocess.run([shutil.which("sh"), "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+    return run.returncode, run.stderr, [p.name for p in (tmp_path / "bin").iterdir()]
+
+
+def test_only_the_rclone_program_is_kept(tmp_path):
+    assert unpack_rclone(tmp_path) == (0, "", ["rclone"])
+    assert any("chmod 0755 /usr/local/bin/rclone;" in i for i in instructions())     # Windows runs it without, the image wouldn't
+    kept = [i for i in instructions() if "--from=rclone" in i]
+    assert kept == ["COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone"]
+
+
+@pytest.mark.parametrize("change", [
+    {"change": lambda d: d[:-1] + bytes([d[-1] ^ 1])}, {"change": lambda d: d + b"x"}, {"change": lambda d: b""},
+    {"size": 1}, {"sha256": "0" * 64}])
+def test_another_rclone_file_stops_the_build_before_it_is_opened(tmp_path, change):
+    code, error, kept = unpack_rclone(tmp_path, **change)
+    assert code == 1 and error == "refused: rclone isn't the file in toolchain.lock\n" and kept == []
+
+
+@pytest.mark.parametrize("change", [{"says": "rclone v1.2.4"}, {"says": "rclone v1.2.3-beta"}, {"inside": "elsewhere/rclone"}])
+def test_a_file_that_does_not_hold_that_rclone_is_refused(tmp_path, change):
+    assert unpack_rclone(tmp_path, **change)[0] != 0
+
+
 def test_nothing_unpinned_is_fetched_during_the_build():
     text = "\n".join(i for i in instructions() if i not in system_packages())
     assert re.findall(r"(?i)\b(apt|apt-get|apk|dpkg|curl|wget|git|pip|pip3|uvx|npm)\s", text) == []
-    assert not re.search(r"(?im)^ADD\b", text)
+    tool = TOOLS["rclone"]
+    assert [a.split() for a in re.findall(r"(?im)^ADD\b.*", text)] == [["ADD", f"--checksum=sha256:{tool['sha256']}", tool["url"], "/tmp/rclone.zip"]]
     syncs = re.findall(r"uv sync[^&|;\n]*", text)
     assert len(syncs) == 1 and len(re.findall(r"\buv (?!sync)[a-z]+", text)) == 0
     assert {"--frozen", "--no-build", "--no-cache"} <= set(syncs[0].split())
