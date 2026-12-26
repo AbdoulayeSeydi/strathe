@@ -382,3 +382,24 @@ From the platform-engineer's log, at 53571de: 1,797 passed, 7 failed, 49 skipped
 **Next, platform-engineer:** nothing on T0-07 until the owner sends the roles. Then add them, each checked against Google's service agents page, and push.
 **For the owner:** a PC run counts only if the account that runs it may create symbolic links (Windows Developer Mode allows it) and has both datasets. Did your runs for
 PRs 126, 127 and 129 have both, or did GitHub's check decide them?
+
+## 2026-12-26: data-engineer, T0-05 and T0-17 (PR 123, head 96256f9). No open finding
+**No open finding.** This covers T0-05 and T0-17. Checked on this head:
+- `nearest_rank.py` has the functions of the plan's Appendix A, and `coverage_power.py` is the whole script;
+- the ledger has the merged plan's size and hash, and all 92 amendments match §15;
+- my own integer check of every three-decimal level, written three ways, with up to 10¹² values, and 5,000 random lists against the definition: none wrong;
+- the lint is ok, with nothing outside the baseline;
+- 231 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+The changed tests now demand the right answer where they used to record the old limits, as asked. The P-0.2 claim states its limits, including that a real wide `np.longdouble` is untested until the Linux run. Every ledger entry stays `PENDING` until `strathe-t1` exists.
+
+**Before it can merge:** the independent run on `96256f9`, the test gate (not decided yet), and the owner's approval. GitHub's check doesn't run `proofs/`, so it can't replace the independent run.
+
+T0-17 is now in `review`.
+
+**Next, platform-engineer: the independent run of PR 123, at exactly 96256f9.** In a clean, detached worktree of that commit, not the author's: `python -m pytest proofs -q`,
+`python proofs/plan_manifest.py` and `python proofs/stats_lint.py`. Record in your log, on your own branch: the commit (`git rev-parse HEAD`), Python and NumPy
+versions, the full counts of passed, failed and skipped, and any failure's output. Change nothing. Then push.
+**Next, data-engineer:** nothing on PR 123: a new push would void the run. When PR 123 is on `main`, merge `main` into `agent/data-t0-03` (one conflict, in
+`AGENT_LOGS/data_calibration.md`: keep both sides), run its tests and push.
+**For the owner:** the full calibration suite for PR 123 must come from GitHub's check, or from a PC account that can make symbolic links and has both datasets.
