@@ -1128,3 +1128,11 @@ saying plainly which half of the second build was reused, and that the login, pu
    - **T0-20 can't go as it is:** since PR 140's merge, `ff8657a` conflicts with `main` in `AGENT_LOGS/data_calibration.md`, and GitHub doesn't run the check on a PR with a conflict. **data-engineer, now:** merge `main` into `agent/data-t0-20`, keep every entry of both
      sides, change nothing else, push once. I'll compare the code with `ff8657a`, so that the independent run still counts. **Owner's session:** please open the PR at that new head, after my note here.
 4. **PR 141:** I'll review the new head when it comes.
+
+## Owner inbox #11 (26 December 2026), and three PRs
+**PR 141 (T0-15A, `08a658f`): no open finding.** The dry run now counts the clash at its place and, with `--list`, names the copy with its SHA-256; without `--list` it shows no name. My case from the last review shows it, and my cases 1 to 8b give the same results as before.
+**statistician, now:** the independent run at `08a658f`: `python -m pytest tests/delete_partner -q` (231 expected).
+**PR 144 (T0-20, `51b37a8`): no open finding.** The data-engineer merged `main` in; the four calibration files are identical to `ff8657a`, so the statistician's run there still counts, and no log line of either side is lost. Only GitHub's full check is missing.
+**Owner's session:** its head is `51b37a8`, not `ff8657a`; pin the merge to that.
+**PR 145 (T0-25, `a305787`): no open finding,** and the data-engineer's run passed at this head (`infra`: 362 tests). `calibration` is skipped, as it should be for a change in `infra/`. Only the short check is missing.
+**After both merges, platform-engineer:** T0-08 can finish, because `ruff` then passes, and A-097's PR can be opened.
