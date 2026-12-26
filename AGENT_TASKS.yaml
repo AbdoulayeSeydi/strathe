@@ -10,10 +10,10 @@ tasks:
     title: Encrypted cloud copy of today's drive (step 1, A-084, within the credit A-090)
     owner: admin
     machine: mac
-    depends_on: []
-    files: [scripts/archive/]
+    depends_on: [T0-07]
+    files: [scripts/archive/README.md, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py]
     done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
-    status: ready
+    status: review   # scripts in PR 132; the copy itself needs PR 125 merged and applied
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin
@@ -61,7 +61,7 @@ tasks:
     depends_on: [T0-05]
     files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore]
     done_when: The image builds from a clean checkout
-    status: pending
+    status: ready   # started before T0-05 is merged, by the owner (26 Dec 2026)
   - id: T0-07
     title: Cloud projects, budgets, quotas, buckets, registry as scripts; admin applies (step 6)
     owner: platform
@@ -120,20 +120,36 @@ tasks:
     files: [infra/runner_accounts/]
     done_when: P-0.7 and P-0.12 pass
     status: pending
-  - id: T0-14
-    title: Archive export and restore test (step 13); data writes the scripts, admin runs them
-    owner: data
+  - id: T0-14A
+    title: Archive export and restore scripts, with tests on synthetic data and fakes only (code for step 13)
+    owner: statistician
     machine: pc
-    depends_on: [T0-02, T0-11]
-    files: [scripts/archive/export.py, tests/archive/]
+    depends_on: []
+    files: [scripts/archive_pull.py, tests/archive_pull/]
+    done_when: Export, monthly check and restore follow plan 2d; the parts of P-0.14 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-14
+    status: ready
+  - id: T0-14
+    title: Archive export and restore test, the real run (step 13); admin runs it
+    owner: statistician
+    machine: pc
+    depends_on: [T0-02, T0-11, T0-14A]
+    files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: P-0.14 passes
     status: pending
-  - id: T0-15
-    title: Deletion rehearsal with a synthetic partner (step 14)
-    owner: data
+  - id: T0-15A
+    title: Partner deletion script, with tests on a synthetic partner and fakes only (code for step 14)
+    owner: physics
     machine: pc
-    depends_on: [T0-13, T0-14]
-    files: [scripts/archive/delete_partner.py, tests/archive/]
+    depends_on: []
+    files: [scripts/archive/delete_partner.py, tests/delete_partner/]
+    done_when: Finding, deletion order and tombstones follow plan 2d; the parts of P-0.15 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-15
+    status: ready
+  - id: T0-15
+    title: Deletion rehearsal with a synthetic partner, the real run (step 14)
+    owner: physics
+    machine: pc
+    depends_on: [T0-13, T0-14, T0-15A]
+    files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: P-0.15 passes
     status: pending
   - id: T0-16
@@ -151,15 +167,15 @@ tasks:
     depends_on: []
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/nearest_rank.py]
     done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b; P-0.1 and P-0.2 pass
-    status: ready
-  - id: T0-18
-    title: Remove partner and vehicle names, and partner-derived numbers, from every tracked file (P-1.9); use partner_a and partner_b
+    status: review
+  - id: T0-19
+    title: Record A-093 (plan v8.9, PR 131) in proofs/PLAN_AMENDMENTS.md and the ledger's plan entry
     owner: data
     machine: pc
-    depends_on: [T0-05]
-    files: [LAB_GUIDE.md, LIMITS.md, PRODUCT_VISION.md, PROJECT_STATUS.md, README.md, STRESS_TEST_93_95.md, calibration/DESCRIBE_VEHICLE.md, calibration/FINS.md, calibration/LAB_USER_JOURNEY.md, calibration/LOG_FORMATS.md, calibration/ONE_SESSION.md, calibration/SENSORS.md, calibration/calibration_report.py, calibration/checkpoint_io.py, calibration/data_ingestion.py, calibration/measurements.py, calibration/objective.py, calibration/optimizer.py, calibration/simfit/adapters/gazebo.py, calibration/simulators/DOCKER.md, calibration/simulators/README.md, calibration/state_smoother.py, calibration/steering.py, calibration/stonefish/README.md, calibration/stonefish_describe.py, calibration/stonefish_export.py, calibration/strathe_cli.py, calibration/stress/fin_rows_97.py, calibration/stress/inventory.py, calibration/stress/matrix_100b.csv, calibration/stress/matrix_100e.csv, calibration/stress/matrix_94.csv, calibration/stress/matrix_98.csv, calibration/stress/page.py, calibration/stress/partitions_100.json, calibration/stress/report.py, calibration/stress/results_100a.csv, calibration/stress/results_100b.csv, calibration/stress/results_100e.csv, calibration/stress/results_93.csv, calibration/stress/results_94.csv, calibration/stress/results_95.csv, calibration/stress/results_96.csv, calibration/stress/results_97.csv, calibration/stress/results_98.csv, calibration/stress/results_e5budget.csv, calibration/stress/run_100a.py, calibration/stress/run_100b.py, calibration/stress/run_100e.py, calibration/stress/run_93.py, calibration/stress/run_94.py, calibration/stress/run_95.py, calibration/stress/run_96.py, calibration/stress/run_98.py, calibration/stress/run_e5budget.py, calibration/stress/tether_truth.py, calibration/templates/README.md, calibration/templates/vehicle_spec_fin_template.yaml, calibration/templates/vehicle_spec_template.yaml, calibration/tests/golden/export_stonefish_export.yaml, calibration/tests/golden/export_stonefish_export_report.md, calibration/tests/test_arena_stats.py, calibration/tests/test_checkpoint_io.py, calibration/tests/test_data_ingestion.py, calibration/tests/test_ingest_bags_and_thrusters.py, calibration/tests/test_multi_start.py, calibration/tests/test_noise_buoyancy_algorithms.py, calibration/tests/test_per_thruster.py, calibration/tests/test_rerun_fixes.py, calibration/tests/test_simfit_gazebo.py, calibration/tests/test_stonefish_describe.py, calibration/tests/test_stonefish_export.py, calibration/tests/test_strathe_cli.py, calibration/tests/test_task_geometry.py, calibration/tests/test_vehicle_describe.py, calibration/tests/test_vehicle_description.py, calibration/vehicle_describe.py]
-    done_when: A scan with the owner's private list of names finds none in any tracked file or file name; the list itself isn't in Git; no partner-derived number is left; every claim that rested on one is withdrawn or points to the private record; no test is weakened; the full suite passes on the exact head
-    status: pending   # waits for T0-05 (lint baseline) and the owner's answers in AGENT_LOGS/review.md. The plan's own line changes only by amendment
+    depends_on: [T0-05, T0-17]
+    files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md]
+    done_when: PR 131 is on main; the A-093 row matches plan v8.9; the ledger entry is v8.9 (A-001 to A-093), 375,356 bytes, SHA-256 a1230fe19c623df2c0ba25518f86ed862a7c83070589fe8cff08be754328709e, recomputed from main; P-0.1 and P-0.2 pass
+    status: pending   # starts when PRs 123 and 131 are both on main
 
   # ---------------- Wave 2 ----------------
   - id: P1
