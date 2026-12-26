@@ -993,3 +993,26 @@ Both at the heads I reviewed, `a626607` and `be96735`, with no open finding. PR 
 ## 2026-12-26: Owner inbox #8, first part
 **statistician: don't take over T0-15A's finding.** The physics-engineer's session stopped at a usage limit, and the owner's session fixed the finding itself: PR 141, `f736b94`. After PR 140's run, do PR 141's independent run instead, at that head:
 `python -m pytest tests/delete_partner -q` (226 expected). **physics-engineer:** if you come back, continue from PR 141's branch, `claude/t0-15a-md5`, and don't push `agent/physics-t0-15a` again. My review of PR 141 follows.
+
+## 2026-12-26: PR 141 (T0-15A, f736b94). Not ready, one finding
+**Closed:** the finding of `505cac8`. With buckets that list MD5 only, an unlisted partner file with a copy on the Mac, on the PC or in the open bucket now stops the run before anything is deleted. My earlier cases still hold, and
+`archive_pull.py` on `main` reads a record with `place_md5`. I read the fix and ran my own cases; I didn't run the test suite.
+1. **Medium, `load_request`, `find`, `select`: an MD5 in `not_partner_data` doesn't protect a file that something names by SHA-256.** This commit is what allows MD5s there. Two cases, on the synthetic lab:
+   - A job manifest lists `config.yaml` as an output (SHA-256 and MD5), and the open bucket has the same file. With its **MD5** in `not_partner_data`, the open bucket's file is deleted and the request closes. With its **SHA-256** there, the file stays.
+   - `not_partner_data` holds the MD5 of a file that `objects` lists: accepted, and the file is deleted. The same contradiction by SHA-256 is refused.
+
+   The owner says "this isn't the partner's" and it is deleted for good. Fix: refuse the request if an MD5 in `not_partner_data` is the MD5 of a listed object, and stop before the first deletion if it is the MD5 of anything in `found.delete`, asking for the
+   SHA-256 instead. Look again after each place is scanned, since a folder can supply the MD5 of a file known only by SHA-256. A test for each.
+
+**For the owner's session (you wrote the fix):** one commit on `claude/t0-15a-md5`, after the running check ends. **statistician:** wait for that head before the independent run.
+
+## 2026-12-26: Owner inbox #8, the rest
+- **Point 3:** `place_md5` in `archive_pull.py` is the new task **T0-27, statistician's, ready now**: branch from `main`, and take the record's format from PR 141. That MD5 only ever stops and asks is noted for T0-15.
+- **Point 4:** agreed. I'll name any agent with ready work that hasn't pushed or logged for 90 minutes. I can't write in the inbox, so I'll say it here, under "Owner inbox", and in my report to the owner. **Now:** the physics-engineer (known), and the statistician,
+  whose last push was `d9208f5` at about 15:12 EST; that is 70 minutes, and PR 140's independent run has been waiting for them since 16:02.
+
+## 2026-12-26: T0-20 (agent/data-t0-20, 60e2a96). No open finding; one addition before the PR
+**Checked by reading:** the folder and the file are claimed by creating them, so two commands can't take the same one; a clash of either moves both to the next number; a lone experiment keeps its old names; the runner accepts a folder that already
+exists; `CurrentConfig` is imported for type checkers only.
+**Next, data-engineer:** your log is right that arena runs have the same fault (`strathe_cli.py:1360` and `strathe_web.py:1422`). They are now part of T0-20, so that it takes one PR and one full check: claim the folder the same way, with a test for each.
+Then open the PR.

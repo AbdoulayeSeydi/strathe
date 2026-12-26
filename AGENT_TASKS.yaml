@@ -224,14 +224,22 @@ tasks:
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: The plan and CLAUDE.md say what owner inbox #7 answers 2 and 3 say, and nothing else changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
     status: pending
+  - id: T0-27
+    title: archive_pull.py also skips the MD5s in place_md5 of a private deletion record when it exports, repairs or restores (owner inbox #8)
+    owner: statistician
+    machine: pc
+    depends_on: [T0-14A]
+    files: [scripts/archive_pull.py, tests/archive_pull/]
+    done_when: A file whose MD5 is in place_md5 is never exported, repaired or restored; a malformed place_md5 stops everything; records without it behave as before; each test shown to fail when its code is broken
+    status: ready
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data
     machine: pc
     depends_on: [T0-19]
-    files: [calibration/strathe_cli.py, calibration/arena.py, calibration/tests/test_cli_same_second.py]
-    done_when: Two different experiments generated in the same second keep their own settings and output folders; the test fails on today's code; ruff's F821 finds nothing in arena.py; the calibration suite passes
-    status: ready
+    files: [calibration/strathe_cli.py, calibration/strathe_web.py, calibration/arena.py, calibration/tests/test_cli_same_second.py]
+    done_when: Two different experiments, or two arena runs, generated in the same second keep their own settings and output folders; the test fails on today's code; ruff's F821 finds nothing in arena.py; the calibration suite passes
+    status: in_progress
 
   # ---------------- Wave 2 ----------------
   - id: P1
