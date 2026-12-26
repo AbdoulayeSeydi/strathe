@@ -517,6 +517,20 @@ def test_a_folder_that_supplies_the_md5_of_a_named_file_stops_everything(lab):
     assert lab.unchanged()
 
 
+def test_the_dry_run_shows_a_clash_a_folder_supplies(lab):
+    """Review of a54f59e: the real run refuses, so whoever approves must see which file it is."""
+    _config_output(lab, with_md5=False)
+    lab.at["mac"].put("strathe/config.yaml", "config")
+    lab.initial = lab.everything()
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert any(line.startswith("mac: ") and ", 1 named as the partner's by SHA-256" in line for line in out)
+    assert any(line.startswith(f"    clash strathe/config.yaml {sha('config')}") for line in out)
+    quiet = []
+    dp.dry_run(lab.load(), lab.world, quiet.append)
+    assert not any("strathe/config.yaml" in line for line in quiet) and lab.unchanged()  # names only with --list; nothing changed
+
+
 def test_a_clash_that_turns_up_during_the_run_stops_at_that_place(lab):
     """Only possible where every earlier place gives SHA-256: with a named file's MD5 unknown, a bucket's unnamed files block first.
     No copy exists when the run starts, so the survey can't see the clash; the Mac's copy appears later."""

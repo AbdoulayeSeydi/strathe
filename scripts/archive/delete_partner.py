@@ -962,11 +962,14 @@ def dry_run(request, world, out=print, names=False):
             out(f"{name}: can't be read in full")
             continue
         out(f"{name}: {len(s.targets)} copies to delete, {len(s.unidentified)} that can't be identified, {len(s.kept_inside)} kept files inside "
-            f"the partner's own storage, {len(s.shared)} to settle (objects or not_partner_data), {s.lines} manifest lines to remove")
+            f"the partner's own storage, {len(s.shared)} to settle (objects or not_partner_data), {s.lines} manifest lines to remove, "
+            f"{len(s.clash)} named as the partner's by SHA-256 while not_partner_data has their MD5 (the run refuses)")
         for it in s.targets if names else []:
             out(f"    delete {it.key}")
         for it in s.shared if names else []:
             out(f"    settle {it.key} {it.sha256 or it.md5}")
+        for it in s.clash if names else []:
+            out(f"    clash {it.key} {it.sha256 or it.md5} (list its SHA-256 instead of the MD5, after checking whose it is)")
     missing = set(REQUIRED_PLACES | (CUSTODIAN if request.sealed_data else {})) - {p.name for p in world.places}
     out(f"NOT looked at: {', '.join(sorted(missing)) or 'none'}")
 
