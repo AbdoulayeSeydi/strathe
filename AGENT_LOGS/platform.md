@@ -402,7 +402,7 @@ It contains `1b02235`; `REMEDIATION_PLAN.md` and `CLAUDE.md` are identical to th
 
 ## 2026-12-26 · T0-06 · Fixes for the review of PR 137 (head 325628f)
 
-**Status:** not pushed yet. The whole calibration suite hasn't run on this commit; its result goes here first.
+**Status:** ready for GitHub's check, then the data-engineer's independent run at the new head.
 
 **Files changed:** `calibration/tests/test_sim_docker.py` (one test's cleanup), this log, and a merge of `main` at `85b6bb0`.
 
@@ -419,4 +419,13 @@ in the Linux image, where this can't show. Each change of `os.name` is now insid
 
 **Finding 2 (low):** `main` is merged in; every entry of both sides is kept.
 
-**Test results at `24c5f57`:** fleet suite 143 passed. Calibration suite: **not finished.**
+**Test results at `24c5f57`** (PC, Windows, Python 3.13; GitHub's check uses 3.14). Later commits change only this log.
+- Fleet suite: 143 passed.
+- Calibration suite, each file in its own process, four at a time: 1,853 tests collected, as many as `main`'s 1,832 + 21.
+  **The run wasn't clean:** 1,757 passed, 49 skipped, 7 failed, and `test_fin_calibration.py` (40 tests) crashed.
+- The 7 failures are 6 in `test_stonefish_export.py` and 1 in `test_golden_stonefish.py`, all `WinError 1314`: this Windows
+  account may not create symbolic links. I ran both files on `main` (`85b6bb0`) too: the same 7 fail.
+- The crash was a Windows fatal exception (`0xc0020043`) while pandas imported pyarrow, before any test ran. Run again, the
+  file gives 40 passed, on this branch and on `main`. I don't know the cause; it happened once.
+- Together: 1,797 passed, 49 skipped, 7 failed. The PC skips 28 more than GitHub: it lacks the datasets that the check downloads.
+- One file per process doesn't repeat how GitHub runs the suite (`-n auto`), so only its check settles that.
