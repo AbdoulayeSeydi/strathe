@@ -1,7 +1,8 @@
 """Tests for archive_copy.py. Synthetic data only; no drive, no cloud.
 
 The end-to-end tests run the real rclone with a local folder standing in for Cloud Storage, so encryption,
-`check`, `cryptcheck` and the sample restore are exercised for real. They are skipped if rclone isn't installed.
+`check`, `cryptcheck` and the sample restore are exercised for real. Without rclone they are counted as skipped,
+and the run exits non-zero.
 
 Run from the repository root: python -m pytest scripts/archive -q  (or: python scripts/archive/test_archive_copy.py)
 """
@@ -18,8 +19,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import archive_copy as ac  # noqa: E402
 
-PASS = {"partner_a": "correct horse battery staple A1", "partner_b": "another long passphrase B2 !!"}
+PASS = {"partner_a": "correct horse battery staple A1", "partner_b": "another long passphrase B2 !!",
+        "owner_private": "a third passphrase for the owner C3"}
 HAVE_RCLONE = shutil.which("rclone") is not None
+
+
+class Skipped(Exception):
+    pass
+
+
+def _need_rclone():
+    if not HAVE_RCLONE:
+        raise Skipped("rclone not installed")
+
+
+def _yes(text):
+    return ac.CONFIRM_OPEN
 
 
 def _raises(fn, *a, match=""):
@@ -37,25 +52,49 @@ def _drive(tmp, extra=None):
     files = {"README.md": b"readme\n", "01_raw_logs/public/a.csv": b"1,2,3\n",
              "01_raw_logs/public/b.bin": os.urandom(5000), "01_raw_logs/pa/flight 1.bin": os.urandom(3000),
              "01_raw_logs/pa/sub/x.txt": b"partner a\n", "01_raw_logs/pb/y.log": b"partner b\n" * 50,
+             "01_raw_logs/public/#hash.txt": b"h\n", "01_raw_logs/public/trail ": b"t\n",
              **(extra or {})}
     for rel, data in files.items():
         os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
         with open(os.path.join(root, rel), "wb") as f:
             f.write(data)
-    with open(os.path.join(root, ac.MANIFEST_NAME), "w") as f:
-        for rel, data in sorted(files.items()):
-            f.write(f"{hashlib.sha256(data).hexdigest()}  ./{rel}\n")
+    _write_manifest(root, files)
     classes = os.path.join(tmp, "private", "classes.json")
     os.makedirs(os.path.dirname(classes))
     with open(classes, "w") as f:
-        json.dump({"open": ["README.md", "MANIFEST.sha256", "01_raw_logs/public/"],
-                   "restricted": {"partner_a": ["01_raw_logs/pa/"], "partner_b": ["01_raw_logs/pb/"]}}, f)
+        json.dump({"open": ["README.md", "01_raw_logs/public/"],
+                   "restricted": {"partner_a": ["01_raw_logs/pa/"], "partner_b": ["01_raw_logs/pb/"],
+                                  "owner_private": ["MANIFEST.sha256"]}}, f)
     return root, classes
+
+
+def _write_manifest(root, files):
+    with open(os.path.join(root, ac.MANIFEST_NAME), "w") as f:
+        for rel, data in sorted(files.items()):
+            f.write(f"{hashlib.sha256(data).hexdigest()}  ./{rel}\n")
+
+
+def _add_file(root, rel, data):
+    """Add a file to the drive and to its manifest, as a later recording would."""
+    full = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "wb") as f:
+        f.write(data)
+    with open(os.path.join(root, ac.MANIFEST_NAME), "a") as f:
+        f.write(f"{hashlib.sha256(data).hexdigest()}  ./{rel}\n")
+
+
+def _set_classes(classes, **change):
+    with open(classes) as f:
+        c = json.load(f)
+    c.update(change)
+    with open(classes, "w") as f:
+        json.dump(c, f)
 
 
 def _args(root, classes, tmp, **kw):
     a = dict(root=root, classes=classes, rclone="rclone", local_store=os.path.join(tmp, "gcs"),
-             sample=40, seed=7, record_dir=os.path.join(tmp, "records"))
+             sample=40, seed=7, record_dir=os.path.join(tmp, "records"), open_depth=3)
     a.update(kw)
     return types.SimpleNamespace(**a)
 
@@ -180,11 +219,11 @@ def test_drive_damage_stops_before_any_upload():
         root, classes = _drive(tmp)
         with open(os.path.join(root, "01_raw_logs/public/a.csv"), "ab") as f:
             f.write(b"bit rot")
-        if HAVE_RCLONE:
-            _raises(ac.cmd_run, _args(root, classes, tmp), _no_log, _prompt(), match="don't match their SHA-256")
-            assert not os.path.exists(os.path.join(tmp, "gcs"))       # nothing was uploaded
-            rec = _only_record(tmp)
-            assert rec["result"] == "REFUSED" and rec["local_verify"]["mismatched"] == 1
+        _need_rclone()
+        _raises(ac.cmd_run, _args(root, classes, tmp), _no_log, _prompt(), _yes, match="don't match their SHA-256")
+        assert not os.path.exists(os.path.join(tmp, "gcs"))           # nothing was uploaded
+        rec = _only_record(tmp)
+        assert rec["result"] == "REFUSED" and rec["local_verify"]["mismatched"] == 1
     finally:
         shutil.rmtree(tmp)
 
@@ -217,66 +256,82 @@ def _only_record(tmp):
 
 @_no_agents
 def test_end_to_end_copy_encrypts_checks_and_restores():
-    if not HAVE_RCLONE:
-        print("skipped: rclone not installed")
-        return
+    _need_rclone()
     tmp = tempfile.mkdtemp()
     try:
         root, classes = _drive(tmp, extra={"04_cloud/note.txt": b"n"})
-        with open(classes) as f:
-            c = json.load(f)
-        c["open"].append("04_cloud/")
-        with open(classes, "w") as f:
-            json.dump(c, f)
-        assert ac.cmd_run(_args(root, classes, tmp), _no_log, _prompt()) == 0
+        _set_classes(classes, open=["README.md", "01_raw_logs/public/", "04_cloud/"])
+        lines = []
+        assert ac.cmd_run(_args(root, classes, tmp), lines.append, _prompt(), _yes) == 0
+        assert any("SHA-256" in x and "Run record" in x for x in lines)  # the hash the ledger cites
         rec = _only_record(tmp)
         assert rec["result"] == "VERIFIED"
-        assert rec["groups"]["open"]["files"] == 5 and rec["groups"]["partner_a"]["files"] == 2
+        assert rec["groups"]["open"]["files"] == 6 and rec["groups"]["partner_a"]["files"] == 2
         assert all(g["cloud_not_identical"] == 0 for g in rec["groups"].values())
         assert rec["sample_restore"]["seed"] == 7 and all(v["wrong"] == 0 for v in rec["sample_restore"]["groups"].values())
         text = json.dumps(rec)
         assert "pa/" not in text and "flight" not in text             # the record holds no path
         gcs = os.path.join(tmp, "gcs")
-        # open data are stored as they are
-        assert open(os.path.join(gcs, ac.OPEN_BUCKET, ac.OPEN_PREFIX, "README.md"), "rb").read() == b"readme\n"
+        # open data are stored as they are, odd names included (--files-from-raw)
+        opn = os.path.join(gcs, ac.OPEN_BUCKET, ac.OPEN_PREFIX)
+        assert open(os.path.join(opn, "README.md"), "rb").read() == b"readme\n"
+        assert os.path.isfile(os.path.join(opn, "01_raw_logs/public/#hash.txt"))
+        assert os.path.isfile(os.path.join(opn, "01_raw_logs/public/trail "))
+        # nothing in the open bucket names or hashes a partner file: its manifest lists open files only
+        for d, _, fs in os.walk(os.path.join(gcs, ac.OPEN_BUCKET)):
+            for name in fs:
+                assert b"pa/" not in open(os.path.join(d, name), "rb").read(), name
+        (om,) = os.listdir(os.path.join(opn, ac.MANIFESTS_DIR))
+        assert om.startswith("MANIFEST.open.") and b"public/a.csv" in open(os.path.join(opn, ac.MANIFESTS_DIR, om), "rb").read()
         # restricted data: names and contents encrypted
         stored = []
         for d, _, fs in os.walk(os.path.join(gcs, ac.RESTRICTED_BUCKET)):
             for name in fs:
                 stored.append(os.path.relpath(os.path.join(d, name), gcs))
                 assert b"partner" not in open(os.path.join(d, name), "rb").read()
-        assert len(stored) == 3 and not any("flight" in s or "pb" in s.split("/")[2:] or s.endswith(".log")
-                                            for s in stored)
+        assert len(stored) == 4 and not any("flight" in s or "pb" in s.split("/")[2:] or s.endswith(".log")
+                                            or "MANIFEST" in s for s in stored)   # 3 partner files + the manifest
         # a second run with the same data changes nothing in the cloud (immutable) and verifies again
-        assert ac.cmd_run(_args(root, classes, tmp, record_dir=os.path.join(tmp, "r2")), _no_log, _prompt()) == 0
+        assert ac.cmd_run(_args(root, classes, tmp, record_dir=os.path.join(tmp, "r2")), _no_log, _prompt(), _yes) == 0
+        # the drive gains a file, so the manifest changes: a third run still works (hash-named manifests)
+        _add_file(root, "01_raw_logs/public/new.csv", b"9\n")
+        assert ac.cmd_run(_args(root, classes, tmp, record_dir=os.path.join(tmp, "r3")), _no_log, _prompt(), _yes) == 0
+        assert len(os.listdir(os.path.join(opn, ac.MANIFESTS_DIR))) == 2
         # full restore of one partner group, with the right passphrase
         dest = os.path.join(tmp, "restored")
+        _raises(ac.cmd_restore, types.SimpleNamespace(**{**vars(_args(root, classes, tmp)), "group": "partner_b",
+                                                          "dest": os.path.join(root, "x")}), _no_log, _prompt(),
+                match="inside the drive")
         assert ac.cmd_restore(types.SimpleNamespace(**{**vars(_args(root, classes, tmp)), "group": "partner_b",
                                                        "dest": dest}), _no_log, _prompt()) == 0
         assert open(os.path.join(dest, "01_raw_logs/pb/y.log"), "rb").read() == b"partner b\n" * 50
+        assert os.stat(dest).st_mode & 0o777 == 0o700                    # readable by you only
+        _raises(ac.cmd_restore, types.SimpleNamespace(**{**vars(_args(root, classes, tmp)), "group": "partner_b",
+                                                          "dest": dest}), _no_log, _prompt(), match="isn't empty")
         # the wrong passphrase can't read it: the restore reports every file wrong
         wrong = {"partner_b": "a wrong but long passphrase !!!"}
         dest2 = os.path.join(tmp, "restored2")
-        try:
-            rc = ac.cmd_restore(types.SimpleNamespace(**{**vars(_args(root, classes, tmp)), "group": "partner_b",
-                                                         "dest": dest2}), _no_log, lambda t: wrong["partner_b"])
-            assert rc == 1
-        except ac.Refused:
-            pass                                                      # rclone itself refused: also fine
+        _raises(ac.cmd_restore, types.SimpleNamespace(**{**vars(_args(root, classes, tmp)), "group": "partner_b",
+                                                          "dest": dest2}), _no_log, lambda t: wrong["partner_b"],
+                match="isn't the passphrase")
         assert not os.path.exists(os.path.join(dest2, "01_raw_logs/pb/y.log"))
+        # a run with another passphrase for a group already stored is refused, before any upload
+        other = {**PASS, "partner_a": "not the original passphrase A9"}
+        _raises(ac.cmd_run, _args(root, classes, tmp, record_dir=os.path.join(tmp, "r4")), _no_log,
+                lambda t: next(v for g, v in other.items() if g in t), _yes, match="isn't the passphrase")
+        stored_a = sum(len(fs) for _, _, fs in os.walk(os.path.join(gcs, ac.RESTRICTED_BUCKET, "partner_a")))
+        assert stored_a == 2                                             # still 2 objects: no second copy
     finally:
         shutil.rmtree(tmp)
 
 
 @_no_agents
 def test_cloud_tampering_is_caught():
-    if not HAVE_RCLONE:
-        print("skipped: rclone not installed")
-        return
+    _need_rclone()
     tmp = tempfile.mkdtemp()
     try:
         root, classes = _drive(tmp)
-        assert ac.cmd_run(_args(root, classes, tmp), _no_log, _prompt()) == 0
+        assert ac.cmd_run(_args(root, classes, tmp), _no_log, _prompt(), _yes) == 0
         gcs = os.path.join(tmp, "gcs")
         # damage one encrypted object and one open object in the "cloud"
         enc = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(gcs, ac.RESTRICTED_BUCKET, "partner_a"))
@@ -372,20 +427,176 @@ def test_failed_run_record_names_no_path():
         with open(stub, "w") as f:
             f.write('#!/bin/sh\necho "ERROR : 01_raw_logs/pa/flight 1.bin: failed" >&2\nexit 1\n')
         os.chmod(stub, 0o755)
-        _raises(ac.cmd_run, _args(root, classes, tmp, rclone=stub), _no_log, _prompt(), match="flight")
+        _raises(ac.cmd_run, _args(root, classes, tmp, rclone=stub), _no_log, _prompt(), _yes, match="flight")
         rec = _only_record(tmp)
         assert rec["result"] == "REFUSED" and "flight" not in json.dumps(rec)
     finally:
         shutil.rmtree(tmp)
 
 
+# ---------------------------------------------------------------- the review's findings
+
+
+def test_manifest_in_open_group_is_refused():
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp)
+        _set_classes(classes, open=["README.md", "MANIFEST.sha256", "01_raw_logs/public/"],
+                     restricted={"partner_a": ["01_raw_logs/pa/"], "partner_b": ["01_raw_logs/pb/"]})
+        _raises(ac.cmd_plan, _args(root, classes, tmp), match="put it in a restricted group")
+    finally:
+        shutil.rmtree(tmp)
+
+
+@_no_agents
+def test_open_folders_must_be_confirmed_before_anything():
+    _need_rclone()                                                    # the run records rclone's version first
+    tmp = tempfile.mkdtemp()
+    try:
+        # a partner folder forgotten inside an open folder: classify can't see it, the folder list shows it
+        root, classes = _drive(tmp, extra={"01_raw_logs/public/forgotten_partner/z.bin": b"secret"})
+        lines, asked = [], []
+        _raises(ac.cmd_run, _args(root, classes, tmp), lines.append, _prompt(),
+                lambda t: (asked.append(t), "yes")[1], match="weren't confirmed")
+        assert asked and any("01_raw_logs/public/forgotten_partner/" in x for x in lines)
+        assert not os.path.exists(os.path.join(tmp, "gcs"))           # nothing uploaded, no passphrase asked
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_open_folders_cut_to_depth():
+    paths = ["README.md", "a/b/c/d/e.txt", "a/b/c/f.txt", "a/x.txt"]
+    assert ac.open_folders(paths, 2) == {"(top level)": 1, "a/": 1, "a/b/": 2}
+    assert ac.open_folders(paths, 3) == {"(top level)": 1, "a/": 1, "a/b/c/": 2}
+
+
+def test_each_group_needs_its_own_passphrase():
+    same = iter(["s" * 25] * 4)
+    _raises(ac.ask_passphrases, ["partner_a", "partner_b"], lambda t: next(same), match="same passphrase")
+    assert ac.ask_passphrases(["partner_a", "partner_b"], _prompt()) == {g: PASS[g] for g in ("partner_a", "partner_b")}
+
+
+def test_sample_needs_one_file_from_every_group():
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp)
+        ctx = ac._prepare(_args(root, classes, tmp))
+        try:
+            _raises(ac.sample_restore, ctx, {}, 0, 1, _no_log, match="at least 1")
+            old = ac.SAMPLE_BYTES_CAP
+            try:
+                ac.SAMPLE_BYTES_CAP = 4 * 3500                       # 3,500 bytes per group: b.bin (5,000) never fits
+                ctx.classes["open"] = ["01_raw_logs/public/b.bin"]
+                assert ac.choose_sample(ctx, 5, 1)["open"] == ["01_raw_logs/public/b.bin"]   # the smallest anyway
+                ac.SAMPLE_BYTES_CAP = 4000                           # but never a file above the whole cap
+                _raises(ac.choose_sample, ctx, 5, 1, match="larger than")
+            finally:
+                ac.SAMPLE_BYTES_CAP = old
+        finally:
+            shutil.rmtree(ctx.work, ignore_errors=True)
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_restore_refuses_while_agent_runs():
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp)
+        old = ac.agent_processes
+        ac.agent_processes = lambda user=ac.AGENT_USER: 2
+        try:
+            _raises(ac.cmd_restore, types.SimpleNamespace(**{**vars(_args(root, classes, tmp)), "group": "open",
+                                                              "dest": os.path.join(tmp, "r")}), _no_log, _prompt(),
+                    match="running 2 processes")
+        finally:
+            ac.agent_processes = old
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_restore_destination_rules():
+    tmp = tempfile.mkdtemp()
+    try:
+        root = os.path.join(tmp, "drive")
+        os.makedirs(root)
+        _raises(ac._check_dest, os.path.join(root, "inside"), root, match="inside the drive")
+        full = os.path.join(tmp, "full")
+        os.makedirs(full)
+        open(os.path.join(full, "f"), "w").write("x")
+        _raises(ac._check_dest, full, root, match="isn't empty")
+        repo = os.path.join(tmp, "repo")
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        _raises(ac._check_dest, os.path.join(repo, "out"), root, match="Git working tree")
+        d = ac._check_dest(os.path.join(tmp, "new"), root)
+        assert os.stat(d).st_mode & 0o777 == 0o700
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_plan_prices_reads_as_well_as_writes():
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp)
+        lines = []
+        ac.cmd_plan(_args(root, classes, tmp), lines.append)
+        (cost,) = [x for x in lines if x.startswith("Cost from the credit")]
+        assert "writes $" in cost and "cryptcheck reads $" in cost and "sample retrieval $" in cost
+        assert "(10 objects)" in cost and "(4 objects)" in cost       # 8 files + 2 manifests; 3 partner + manifest
+        ctx = ac._prepare(_args(root, classes, tmp))
+        try:
+            e = ac.cost_estimate(ctx)
+        finally:
+            shutil.rmtree(ctx.work, ignore_errors=True)
+        assert abs(e["writes"] - 10 * 0.05 / 1000) < 1e-12 and abs(e["reads"] - 4 * 0.05 / 1000) < 1e-12
+        assert abs(e["sample"] - 500 / 1024 * 0.05) < 1e-12 and abs(e["total"] - sum(e[k] for k in ("writes", "reads", "sample"))) < 1e-12
+        # at the real drive's size (169,300 files), writes and reads each come to about $8.47 at most
+        assert round(169_302 / 1000 * ac.USD_PER_1000_CLASS_A, 2) == 8.47
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_reserved_names_refused():
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp, extra={"_manifests/x": b"x"})
+        _raises(ac.cmd_plan, _args(root, classes, tmp), match="reserved")
+    finally:
+        shutil.rmtree(tmp)
+
+
+@_no_agents
+def test_damaged_stored_manifest_is_caught_on_the_next_run():
+    _need_rclone()
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp)
+        assert ac.cmd_run(_args(root, classes, tmp), _no_log, _prompt(), _yes) == 0
+        gcs = os.path.join(tmp, "gcs")
+        for bucket_part in (os.path.join(ac.RESTRICTED_BUCKET, "owner_private"),
+                            os.path.join(ac.OPEN_BUCKET, ac.OPEN_PREFIX, ac.MANIFESTS_DIR)):
+            (obj,) = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(gcs, bucket_part)) for f in fs]
+            data = bytearray(open(obj, "rb").read())
+            data[-2] ^= 1                                                # same size, one byte changed
+            open(obj, "wb").write(bytes(data))
+            _raises(ac.cmd_run, _args(root, classes, tmp, record_dir=os.path.join(tmp, "r_" + str(len(data)))),
+                    _no_log, _prompt(), _yes, match="manifest failed")
+            data[-2] ^= 1
+            open(obj, "wb").write(bytes(data))                         # repaired before the next case
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
-    failed = 0
+    failed = skipped = 0
     for name, fn in sorted((n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)):
         try:
             fn()
             print("ok", name)
+        except Skipped as e:
+            skipped += 1
+            print("SKIPPED", name, e)
         except Exception as e:                                       # noqa: BLE001
             failed += 1
             print("FAIL", name, type(e).__name__, e)
-    sys.exit(1 if failed else 0)
+    print(f"{failed} failed, {skipped} skipped")
+    sys.exit(1 if failed or skipped else 0)

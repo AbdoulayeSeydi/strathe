@@ -9,46 +9,54 @@ Plan §2d, A-084, A-091; within the $300 credit only (A-090). The owner runs thi
 |---|---|---|
 | Open (your own and public data) | `gs://strathe-archive-open/Strathe_Data/`, as it is | `rclone check`: each object's MD5 against the local file |
 | Restricted (partner data and private records), one group per partner | `gs://strathe-archive-restricted/<group>/`, **encrypted on the Mac first**, file and folder names included | `rclone cryptcheck`: each local file re-encrypted with the object's nonce and compared |
+| `MANIFEST.sha256` itself, which names and hashes every file, partner files included (A-082) | Its restricted group, encrypted, as `_manifests/MANIFEST.<its hash>.sha256` | `cryptcheck` |
+| A manifest of the open files only | `gs://strathe-archive-open/Strathe_Data/_manifests/MANIFEST.open.<its hash>.sha256` | `check` |
 
 Before anything is uploaded, every file on the drive is checked against its SHA-256 in the manifest. With the cloud
 check, that means every manifest file verifies in the cloud copy (T0-01's finish line). After the upload, a seeded
-random sample is downloaded and decrypted into a private temporary folder, each file's SHA-256 is compared with the
-manifest, and the folder is deleted.
+random sample (at least one file from every group) is downloaded and decrypted into a private temporary folder, each
+file's SHA-256 is compared with the manifest, and the folder is deleted.
 
 ## Before the first run
 
 1. **PR 125 is merged and you have run `infra/projects/apply.py`,** so `strathe-store` and its two archive buckets
    exist.
-2. **One passphrase per restricted group, in your password manager.** Let it generate them: at least 20 characters,
-   24 or more is better. Paste them when asked; never type them into a chat. Losing one makes that group's cloud
-   copy unreadable for ever, which is also how a partner's data are destroyed on request (§2d).
+2. **One passphrase per restricted group, each different, in your password manager.** Let it generate them: at least
+   20 characters, 24 or more is better. Paste them when asked; never type them into a chat. The script refuses two
+   groups with the same passphrase (A-084: one key per partner, so one can be destroyed alone), and refuses a
+   passphrase that can't read what is already stored for its group. Losing one makes that group's cloud copy
+   unreadable for ever, which is also how a partner's data are destroyed on request (§2d).
 3. **Your password manager's recovery kit is printed and kept somewhere else (A-088).** Do this before the first
    upload: the passphrases are the only way to read the restricted copy.
 4. **The classes file,** outside Git, for example `~/strathe_private_pending/archive_classes.json` (folder mode 700).
    The script refuses one inside a Git working tree. It may hold partner folder names, so it never goes in Git
-   (A-082, A-093):
+   (A-082):
 
    ```json
    {
-     "open": ["README.md", "MANIFEST.sha256", "_move_logs/", "01_raw_logs/<an open folder>/"],
+     "open": ["README.md", "01_raw_logs/<an open folder>/", "01_raw_logs/<another open folder>/"],
      "restricted": {
        "partner_a": ["<partner_a's folders, each ending in />"],
        "partner_b": ["<partner_b's folders>"],
-       "owner_private": ["_registry_private/"]
+       "owner_private": ["MANIFEST.sha256", "_move_logs/", "_registry_private/"]
      }
    }
    ```
 
-   A prefix ending in `/` is a folder; anything else is one exact file. **Every manifest file must match exactly one
-   entry.** A file that matches none, or two (an open folder that contains a partner folder, say), stops the script
-   before anything is uploaded, so a forgotten partner folder can't fall into an open one. List the open folders
-   one by one rather than as one broad prefix. The error gives counts only, never paths.
+   - A prefix ending in `/` is a folder; anything else is one exact file.
+   - **`MANIFEST.sha256` must be in a restricted group.** It names and hashes every partner file; the script refuses
+     it in the open group. The same goes for anything else that lists partner files, such as `_move_logs/`: put it
+     in a restricted group unless you have checked that it names no partner file.
+   - **Every manifest file must match exactly one entry.** A file that matches none, or two, stops the script before
+     anything is uploaded. The error gives counts only, never paths.
+   - **What this can't catch:** a partner folder you forgot, sitting inside a folder you listed as open. So list the
+     open folders one by one rather than as one broad prefix, and read the list the script shows you (below).
 5. **rclone** (installed: `rclone version`; the run records its version).
 
 ## The run (at the Mac, about 1 to 3 hours for tens of GB)
 
-The drive may be mounted only while no agent runs on the Mac (§2d, until T0-02). The script checks this and refuses
-if the `strathe-agent` account has any process.
+The drive may be mounted only while no agent runs on the Mac (§2d, until T0-02). `run` and `restore` check this
+and refuse if the `strathe-agent` account has any process.
 
 1. Stop the orchestrator: in its terminal type `/exit`, then `exit` until that account's shell is closed. Check that
    this prints nothing:
@@ -65,56 +73,73 @@ if the `strathe-agent` account has any process.
    python3 scripts/archive/archive_copy.py plan --root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json
    ```
    It prints, for each group, the number of files, the size and where they go; how many files on the drive the
-   manifest doesn't list (those aren't copied); and an illustrative cost.
-4. Run it. It asks for each group's passphrase twice:
+   manifest doesn't list (those aren't copied); and the cost from the credit (below).
+4. Run it:
    ```bash
    python3 scripts/archive/archive_copy.py run --root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json
    ```
-   It ends with `VERIFIED` or `REFUSED: <reason>`. Running it again is safe: rclone copies only what is missing, and
-   `--immutable` refuses to change an object already in the cloud.
+   - **First it lists every folder that would go to the open bucket, unencrypted,** with its file count, cut to three
+     levels (`--open-depth` changes that). Read it. If any folder holds partner data, stop and fix the classes file.
+     Otherwise type `UPLOAD OPEN`. Anything else stops the run, and nothing is uploaded.
+   - Then it asks for each group's passphrase twice.
+   - It ends with `VERIFIED` or `REFUSED: <reason>`.
+   - Running it again is safe. rclone copies only what is missing, and `--immutable` refuses to change an object
+     already in the cloud. When the drive gains files, the new manifest is stored under its own hash, next to the
+     old one.
 5. Eject the drive, then remove the login from step 2:
    ```bash
    gcloud auth application-default revoke
    ```
 6. Restart the orchestrator (unlock its keychain first after a restart of the Mac).
 
-**The run record** is written to `Strathe_Data/04_cloud/archive_runs/t0-01_<UTC time>.json`, whatever the result. It
-holds the manifest's SHA-256, file counts and bytes per group, each check's result, the sample's seed and result, and
-the rclone version. It holds no path and no partner name, so it can be cited in the ledger. A refusal records rclone's
-exit code only; the full error, which names files, goes to your terminal.
+**The run record** is written to `Strathe_Data/04_cloud/archive_runs/t0-01_<UTC time>.json`, whatever the result, and
+its SHA-256 is printed. It holds the manifest's SHA-256, file counts and bytes per group, each check's result, the
+sample's seed and result, and the rclone version. It holds no path and no partner name. **It stays on the drive:** its
+counts per partner are private (A-082), so the ledger cites only the record's SHA-256 and its result. A refusal
+records rclone's exit code only; the full error, which names files, goes to your terminal.
 
 ## Cost (from the credit)
 
-- **Writes:** about $0.50 per 10,000 objects in Archive storage, so about $8.50 for 169,300 files. That is most of the
-  cost. `plan` prints the figure for today's manifest. Refresh the price before the run (A-076).
-- **Storage:** a few cents a month for tens of GB. Archive storage charges each object for at least 365 days.
-- **Checks and the sample:** `cryptcheck` reads a small header of each encrypted object; the sample downloads at
-  most 500 MiB. Cents.
+Prices for Archive storage in one region, from Google's price page as read on 26 Dec 2026. Refresh them before the
+run (A-076); they are constants at the top of the script.
+
+- **Writes:** $0.05 per 1,000 objects, so about $8.47 for 169,300 files and the two manifests.
+- **`cryptcheck` reads:** $0.05 per 1,000 encrypted objects, since it reads each one. At most about $8.47 if every
+  file were restricted; less in practice. The bytes it reads are a small header per object.
+- **The sample:** at most 500 MiB retrieved at $0.05 per GiB, about $0.02.
+- **Listings** for the open check and **storage** (a few cents a month for tens of GB) come on top. Archive storage
+  charges each object for at least 365 days.
+
+`plan` prints these figures for today's manifest, so check its total before you run. It is far below the credit, but
+not negligible.
 
 ## Restoring
 
 ```bash
-python3 scripts/archive/archive_copy.py restore --root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json --group partner_a --dest /path/to/empty/folder
+python3 scripts/archive/archive_copy.py restore --root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json --group partner_a --dest ~/restored_partner_a
 ```
 
-`--group open` restores the open data. Each restored file is compared with the manifest, and the command exits 1 if
-any is missing or different. A wrong passphrase restores nothing.
+`--group open` restores the open data. The destination must be new or empty, outside the drive and outside any Git
+working tree; it is created readable by you only (mode 700). `restore` also refuses while an agent runs, and refuses
+a passphrase that can't read the group. Each restored file is compared with the manifest, and the command exits 1
+if any is missing or different.
 
 ## Known limits
 
 - **Who uploads.** §2d says only `sa-archive-open` and `sa-archive-restricted` write to `strathe-store`. Those accounts
-  don't exist yet, so this first copy is made with your own login. `--immutable` stops the script from changing or
-  deleting anything already there.
-- **The cloud side of the check is MD5** for open data (Cloud Storage keeps an MD5 for each object rclone uploads), tied
-  to SHA-256 by the local check that runs first. The sample restore compares SHA-256 directly.
+  don't exist yet, so this first copy is made with your own login. That needs an amendment (A-094, the owner's
+  decision). `--immutable` stops the script from changing anything already there, but not your login.
+- **The cloud side of the open check is MD5** (Cloud Storage keeps an MD5 for each object rclone uploads), tied to
+  SHA-256 by the local check that runs first. The sample restore compares SHA-256 directly.
 - **Files the manifest doesn't list aren't copied.** `plan` and the run record count them; update the manifest first if
   they should be.
-- **The agent check sees only the Mac.** It stops the run while `strathe-agent` has any process.
+- **The agent check sees only the Mac.** It stops `run` and `restore` while `strathe-agent` has any process.
+- **A forgotten partner folder inside an open folder** is caught only by you reading the list of open folders.
 
 ## Tests
 
-Synthetic data only. The end-to-end tests run the real rclone, with a local folder standing in for Cloud Storage
-(skipped if rclone isn't installed):
+Synthetic data only. The end-to-end tests run the real rclone, with a local folder standing in for Cloud Storage.
+Without rclone they are counted as skipped, and the run exits non-zero:
 
 ```bash
 python3 scripts/archive/test_archive_copy.py

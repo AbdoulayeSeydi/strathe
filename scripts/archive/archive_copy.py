@@ -5,15 +5,20 @@ Copies every file listed in the drive's MANIFEST.sha256 to the two archive bucke
   - open data, as they are, to gs://strathe-archive-open/Strathe_Data/;
   - restricted data, encrypted on this Mac first (rclone crypt, file names included), one passphrase per
     group, to gs://strathe-archive-restricted/<group>/. Google stores only ciphertext.
-Then it proves the copy, in three steps:
+The manifest itself lists every file's name and hash, partner files included (A-082), so it must be in a
+restricted group and is stored encrypted, under a name with its own hash; the open bucket gets a manifest of
+the open files only. Then it proves the copy, in three steps:
   1. every local file matches its SHA-256 in the manifest (before anything is uploaded);
   2. every cloud object matches its local file (`rclone check` for open data, by MD5; `rclone cryptcheck` for
      restricted data, by re-encrypting with each object's nonce). With step 1 this means every manifest file
      verifies in the cloud copy;
   3. a seeded random sample is downloaded (decrypted), and each file's SHA-256 is compared with the manifest.
 
-Which file belongs to which group comes from a private classes file that never goes into Git (A-082, A-093):
-it may contain partner path names. Every manifest file must match exactly one entry, or nothing runs.
+Which file belongs to which group comes from a private classes file that never goes into Git (A-082):
+it may contain partner path names. Every manifest file must match exactly one entry, or nothing runs. That
+catches a partner folder listed twice, but not one that sits, unlisted, inside a folder listed as open. So
+before any passphrase is asked, `run` shows every folder that would go to the open bucket, with its file
+count, and uploads nothing until you type the confirmation.
 
 Usage (the runbook is README.md, next to this file):
   python3 scripts/archive/archive_copy.py plan --root /Volumes/Expansion/Strathe_Data --classes PRIVATE.json
@@ -21,7 +26,8 @@ Usage (the runbook is README.md, next to this file):
   python3 scripts/archive/archive_copy.py restore --root ... --classes ... --group <id|open> --dest DIR
 
 `plan` reads only file sizes and uploads nothing. `run` and `restore` ask for each needed passphrase twice;
-it is never printed, never passed on a command line and never written to disk. Python standard library only.
+it is never printed, never passed on a command line and never written to disk. Each group needs its own
+passphrase, and one that can't read a group's existing objects is refused. Python standard library only.
 """
 from __future__ import annotations
 
@@ -48,7 +54,12 @@ AGENT_USER = "strathe-agent"           # the drive must not be readable while th
 GROUP_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 MIN_PASSPHRASE = 20
 SAMPLE_BYTES_CAP = 500 * 2**20         # the Mac has little free space: restored samples stay under 500 MiB
-ARCHIVE_CLASS_A_USD_PER_10K = 0.50     # illustrative Archive-class write price; refresh it as A-076 says
+MANIFESTS_DIR = "_manifests"           # where the hash-named manifests go, in each bucket or group
+CONFIRM_OPEN = "UPLOAD OPEN"           # typed by the owner after reading the list of open folders
+# Archive storage, one region, from Google's price page as read on 26 Dec 2026; refresh before a run (A-076).
+USD_PER_1000_CLASS_A = 0.05            # writes (insert) and listings
+USD_PER_1000_CLASS_B = 0.05            # reads (get), one per encrypted object in cryptcheck
+USD_PER_GIB_RETRIEVAL = 0.05           # every byte read back from Archive storage
 
 
 class Refused(Exception):
@@ -141,6 +152,16 @@ def classify(paths, classes: Classes) -> dict[str, list[str]]:
     return out
 
 
+def open_folders(paths, depth: int) -> dict[str, int]:
+    """{folder, cut to `depth` levels: number of files} for the files that go to the open bucket."""
+    out: dict[str, int] = {}
+    for p in paths:
+        parts = p.split("/")[:-1][:depth]
+        key = "/".join(parts) + "/" if parts else "(top level)"
+        out[key] = out.get(key, 0) + 1
+    return dict(sorted(out.items()))
+
+
 # ---------------------------------------------------------------- environment checks
 
 
@@ -207,12 +228,46 @@ class Rclone:
         return name
 
 
+def raw_remote(group: str) -> str:
+    return f"{GCS_REMOTE}:{RESTRICTED_BUCKET}/{group}"
+
+
+def count_files(rclone: Rclone, remote: str) -> tuple[int, int]:
+    """(number of files rclone lists under `remote`, its exit code). A missing folder counts as empty."""
+    r = rclone.run(["lsf", "-R", "--files-only", remote], check=False)
+    if r.returncode != 0 and ("not found" in r.stderr.lower() or "doesn't exist" in r.stderr.lower()):
+        return 0, 0
+    return len([x for x in r.stdout.splitlines() if x]), r.returncode
+
+
+def check_key(rclone: Rclone, group: str, crypt_name: str) -> int:
+    """Refuses a passphrase that can't read every object already stored for the group (a wrong passphrase
+    would otherwise start a second, separate copy). Returns how many objects are already there."""
+    stored, rc = count_files(rclone, raw_remote(group))
+    if rc != 0:
+        raise Refused(f"can't list the objects already stored for {group} (rclone exit {rc})")
+    if stored:
+        readable, rc = count_files(rclone, f"{crypt_name}:")
+        if rc != 0 or readable != stored:
+            raise Refused(f"this passphrase reads {readable} of the {stored} objects already stored for {group}: "
+                          "it isn't the passphrase the copy was made with")
+    return stored
+
+
 def remote_for(group: str, crypt_names: dict[str, str]) -> str:
     return f"{GCS_REMOTE}:{OPEN_BUCKET}/{OPEN_PREFIX}" if group == "open" else f"{crypt_names[group]}:"
 
 
 COPY_FLAGS = ["--immutable", "--transfers", "8", "--checkers", "16", "--retries", "3",
               "--low-level-retries", "10", "--stats", "60s", "--stats-one-line"]
+
+
+def ask_passphrases(groups, prompt=getpass.getpass) -> dict[str, str]:
+    """One passphrase per group, each different (A-084: a key for each partner, so one can be destroyed)."""
+    out = {g: ask_passphrase(g, prompt) for g in groups}
+    if len(set(out.values())) != len(out):
+        raise Refused("two groups were given the same passphrase; each group needs its own")
+    return out
 
 
 def ask_passphrase(group: str, prompt=getpass.getpass) -> str:
@@ -233,6 +288,8 @@ class Context:
     root: str
     manifest: dict[str, str]
     manifest_sha256: str
+    manifest_raw: bytes
+    manifest_group: str                          # the restricted group that holds the full manifest
     classes: dict[str, list[str]]
     rclone: Rclone
     work: str                                    # private temporary folder (mode 700)
@@ -271,7 +328,7 @@ def cloud_check(ctx: Context, group: str, crypt_names: dict[str, str]) -> dict:
     if os.path.exists(report):
         os.remove(report)
     cmd = "check" if group == "open" else "cryptcheck"
-    r = ctx.rclone.run([cmd, ctx.root, remote_for(group, crypt_names), "--files-from", lst, "--one-way",
+    r = ctx.rclone.run([cmd, ctx.root, remote_for(group, crypt_names), "--files-from-raw", lst, "--one-way",
                         "--combined", report], check=False)
     identical = 0
     if os.path.exists(report):
@@ -289,7 +346,7 @@ def upload_and_check(ctx: Context, crypt_names: dict[str, str], log=print) -> No
             continue
         lst = _write_list(ctx, f"upload_{group}.txt", paths)
         log(f"Uploading {group}: {len(paths):,} files")
-        ctx.rclone.run(["copy", ctx.root, remote_for(group, crypt_names), "--files-from", lst, *COPY_FLAGS])
+        ctx.rclone.run(["copy", ctx.root, remote_for(group, crypt_names), "--files-from-raw", lst, *COPY_FLAGS])
         entry = cloud_check(ctx, group, crypt_names)
         entry["bytes"] = sum(os.path.getsize(os.path.join(ctx.root, p)) for p in paths)
         ctx.record["groups"][group] = entry
@@ -312,11 +369,19 @@ def choose_sample(ctx: Context, per_group: int, seed: int) -> dict[str, list[str
             if size + s <= SAMPLE_BYTES_CAP // max(1, len(ctx.classes)):
                 chosen.append(p)
                 size += s
+        if pool and not chosen:                        # every file is above the cap: take the smallest one
+            smallest = min(pool, key=lambda p: (os.path.getsize(os.path.join(ctx.root, p)), p))
+            if os.path.getsize(os.path.join(ctx.root, smallest)) > SAMPLE_BYTES_CAP:
+                raise Refused(f"every file in {group} is larger than the {SAMPLE_BYTES_CAP >> 20} MiB sample cap, "
+                              "so no sample of it can be restored on this Mac")
+            chosen = [smallest]
         out[group] = sorted(chosen)
     return out
 
 
 def sample_restore(ctx: Context, crypt_names: dict[str, str], per_group: int, seed: int, log=print) -> None:
+    if per_group < 1:
+        raise Refused("--sample must be at least 1: T0-01 needs a sample from every group to restore")
     sample = choose_sample(ctx, per_group, seed)
     results = {}
     for group, paths in sample.items():
@@ -326,7 +391,7 @@ def sample_restore(ctx: Context, crypt_names: dict[str, str], per_group: int, se
         try:
             lst = _write_list(ctx, f"sample_{group}.txt", paths)
             try:
-                ctx.rclone.run(["copy", remote_for(group, crypt_names), dest, "--files-from", lst])
+                ctx.rclone.run(["copy", remote_for(group, crypt_names), dest, "--files-from-raw", lst])
             except Refused as e:                           # e.g. a damaged object fails authentication
                 log(f"Sample restore {group}: {e}")        # the full error goes to your terminal only
             wrong = sum(1 for p in paths if not os.path.isfile(os.path.join(dest, p))
@@ -338,6 +403,33 @@ def sample_restore(ctx: Context, crypt_names: dict[str, str], per_group: int, se
     ctx.record["sample_restore"] = {"seed": seed, "per_group": per_group, "groups": results}
     if any(v["wrong"] for v in results.values()):
         raise Refused("a restored sample file doesn't match the manifest")
+    if any(paths and group not in results for group, paths in ctx.classes.items()):
+        raise Refused("a group with files has no restored sample")
+
+
+def upload_manifests(ctx: Context, crypt_names: dict[str, str], log=print) -> None:
+    """The full manifest, encrypted, in its restricted group; a manifest of the open files only in the open
+    bucket. Each is named with its own hash, so a later run with a newer manifest adds a file instead of
+    colliding with the old one (rclone's --immutable)."""
+    open_lines = "".join(f"{ctx.manifest[p]}  ./{p}\n" for p in sorted(ctx.classes["open"])).encode()
+    staged = {ctx.manifest_group: (f"MANIFEST.{ctx.manifest_sha256[:16]}.sha256", ctx.manifest_raw),
+              "open": (f"MANIFEST.open.{hashlib.sha256(open_lines).hexdigest()[:16]}.sha256", open_lines)}
+    ctx.record["manifests"] = {}
+    for group, (name, data) in staged.items():
+        d = os.path.join(ctx.work, f"stage_{group}")
+        os.makedirs(d, mode=0o700)
+        with open(os.path.join(d, name), "wb") as f:
+            f.write(data)
+        dst = remote_for(group, crypt_names) + ("/" if group == "open" else "") + MANIFESTS_DIR
+        # same name, same hash, same content: skip one already stored (a fresh encryption would differ, so
+        # --immutable would refuse it); the check below proves the stored one matches
+        ctx.rclone.run(["copy", d, dst, "--ignore-existing", *COPY_FLAGS[1:]])
+        cmd = "check" if group == "open" else "cryptcheck"
+        r = ctx.rclone.run([cmd, d, dst, "--one-way"], check=False)
+        ctx.record["manifests"][group] = {"name": name, "check": cmd, "exit": r.returncode}
+        if r.returncode != 0:
+            raise Refused(f"{cmd} of the {group} manifest failed (exit {r.returncode})")
+        log(f"Manifest for {group} stored and checked")
 
 
 def unlisted_files(root: str, manifest: dict[str, str]) -> int:
@@ -361,17 +453,24 @@ def _prepare(args, log=print) -> Context:
     if not os.path.isfile(man_path):
         raise Refused(f"no {MANIFEST_NAME} in {root}: is the drive mounted?")
     if inside_git(args.classes):
-        raise Refused("the classes file is inside a Git working tree; keep it outside Git (A-082, A-093)")
+        raise Refused("the classes file is inside a Git working tree; keep it outside Git (A-082)")
     with open(man_path, "rb") as f:
         raw = f.read()
     manifest = parse_manifest(raw.decode("utf-8"))
-    manifest[MANIFEST_NAME] = hashlib.sha256(raw).hexdigest()      # the manifest itself is copied too
+    if MANIFEST_NAME in manifest or any(p.split("/")[0] == MANIFESTS_DIR for p in manifest):
+        raise Refused(f"the manifest lists {MANIFEST_NAME} or a {MANIFESTS_DIR}/ folder; both names are reserved")
     with open(args.classes, encoding="utf-8") as f:
-        classes = classify(manifest, load_classes(f.read()))
+        classes = classify([*manifest, MANIFEST_NAME], load_classes(f.read()))
+    group = next(g for g, ps in classes.items() if MANIFEST_NAME in ps)
+    if group == "open":
+        raise Refused(f"{MANIFEST_NAME} is in the open group, but it names and hashes every partner file "
+                      "(A-082): put it in a restricted group, such as owner_private")
+    classes[group].remove(MANIFEST_NAME)
     work = tempfile.mkdtemp(prefix="strathe_archive_")
     os.chmod(work, 0o700)
     return Context(root=root, manifest=manifest, manifest_sha256=hashlib.sha256(raw).hexdigest(),
-                   classes=classes, rclone=Rclone(args.rclone, getattr(args, "local_store", None)), work=work)
+                   manifest_raw=raw, manifest_group=group, classes=classes,
+                   rclone=Rclone(args.rclone, getattr(args, "local_store", None)), work=work)
 
 
 def _guard_agents():
@@ -392,15 +491,48 @@ def cmd_plan(args, log=print) -> int:
             log(f"{group:>16}: {len(paths):>8,} files, {size / 1e9:8.2f} GB -> "
                 f"{'gs://' + OPEN_BUCKET + '/' + OPEN_PREFIX if group == 'open' else 'gs://' + RESTRICTED_BUCKET + '/' + group + ' (encrypted)'}")
         log(f"Not in the manifest, so not copied: {unlisted_files(ctx.root, ctx.manifest):,} files")
-        log(f"Illustrative write cost: about ${total_objects / 1e4 * ARCHIVE_CLASS_A_USD_PER_10K:.2f} of credit "
-            f"for {total_objects:,} objects in Archive storage (A-076: check today's price)")
+        for line in cost_lines(ctx):
+            log(line)
         log("Agent processes now: " + str(agent_processes()) + " (must be 0 for run)")
         return 0
     finally:
         shutil.rmtree(ctx.work, ignore_errors=True)
 
 
-def cmd_run(args, log=print, prompt=getpass.getpass) -> int:
+def cost_estimate(ctx: Context) -> dict:
+    """What one run costs from the credit, in USD, at the prices above (A-076: refresh them before a run)."""
+    objects = sum(len(v) for v in ctx.classes.values()) + 2                 # + the two manifests
+    encrypted = sum(len(v) for g, v in ctx.classes.items() if g != "open") + 1
+    est = {"objects": objects, "encrypted": encrypted,
+           "writes": objects / 1000 * USD_PER_1000_CLASS_A,
+           "reads": encrypted / 1000 * USD_PER_1000_CLASS_B,                  # cryptcheck reads each object
+           "sample": SAMPLE_BYTES_CAP / 2**30 * USD_PER_GIB_RETRIEVAL}        # at most, for the sample restore
+    est["total"] = est["writes"] + est["reads"] + est["sample"]
+    return est
+
+
+def cost_lines(ctx: Context) -> list[str]:
+    e = cost_estimate(ctx)
+    return [f"Cost from the credit, at most: writes ${e['writes']:.2f} ({e['objects']:,} objects), cryptcheck reads "
+            f"${e['reads']:.2f} ({e['encrypted']:,} objects), sample retrieval ${e['sample']:.2f}; total "
+            f"${e['total']:.2f}. Listings for the open check and storage (cents a month) come on top. "
+            "Prices as read on 26 Dec 2026"]
+
+
+def confirm_open(ctx: Context, depth: int, log=print, ask=input) -> None:
+    """Show every folder that would go to the open bucket, unencrypted, and require the typed confirmation."""
+    folders = open_folders(ctx.classes["open"], depth)
+    log(f"These folders (cut to {depth} levels) go to the OPEN bucket, NOT encrypted. Check that none holds "
+        "partner data:")
+    for folder, n in folders.items():
+        log(f"  {n:>8,}  {folder}")
+    answer = ask(f'Type "{CONFIRM_OPEN}" if none of them holds partner data: ')
+    if answer.strip() != CONFIRM_OPEN:
+        raise Refused("the open folders weren't confirmed; nothing was uploaded")
+    ctx.record["open_confirmed"] = {"folders_shown": len(folders), "depth": depth}
+
+
+def cmd_run(args, log=print, prompt=getpass.getpass, ask=input) -> int:
     _guard_agents()
     ctx = _prepare(args, log)
     started = dt.datetime.now(dt.timezone.utc)
@@ -409,12 +541,15 @@ def cmd_run(args, log=print, prompt=getpass.getpass) -> int:
                        "buckets": [OPEN_BUCKET, RESTRICTED_BUCKET], "result": "REFUSED"})
     try:
         ctx.record["rclone"] = ctx.rclone.version()
-        crypt_names = {g: ctx.rclone.add_crypt(g, ask_passphrase(g, prompt))
-                       for g in ctx.classes if g != "open" and ctx.classes[g]}
+        confirm_open(ctx, args.open_depth, log, ask)
+        groups = [g for g in ctx.classes if g != "open" and (ctx.classes[g] or g == ctx.manifest_group)]
+        crypt_names = {g: ctx.rclone.add_crypt(g, p) for g, p in ask_passphrases(groups, prompt).items()}
+        ctx.record["already_stored"] = {g: check_key(ctx.rclone, g, n) > 0 for g, n in crypt_names.items()}
         log(f"Checking all {len(ctx.manifest):,} files on the drive against the manifest")
         verify_local(ctx, log)
         ctx.record["unlisted_files"] = unlisted_files(ctx.root, ctx.manifest)
         upload_and_check(ctx, crypt_names, log)
+        upload_manifests(ctx, crypt_names, log)
         _guard_agents()
         sample_restore(ctx, crypt_names, args.sample, args.seed, log)
         ctx.record["result"] = "VERIFIED"
@@ -429,14 +564,32 @@ def cmd_run(args, log=print, prompt=getpass.getpass) -> int:
         shutil.rmtree(ctx.work, ignore_errors=True)
 
 
+def _check_dest(dest: str, root: str) -> str:
+    """A restore goes only into a new or empty folder, outside the drive and outside Git, readable by you only."""
+    dest = os.path.realpath(dest)
+    if os.path.commonpath([dest, os.path.realpath(root)]) == os.path.realpath(root):
+        raise Refused("the restore folder is inside the drive; choose a folder elsewhere")
+    if os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
+        raise Refused("the restore folder isn't empty; choose a new or empty folder")
+    probe = dest if os.path.isdir(dest) else os.path.dirname(dest)
+    if inside_git(os.path.join(probe, "x")):
+        raise Refused("the restore folder is inside a Git working tree; choose a folder elsewhere")
+    os.makedirs(dest, mode=0o700, exist_ok=True)
+    os.chmod(dest, 0o700)
+    return dest
+
+
 def cmd_restore(args, log=print, prompt=getpass.getpass) -> int:
+    _guard_agents()
     ctx = _prepare(args, log)
     try:
         group = args.group
         if group not in ctx.classes:
             raise Refused(f"unknown group {group!r}; choose one of {sorted(ctx.classes)}")
         crypt_names = {} if group == "open" else {group: ctx.rclone.add_crypt(group, ask_passphrase(group, prompt))}
-        os.makedirs(args.dest, exist_ok=True)
+        if group != "open":
+            check_key(ctx.rclone, group, crypt_names[group])
+        args.dest = _check_dest(args.dest, ctx.root)
         ctx.rclone.run(["copy", remote_for(group, crypt_names), args.dest, *COPY_FLAGS[1:]])
         wrong = sum(1 for p in ctx.classes[group] if not os.path.isfile(os.path.join(args.dest, p))
                     or sha256_file(os.path.join(args.dest, p)) != ctx.manifest[p])
@@ -447,13 +600,14 @@ def cmd_restore(args, log=print, prompt=getpass.getpass) -> int:
 
 
 def _save_record(ctx: Context, record_dir: str | None, started: dt.datetime, log=print) -> None:
-    """The run record holds counts, hashes and group ids only, never a path or a partner name."""
+    """The run record holds counts, hashes and group ids, never a path or a partner name. It stays on the drive:
+    its per-group counts are private (A-082), so the ledger cites only its SHA-256 and result."""
     d = record_dir or os.path.join(ctx.root, "04_cloud", "archive_runs")
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, f"t0-01_{started.strftime('%Y%m%dT%H%M%SZ')}.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump(ctx.record, f, indent=2, sort_keys=True)
-    log(f"Run record: {p}")
+    log(f"Run record: {p}  SHA-256 {sha256_file(p)}  (the ledger cites this hash and the result, not the record)")
 
 
 def main(argv=None) -> int:
@@ -465,7 +619,8 @@ def main(argv=None) -> int:
         s.add_argument("--classes", required=True, help="the private classes file, outside Git")
         s.add_argument("--rclone", default="rclone")
         if name == "run":
-            s.add_argument("--sample", type=int, default=40, help="files restored per group (default 40)")
+            s.add_argument("--sample", type=int, default=40, help="files restored per group, at least 1 (default 40)")
+            s.add_argument("--open-depth", type=int, default=3, help="folder levels shown for the open bucket (default 3)")
             s.add_argument("--seed", type=int, default=None, help="sample seed (default: from the clock, recorded)")
             s.add_argument("--record-dir", default=None, help="default: <root>/04_cloud/archive_runs")
         if name == "restore":
