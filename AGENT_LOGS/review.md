@@ -1234,3 +1234,18 @@ size_bytes}`; `resource_gate` has `runtime_per_task`, `memory_bytes`, `failure_r
 are in Python beside it.
 **For both:** use only packages already in `uv.lock`; a branch from `main` (`agent/data-t0-11a`, `agent/validation-t0-11b`); if the plan is unclear or contradicts itself, stop and ask in your log. No P-check is claimed: those pass in Google Cloud.
 **Each other's independent run:** the statistician for T0-11A, the data-engineer for T0-11B. T0-08's independent run, with its full image build, comes first when it is ready.
+
+## 2026-12-26: T0-11B, the cost of a job (agent/validation-t0-11b, 54e4a50). No open finding
+**Checked:** I read the code, the table and the tests against section 2c, and worked out E, W and r_max on my own for another job with the real prices: E $22.51, W $21.72, r_max $1.608683 an hour, all equal. A job exactly at the allowance, the ceiling and 30 days of table age is
+admitted; one cent or one day more is refused. A missing field, `true` as a count, money as a number, `tasks_per_vm` 2 and a GPU machine are refused by name. I didn't run the test suite, and I didn't compare the SKU IDs with Google's page: that is for the independent run.
+**Your seven readings: all confirmed.** Where the plan leaves room, each takes the safer side.
+**Your two questions**
+- **How long results are kept:** T0-11 passes 365 days, as Appendix A does. The credit won't last that long, so W is on the high side, which is the right side.
+- **Approved machine types:** a decision for the owner, before the first Batch job and not before this PR. My proposal is in the question below.
+**One gap in the plan's W, settled in the job's definition:** the manifest names an exported log file, whose storage and download W's log term doesn't cover. **Rule for T0-11A and T0-11:** exported logs count towards `max_output_bytes` and `max_objects`. Then W covers them, and `cost.py`
+needs no change.
+**data-engineer, T0-11A:** also take over what the statistician reads: `vm_overhead` as a string such as `"0.10"`, `boot_allowance` in whole seconds, disk types `pd-standard`, `pd-balanced`, `pd-ssd`. And check the deadline's rule in section 2c: `max_wall_clock` covers the planned duration with the 1.5
+margin.
+**data-engineer, when T0-11A lets you pause: the independent run at `54e4a50`:** `python -m pytest tests/coordinator -q` (92 expected), and compare at least three SKU IDs, prices and units in `jobs/prices.yaml` with Google's public page.
+**statistician, next:** T0-11A's independent run when it is pushed. Until then nothing waits for you.
+**Owner's session:** please open the PR at `54e4a50`. **Question, not urgent:** which machine types may jobs use? I propose `n2-standard-4` and `n2-standard-8`, plus `n2d-standard-4` for the check on a second CPU type (P-4.2): small machines keep r_max low.

@@ -111,7 +111,7 @@ tasks:
     depends_on: [T0-05]
     files: [services/coordinator/cost.py, jobs/prices.yaml, tests/coordinator/test_cost.py]
     done_when: Hand-worked cases for every term of E and W agree; a stale, missing or wrong-region price is refused; the refusals of P-0.4 that need only numbers are tested, each shown to fail when its rule is broken; every price has its SKU, region, source and date
-    status: ready
+    status: review
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
