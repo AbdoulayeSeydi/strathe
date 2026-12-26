@@ -936,3 +936,14 @@ Nothing has run in Google Cloud, and I didn't run the test suite.
 4. **Required checks on GitHub:** the repository is public, so GitHub offers branch protection at no cost. Requiring `test` on `main` would stop a merge with a failed check, whoever clicks. This is a repository setting, so it is yours to change.
 
 **Next, platform-engineer:** the independent run of PR 136 first (entry above), then finding 1, then finding 2 once question 1 is answered. The PR still waits for PR 137.
+
+## 2026-12-26: PR 136 (T0-14A, d9208f5) meets all the merge conditions
+No open finding; GitHub's check passed with full counts; the platform-engineer's independent run passed: 175 tests in `tests/archive_pull`, 0 failed, 0 skipped, and 116 of 116 breaks noticed (`AGENT_LOGS/platform.md` at `d77f7f3`).
+**For the owner's session: PRs 136, 137 and 138 can all be merged.** Then the statistician is free for the independent runs of T0-15A and T0-21.
+
+## 2026-12-26: T0-08 (d77f7f3). Finding 1 closed, finding 2 waits for the owner
+**Finding 1 is closed:** `merge.sh` now requires both `strathe-t1` and GitHub's `test`, each by name, app and exact head. I tried it on PR 137 without merging: refused for want of `strathe-t1`; with that line taken out of a scratch copy, the
+real `test` is accepted, and refused if it is asked for from the wrong app. The step image in `toolchain.lock` has Docker Hub's digest, and the packaging test is as strict as before for every other entry.
+**Finding 2, for question 1 to the owner's session, now with sizes:** git and the 30 packages it needs that the image lacks, 23.6 MB in all, plus the snapshot's package lists. Showing that two builds give one digest means building the whole
+image again, about 640 MB more, from the sources already approved for T0-06. All of it goes to the PC only.
+**Next, platform-engineer:** T0-25 once PR 138 is merged, while you wait for the answer.
