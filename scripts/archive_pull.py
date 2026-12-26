@@ -1,0 +1,1573 @@
+#!/usr/bin/env python3
+"""Archive export, monthly check and restore (plan section 2d; A-069, A-071, A-072, A-084, A-091; claim P-0.14).
+
+Pulls finished work from Google Cloud onto the encrypted archive drive, proves each copy by SHA-256, makes the second
+copy in `strathe-store`, and restores from the drive alone. The owner runs it, on the Mac. Nothing here deletes a cloud
+object, and nothing is ever overwritten on the drive or in the cloud.
+
+  python scripts/archive_pull.py --config PRIVATE.json COMMAND
+    status                       what is ARCHIVE_PENDING, ONE_COPY or SAFE; reminders and the export deadline
+    export [--tier T] [--job J]  finalised jobs: open results, or (--tier restricted) restricted ones
+    weekly | sealed              T1 reports, ledger and billing | the sealed set's ciphertext
+    repo --clone DIR             a full git bundle, the proof ledger and the plan
+    image --ref R --lock F       one container image, by digest
+    partner --record ID          confirm that a partner's cloud copy matches the archived original
+    check [--sample N]           monthly: re-read every file, repair from the second copy, compare the second copy
+    reads --gcs-log F --since D --until D    our read log against Cloud Storage's own (P-0.14 a3)
+    cleanup --job J --retention-days N       which cloud objects may be deleted. It lists them; it deletes nothing
+    scan                         look for keys, tokens and credentials (P-0.14 f)
+  python scripts/archive_pull.py restore --root DIR --job J --dest DIR    from the drive alone: no config, no cloud
+
+An export, in the plan's order: check the drive (volume ID, encryption, ownership, room for the job plus 10%); copy into
+incoming/; flush to the disk, read back and compare; move into place in one step, mark read-only, add to MANIFEST.sha256;
+write a create-only receipt; make the second copy, read it back and compare. Any step can be interrupted and run again.
+
+Each volume has its own MANIFEST.sha256, because a manifest names every file and partner names stay off the open volume.
+The private config (outside Git) is described at load_config(). The second copy uses the same buckets, folders and
+rclone encryption as T0-01's scripts/archive/archive_copy.py, so either tool can read what the other wrote.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import datetime as dt
+import getpass
+import hashlib
+import io
+import json
+import os
+import plistlib
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import yaml
+
+try:
+    import fcntl
+except ImportError:                                     # Windows: only the tests run there
+    fcntl = None
+    import msvcrt
+
+OPEN, RESTRICTED = "open", "restricted"
+RESULTS = {OPEN: "strathe-results", RESTRICTED: "strathe-results-restricted"}
+PARTNER_BUCKET, SEALED_BUCKET = "strathe-data-partner", "strathe-sealed"
+COPY_OPEN, COPY_RESTRICTED = "strathe-archive-open", "strathe-archive-restricted"   # in strathe-store; T0-01's names
+COPY_OPEN_PREFIX = "Strathe_Data"
+MANIFEST = "MANIFEST.sha256"
+MANIFESTS_DIR = "_manifests"                            # in the second copy
+INCOMING, RUNS = "incoming", "04_cloud/archive_runs"    # our working folder and our own logs: not in the manifest
+RECEIPTS = "ledger/archive"
+NOT_JOBS = {"ci", "ledger"}                             # top folders of the results bucket that aren't jobs
+REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
+CHUNK = 1 << 20
+READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
+HEX64 = re.compile(r"[0-9a-f]{64}")
+JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+GROUP = re.compile(r"[a-z][a-z0-9_]{0,31}")
+OS_FILES = re.compile(r"\.DS_Store|\._.*|\.Spotlight-V100|\.fseventsd|\.Trashes|\.TemporaryItems|"
+                      r"\.DocumentRevisions-V100|\.apdisk|\.lock")
+
+
+class Refused(Exception):
+    """A check failed. Nothing more is done for this unit, and what was already archived stays as it is."""
+
+
+class DriveGone(Refused):
+    """The drive isn't the one we started with, or isn't there. Stops the whole run, not one job."""
+
+
+# ---------------------------------------------------------------- files on the drive
+
+
+def _uncached(f) -> None:
+    """Ask the system not to serve this file from memory: a copy only checked in memory isn't checked (plan 2d)."""
+    if fcntl and hasattr(fcntl, "F_NOCACHE"):
+        fcntl.fcntl(f.fileno(), fcntl.F_NOCACHE, 1)
+    elif hasattr(os, "posix_fadvise"):
+        os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
+def flush_to_disk(f) -> None:
+    f.flush()
+    if fcntl and hasattr(fcntl, "F_FULLFSYNC"):         # macOS: fsync alone leaves data in the drive's own cache
+        fcntl.fcntl(f.fileno(), fcntl.F_FULLFSYNC)
+    else:
+        os.fsync(f.fileno())
+
+
+def flush_folder(path: Path) -> None:
+    if os.name == "posix":
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def disk_hash(path: Path, algorithm: str = "sha256") -> str:
+    h = hashlib.new(algorithm)
+    with open(path, "rb", buffering=0) as f:
+        _uncached(f)
+        while block := f.read(CHUNK):
+            h.update(block)
+    return h.hexdigest()
+
+
+def write_whole(path: Path, data: bytes) -> None:
+    """Replace a file in one step, so a crash leaves the old one or the new one, never half of one."""
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as f:
+        f.write(data)
+        flush_to_disk(f)
+    os.replace(tmp, path)
+    flush_folder(path.parent)
+
+
+def append_lines(path: Path, records) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torn = path.exists() and path.stat().st_size and not path.read_bytes().endswith(b"\n")
+    with open(path, "ab") as f:
+        f.write(b"\n" if torn else b"")                 # the drive was unplugged in the middle of the last line
+        f.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in records).encode())
+        flush_to_disk(f)
+
+
+def read_lines(path: Path) -> list[dict]:
+    """One of our JSON-lines logs. A line cut short (the drive was unplugged while writing it) is skipped: it can only
+    make a copy look unproven or a read look unlogged, never the opposite."""
+    out = []
+    for line in path.read_bytes().split(b"\n") if path.exists() else []:
+        with contextlib.suppress(ValueError):
+            out.append(json.loads(line))
+    return out
+
+
+def safe_rel(name: str) -> str:
+    """An object name as a path on the drive. Refuses one that could leave its folder or break the manifest."""
+    parts = name.split("/")
+    if (not name or "\\" in name or ":" in name or any(p in ("", ".", "..") for p in parts)
+            or any(unicodedata.category(c) == "Cc" for c in name)):
+        raise Refused(f"object name {name!r} can't be a file on the drive")
+    return name
+
+
+def parse_manifest(text: str) -> dict[str, str]:
+    """`shasum -a 256` output -> {relative path: sha256}."""
+    out: dict[str, str] = {}
+    for n, line in enumerate(text.split("\n"), 1):
+        line = line.rstrip("\r")
+        if not line.strip():
+            continue
+        m = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](?:\./)?(.+)", line)
+        if not m:
+            raise Refused(f"{MANIFEST} line {n} isn't '<sha256>  <path>'")
+        rel = safe_rel(m.group(2))
+        if rel in out:
+            raise Refused(f"{MANIFEST} line {n}: path listed twice")
+        out[rel] = m.group(1).lower()
+    return out
+
+
+# ---------------------------------------------------------------- the drive
+
+
+@dataclass(frozen=True)
+class DriveInfo:
+    volume_uuid: str
+    encrypted: bool
+    ownership: bool
+    writable: bool
+    free: int
+
+
+def drive_from_plist(data: bytes, free: int) -> DriveInfo:
+    """`diskutil info -plist`. A missing key counts as "no": an unencrypted volume must never look encrypted."""
+    d = plistlib.loads(data)
+    encrypted = (d.get("Encryption") is True and d.get("EncryptionThisVolumeProper") is True
+                 and d.get("CryptoMigrationOn") is not True)          # still converting: parts are in clear
+    return DriveInfo(str(d.get("VolumeUUID", "")), encrypted, d.get("GlobalPermissionsEnabled") is True,
+                     d.get("WritableVolume") is True, free)
+
+
+def read_drive(root: Path) -> DriveInfo:
+    mount = Path(os.path.realpath(root))
+    while not os.path.ismount(mount):
+        mount = mount.parent
+    r = subprocess.run(["diskutil", "info", "-plist", str(mount)], capture_output=True)
+    if r.returncode:
+        raise DriveGone(f"diskutil can't describe {mount}")
+    return drive_from_plist(r.stdout, shutil.disk_usage(root).free)
+
+
+# ---------------------------------------------------------------- config, rights and tombstones
+
+
+@dataclass(frozen=True)
+class Volume:
+    group: str                                          # "open", or a restricted group such as partner_a
+    uuid: str
+    root: Path
+
+    @property
+    def tier(self) -> str:
+        return OPEN if self.group == OPEN else RESTRICTED
+
+
+@dataclass
+class Config:
+    volumes: dict[str, Volume]
+    accounts: dict[str, str]
+    private_group: str
+    records: dict[str, str]
+    weekly: list[dict]
+    trial_end: dt.date
+
+
+def load_config(text: str) -> Config:
+    """The private config, JSON, kept outside Git because it names partner groups:
+      volumes        {group: {"uuid": volume ID, "root": folder}}; "open" is the open volume, the others are restricted
+      accounts       {"open": sa-archive-open's address, "restricted": sa-archive-restricted's}
+      private_group  the restricted volume for the owner's own data, the sealed ciphertext and the restricted read log
+      records        {data-rights record ID: group}, one entry per partner
+      weekly         optional [{"bucket", "prefix", "dest"}]; the default is T1 reports and the ledger
+      trial_end      the Free Trial's last day, YYYY-MM-DD
+    """
+    try:
+        raw = json.loads(text)
+        volumes = {g: Volume(g, v["uuid"], Path(v["root"])) for g, v in raw["volumes"].items()}
+        cfg = Config(volumes, dict(raw["accounts"]), raw["private_group"], dict(raw["records"]),
+                     raw.get("weekly") or [{"bucket": RESULTS[OPEN], "prefix": f"{x}/", "dest": f"04_cloud/{x}"}
+                                           for x in ("ci", "ledger")],
+                     dt.date.fromisoformat(raw["trial_end"]))
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise Refused(f"config: {type(e).__name__}: {e}") from None
+    if set(cfg.accounts) != {OPEN, RESTRICTED} or cfg.accounts[OPEN] == cfg.accounts[RESTRICTED]:
+        raise Refused("config: two different accounts are needed, one open and one restricted (A-071)")
+    if OPEN not in volumes or not all(GROUP.fullmatch(g) for g in volumes):
+        raise Refused('config: volumes need "open", and group names of lowercase letters, digits and _')
+    if not all(v.uuid for v in volumes.values()) or len({v.uuid.upper() for v in volumes.values()}) != len(volumes):
+        raise Refused("config: each volume needs its own volume ID")
+    if cfg.private_group == OPEN or cfg.private_group not in volumes:
+        raise Refused("config: private_group must be a restricted volume")
+    if any(g in (OPEN, cfg.private_group) or g not in volumes for g in cfg.records.values()):
+        raise Refused("config: each partner record needs that partner's own restricted volume")
+    if len(set(cfg.records.values())) != len(cfg.records):
+        raise Refused("config: two partner records share a volume, so one couldn't be deleted without the other (A-072)")
+    for w in cfg.weekly:
+        if w.get("bucket") in (RESULTS[RESTRICTED], PARTNER_BUCKET, SEALED_BUCKET) or \
+                w.get("dest") not in ("04_cloud/ci", "04_cloud/ledger", "04_cloud/billing"):
+            raise Refused("config: weekly exports are open data, into 04_cloud/ci, ledger or billing")
+    return cfg
+
+
+class _Yaml(yaml.SafeLoader):
+    """Safe YAML that refuses a repeated key: the second would silently replace the first."""
+
+
+def _mapping(loader, node):
+    keys = [loader.construct_object(k) for k, _ in node.value]
+    if len(set(map(str, keys))) != len(keys):
+        raise yaml.YAMLError("a key is repeated")
+    return dict(zip(keys, (loader.construct_object(v, deep=True) for _, v in node.value)))
+
+
+_Yaml.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
+
+
+def load_tombstones(registry: Path) -> dict[str, str]:
+    """{sha256: request ID} from data_registry/deletions/<request_id>.yaml. Anything unreadable stops the run: going on
+    could bring deleted data back (A-072)."""
+    if not registry.is_dir():
+        raise Refused(f"no data registry at {registry}, so deletion requests can't be read")
+    out: dict[str, str] = {}
+    folder = registry / "deletions"
+    for p in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if p.name in ("README.md", ".gitkeep"):
+            continue
+        try:
+            if p.suffix != ".yaml":
+                raise ValueError("isn't a .yaml file")
+            d = yaml.load(p.read_text(encoding="utf-8"), Loader=_Yaml)
+            if not isinstance(d, dict) or str(d.get("request_id")) != p.stem:
+                raise ValueError("request_id isn't the file's name")
+            if not isinstance(d.get("objects"), list):
+                raise ValueError("objects isn't a list")
+            for o in d["objects"]:
+                h = o["sha256"]
+                if not isinstance(h, str) or not HEX64.fullmatch(h.lower()):
+                    raise ValueError("an object has no usable sha256 (64 hex digits, quoted)")
+                out[h.lower()] = p.stem
+        except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as e:
+            raise Refused(f"tombstone {p.name} can't be read ({type(e).__name__}: {e}); nothing is copied or "
+                          "repaired until it can") from None
+    return out
+
+
+def archive_allowed(registry: Path, record: str) -> bool:
+    """Does the data-rights record allow archive copies? No record, or anything but "allowed", means no (A-071)."""
+    p = registry / "sources" / f"{record}.yaml"
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", record) or not p.is_file():
+        return False
+    try:
+        d = yaml.load(p.read_text(encoding="utf-8"), Loader=_Yaml)
+    except (OSError, ValueError, yaml.YAMLError):
+        return False
+    if not isinstance(d, dict) or d.get("source_id") != record:
+        return False
+    permissions = d.get("permissions")
+    return (permissions if isinstance(permissions, dict) else d).get("archive_copies") == "allowed"
+
+
+# ---------------------------------------------------------------- Google Cloud Storage and the registry
+
+
+@dataclass(frozen=True)
+class Obj:
+    name: str
+    size: int
+    md5: str | None = None                              # hex; Cloud Storage has none for composite objects
+    created: str = ""
+    generation: str = ""
+
+
+class Exists(Exception):
+    """A create-only write found an object already there."""
+
+
+class Token:
+    """A short-lived token for one archive account, by impersonation. Kept in memory only; never printed or stored."""
+
+    def __init__(self, account: str, run=subprocess.run, clock=time.monotonic):
+        self.account, self._run, self._clock, self._value, self._at = account, run, clock, None, 0.0
+
+    def __call__(self) -> str:
+        if self._value is None or self._clock() - self._at > 40 * 60:           # Google's tokens last an hour
+            r = self._run(["gcloud", "auth", "print-access-token", f"--impersonate-service-account={self.account}"],
+                          capture_output=True, text=True)
+            if r.returncode or not r.stdout.strip():
+                raise Refused(f"gcloud gave no token for {self.account}; sign in first")
+            self._value, self._at = r.stdout.strip(), self._clock()
+        return self._value
+
+
+class _NoAuthOnRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            new.remove_header("Authorization")          # never hand our token to another host
+        return new
+
+
+_HTTP = urllib.request.build_opener(_NoAuthOnRedirect)
+
+
+class GcsStore:
+    """The three calls we need from Cloud Storage's JSON API: list, read, create-only write. There is no delete."""
+
+    def __init__(self, token: Callable[[], str], base: str = "https://storage.googleapis.com"):
+        self.token, self.base = token, base
+
+    def _open(self, url: str, data: bytes | None = None):
+        req = urllib.request.Request(self.base + url, data=data, headers={
+            "Authorization": f"Bearer {self.token()}", "Content-Type": "application/octet-stream"})
+        try:
+            return _HTTP.open(req, timeout=120)
+        except urllib.error.HTTPError as e:
+            if e.code == 412:
+                raise Exists from None
+            raise Refused(f"Cloud Storage answered {e.code} for {urllib.parse.urlsplit(url).path}") from None
+        except OSError as e:
+            raise Refused(f"Cloud Storage can't be reached: {e}") from None
+
+    def _pages(self, bucket: str, **query):
+        page = ""
+        while page is not None:
+            q = urllib.parse.urlencode({**query, **({"pageToken": page} if page else {})})
+            with self._open(f"/storage/v1/b/{bucket}/o?{q}") as r:
+                d = json.load(r)
+            yield d
+            page = d.get("nextPageToken")
+
+    def list(self, bucket: str, prefix: str) -> list[Obj]:
+        return [Obj(o["name"], int(o["size"]), base64.b64decode(o["md5Hash"]).hex() if "md5Hash" in o else None,
+                    o["timeCreated"], str(o["generation"]))
+                for d in self._pages(bucket, prefix=prefix) for o in d.get("items", [])]
+
+    def folders(self, bucket: str) -> list[str]:
+        return [p.rstrip("/") for d in self._pages(bucket, delimiter="/") for p in d.get("prefixes", [])]
+
+    def read(self, bucket: str, name: str):
+        with self._open(f"/storage/v1/b/{bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media") as r:
+            left = int(r.headers["Content-Length"]) if r.headers["Content-Length"] else None
+            while block := r.read(CHUNK):
+                yield block
+                left = left if left is None else left - len(block)
+            if left:                                    # http.client doesn't complain about a body cut short
+                raise Refused(f"gs://{bucket}/{name}: the download was cut short")
+
+    def create(self, bucket: str, name: str, data: bytes) -> None:
+        q = urllib.parse.urlencode({"uploadType": "media", "name": name, "ifGenerationMatch": 0})
+        self._open(f"/upload/storage/v1/b/{bucket}/o?{q}", data).close()
+
+
+class ReadLog:
+    """Every read by an archive account, for the data-use ledger as `archived` (A-071). The start is on disk before the
+    first byte is read, so a crash can't leave a read that only Google knows about."""
+
+    def __init__(self, path: Path, account: str, now):
+        self.path, self.account, self.now = path, account, now
+
+    @contextlib.contextmanager
+    def reading(self, uris):
+        base = [{"use": "archived", "account": self.account, "uri": u, "start": self.now().isoformat()} for u in uris]
+        append_lines(self.path, base)
+        ok = False
+        try:
+            yield
+            ok = True
+        finally:
+            append_lines(self.path, [{**r, "end": self.now().isoformat(), "ok": ok} for r in base])
+
+
+class Reader:
+    """Reads one tier's buckets as that tier's account, and logs each read."""
+
+    def __init__(self, store, log: ReadLog):
+        self.store, self.log = store, log
+        self.list, self.folders, self.create = store.list, store.folders, store.create
+
+    def fetch(self, bucket: str, name: str, out) -> str:
+        h = hashlib.sha256()
+        with self.log.reading([f"gs://{bucket}/{name}"]):
+            for block in self.store.read(bucket, name):
+                h.update(block)
+                if out is not None:
+                    out.write(block)
+        return h.hexdigest()
+
+    def bytes(self, bucket: str, name: str) -> bytes:
+        b = io.BytesIO()
+        self.fetch(bucket, name, b)
+        return b.getvalue()
+
+
+# ---------------------------------------------------------------- the second copy (strathe-store)
+
+
+class RcloneCopy:
+    """The second copy, through rclone, laid out as T0-01 made it: the open group in clear, and every other group
+    encrypted on this Mac first (names too), each with its own passphrase. Passphrases and tokens reach rclone only on
+    stdin and in its environment, never on a command line or on disk."""
+
+    REMOTE = "STRATHE_GCS"
+
+    def __init__(self, tokens: dict[str, Callable[[], str]], run=subprocess.run):
+        self.tokens, self._exec, self.crypt = tokens, run, {}
+
+    def _run(self, group: str, args: list[str], stdin: str | None = None, ok=(0,)):
+        r = f"RCLONE_CONFIG_{self.REMOTE}_"
+        env = {**os.environ, "RCLONE_CONFIG": os.devnull, r + "TYPE": "google cloud storage", r + "ENV_AUTH": "false",
+               r + "BUCKET_POLICY_ONLY": "true", r + "STORAGE_CLASS": "ARCHIVE",
+               r + "ACCESS_TOKEN": self.tokens[OPEN if group == OPEN else RESTRICTED]()}
+        if group in self.crypt:
+            c = f"RCLONE_CONFIG_ARCH_{group.upper()}_"
+            env |= {c + "TYPE": "crypt", c + "REMOTE": self._raw(group), c + "FILENAME_ENCRYPTION": "standard",
+                    c + "DIRECTORY_NAME_ENCRYPTION": "true", c + "PASSWORD": self.crypt[group]}
+        p = self._exec(["rclone", *args], input=stdin, capture_output=True, text=True, encoding="utf-8", env=env)
+        if p.returncode not in ok:
+            raise Refused(f"rclone {args[0]} failed for {group} (exit {p.returncode}): {p.stderr.strip()[-300:]}")
+        return p
+
+    def _raw(self, group: str) -> str:
+        return f"{self.REMOTE}:{COPY_RESTRICTED}/{group}"
+
+    def _remote(self, group: str) -> str:
+        if group == OPEN:
+            return f"{self.REMOTE}:{COPY_OPEN}/{COPY_OPEN_PREFIX}"
+        if group not in self.crypt:
+            raise Refused(f"no passphrase was given for {group}: restricted data are never sent unencrypted (A-084)")
+        return f"ARCH_{group.upper()}:"
+
+    def _files(self, group: str, remote: str) -> set[str]:
+        r = self._run(group, ["lsf", "-R", "--files-only", remote], ok=(0, 3))         # 3: the folder isn't there yet
+        return {x for x in r.stdout.split("\n") if x} if r.returncode == 0 else set()
+
+    def unlock(self, group: str, passphrase: str) -> None:
+        """Refuses a passphrase that can't read what is stored: with a wrong one the copy would look empty, and
+        everything would be uploaded a second time."""
+        obscured = self._run(group, ["obscure", "-"], stdin=passphrase).stdout.strip()
+        self.crypt[group] = obscured
+        stored, readable = self._files(group, self._raw(group)), self._files(group, self._remote(group))
+        if len(stored) != len(readable):
+            del self.crypt[group]
+            raise Refused(f"this passphrase reads {len(readable)} of the {len(stored)} objects stored for {group}")
+
+    def listing(self, group: str) -> set[str]:
+        return self._files(group, self._remote(group))
+
+    @contextlib.contextmanager
+    def _list_file(self, rels):
+        with tempfile.TemporaryDirectory(prefix="strathe_archive_") as d:              # mode 700
+            p = Path(d) / "files.txt"
+            p.write_text("".join(f"{r}\n" for r in rels), encoding="utf-8", newline="\n")
+            yield str(p)
+
+    def put(self, group: str, root: Path, rels) -> None:
+        with self._list_file(rels) as f:
+            self._run(group, ["copy", str(root), self._remote(group), "--files-from-raw", f, "--immutable"])
+
+    def fetch(self, group: str, rels, dest: Path) -> None:
+        """A file that can't be fetched is simply absent afterwards, and the caller sees that."""
+        with self._list_file(rels) as f:
+            self._run(group, ["copy", self._remote(group), str(dest), "--files-from-raw", f], ok=range(256))
+
+    def compare(self, group: str, root: Path, rels) -> dict[str, str]:
+        """{path: "same" | "missing" | "differs"}, against files on the drive that were just verified. Open data are
+        compared by MD5 from the listing; encrypted data with cryptcheck, because Google only knows the ciphertext."""
+        with self._list_file(rels) as f:
+            r = self._run(group, ["check" if group == OPEN else "cryptcheck", str(root), self._remote(group),
+                                  "--files-from-raw", f, "--one-way", "--combined", "-"], ok=(0, 1))
+        states = {line[2:]: {"=": "same", "+": "missing"}.get(line[0], "differs")
+                  for line in r.stdout.split("\n") if len(line) > 2}
+        return {rel: states.get(rel, "differs") for rel in rels}         # not reported at all: not proven, so not same
+
+    def uris(self, group: str, rels) -> list[str]:
+        """The objects' real names, for the read log. Those not stored are left out: they can't be read."""
+        if group == OPEN:
+            there = self.listing(group)
+            return [f"gs://{COPY_OPEN}/{COPY_OPEN_PREFIX}/{r}" for r in rels if r in there]
+        r = self._run(group, ["lsjson", "-R", "--files-only", "--encrypted", self._remote(group)], ok=(0, 3))
+        names = {o["Path"]: o["EncryptedPath"] for o in json.loads(r.stdout or "[]")} if r.returncode == 0 else {}
+        return [f"gs://{COPY_RESTRICTED}/{group}/{names[x]}" for x in rels if x in names]
+
+
+# ---------------------------------------------------------------- the job manifest
+
+
+@dataclass
+class Job:
+    files: dict[str, str]                               # path under the job's folder -> sha256
+    records: list[str]                                  # data-rights record IDs of its inputs
+    image: str | None
+
+
+def parse_job_manifest(data: bytes, job_id: str) -> Job:
+    """What the export needs from a job's manifest.json (plan 2c). No schema exists yet, so this is the one place that
+    knows the format: `job_id`; `files`, a list of {path, sha256} with every file under the job's folder (outputs,
+    logs, attempt records); `inputs`, a list with each input's `rights_record`; `image`."""
+    try:
+        d = json.loads(data)
+        if d["job_id"] != job_id:
+            raise ValueError("it is another job's manifest")
+        files: dict[str, str] = {}
+        for f in d["files"]:
+            rel, sha = safe_rel(f["path"]), f["sha256"]
+            if rel in files or rel == "manifest.json" or not HEX64.fullmatch(sha):
+                raise ValueError(f"bad entry for {rel}")
+            files[rel] = sha
+        records = [i["rights_record"] for i in d["inputs"]]
+        if not all(isinstance(r, str) and r for r in records):
+            raise ValueError("an input has no data-rights record")
+        return Job(files, records, d.get("image"))
+    except (ValueError, KeyError, TypeError) as e:
+        raise Refused(f"{job_id}: manifest.json isn't usable ({type(e).__name__}: {e})") from None
+
+
+# ---------------------------------------------------------------- secrets (P-0.14 f)
+
+SECRETS = {
+    "private key": rb"-----BEGIN (?:[A-Z]+ ){0,3}PRIVATE KEY(?: BLOCK)?-----",
+    "service-account key": rb"\"private_key_id\"\s*:\s*\"[0-9a-f]{20,}",
+    "Google access token": rb"ya29\.[A-Za-z0-9_-]{30,}",
+    "Google refresh token": rb"\"refresh_token\"\s*:\s*\"1//[A-Za-z0-9_-]{20,}",
+    "Google API key": rb"AIza[A-Za-z0-9_-]{35}",
+    "GitHub token": rb"(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,})",
+    "AWS key": rb"(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])",
+    "age key": rb"AGE-SECRET-KEY-1[A-Z0-9]{50,}",
+    "Slack token": rb"xox[abprs]-[A-Za-z0-9-]{20,}",
+}
+_SECRETS = [(k, re.compile(v)) for k, v in SECRETS.items()]
+SECRET_NAMES = re.compile(r"(?i)(id_(rsa|dsa|ecdsa|ed25519)|.*\.(pem|p12|pfx|key|ppk|kdbx)|\.netrc|\.env|\.git-credentials|"
+                          r"application_default_credentials\.json|credentials\.db|access_tokens\.db|rclone\.conf)")
+
+
+def find_secret(path: Path) -> str | None:
+    """What kind of secret the file seems to hold, or None. Never returns the secret. It can't see inside compressed
+    files, such as a git bundle or an image's layers."""
+    if SECRET_NAMES.fullmatch(path.name):
+        return "a file named like a credential"
+    tail = b""
+    with open(path, "rb") as f:
+        while block := f.read(CHUNK):
+            data = tail + block
+            for kind, rx in _SECRETS:
+                if rx.search(data):
+                    return kind
+            tail = data[-512:]
+    return None
+
+
+# ---------------------------------------------------------------- the archive
+
+
+@dataclass
+class Item:
+    rel: str                                            # path under the unit's folder on the drive
+    size: int
+    fetch: Callable                                     # (file) -> None: writes the content
+    want: Callable[[], str]                             # the SHA-256 it must have, from somewhere other than this copy
+
+
+@dataclass
+class Report:
+    ok: int = 0
+    repaired: list[str] = field(default_factory=list)
+    unrepaired: list[str] = field(default_factory=list)
+    read_errors: list[str] = field(default_factory=list)
+    unlisted: list[str] = field(default_factory=list)
+    deleted: int = 0                                    # gone on request, as they should be
+    still_present: list[str] = field(default_factory=list)        # deleted on request, yet still here
+    copy_same: int = 0
+    copy_uploaded: list[str] = field(default_factory=list)
+    copy_differs: list[str] = field(default_factory=list)
+    copy_unlisted: list[str] = field(default_factory=list)
+    sample_ok: int = 0
+    sample_bad: list[str] = field(default_factory=list)
+
+    def healthy(self) -> bool:
+        return not (self.unrepaired or self.read_errors or self.unlisted or self.still_present or self.copy_differs
+                    or self.copy_unlisted or self.sample_bad)
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+class Archive:
+    def __init__(self, cfg: Config, registry: Path, stores: dict, copy=None, drive=read_drive, now=utcnow, out=print):
+        self.cfg, self.registry, self.stores, self.copy = cfg, registry, stores, copy
+        self.drive, self.now, self.out = drive, now, out
+
+    # ---- the drive
+
+    def check_drive(self, vol: Volume, need: int = 0) -> None:
+        """Step 1: the right drive by its volume ID, encrypted, ownership on, and room for the job plus 10%."""
+        if not vol.root.is_dir():
+            raise DriveGone(f"the {vol.group} volume isn't attached")
+        d = self.drive(vol.root)
+        if d.volume_uuid.upper() != vol.uuid.upper():
+            raise DriveGone(f"{vol.root} is on another volume than the {vol.group} one: its volume ID differs")
+        if not d.encrypted:
+            raise DriveGone(f"the {vol.group} volume isn't (fully) encrypted")
+        if not d.ownership:
+            raise DriveGone(f"the {vol.group} volume ignores file ownership")
+        if not d.writable:
+            raise DriveGone(f"the {vol.group} volume is read-only")
+        if need and d.free * 10 < need * 11:
+            raise Refused(f"the {vol.group} volume has {d.free:,} bytes free; this needs {need:,} plus 10%")
+
+    @contextlib.contextmanager
+    def lock(self, vol: Volume):
+        """One run at a time per volume. The system releases the lock if we crash or the drive goes."""
+        folder = vol.root / INCOMING
+        folder.mkdir(exist_ok=True)
+        with open(folder / ".lock", "a+b") as f:
+            f.seek(0)
+            try:
+                if fcntl:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise Refused(f"another run is using the {vol.group} volume") from None
+            yield
+
+    def tombstones(self) -> dict[str, str]:
+        return load_tombstones(self.registry)
+
+    @staticmethod
+    def manifest(vol: Volume) -> dict[str, str]:
+        p = vol.root / MANIFEST
+        return parse_manifest(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+    def _manifest_add(self, vol: Volume, entries: dict[str, str]) -> None:
+        have = self.manifest(vol)
+        new = {r: s for r, s in entries.items() if r not in have}
+        if any(have[r] != s for r, s in entries.items() if r in have):
+            raise Refused(f"{MANIFEST} already lists one of these files with another hash")
+        p = vol.root / MANIFEST
+        old = p.read_bytes() if p.exists() else b""
+        if old and not old.endswith(b"\n"):
+            old += b"\n"
+        write_whole(p, old + "".join(f"{s}  ./{r}\n" for r, s in sorted(new.items())).encode())
+
+    def _events(self, vol: Volume, where: str, entries: dict[str, str], bad=()) -> None:
+        """Records the last proof of each file, on the drive or in the second copy; those in `bad` failed it."""
+        if entries:
+            t = self.now().isoformat()
+            append_lines(vol.root / RUNS / "health.jsonl", [
+                {"time": t, "where": where, "rel": r, "sha256": s, "ok": r not in bad} for r, s in entries.items()])
+
+    def _health(self, vol: Volume) -> dict:
+        return {(e["where"], e["rel"], e["sha256"]): e["ok"] for e in read_lines(vol.root / RUNS / "health.jsonl")}
+
+    # ---- steps 2 to 4: copy in, read back, move into place
+
+    def _bring(self, vol: Volume, unit: str, base: str, items: list[Item], whole: bool) -> dict[str, str]:
+        """Copies the items into incoming/<unit>/, proves them, and moves them to <base>/: the whole folder in one
+        rename (`whole`), or file by file for folders that grow. Returns {path on the drive: sha256}."""
+        folder = vol.root / INCOMING / unit
+        partial, ready = folder / "partial", folder / "ready"
+        self._recover(vol)
+        self._no_case_clash(vol, [f"{base}/{i.rel}" for i in items])
+        ready.mkdir(parents=True, exist_ok=True)
+        have = {i.rel for i in items if (ready / i.rel).is_file()}
+        self.check_drive(vol, need=sum(i.size for i in items if i.rel not in have))
+        dead = self.tombstones()
+        entries: dict[str, str] = {}
+        for i in items:
+            want, target = i.want(), ready / i.rel
+            if want in dead:
+                continue
+            if not (target.is_file() and disk_hash(target) == want):            # else: kept from an interrupted run
+                target.unlink(missing_ok=True)
+                with open(partial, "wb") as f:                                  # one name, so nothing half-copied
+                    _uncached(f)                                                # can be taken for a finished file
+                    i.fetch(f)
+                    flush_to_disk(f)
+                if disk_hash(partial) != want:
+                    partial.unlink()
+                    raise Refused(f"{base}/{i.rel}: what is on the disk doesn't have the expected SHA-256")
+                if kind := (SECRET_NAMES.fullmatch(target.name) and "a file named like a credential"
+                            or find_secret(partial)):
+                    partial.unlink()
+                    raise Refused(f"{base}/{i.rel} looks like it holds a secret ({kind}); it isn't archived")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(partial, target)
+            entries[f"{base}/{i.rel}"] = want
+        extra = [p for p in ready.rglob("*") if p.is_file() and f"{base}/{p.relative_to(ready).as_posix()}" not in entries]
+        for p in extra:                                                         # left by an earlier, different run
+            p.unlink()
+        self.check_drive(vol)                                                   # still the same drive, before anything
+        write_whole(folder / "commit.json", json.dumps({"base": base, "whole": whole, "entries": entries}).encode())
+        return self._commit(vol, folder)
+
+    def _commit(self, vol: Volume, folder: Path) -> dict[str, str]:
+        """Finishes the move described by commit.json. Every step can be repeated, so a crash is recovered by running
+        this again. Tombstones are read afresh: a deletion may have been requested since the copy."""
+        plan = json.loads((folder / "commit.json").read_bytes())
+        base, entries, ready = plan["base"], plan["entries"], folder / "ready"
+        dead = self.tombstones()
+
+        def staged(rel):
+            return ready / rel[len(base) + 1:]
+
+        for rel in [r for r, s in entries.items() if s in dead]:
+            for p in (staged(rel), vol.root / rel):
+                if p.exists():
+                    os.chmod(p, 0o600)
+                    p.unlink()
+            del entries[rel]
+        dest = vol.root / base
+        if entries and plan["whole"]:
+            if ready.exists():
+                if dest.exists():
+                    raise Refused(f"{base} is already on the drive but isn't what this export expects; look at it")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                os.rename(ready, dest)
+                flush_folder(dest.parent)
+        else:
+            for rel in entries:
+                if staged(rel).exists():
+                    if (vol.root / rel).exists():
+                        raise Refused(f"{rel} is already on the drive; nothing is overwritten")
+                    (vol.root / rel).parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(staged(rel), vol.root / rel)
+                    flush_folder((vol.root / rel).parent)
+        self._verify(vol, entries)
+        for rel in entries:
+            os.chmod(vol.root / rel, 0o444)
+        self._manifest_add(vol, entries)
+        shutil.rmtree(folder)
+        return entries
+
+    def _recover(self, vol: Volume) -> None:
+        for p in sorted((vol.root / INCOMING).glob("*/commit.json")):
+            self._commit(vol, p.parent)
+
+    def _verify(self, vol: Volume, entries: dict[str, str]) -> None:
+        for rel, sha in entries.items():
+            if not (vol.root / rel).is_file() or disk_hash(vol.root / rel) != sha:
+                raise Refused(f"{rel} on the drive doesn't have its SHA-256; run the check")
+
+    def _no_case_clash(self, vol: Volume, rels: list[str]) -> None:
+        """The drive ignores letter case and accent encoding, so two such names would be one file."""
+        def key(r):
+            return unicodedata.normalize("NFC", r).casefold()
+        seen = {key(r): r for r in self.manifest(vol)}
+        for r in rels:
+            if seen.setdefault(key(r), r) != r:
+                raise Refused(f"{r} differs from {seen[key(r)]} only by letter case or accents")
+
+    # ---- step 6: the second copy
+
+    def _reading_copy(self, vol: Volume, rels: list[str]):
+        return self._read_log(vol.tier).reading(self.copy.uris(vol.group, rels))
+
+    def _second_copy(self, vol: Volume, entries: dict[str, str]) -> bool:
+        """Uploads what the copy lacks, reads everything not yet proven back, and compares. True if all is proven."""
+        if self.copy is None:
+            return False
+        health, dead = self._health(vol), self.tombstones()
+        todo = {r: s for r, s in entries.items() if s not in dead and health.get(("copy", r, s)) is not True}
+        if not todo:
+            return True
+        self._verify(vol, todo)
+        there = self.copy.listing(vol.group)
+        if missing := [r for r in todo if r not in there]:
+            self.copy.put(vol.group, vol.root, missing)
+        bad = self._read_back(vol, todo)
+        if bad:
+            self._events(vol, "copy", {r: todo[r] for r in bad}, bad)
+            raise Refused(f"{len(bad)} files in the second copy don't have their SHA-256, such as {bad[0]}")
+        text = (vol.root / MANIFEST).read_bytes()
+        name = f"{MANIFESTS_DIR}/MANIFEST.{hashlib.sha256(text).hexdigest()[:16]}.sha256"
+        if name not in there:                                       # so a lost drive can be rebuilt from the copy
+            with self._scratch(vol) as d:
+                (d / MANIFESTS_DIR).mkdir()
+                (d / name).write_bytes(text)
+                self.copy.put(vol.group, d, [name])
+        self._events(vol, "copy", todo)
+        return True
+
+    @contextlib.contextmanager
+    def _scratch(self, vol: Volume):
+        """A temporary folder on the volume itself: decrypted restricted data never leave the restricted volume."""
+        d = Path(tempfile.mkdtemp(prefix="tmp_", dir=vol.root / INCOMING))
+        try:
+            yield d
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def _read_back(self, vol: Volume, entries: dict[str, str]) -> list[str]:
+        """Downloads these files from the second copy, in batches, and returns those without their SHA-256."""
+        bad, batch, size = [], [], 0
+        todo = list(entries)
+        while todo:
+            batch.append(todo.pop(0))
+            p = vol.root / batch[-1]
+            size += p.stat().st_size if p.exists() else 0
+            if size >= READBACK_BATCH or len(batch) >= 1000 or not todo:
+                self.check_drive(vol, need=size)
+                with self._scratch(vol) as d, self._reading_copy(vol, batch):
+                    self.copy.fetch(vol.group, batch, d)
+                    bad += [r for r in batch if not (d / r).is_file() or disk_hash(d / r) != entries[r]]
+                batch, size = [], 0
+        return bad
+
+    # ---- exports
+
+    def _log_path(self, tier: str) -> Path:
+        group = OPEN if tier == OPEN else self.cfg.private_group
+        return self.cfg.volumes[group].root / RUNS / "reads.jsonl"
+
+    def reader(self, tier: str) -> Reader:
+        """The one account that may read this tier (A-071)."""
+        return Reader(self.stores[tier], self._read_log(tier))
+
+    def _read_log(self, tier: str) -> ReadLog:
+        """On the open volume, or on the private one for restricted reads. No log, no read."""
+        self.check_drive(self.cfg.volumes[OPEN if tier == OPEN else self.cfg.private_group])
+        return ReadLog(self._log_path(tier), self.cfg.accounts[tier], self.now)
+
+    def _volume_for(self, tier: str, job_id: str, job: Job) -> Volume:
+        """A job that read a partner's data goes to that partner's volume, so that destroying it destroys the results
+        too (A-072). It needs that partner's permission for archive copies."""
+        partners = sorted({r for r in job.records if r in self.cfg.records})
+        if tier == OPEN:
+            if partners:
+                raise Refused(f"{job_id} read partner data but is in the open results bucket: an incident")
+            return self.cfg.volumes[OPEN]
+        for r in partners:
+            if not archive_allowed(self.registry, r):
+                raise Refused(f"{job_id}: record {r} doesn't say archive_copies: allowed")
+        if len(partners) > 1:
+            raise Refused(f"{job_id} read the data of {len(partners)} partners, and the plan has no volume for that: "
+                          "destroying one partner's volume must not touch another's")
+        return self.cfg.volumes[self.cfg.records[partners[0]] if partners else self.cfg.private_group]
+
+    def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None) -> Item:
+        """Without a hash from a manifest, the object is read twice, separately, and the two must agree."""
+        return Item(safe_rel(rel), obj.size, lambda f: reader.fetch(bucket, obj.name, f),
+                    (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None))
+
+    def export_job(self, tier: str, job_id: str, reader: Reader | None = None) -> str:
+        """One finalised job, through all six steps. Returns NOT_FINAL, DELETED, ONE_COPY or SAFE."""
+        if not JOB_ID.fullmatch(job_id) or job_id in NOT_JOBS:
+            raise Refused(f"{job_id!r} isn't a job ID")
+        reader = reader or self.reader(tier)
+        bucket = RESULTS[tier]
+        objs = {o.name[len(job_id) + 1:]: o for o in reader.list(bucket, f"{job_id}/")}
+        if "manifest.json" not in objs:
+            return "NOT_FINAL"
+        raw = reader.bytes(bucket, f"{job_id}/manifest.json")
+        job = parse_job_manifest(raw, job_id)
+        vol, base = self._volume_for(tier, job_id, job), f"04_cloud/results/{job_id}"
+        want = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
+        dead = self.tombstones()
+        if lost := [r for r, s in want.items() if r not in objs and s not in dead]:
+            raise Refused(f"{job_id}: {len(lost)} files in its manifest aren't in the bucket, such as {lost[0]}")
+        if unlisted := sorted(set(objs) - set(want)):
+            self.out(f"{job_id}: {len(unlisted)} objects aren't in its manifest; archived anyway, read twice")
+        self.check_drive(vol)
+        with self.lock(vol):
+            self._recover(vol)
+            entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(base + "/")}
+            if entries:                                             # already on the drive: finish what is left
+                if any(s not in dead and entries.get(f"{base}/{r}") != s for r, s in want.items()):
+                    raise Refused(f"{job_id}: the drive's {MANIFEST} doesn't match the job's manifest")
+                entries = {r: s for r, s in entries.items() if s not in dead}
+                self._verify(vol, entries)
+            else:
+                items = [self._cloud_item(reader, bucket, o, r, want.get(r)) for r, o in sorted(objs.items())
+                         if want.get(r) not in dead]
+                entries = self._bring(vol, f"job-{job_id}", base, items, whole=True)
+            if not entries:
+                return "DELETED"
+            self._receipt(reader, bucket, job_id, vol, base, entries)
+            return "SAFE" if self._second_copy(vol, entries) else "ONE_COPY"
+
+    def _receipt(self, reader: Reader, bucket: str, job_id: str, vol: Volume, base: str, entries: dict) -> None:
+        """Step 5, create-only, in the job's own bucket: a restricted job's file names stay out of the open one."""
+        files = {r[len(base) + 1:]: s for r, s in sorted(entries.items())}
+        name = f"{RECEIPTS}/{job_id}/{vol.uuid.upper()}.json"
+        body = {"job_id": job_id, "volume_uuid": vol.uuid.upper(), "time": self.now().isoformat(), "files": files}
+        try:
+            reader.create(bucket, name, json.dumps(body, indent=1, sort_keys=True).encode())
+        except Exists:
+            old = json.loads(reader.bytes(bucket, name)).get("files", {})
+            if any(old.get(r) != s for r, s in files.items()):       # it may list more: files deleted since, on request
+                raise Refused(f"{job_id}: its receipt lists other hashes than the drive holds: an incident") from None
+
+    def export_all(self, tier: str, job: str | None = None) -> int:
+        """Every finalised job of a tier. One bad job doesn't stop the others; a missing drive stops them all."""
+        reader, failed = self.reader(tier), 0
+        for j in [job] if job else sorted(set(reader.folders(RESULTS[tier])) - NOT_JOBS):
+            try:
+                self.out(f"{j}: {self.export_job(tier, j, reader)}")
+            except DriveGone:
+                raise
+            except Refused as e:
+                failed += 1
+                self.out(f"{j}: ARCHIVE_PENDING. {e}")
+        return failed
+
+    def export_folder(self, tier: str, bucket: str, prefix: str, group: str, dest: str) -> str:
+        """A folder that grows: T1 reports, ledger, billing, sealed ciphertext. Only what is new is fetched. An object
+        whose content changed is kept beside the old one, under a name with its hash."""
+        reader, vol = self.reader(tier), self.cfg.volumes[group]
+        self.check_drive(vol)
+        with self.lock(vol):
+            self._recover(vol)
+            have, dead, items = self.manifest(vol), self.tombstones(), []
+            for o in reader.list(bucket, prefix):
+                if o.name.endswith("/"):
+                    continue
+                rel = safe_rel(o.name[len(prefix):])
+                sha = None
+                if known := have.get(f"{dest}/{rel}"):
+                    if known in dead or (o.md5 and disk_hash(vol.root / dest / rel, "md5") == o.md5):
+                        continue
+                    sha = reader.fetch(bucket, o.name, None)
+                    if sha == known or f"{dest}/{rel}.{sha[:12]}" in have:
+                        continue
+                    rel = f"{rel}.{sha[:12]}"
+                items.append(self._cloud_item(reader, bucket, o, rel, sha))
+            if items:
+                self._bring(vol, "folder-" + dest.replace("/", "-"), dest, items, whole=False)
+            entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(dest + "/")}
+            return "SAFE" if self._second_copy(vol, entries) else "ONE_COPY"
+
+    def _export_local(self, unit: str, base: str, files: dict[str, Path]) -> str:
+        """Files made on this Mac (a bundle, an image), into a new folder on the open volume."""
+        def item(rel, p):
+            def fetch(out):
+                with open(p, "rb") as f:
+                    shutil.copyfileobj(f, out, CHUNK)
+            return Item(rel, p.stat().st_size, fetch, lambda: disk_hash(p))
+        vol = self.cfg.volumes[OPEN]
+        self.check_drive(vol)
+        with self.lock(vol):
+            self._recover(vol)
+            entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(base + "/")}
+            entries = entries or self._bring(vol, unit, base, [item(r, p) for r, p in files.items()], whole=True)
+            return "SAFE" if self._second_copy(vol, entries) else "ONE_COPY"
+
+    def export_repo(self, clone: Path) -> str:
+        """All branches and tags in one bundle, with the proof ledger and the plan as origin/main has them. Stashes
+        aren't included. The bundle is cloned once, so it is known to open."""
+        def git(*args, cwd=clone):
+            r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True)
+            if r.returncode:
+                raise Refused(f"git {args[0]} failed: {r.stderr.decode(errors='replace').strip()[-300:]}")
+            return r.stdout
+        head = git("rev-parse", "origin/main").decode().strip()
+        stamp = f"{self.now():%Y%m%dT%H%M%SZ}-{head[:12]}"
+        with tempfile.TemporaryDirectory(prefix="strathe_archive_") as d:
+            tmp = Path(d)
+            git("bundle", "create", str(tmp / "strathe.bundle"), "--branches", "--tags", "--remotes")
+            git("clone", "--quiet", "--mirror", str(tmp / "strathe.bundle"), str(tmp / "opened"), cwd=tmp)
+            git("cat-file", "-e", f"{head}^{{commit}}", cwd=tmp / "opened")
+            for name, path in (("LEDGER.md", "proofs/LEDGER.md"), ("REMEDIATION_PLAN.md", "REMEDIATION_PLAN.md")):
+                (tmp / name).write_bytes(git("show", f"origin/main:{path}"))
+            return self._export_local(f"repo-{stamp}", f"05_repo/{stamp}", {
+                n: tmp / n for n in ("strathe.bundle", "LEDGER.md", "REMEDIATION_PLAN.md")})
+
+    def export_image(self, ref: str, lock_file: Path, pull) -> str:
+        """One image by digest, with the uv.lock it was built from. `pull(ref, path)` writes an OCI archive."""
+        m = re.fullmatch(r"[^@\s]+@sha256:([0-9a-f]{64})", ref)
+        if not m:
+            raise Refused("an image is named by digest: HOST/PROJECT/REPO/NAME@sha256:<64 hex digits>")
+        base = f"06_images/sha256-{m.group(1)}"
+        with tempfile.TemporaryDirectory(prefix="strathe_archive_") as d:
+            tar = Path(d) / "image.oci.tar"
+            if not any(r.startswith(base + "/") for r in self.manifest(self.cfg.volumes[OPEN])):
+                pull(ref, tar)
+                verify_image(tar, m.group(1))
+            return self._export_local(f"image-{m.group(1)[:16]}", base, {"image.oci.tar": tar, "uv.lock": lock_file})
+
+    def confirm_partner(self, record: str) -> list[str]:
+        """Partner recordings start on the drive, so nothing is copied: each cloud object must have the SHA-256 of an
+        archived original. Returns the objects that don't."""
+        if record not in self.cfg.records:
+            raise Refused(f"{record} has no volume in the config")
+        if not archive_allowed(self.registry, record):               # before anything is read (A-071)
+            raise Refused(f"record {record} doesn't say archive_copies: allowed, so its data aren't read")
+        vol = self.cfg.volumes[self.cfg.records[record]]
+        self.check_drive(vol)
+        reader, known = self.reader(RESTRICTED), set(self.manifest(vol).values())
+        return [o.name for o in reader.list(PARTNER_BUCKET, f"{record}/")
+                if reader.fetch(PARTNER_BUCKET, o.name, None) not in known]
+
+    # ---- status
+
+    def job_state(self, vol: Volume, job_id: str) -> str:
+        """ARCHIVE_PENDING, ONE_COPY or SAFE, from the drive's own records. SAFE needs both copies proven."""
+        entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(f"04_cloud/results/{job_id}/")}
+        if not entries:
+            return "ARCHIVE_PENDING"
+        health = self._health(vol)
+        both = all(health.get(("copy", r, s)) is True and health.get(("drive", r, s)) is not False
+                   for r, s in entries.items())
+        return "SAFE" if both else "ONE_COPY"
+
+    def status(self, tier: str) -> dict[str, str]:
+        """Works without the drive: then a receipt shows that a job was exported, and it counts as ONE_COPY."""
+        store, bucket, out, late = self.stores[tier], RESULTS[tier], {}, 0
+        today = self.now()
+        attached = [v for v in self.cfg.volumes.values() if v.tier == tier and v.root.is_dir()]
+        for v in attached:
+            self.check_drive(v)
+        for j in sorted(set(store.folders(bucket)) - NOT_JOBS):
+            made = next((o.created for o in store.list(bucket, f"{j}/manifest.json")), None)
+            if made is None:
+                continue
+            states = {self.job_state(v, j) for v in attached} - {"ARCHIVE_PENDING"}
+            out[j] = states.pop() if states else \
+                "ONE_COPY" if store.list(bucket, f"{RECEIPTS}/{j}/") else "ARCHIVE_PENDING"
+            age = (today - dt.datetime.fromisoformat(made)).days
+            if out[j] == "ARCHIVE_PENDING" and age >= REMIND_DAYS:
+                late += 1
+        for j, s in out.items():
+            self.out(f"{j}: {s}")
+        if late:
+            self.out(f"REMINDER: {late} results have waited {REMIND_DAYS} days or more. Attach the drive and export")
+        left = (self.cfg.trial_end - dt.timedelta(days=DEADLINE_DAYS) - today.date()).days
+        waiting = sum(s != "SAFE" for s in out.values())
+        if waiting and left <= DEADLINE_DAYS:
+            self.out(f"DEADLINE: {waiting} results aren't in two copies, and the export deadline is "
+                     + (f"in {left} days" if left >= 0 else f"{-left} days past: start no new jobs"))
+        return out
+
+    # ---- the monthly check
+
+    def check(self, vol: Volume, sample: int = 0, seed: int = 0) -> Report:
+        """Re-reads every file and compares it with the manifest; repairs from the second copy, except what was deleted
+        on request; then compares the second copy with the drive, and restores a sample if asked."""
+        self.check_drive(vol)
+        with self.lock(vol):
+            self._recover(vol)
+            manifest, dead, rep = self.manifest(vol), self.tombstones(), Report()
+            good, damaged = {}, []
+            for rel, sha in sorted(manifest.items()):
+                p = vol.root / rel
+                if sha in dead:
+                    if p.exists():
+                        rep.still_present.append(rel)
+                    rep.deleted += not p.exists()
+                    continue
+                try:
+                    if p.is_file() and disk_hash(p) == sha:
+                        good[rel] = sha
+                    else:
+                        damaged.append(rel)
+                except OSError:
+                    rep.read_errors.append(rel)
+            self.check_drive(vol)       # if the drive was unplugged, every file looks missing: that isn't damage
+            rep.ok, rep.unlisted = len(good), self._unlisted(vol, manifest)
+            health = self._health(vol)
+            failed = {r: manifest[r] for r in damaged + rep.read_errors}
+            self._events(vol, "drive", failed, failed)
+            self._events(vol, "drive", {r: s for r, s in good.items() if health.get(("drive", r, s)) is False})
+            if rep.read_errors:
+                self.out("READ ERRORS: this drive is probably failing. Nothing is written to it. Start a full copy "
+                         "from the second copy onto a replacement drive (plan 2d)")
+                rep.unrepaired += damaged
+                return rep
+            for rel in damaged:
+                if self._repair(vol, rel, manifest[rel]):
+                    rep.repaired.append(rel)
+                    good[rel] = manifest[rel]
+                else:
+                    rep.unrepaired.append(rel)
+            if self.copy is not None:
+                self._check_copy(vol, manifest, dead, good, rep, sample, seed)
+            else:
+                self.out("There is no second copy: everything here is ONE_COPY")
+            return rep
+
+    @staticmethod
+    def _unlisted(vol: Volume, manifest: dict) -> list[str]:
+        out = []
+        for d, dirs, files in os.walk(vol.root):
+            here = Path(d).relative_to(vol.root).as_posix()
+            dirs[:] = [x for x in dirs if not OS_FILES.fullmatch(x)
+                       and (x if here == "." else f"{here}/{x}") not in (INCOMING, RUNS)]
+            for f in files:
+                rel = f if here == "." else f"{here}/{f}"
+                if rel != MANIFEST and rel not in manifest and not OS_FILES.fullmatch(f):
+                    out.append(rel)
+        return sorted(out)
+
+    def _repair(self, vol: Volume, rel: str, sha: str) -> bool:
+        """Puts the second copy's file in place, if it has the manifest's SHA-256. The damaged one is set aside."""
+        if self.copy is None or sha in self.tombstones() or rel not in self.copy.listing(vol.group):
+            return False
+        with self._scratch(vol) as d:
+            with self._reading_copy(vol, [rel]):
+                self.copy.fetch(vol.group, [rel], d)
+            if not (d / rel).is_file() or disk_hash(d / rel) != sha:
+                return False
+            with open(d / rel, "r+b") as f:
+                flush_to_disk(f)
+            target = vol.root / rel
+            if target.exists():
+                aside = vol.root / RUNS / "damaged" / f"{self.now():%Y%m%dT%H%M%SZ}" / rel
+                aside.parent.mkdir(parents=True, exist_ok=True)
+                os.rename(target, aside)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(d / rel, target)
+            flush_folder(target.parent)
+        self._verify(vol, {rel: sha})
+        os.chmod(target, 0o444)
+        self._events(vol, "drive", {rel: sha})
+        return True
+
+    def _check_copy(self, vol, manifest, dead, good, rep: Report, sample: int, seed: int) -> None:
+        there = {r for r in self.copy.listing(vol.group) if not r.startswith(MANIFESTS_DIR + "/")}
+        rep.copy_unlisted = sorted(there - set(manifest))
+        rep.still_present += [f"second copy: {r}" for r in sorted(there) if manifest.get(r) in dead]
+        rels = sorted(set(good) & there)
+        if rels:
+            with self._reading_copy(vol, rels):
+                states = self.copy.compare(vol.group, vol.root, rels)
+            rep.copy_differs = [r for r in rels if states[r] != "same"]
+            rep.copy_same = len(rels) - len(rep.copy_differs)
+            self._events(vol, "copy", {r: good[r] for r in rels}, rep.copy_differs)
+        if missing := {r: s for r, s in good.items() if r not in there}:
+            self._events(vol, "copy", missing, missing)
+            try:
+                self._second_copy(vol, missing)
+                rep.copy_uploaded = sorted(missing)
+            except DriveGone:
+                raise
+            except Refused as e:                                    # keep the report of everything else
+                self.out(str(e))
+                rep.copy_differs += sorted(missing)
+        if sample:
+            pool = sorted(set(good) - set(rep.copy_differs))
+            chosen = random.Random(seed).sample(pool, min(sample, len(pool)))
+            rep.sample_bad = self._read_back(vol, {r: good[r] for r in chosen})
+            rep.sample_ok = len(chosen) - len(rep.sample_bad)
+
+    # ---- cloud clean-up
+
+    def cleanup(self, tier: str, job_id: str, retention_days: int) -> tuple[list[str], dict[str, str]]:
+        """(objects you may delete, {object: why not}). Both copies are read again now, because a deletion can't be
+        undone. This only lists: the archive accounts can't delete, and you run the clean-up yourself."""
+        reader, bucket = self.reader(tier), RESULTS[tier]
+        raw = reader.bytes(bucket, f"{job_id}/manifest.json")
+        job = parse_job_manifest(raw, job_id)
+        vol = self._volume_for(tier, job_id, job)
+        self.check_drive(vol)
+        listed = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
+        with self.lock(vol):
+            manifest, why, sound = self.manifest(vol), {}, {}
+            for o in reader.list(bucket, f"{job_id}/"):
+                short = o.name[len(job_id) + 1:]
+                rel, uri = f"04_cloud/results/{o.name}", f"gs://{bucket}/{o.name}#{o.generation}"
+                sha, p = manifest.get(rel), vol.root / rel
+                if self.now() < dt.datetime.fromisoformat(o.created) + dt.timedelta(days=retention_days):
+                    why[uri] = "its retention period isn't over"
+                elif sha is None or listed.get(short, sha) != sha:
+                    why[uri] = f"it isn't in the drive's {MANIFEST} with its own hash"
+                elif not p.is_file() or disk_hash(p) != sha:
+                    why[uri] = "the drive's copy is missing or damaged"
+                elif o.md5 and disk_hash(p, "md5") != o.md5:
+                    why[uri] = "the object isn't the one that was archived"
+                elif self.copy is None:
+                    why[uri] = "there is no second copy"
+                else:
+                    sound[rel] = (sha, uri)
+            bad = set(self._read_back(vol, {r: s for r, (s, _) in sound.items()})) if sound else set()
+            for rel in bad:
+                why[sound[rel][1]] = "the second copy is missing or damaged"
+            return [u for r, (_, u) in sound.items() if r not in bad], why
+
+
+# ---------------------------------------------------------------- container images
+
+
+def pull_image(token: Callable[[], str], ref: str, out: Path, base: str | None = None) -> None:
+    """Pulls one platform image by digest over the registry's HTTP API and writes an OCI archive."""
+    host, _, path = ref.partition("/")
+    name, digest = path.split("@")
+    auth = base64.b64encode(f"oauth2accesstoken:{token()}".encode()).decode()
+    root = base or f"https://{host}"
+
+    def get(kind, d, accept="*/*"):
+        req = urllib.request.Request(f"{root}/v2/{name}/{kind}/{d}",
+                                     headers={"Authorization": f"Basic {auth}", "Accept": accept})
+        try:
+            return _HTTP.open(req, timeout=120)
+        except urllib.error.HTTPError as e:
+            raise Refused(f"the registry answered {e.code} for {kind}/{d}") from None
+
+    def add(tar, name_, data: bytes):
+        info = tarfile.TarInfo(name_)
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+
+    with get("manifests", digest, "application/vnd.oci.image.manifest.v1+json, "
+             "application/vnd.docker.distribution.manifest.v2+json") as r:
+        manifest = r.read()
+    m = json.loads(manifest)
+    if "layers" not in m:
+        raise Refused("this digest is an index, not a platform image (plan 2c records the platform image's digest)")
+    with tarfile.open(out, "w") as tar:
+        add(tar, "oci-layout", b'{"imageLayoutVersion":"1.0.0"}')
+        add(tar, "index.json", json.dumps({"schemaVersion": 2, "manifests": [
+            {"mediaType": m["mediaType"], "digest": digest, "size": len(manifest)}]}).encode())
+        add(tar, f"blobs/{digest.replace(':', '/')}", manifest)
+        for d, size in {b["digest"]: b["size"] for b in [m["config"], *m["layers"]]}.items():
+            info = tarfile.TarInfo(f"blobs/{d.replace(':', '/')}")
+            info.size = size
+            with get("blobs", d) as r:
+                tar.addfile(info, r)
+
+
+def verify_image(tar_path: Path, digest: str) -> None:
+    """The archive holds exactly the image with this digest: its manifest, config and every layer have their hashes."""
+    try:
+        with tarfile.open(tar_path) as tar:
+            def sha(d):
+                h = hashlib.sha256()
+                f = tar.extractfile(f"blobs/{d.replace(':', '/')}")
+                while block := f.read(CHUNK):
+                    h.update(block)
+                return "sha256:" + h.hexdigest()
+            top = f"sha256:{digest}"
+            if [m["digest"] for m in json.load(tar.extractfile("index.json"))["manifests"]] != [top]:
+                raise Refused("the image archive is for another digest")
+            m = json.load(tar.extractfile(f"blobs/sha256/{digest}"))
+            for d in [top, m["config"]["digest"], *(x["digest"] for x in m["layers"])]:
+                if sha(d) != d:
+                    raise Refused(f"the image archive's {d[:19]} doesn't have its hash")
+    except (tarfile.TarError, KeyError, ValueError, TypeError, AttributeError) as e:
+        raise Refused(f"the image archive isn't complete ({type(e).__name__})") from None
+
+
+# ---------------------------------------------------------------- restore, from the drive alone
+
+
+def restore(root: Path, job_id: str, dest: Path, dead: dict[str, str], out=print) -> bool:
+    """Copies a job, and its image if archived, from the drive into a new folder, and proves every file against the
+    drive's manifest and the job's own. Uses no cloud and no config. True only if the job is complete."""
+    if not JOB_ID.fullmatch(job_id):
+        raise Refused(f"{job_id!r} isn't a job ID")
+    real, drive = Path(os.path.realpath(dest)), Path(os.path.realpath(root))
+    if not drive.is_dir():
+        raise DriveGone(f"no archive at {root}")
+    if real.exists() and (not real.is_dir() or any(real.iterdir())):
+        raise Refused("the restore folder isn't empty")
+    near = next(p for p in (real, *real.parents) if p.exists())
+    if any(os.path.samefile(p, drive) for p in (near, *near.parents)):
+        raise Refused("the restore folder is inside the archive")
+    if any((p / ".git").exists() for p in (near, *near.parents)):
+        raise Refused("the restore folder is inside a Git working tree (A-082)")
+    manifest = parse_manifest((drive / MANIFEST).read_text(encoding="utf-8"))
+    base = f"04_cloud/results/{job_id}/"
+    todo = {r: s for r, s in manifest.items() if r.startswith(base)}
+    if not todo:
+        raise Refused(f"{job_id} isn't in this volume's {MANIFEST}")
+    real.mkdir(mode=0o700, parents=True, exist_ok=True)
+    bad, done, deleted = [], [], 0
+
+    def bring(rels: dict[str, str], strip: str, to: Path) -> None:
+        nonlocal deleted
+        for rel, sha in rels.items():
+            if sha in dead:
+                deleted += 1
+                continue
+            p = to / rel[len(strip):]
+            done.append(rel)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if (drive / rel).is_file():
+                shutil.copyfile(drive / rel, p)
+            if not p.is_file() or disk_hash(p) != sha:
+                p.unlink(missing_ok=True)
+                bad.append(rel)
+                done.pop()
+
+    bring(todo, base, real / job_id)
+    image = None
+    if (own := real / job_id / "manifest.json").is_file():
+        job = parse_job_manifest(own.read_bytes(), job_id)
+        bad += [f"{base}{r}" for r, s in job.files.items() if s not in dead and todo.get(base + r) != s]
+        image = job.image
+    out(f"{job_id}: {len(done)} files restored and verified, {len(bad)} bad or missing, "
+        f"{deleted} deleted on request")
+    if image and (m := re.search(r"@sha256:([0-9a-f]{64})$", image)):
+        folder = f"06_images/sha256-{m.group(1)}/"
+        if layers := {r: s for r, s in manifest.items() if r.startswith(folder)}:
+            before = len(bad)
+            bring(layers, folder, real / "image")
+            if len(bad) == before:
+                verify_image(real / "image" / "image.oci.tar", m.group(1))
+                out(f"Its image is verified. To load it: docker load -i {real / 'image' / 'image.oci.tar'}")
+        else:
+            out(f"Its image isn't on this volume: {image}. Images are on the open volume")
+    for r in bad:
+        out(f"  BAD: {r}")
+    return not bad and not deleted
+
+
+# ---------------------------------------------------------------- our read log against Google's
+
+
+def compare_reads(ours: list[dict], theirs: list[dict], account: str, since: dt.datetime, until: dt.datetime,
+                  slack: dt.timedelta = dt.timedelta(minutes=5)) -> tuple[list[str], list[str]]:
+    """(reads only we logged, reads only Google logged), for one account, from Cloud Storage's data-access log
+    (`gcloud logging read --format=json`). Either is an incident (plan 2d)."""
+    def when(s):
+        return dt.datetime.fromisoformat(s)
+
+    runs: dict[tuple, dict] = {}
+    for e in ours:
+        if e["account"] == account:
+            runs.setdefault((e["uri"], e["start"]), {}).update(e)
+    windows: dict[str, list] = {}
+    for (uri, start), e in runs.items():
+        # A read that never logged its end was cut off, within a token's hour. One that was cut off or failed may never
+        # have reached Google, so it explains an entry there but isn't missed.
+        a = when(start)
+        b = when(e["end"]) if "end" in e else a + dt.timedelta(hours=1)
+        windows.setdefault(uri, []).append([a - slack, b + slack, a, not e.get("ok")])
+    unknown = []
+    for e in sorted(theirs, key=lambda e: when(e["timestamp"])):
+        p = e.get("protoPayload", {})
+        if p.get("methodName") != "storage.objects.get" or \
+                p.get("authenticationInfo", {}).get("principalEmail") != account or \
+                p.get("status", {}).get("code"):                                        # refused or not found: no read
+            continue
+        t = when(e["timestamp"])
+        m = re.fullmatch(r"projects/_/buckets/([^/]+)/objects/(.+)", p.get("resourceName", ""), re.S)
+        uri = f"gs://{m.group(1)}/{m.group(2)}" if m else "?"
+        hits = [w for w in windows.get(uri, []) if w[0] <= t <= w[1]]
+        # One entry vouches for one read: the one whose window ends first, which leaves the most for later entries.
+        for w in sorted((w for w in hits if not w[3]), key=lambda w: w[1])[:1]:
+            w[3] = True
+        if not hits and since <= t < until:
+            unknown.append(f"{uri} at {e['timestamp']}")
+    unseen = [f"{uri} at {w[2].isoformat()}" for uri, ws in windows.items() for w in ws
+              if since <= w[2] < until and not w[3]]
+    return sorted(unseen), sorted(unknown)
+
+
+# ---------------------------------------------------------------- command line
+
+
+def scan(vol: Volume) -> list[str]:
+    return [f"{p.relative_to(vol.root).as_posix()}: {kind}" for p in sorted(vol.root.rglob("*"))
+            if p.is_file() and (kind := find_secret(p))]
+
+
+def _day(s: str) -> dt.datetime:
+    return dt.datetime.combine(dt.date.fromisoformat(s), dt.time(), dt.timezone.utc)
+
+
+def parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--config", type=Path, help="the private config, outside Git")
+    ap.add_argument("--registry", type=Path, default=Path(__file__).resolve().parent.parent / "data_registry",
+                    help="data_registry/ of an up-to-date clone: rights records and deletion requests")
+    ap.add_argument("--no-second-copy", action="store_true", help="after the credit's end; everything is then ONE_COPY")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("status", "export", "cleanup"):
+        s = sub.add_parser(name)
+        s.add_argument("--tier", choices=(OPEN, RESTRICTED), default=OPEN)
+        if name != "status":
+            s.add_argument("--job", required=name == "cleanup")
+        if name == "cleanup":
+            s.add_argument("--retention-days", type=int, required=True)
+    sub.add_parser("weekly")
+    sub.add_parser("sealed")
+    sub.add_parser("repo").add_argument("--clone", type=Path, required=True)
+    s = sub.add_parser("image")
+    s.add_argument("--ref", required=True)
+    s.add_argument("--lock", type=Path, required=True)
+    sub.add_parser("partner").add_argument("--record", required=True)
+    s = sub.add_parser("check")
+    s.add_argument("--group", help="one volume (default: every volume that is attached)")
+    s.add_argument("--sample", type=int, default=0, help="also restore this many files per volume (quarterly)")
+    s = sub.add_parser("reads")
+    s.add_argument("--tier", choices=(OPEN, RESTRICTED), default=OPEN)
+    s.add_argument("--gcs-log", type=Path, required=True)
+    s.add_argument("--since", type=_day, required=True)
+    s.add_argument("--until", type=_day, required=True)
+    sub.add_parser("scan").add_argument("--group", default=OPEN)
+    s = sub.add_parser("restore")
+    s.add_argument("--root", type=Path, required=True)
+    s.add_argument("--job", required=True)
+    s.add_argument("--dest", type=Path, required=True)
+    return ap
+
+
+def unlock_groups(copy: RcloneCopy, groups, prompt=getpass.getpass) -> None:
+    """Each restricted group has its own passphrase (A-084), so that destroying one destroys only one."""
+    given = {g: prompt(f"Passphrase for {g} (from your password manager): ") for g in groups}
+    if len(set(given.values())) != len(given):
+        raise Refused("two groups were given the same passphrase")
+    for g, p in given.items():
+        copy.unlock(g, p)
+
+
+def run(args, out=print) -> int:
+    if args.cmd == "restore":
+        return 0 if restore(args.root, args.job, args.dest, load_tombstones(args.registry), out) else 1
+    if not args.config:
+        raise Refused("--config is needed")
+    if any((p / ".git").exists() for p in args.config.resolve().parents):
+        raise Refused("the config is inside a Git working tree; it names partner groups, so keep it outside (A-082)")
+    cfg = load_config(args.config.read_text(encoding="utf-8"))
+    if args.cmd == "scan":
+        found = scan(cfg.volumes[args.group])
+        for x in found:
+            out(x)
+        out(f"{len(found)} files look like they hold a secret")
+        return 1 if found else 0
+    if args.cmd == "reads":
+        a = Archive(cfg, args.registry, {}, out=out)
+        unseen, unknown = compare_reads(read_lines(a._log_path(args.tier)), json.loads(args.gcs_log.read_text("utf-8")),
+                                        cfg.accounts[args.tier], args.since, args.until)
+        for title, xs in (("only in our log", unseen), ("only in Google's log", unknown)):
+            out(f"{len(xs)} reads {title}")
+            for x in xs:
+                out(f"  {x}")
+        return 1 if unseen or unknown else 0
+
+    tokens = {t: Token(a) for t, a in cfg.accounts.items()}
+    copy = None if args.no_second_copy else RcloneCopy(tokens)
+    archive = Archive(cfg, args.registry, {t: GcsStore(k) for t, k in tokens.items()}, copy, out=out)
+    attached = [g for g, v in cfg.volumes.items() if v.root.is_dir()]
+    if args.cmd == "check" and args.group:
+        attached = [g for g in attached if g == args.group]
+    restricted = args.cmd in ("sealed", "check") or \
+        args.cmd in ("export", "cleanup") and args.tier == RESTRICTED
+    if copy and restricted:
+        unlock_groups(copy, [g for g in attached if g != OPEN])
+
+    if args.cmd == "status":
+        archive.status(args.tier)
+        return 0
+    if args.cmd == "export":
+        return 1 if archive.export_all(args.tier, args.job) else 0
+    if args.cmd == "weekly":
+        for w in cfg.weekly:
+            out(f"{w['dest']}: {archive.export_folder(OPEN, w['bucket'], w['prefix'], OPEN, w['dest'])}")
+        return 0
+    if args.cmd == "sealed":
+        out(f"07_sealed: {archive.export_folder(RESTRICTED, SEALED_BUCKET, '', cfg.private_group, '07_sealed')}")
+        return 0
+    if args.cmd == "repo":
+        out(f"05_repo: {archive.export_repo(args.clone)}")
+        return 0
+    if args.cmd == "image":
+        out(archive.export_image(args.ref, args.lock, lambda ref, p: pull_image(tokens[OPEN], ref, p)))
+        return 0
+    if args.cmd == "partner":
+        bad = archive.confirm_partner(args.record)
+        out(f"{len(bad)} cloud objects don't match an archived original")
+        for x in bad:
+            out(f"  {x}")
+        return 1 if bad else 0
+    if args.cmd == "cleanup":
+        may, why = archive.cleanup(args.tier, args.job, args.retention_days)
+        for u in may:
+            out(f"may be deleted: {u}")
+        for u, w in why.items():
+            out(f"KEEP {u}: {w}")
+        return 1 if why else 0
+    if not attached:
+        raise DriveGone("no volume is attached")
+    healthy = True
+    for g in attached:                                              # check
+        seed = random.SystemRandom().randrange(2**32)
+        rep = archive.check(cfg.volumes[g], args.sample, seed)
+        healthy &= rep.healthy()
+        out(f"{g}: {'healthy' if rep.healthy() else 'NEEDS ATTENTION'} (sample seed {seed})")
+        for k, v in vars(rep).items():
+            if v:
+                out(f"  {k}: {v if isinstance(v, int) else len(v)}")
+                for x in v if isinstance(v, list) else []:
+                    out(f"    {x}")
+    return 0 if healthy else 1
+
+
+def main(argv=None) -> int:
+    try:
+        return run(parser().parse_args(argv))
+    except Refused as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
+    except OSError as e:                                            # such as the drive being unplugged
+        print(f"STOPPED: {e}. Nothing unfinished is in place; run the same command again", file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
