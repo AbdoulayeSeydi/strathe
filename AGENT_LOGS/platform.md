@@ -531,7 +531,7 @@ entry and BuildKit, and still compares every other one with the Dockerfile.
 **Tests:** `tests/cloudbuild` and `tests/packaging`: 119 passed, 0 failed, 0 skipped (PC, Windows).
 **Rule 7:** 26 broken copies of `merge.sh` and `toolchain.lock`, all caught. They include: `test` not required, `strathe-t1` not required, `test`
 from any app, a refusal that is ignored, the step image missing from the lock or another version, and an extra image nobody uses.
-The 45 broken copies of `cloudbuild.yaml` and `t1.py` weren't repeated: neither file changed, nor the tests that cover them.
+The 49 broken copies of `cloudbuild.yaml` and `t1.py` weren't repeated: neither file changed, nor the tests that cover them.
 
 **Finding 2, what the download would be:** git 2.47.3-0+deb13u1 and the 30 packages it needs that the image lacks, without recommended ones:
 31 packages, 23.6 MB, by the sizes on packages.debian.org today; plus the snapshot's package lists. The snapshot's versions may differ slightly.
