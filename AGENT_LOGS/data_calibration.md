@@ -734,3 +734,7 @@ In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/pa
 
 ## 2026-12-26 · Independent run of T0-25 at `a305787`, for the orchestrator: passed (branch `agent/data-log`)
 In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest infra -q`: 362 passed, 0 failed, 0 skipped, as expected. Fakes only; nothing ran against Google Cloud. The branch's head was still `a305787` after the run.
+
+## 2026-12-26 · Independent run of T0-27 at `97c9016`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/archive_pull -q`: 198 passed, 0 failed, 0 skipped. `python tests/archive_pull/mutations.py`: 135 of 135 breaks noticed, exit 0. Both as expected. Synthetic data only.
+The branch's head was still `97c9016` after the run.
