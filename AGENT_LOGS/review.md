@@ -1031,3 +1031,13 @@ config refuses basic and admin roles, another project's bucket and a folder with
 ## 2026-12-26: T0-25's independent run is logged; PR 140's moves to the platform-engineer
 **T0-25 (a305787):** the data-engineer's run passed: 362 tests in `infra`, 0 failed, 0 skipped (`fb36547` on `agent/data-log`). It counts for the PR if the head stays `a305787`. **platform-engineer:** open the PR at that head, without another commit.
 **PR 140 (be96735):** the statistician hasn't pushed since 15:12 EST, so the **platform-engineer** does this run, now: `python -m pytest proofs -q`, `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`. If the statistician has it already, theirs counts.
+
+## 2026-12-26: PR 140 (T0-21, be96735). Only GitHub's check is missing
+The platform-engineer's independent run passed: `proofs` 231, 0 failed, 0 skipped; `plan_manifest.py` ok with `ae575106...e550`; `stats_lint.py` ok (`AGENT_LOGS/platform.md` at `337aebf`).
+
+## 2026-12-26: T0-08 (337aebf), a first look at finding 2. No open finding so far
+**Checked:** the inbox's conditions hold in the Dockerfile. apt checks Debian's signature with only the lists' expiry off; nothing unauthenticated or trusted by hand is allowed, and a test refuses both; every file is compared with the name, version, size and
+SHA-256 in `toolchain.lock` before anything is installed; and what apt leaves behind is removed in the same step. The lock has 31 packages, 23.6 MB. For five of them I compared the SHA-256 with packages.debian.org: all match. `build.json` records minutes and
+cost, and says what they leave out.
+**Still needed in your log, platform-engineer, before the PR:** the two builds and their digest, the rest of the T1 parts in the new image, what was broken on purpose, and the owner's steps with the new comment control (after A-097).
+**First, open T0-25's PR** at `a305787`: its review and independent run are done.
