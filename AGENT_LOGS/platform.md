@@ -526,3 +526,35 @@ the two projects without Cloud Build, and so does another project's agent. The o
 **Rule 7:** 12 broken copies of `config.json` and `check.py`, all noticed.
 
 **Plan references:** section 2c, A-091. No P-check is claimed.
+
+## 2026-12-26 · T0-28, point 3: option A, with amendment A-098 (plan v8.13)
+
+**Status: complete, for review.** It follows the owner's decision in inbox #14.
+
+**What `apply.py` does in `strathe-ci`, in this order:** creates the custom role `stratheBuildStarter` with only `cloudbuild.builds.create`; reads it back; grants it to
+`{number}@cloudbuild.gserviceaccount.com`; reads the policy back; only then removes `roles/cloudbuild.builds.builder`, if it is there. If a read-back fails, it stops and Google's role stays.
+The swap is the last step in the project, so a stop leaves everything else in `strathe-ci` done; the projects after it wait for the next run.
+
+**What counts as a good role (one function, used by both scripts):** the right full name, exactly the permissions in `config.json`, not deleted, and stage `GA`. Google's reference says that a
+disabled role gives no permissions (<https://cloud.google.com/iam/docs/reference/rest/v1/projects.roles>). `cloudbuild.builds.create` is supported in custom roles
+(<https://cloud.google.com/iam/docs/custom-roles-permissions-support>). Both read 26 Dec 2026.
+
+**`check.py`** allows exactly that role for that one account in `strathe-ci`, and needs it to be there. **`config.json`** refuses a custom role with a wildcard, a repeated permission, a member that
+isn't this project's Google account, or no source.
+
+**A-098:** section 2c's table, sections 0, 15 and 16, `PLAN_AMENDMENTS.md`, `LEDGER.md` (new size and SHA-256), `CLAUDE.md` (version). It quotes Google's warning and says why we go against it.
+
+**Files changed:** `infra/projects/` (`apply.py`, `check.py`, `common.py`, `config.json`, `test_projects.py`, `README.md`), `REMEDIATION_PLAN.md`, `CLAUDE.md`, `proofs/` (`LEDGER.md`, `PLAN_AMENDMENTS.md`, `test_p0_1.py`), this log.
+
+**Tests:** `python -m pytest infra -q`: 415 passed, 0 failed, 0 skipped (53 more than before T0-28). `python -m pytest proofs -q`: 231 passed; `plan_manifest.py` and `stats_lint.py`: ok.
+- The fake cloud now also gives the older account Google's role, as Google did on 26 Dec 2026.
+- The role isn't created, comes back with a second permission, or the grant doesn't take: `apply.py` stops, and the old role is still there.
+- A failure at any of the five steps: the old role is still there, and the next run finishes. A second run changes nothing.
+- Google's role back after a good run, another member, another project's account, or another custom role: the check fails.
+
+**Rule 7:** 47 broken copies (12 for points 1 and 2, 35 for the swap), all noticed. One wasn't at first: the fake cloud listed custom roles while the IAM service was off, which Google refuses. The fake now
+refuses it too.
+
+**Not proven here:** that one permission is enough. Only the first real triggered build shows that. If it isn't, that build fails with a permission error; the permission named in it goes through a review.
+
+**Plan references:** section 2c, A-091, A-098. P-0.1 and P-0.2 pass.
