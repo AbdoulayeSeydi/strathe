@@ -1,5 +1,7 @@
 """Two `strathe fleet` experiments generated in the same second keep their own file and output folder (T0-20). Before, both names ended in
 the same time stamp, so the second one overwrote the first one's settings and its results."""
+import ast
+import builtins
 import os
 import subprocess
 import sys
@@ -82,3 +84,26 @@ def test_separate_processes_started_together_dont_share(tmp_path):
     exps = [_load(p) for p in paths]
     assert len(set(paths)) == len({e["output_dir"] for e in exps}) == 40
     assert sorted(e["seed_marker"] for e in exps) == sorted(k * 100 + i for k in range(4) for i in range(10))
+
+
+def test_every_name_in_arenas_type_hints_is_defined():
+    """arena.py's hint for `current` named CurrentConfig without importing it (ruff's F821)."""
+    with open(os.path.join(CAL, "arena.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    known = set(dir(builtins))
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            known |= {(a.asname or a.name).split(".")[0] for a in n.names}
+        elif isinstance(n, (ast.ClassDef, ast.FunctionDef)):
+            known.add(n.name)
+    hints = [h for n in ast.walk(tree) for h in (getattr(n, "annotation", None), getattr(n, "returns", None)) if h is not None]
+    names = set()
+    for hint in hints:
+        for n in ast.walk(hint):
+            if isinstance(n, ast.Name):
+                names.add(n.id)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str):          # a hint in quotes
+                names |= {m.id for m in ast.walk(ast.parse(n.value, mode="eval")) if isinstance(m, ast.Name)}
+    assert "CurrentConfig" in names and names <= known, names - known
+    import current
+    assert isinstance(current.CurrentConfig, type)
