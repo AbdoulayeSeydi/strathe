@@ -1,6 +1,6 @@
 # Strathe: instructions for Claude Code agents
 
-Strathe is a marine/AUV simulation and calibration toolkit. `REMEDIATION_PLAN.md` (v8.8) is the
+Strathe is a marine/AUV simulation and calibration toolkit. `REMEDIATION_PLAN.md` (v8.9) is the
 specification for fixing it and proving that it works. It is frozen: it changes only by numbered
 amendments (§16). Read its §0 to §2 before any task, and the section your task names.
 

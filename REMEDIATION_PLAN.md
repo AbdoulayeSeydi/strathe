@@ -1,7 +1,7 @@
-# Strathe remediation plan (v8.8): implementation specification
+# Strathe remediation plan (v8.9): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0).
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): no partner name and no partner vehicle's name appears in any tracked file or file name, this plan included** (P-1.9).
 
 v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
@@ -70,7 +70,7 @@ A closed-form solution is code-independent but shares the model equations. It ch
 |---|---|---|
 | F-01 basename dedup | **Confirmed**: `data_split.py:64` and `:251` | |
 | F-02 silent 10 Hz default | **Confirmed**: `data_split.py:133`; `run_calibration.py:1114` | |
-| F-03 restart selection | **Confirmed; the contract is the bug.** `_best_restart` (`optimizer.py:570`) deliberately picks the lowest cost (#79, from ALPHA RISE); `calibrate()` (`:782`) promises "best CONVERGED"; stability uses a different population | |
+| F-03 restart selection | **Confirmed; the contract is the bug.** `_best_restart` (`optimizer.py:570`) deliberately picks the lowest cost (#79, from partner_b's data; A-093); `calibrate()` (`:782`) promises "best CONVERGED"; stability uses a different population | |
 | F-04 fleet truth non-converged, 14/22 at bounds | **Confirmed** | |
 | F-05 stale physics docstring | **Confirmed**: `dynamics_model.py:25–27`; 50 vs 22 parameters | It also calls a rotation a "mirror image" |
 | F-06 RL uses the simple link | **Confirmed**: the `comm_channel` import at `fleet_env.py:58` | Closed only by P-6.15 (6B) |
@@ -928,7 +928,7 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-092; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1, and the exact rank of A-092) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-093; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1, and the exact rank of A-092) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
@@ -1029,7 +1029,7 @@ Single-recording time-block splits stay `EXPLORATORY`.
 | P-1.6 | Same manifest → same split hash | Tested property |
 | P-1.7a/b | Training preflight; validation sufficiency per axis, horizon and region | Tested property |
 | P-1.8 | Membership integrity: membership depends only on the manifest's declared rules | Tested property |
-| P-1.9 | **Registry (A-077):** every raw data file, **external or already held, on the drives, the Mac or the PC,** belongs to exactly one source record, and every converted copy names its raw file (A-082); every record has a status, a licence decision **with its scope (A-081)** and a hash; a job naming a source without a passed G2 is refused, except an internal job on a dataset already held as `UNRESOLVED` (A-079); no partner name, session list or file name appears in any tracked record | Tested property |
+| P-1.9 | **Registry (A-077):** every raw data file, **external or already held, on the drives, the Mac or the PC,** belongs to exactly one source record, and every converted copy names its raw file (A-082); every record has a status, a licence decision **with its scope (A-081)** and a hash; a job naming a source without a passed G2 is refused, except an internal job on a dataset already held as `UNRESOLVED` (A-079); no partner name, session list or file name appears in any tracked record; **and no partner name or partner vehicle's name appears in any tracked file or file name, this plan included (A-093):** a scan with the owner's private list of names, kept out of Git, finds none | Tested property |
 | P-1.10 | **Blind inspection (A-077):** on files with planted marker values, `inspect_blind.py` reports the right channels, counts, rates and gaps, and no planted value, extreme, mean or plot appears in its output, logs or error messages | Tested property |
 | P-1.11 | **Sealed before seen (A-077):** changing any signal value changes no session's role; the sealing record is older than the first conversion of that source; reading a sealed session without the unseal procedure fails | Tested property |
 | P-1.12 | **Vehicles counted once (A-080):** on a synthetic registry with one vehicle in several sources, two configurations of one vehicle, an unresolved possible duplicate, a development vehicle and two vehicles of one design, the preregistration tool returns the correct V and D, and for the possible duplicate reports the lower of the two bounds; adding another source for a listed vehicle changes neither; a vehicle with one failing configuration isn't a success | Tested property |
@@ -2231,6 +2231,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-090: now; the kill switch is already built.
   - A-091: now, with Phase 0 step 6.
   - A-092: now, with P-0.2 (T0-05).
+  - A-093: now, with T0-18.
 
 **What may start when (A-070):**
 
@@ -2334,6 +2335,11 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ---
 
 ## 15. Changes by version
+
+### v8.8 → v8.9 (your decision of 26 Dec 2026): amendment A-093
+| Amendment | Prompted by | Change | Where |
+|---|---|---|---|
+| A-093 | The orchestrator's scan for T0-18: this plan's own F-03 row named partner_b's vehicle, and P-1.9 kept partner names out of registry records only, while 49 tracked files named that vehicle. The repository was made public on 26 Dec 2026 | P-1.9 now covers every tracked file and file name, this plan included: no partner name and no partner vehicle's name, checked by a scan with the owner's private list, which stays out of Git (A-082). The F-03 row cites partner_b. Names already in Git's history stay there: removing them needs a history rewrite and a GitHub Support purge, which this amendment doesn't decide. Which numbers count as partner-derived is the owner's answer to T0-18, not part of A-093 | §1 (F-03), P-1.9, §11, T0-18 |
 
 ### v8.7 → v8.8 (your decisions of 26 Dec 2026): amendments A-091 and A-092
 | Amendment | Prompted by | Change | Where |
@@ -2634,7 +2640,7 @@ An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was wi
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-092 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-093 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2642,7 +2648,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, and v8.8 adds A-091 and A-092), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7 and v8.8. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, v8.8 adds A-091 and A-092, and v8.9 adds A-093), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7, v8.8 and v8.9. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
