@@ -9,9 +9,15 @@ Two budgets on the whole billing account publish to one Pub/Sub topic:
 Stopping = unlinking the billing account from EVERY project on it. That stops all paid
 services at once. A message with {"selfTest": true} changes nothing: it only reports which
 projects are linked and whether this function is allowed to unlink each one.
+
+Fail closed (owner, 26 Dec 2026): a stop value that isn't a finite number in its range stops the
+function from starting, so a bad deploy is refused and the last good revision keeps serving. A
+message from one of the two budgets whose cost can't be read as a finite, non-negative number
+stops billing, because the cost can't be shown to be below the limit.
 """
 import base64
 import json
+import math
 import os
 
 import functions_framework
@@ -20,8 +26,24 @@ from googleapiclient import discovery
 ACCOUNT = os.environ["BILLING_ACCOUNT"]                 # billingAccounts/XXXXXX-XXXXXX-XXXXXX
 GROSS_NAME = os.environ.get("GROSS_BUDGET_NAME", "strathe hard cap 300 USD")
 NET_NAME = os.environ.get("NET_BUDGET_NAME", "strathe net charge stop")
-GROSS_STOP = float(os.environ.get("GROSS_STOP_USD", "250"))
-NET_STOP = float(os.environ.get("NET_STOP_USD", "0.01"))
+GROSS_MAX_USD = 300.0                                   # the Free Trial credit (A-090)
+NET_MAX_USD = 1.0                                       # the net budget's own amount
+
+
+def _stop_value(name, default, upper):
+    """A stop value from the environment: a finite number with 0 < value <= upper, or a refusal."""
+    raw = os.environ.get(name, default)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise RuntimeError(f"{name}={raw!r} is not a number") from None
+    if not (math.isfinite(value) and 0.0 < value <= upper):
+        raise RuntimeError(f"{name}={raw!r} must be finite and in (0, {upper}]")
+    return value
+
+
+GROSS_STOP = _stop_value("GROSS_STOP_USD", "250", GROSS_MAX_USD)
+NET_STOP = _stop_value("NET_STOP_USD", "0.01", NET_MAX_USD)
 NEEDED = "resourcemanager.projects.deleteBillingAssignment"
 
 
@@ -43,13 +65,28 @@ def _can_unlink(crm, project):
     return NEEDED in got.get("permissions", [])
 
 
+def _cost(msg):
+    """costAmount as a finite, non-negative float, or None when it can't be read as one."""
+    raw = msg.get("costAmount")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        return None
+    try:
+        cost = float(raw)
+    except ValueError:
+        return None
+    return cost if math.isfinite(cost) and cost >= 0.0 else None
+
+
 def _should_stop(msg):
-    name, cost = msg.get("budgetDisplayName"), float(msg.get("costAmount", 0.0))
+    name = msg.get("budgetDisplayName")
     if name == GROSS_NAME:
-        return cost >= GROSS_STOP
-    if name == NET_NAME:
-        return cost >= NET_STOP
-    return False                                          # an unknown budget never stops anything
+        limit = GROSS_STOP
+    elif name == NET_NAME:
+        limit = NET_STOP
+    else:
+        return False                                      # an unknown budget never stops anything
+    cost = _cost(msg)
+    return True if cost is None else cost >= limit         # unreadable cost: fail closed
 
 
 @functions_framework.cloud_event
