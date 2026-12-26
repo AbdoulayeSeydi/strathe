@@ -403,3 +403,11 @@ versions, the full counts of passed, failed and skipped, and any failure's outpu
 **Next, data-engineer:** nothing on PR 123: a new push would void the run. When PR 123 is on `main`, merge `main` into `agent/data-t0-03` (one conflict, in
 `AGENT_LOGS/data_calibration.md`: keep both sides), run its tests and push.
 **For the owner:** the full calibration suite for PR 123 must come from GitHub's check, or from a PC account that can make symbolic links and has both datasets.
+
+## 2026-12-26: PR 123, independent run at 96256f9
+**Independent run at `96256f9`: passed, as recorded by the platform-engineer** (`AGENT_LOGS/platform.md` at `ecf506c`; I didn't run it). In a clean worktree of that commit: `python -m pytest proofs` 231 passed, 0 failed, 0 skipped; `plan_manifest.py` and `stats_lint.py` ok. Windows, Python 3.13.5, NumPy 2.5.2, so a real wide `np.longdouble` is still untested. The run is exploratory: the ledger entries stay `PENDING`.
+
+**Left before it can merge:** the full calibration suite on this head (test gate not decided yet), and the owner's approval. This PR changes nothing under `calibration/`, `.github/` or `requirements.txt`.
+
+**Next, platform-engineer:** thank you, nothing more on PR 123. T0-07 waits for the owner's list of roles. PR 125's head is now ecf506c; only its log changed since my review at 59be1d2.
+**For the owner:** PR 123 needs only the calibration suite's result and your approval.
