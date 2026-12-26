@@ -48,7 +48,7 @@ A closed-form solution is code-independent but shares the model equations. It ch
   - **Empty input** raises `ValueError`.
   - **q** must be a real number with 0 ≤ q ≤ 1, else `ValueError`. q = 0 returns the minimum (k = max(1, ⌈0⌉) = 1); q = 1 returns the maximum.
   - **The rank is exact (A-092).** k = ⌈q·n⌉ is computed in rational arithmetic, never in floating point, so it is right for every n. An int or a `fractions.Fraction` q is used as given. A float q stands for a level with at most three decimals: it is taken as the nearest multiple of 0.001 when it lies within 10⁻¹² of one, and refused with `ValueError` otherwise (pass a `Fraction` for any other level). This holds at the ends too: a float within 10⁻¹² of 0 or 1 is taken as 0 or 1. *Why this is safe:* levels on that grid are 0.001 apart, so the snap can't pick the wrong one; a three-decimal literal, or `1 - x` for one, lies within 10⁻¹⁶ of its level (largest seen: 8.2·10⁻¹⁷); and all 614,614 cases of every level from 0.000 to 1.000, written both ways, at n = 1 to 300 and up to 10⁷, give the hand rank. Plain floating point got 1,263 of a similar set wrong, such as `1 - 0.95` with n = 20.
-  - **Ints of any size** are accepted as values, and compared exactly.
+  - **Ints of any size** are accepted as values. Values are sorted by their exact rational value, so ints, Python floats and NumPy floats compare exactly even when mixed (sorting a mixed list directly would let NumPy round a large int to a float).
   - **Non-finite values** (NaN, +∞, −∞) raise `ValueError`. Missing data is handled *before* this call by the rules that own it (A-044); it is never silently dropped here.
   - **Non-numeric values,** including booleans and strings, raise `TypeError`. Python ints and floats and NumPy integer and float scalars are accepted.
   - **Ties** follow the order statistic: `nearest_rank([1, 1, 3, 4], 0.50) == 1`.
@@ -2747,6 +2747,14 @@ from fractions import Fraction
 _LEVEL_GRID = 1000                    # a float q stands for a level with at most three decimals (A-092)
 _LEVEL_SNAP = Fraction(1, 10**12)     # ...and must lie within 1e-12 of it
 
+def _exact_value(x):
+    """x as an exact Fraction, so ints of any size and floats compare exactly (A-092)."""
+    if isinstance(x, numbers.Integral):
+        return Fraction(int(x))
+    if isinstance(x, numbers.Rational):
+        return Fraction(int(x.numerator), int(x.denominator))
+    return Fraction(float(x))                       # exact: every finite float is a ratio of integers
+
 def _exact_level(q):
     """q as an exact Fraction in [0, 1] (A-092)."""
     if isinstance(q, bool) or not isinstance(q, numbers.Real):
@@ -2781,7 +2789,7 @@ def nearest_rank(values, q):
             raise TypeError(f"non-numeric value: {x!r}")
         if not isinstance(x, numbers.Rational) and not math.isfinite(x):
             raise ValueError(f"non-finite value: {x!r}")
-    v.sort()
+    v.sort(key=_exact_value)                        # never lets NumPy round an int to a float
     k = max(1, math.ceil(level * len(v)))
     return v[k - 1]
 
@@ -2795,6 +2803,12 @@ assert nearest_rank(np.array([2.0, 7.0, 4.0]), 0.5) == 4.0   # NumPy scalars acc
 assert nearest_rank(range(1, 21), 1 - 0.95) == 1   # q*n = 1 exactly; plain float arithmetic gives 2 (A-092)
 assert nearest_rank(range(1, 101), 0.07) == 7      # 0.07*100 is 7.000000000000001 in floating point
 assert nearest_rank(range(1, 21), Fraction(1, 20)) == 1 and nearest_rank([10**400, 1], 1) == 10**400
+for mixed in ([np.float64(1), 10**400], [10**400, np.float64(1)]):
+    assert nearest_rank(mixed, 1) == 10**400        # NumPy floats mixed with huge ints: no OverflowError
+for mixed in ([np.float64(2**53), 2**53 + 1], [2**53 + 1, np.float64(2**53)]):
+    # compare exact values: == between a NumPy float and an int rounds the int, and can't see the error
+    assert _exact_value(nearest_rank(mixed, 1)) == 2**53 + 1    # exact order whatever the input order
+    assert _exact_value(nearest_rank(mixed, 0)) == 2**53
 for bad_values, bad_q, err in (([], 0.5, ValueError), ([1, 2], 1.5, ValueError),
                                ([1, 2], -0.1, ValueError), ([1, float("nan")], 0.5, ValueError),
                                ([1, float("inf")], 0.5, ValueError), ([1, True], 0.5, TypeError),
