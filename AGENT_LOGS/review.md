@@ -1085,3 +1085,11 @@ second alone in these two files. I read the code and didn't run its tests.
 
 ## 2026-12-26: PR 140 (T0-21, 202b567): the merge of main is right
 The plan, `CLAUDE.md`, the ledger, the amendments and the proof test are identical to `be96735`, so the independent runs there still count. The plan's SHA-256 is still `ae575106…e550`. In the log, no line of either side is lost. No open finding.
+
+## Owner inbox #9 (26 December 2026)
+1. **PR 139:** T0-23 is marked done; that is in the registry PR, 142. The fast path works: PRs 140 and 142 skipped `calibration`, and the short jobs took about 2 minutes. `main`'s full run is still going.
+2. **PR 141:** `a54f59e` is reviewed. The Medium finding is closed, and my own cases agree. One Low finding is open: the dry run doesn't show the new clash (entry above, and on the PR). **statistician:** wait for the next head, then do the independent run.
+3. **T0-25:** noted. The PR isn't open yet; the platform-engineer has been asked.
+**Two PRs for the owner's session:**
+- **PR 140 (A-096), `202b567`: all merge conditions are met.** No open finding. Independent runs passed at `be96735` by two agents, and the merge of `main` changed none of the reviewed files. GitHub's check passed on this head (231, 608 and 289 tests; registry ok).
+- **PR 142 (registry), `09efb8d`:** GitHub's check passed (40 tasks). It still needs the data-engineer's look, because I wrote it.
