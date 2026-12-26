@@ -50,7 +50,8 @@ def test_bad_or_missing_settings_refuse_to_start():
                 {"GROSS_STOP_USD": "0"}, {"GROSS_STOP_USD": "-5"}, {"GROSS_STOP_USD": "250.01"},
                 {"GROSS_STOP_USD": "300"}, {"GROSS_STOP_USD": "abc"}, {"GROSS_STOP_USD": ""},
                 {"NET_STOP_USD": "nan"}, {"NET_STOP_USD": "0"}, {"NET_STOP_USD": "0.02"}, {"NET_STOP_USD": "1"},
-                {"GROSS_BUDGET_ID": None}, {"NET_BUDGET_ID": ""}, {"BILLING_ACCOUNT": None}):
+                {"GROSS_BUDGET_ID": None}, {"NET_BUDGET_ID": ""}, {"BILLING_ACCOUNT": None},
+                {"HOST_PROJECT": None}, {"HOST_PROJECT": "  "}):
         try:
             _load(**env)
         except RuntimeError:
@@ -197,6 +198,17 @@ def test_failed_unlink_tries_the_rest_then_raises():
     b.linked = ["host", "a"]
     _run(m, _event(NID, _msg(NET, 0.5)), b)
     assert b.unlinked == ["b", "a", "host"]
+
+
+def test_host_missing_from_linked_projects_is_logged(capsys=None):
+    import io, contextlib
+    m = _load(HOST_PROJECT="misspelled-host")
+    b = _Billing(["strathe-remediation-plan", "a"])
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        _run(m, _event(GID, _msg(GROSS, 260)), b)
+    assert "HOST_PROJECT is not among the linked projects" in out.getvalue()
+    assert sorted(b.unlinked) == ["a", "strathe-remediation-plan"]       # still stops everything
 
 
 def test_garbled_message_from_our_budget_unlinks_everything():

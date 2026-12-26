@@ -60,7 +60,7 @@ GROSS_NAME = os.environ.get("GROSS_BUDGET_NAME", "strathe hard cap 300 USD")
 NET_NAME = os.environ.get("NET_BUDGET_NAME", "strathe net charge stop")
 GROSS_STOP = _stop_value("GROSS_STOP_USD", "250", GROSS_PLAN_USD)
 NET_STOP = _stop_value("NET_STOP_USD", "0.01", NET_PLAN_USD)
-HOST_PROJECT = os.environ.get("HOST_PROJECT", "")
+HOST_PROJECT = _required("HOST_PROJECT")                # this function's own project
 NEEDED = "resourcemanager.projects.deleteBillingAssignment"
 
 
@@ -151,6 +151,9 @@ def stop_billing(event):
     if not stop:
         return
     projects = _linked_projects(billing)
+    if HOST_PROJECT not in projects:
+        print(json.dumps({"severity": "ERROR", "message": "HOST_PROJECT is not among the linked projects",
+                          "host": HOST_PROJECT, "linked": projects}))
     others = [p for p in projects if p != HOST_PROJECT]
     failed = []
     for p in others + [p for p in projects if p == HOST_PROJECT]:   # this function's own project last
