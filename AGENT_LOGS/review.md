@@ -114,7 +114,7 @@ own log.
   reviewed it. PR 127 has one low finding, below. PRs 123, 124, 125 and 126 aren't ready.
 - **PR 127 (plan v8.8), low, wording:** section 2d says "jobs and agents can reach" a working bucket. Section 2c says agents can't read the
   restricted ones. Suggested: "jobs can write to it". Changing it changes the plan's hash. Accept it as it is, or fix it before merging.
-- **PR 126 (listings), two false statements in its README:** it says Python environments aren't listed, but 2,171 rows are files under a
+- **PR 126 (listings; since updated, see the last entry), two false statements in its README at b65c7c9:** it says Python environments aren't listed, but 2,171 rows are files under a
   `site-packages` or `bin` folder or a `pyvenv` file (`dds_peers`); and it says every dataset is raw, but 89 rows are in `strathe_csv` folders, which are
   converted copies. Also, KTH Marinarium and OOI REMUS, which plan 2e lists as held, are missing without a note.
 - **Proposed amendment: `nearest_rank()` and rounding (not adopted).** Before `math.ceil`, take q*n as a whole number when it is within
@@ -142,3 +142,14 @@ reports the live values as 250 and 0.01, and the live gross budget as starting o
 7. **Low: `stop_billing` itself has no test,** only `_should_stop`. Test that an over-limit message unlinks every project, one failure included. The claim that a refused deploy leaves the last good revision serving needs a source or a check at deploy time.
 
 **platform-engineer, T0-07:** keep the stricter check in `common.py` (at most $250 and $0.01, finite, above zero) whatever PR 128 allows.
+
+## 2026-12-26: T0-04L, PR 126 again (owner's session, head 4dce7f8). Not ready
+**Fixed and checked:** no environment files and no `strathe_csv` rows left; KTH's 17 raw files are in; OOI REMUS is explained. Totals and removed-row counts match the rows. Nothing was changed or added beyond the KTH files, no path is repeated, and no non-empty file shares a hash with a withheld partner row. I can't recompute the hashes: the files aren't readable from the agent account.
+
+1. **Medium: the README still says every derived or working folder is left out, but two are listed.**
+   - `gazebo_public_models/lab/` (60 rows) is a Strathe working folder: an `ingest_report.json`, fits, plots and reports (`runs/G1`, `runs/G2`), and 40 files in `data/`.
+   - `px4/ulog2csv/` (59 rows) is `ulog2csv` output, converted from the one `.ulg` beside it.
+   - Fix: remove both and add them to the "Held, but not listed" note.
+2. **Low: `pc/tryton/data/` (46 rows) isn't raw as published.** It appears to be a CRLF copy of the reference dataset, plus a test subset. Say so, or treat it as a converted copy.
+3. **Low: "Not listed: code checkouts", but `bluerov2_gz/` is one, and 57 rows are inside `.git` folders.** Remove the `.git` rows, or say that published repositories are listed whole.
+4. **Low: the name-scan paragraph is out of date.** "autumn", "mercurial", "heuristics" and "SECURITY" no longer match any row. Only `moos/alpha.alog` does.
