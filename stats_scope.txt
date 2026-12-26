@@ -1,0 +1,8 @@
+# Statistical code (plan section 0, A-087): the files proofs/stats_lint.py checks for banned quantile and median calls.
+# One path or glob per line; '!' exempts. Broad on purpose, so a new module is covered from its first commit.
+calibration/**/*.py
+proofs/**/*.py
+scripts/**/*.py
+strathe.py
+# nearest_rank's own test uses NumPy's functions as reference values: the rule's only exemption (A-040)
+!proofs/test_p0_2.py
