@@ -321,7 +321,26 @@ def test_a_wrong_or_shared_passphrase_is_refused(rc, tmp_path):
         copy.unlock("partner_a", "wrong")
     assert "partner_a" not in copy.crypt
     with pytest.raises(ap.Refused, match="same passphrase"):
-        ap.unlock_groups(copy, ["partner_a", "partner_b"], lambda p: "same")
+        ap.unlock_groups(copy, ["partner_b", "partner_c"], lambda p: "the same long passphrase")
+
+
+def test_the_first_passphrase_of_a_group_is_asked_twice(rc, tmp_path):
+    """Nothing is stored yet, so nothing can show that it is mistyped."""
+    copy, _ = rc
+    good = "a long enough passphrase"
+
+    def answers(*given):
+        left = list(given)
+        return lambda p: left.pop(0)
+    with pytest.raises(ap.Refused, match="differ"):
+        ap.unlock_groups(copy, ["partner_a"], answers(good, good + "x"))
+    with pytest.raises(ap.Refused, match="shorter than 20"):
+        ap.unlock_groups(copy, ["partner_a"], answers("x" * 19, "x" * 19))
+    assert copy.crypt == {}
+    ap.unlock_groups(copy, ["partner_a"], answers(good, good))
+    root, rels = src(tmp_path)
+    copy.put("partner_a", root, rels)
+    ap.unlock_groups(copy, ["partner_a"], answers(good))                        # now a wrong one would show: asked once
 
 
 def test_a_file_rclone_doesnt_report_isnt_called_the_same():
@@ -337,11 +356,11 @@ def test_a_failed_rclone_is_a_refusal():
 
 
 def test_the_whole_export_through_rclone(w, tmp_path):
-    w.allow("partner_a")
+    w.allow("partner_a_pool")
     w.copy = ap.RcloneCopy({"open": lambda: "a", "restricted": lambda: "b"}, FakeRclone(tmp_path / "gcs"))
     w.copy.unlock("partner_a", "right")
     a = w.new()
-    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a"])
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a_pool"])
     assert a.export_job("restricted", "job2") == "SAFE"
     w.damage("04_cloud/results/job2/r.csv", group="partner_a")
     rep = a.check(w.vol("partner_a"), sample=5)

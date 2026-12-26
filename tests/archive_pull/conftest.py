@@ -21,6 +21,8 @@ T0 = dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc)
 OPEN_SA, RESTRICTED_SA = "archive-open@fake.test", "archive-restricted@fake.test"
 UUIDS = {"open": "AAAA-1", "owner_private": "BBBB-2", "partner_a": "CCCC-3", "partner_b": "DDDD-4"}
 
+IMAGE = "host.test/p/r/n@sha256:" + "0" * 64
+
 
 def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
@@ -38,8 +40,10 @@ class Cloud:
 
     def add_job(self, tier, job_id, files, records=(), image=None, unlisted=None, created="2026-12-20T00:00:00Z"):
         bucket = ap.RESULTS[tier]
-        man = {"job_id": job_id, "files": [{"path": r, "sha256": sha(b)} for r, b in files.items()],
-               "inputs": [{"rights_record": r} for r in records], "image": image}
+        man = {"job_id": job_id, "image": image or IMAGE, "data_rights_record_ids": list(records),
+               "inputs": [{"sha256": sha(r.encode()), "rights_record": r} for r in records],
+               "outputs": [{"path": r, "sha256": sha(b), "class": "B"} for r, b in files.items() if "logs/" not in r],
+               "logs": [{"path": r, "sha256": sha(b)} for r, b in files.items() if "logs/" in r]}
         for r, b in {**files, **(unlisted or {}), "manifest.json": json.dumps(man).encode()}.items():
             self.add(bucket, f"{job_id}/{r}", b, created)
 
@@ -126,6 +130,7 @@ class World:
         self.tmp, self.time, self.lines = tmp, T0, []
         self.registry = tmp / "repo" / "data_registry"
         (self.registry / "sources").mkdir(parents=True)
+        self.private = tmp / "drive" / "owner_private" / "deletions"
         self.cloud, self.copy = Cloud(self.registry), Copy()
         self.roots = {g: tmp / "drive" / g / "Strathe_Data" for g in UUIDS}
         for r in self.roots.values():
@@ -134,14 +139,15 @@ class World:
                      for g, u in UUIDS.items()}
         self.raw = {"volumes": {g: {"uuid": UUIDS[g], "root": str(r)} for g, r in self.roots.items()},
                     "accounts": {"open": OPEN_SA, "restricted": RESTRICTED_SA}, "private_group": "owner_private",
-                    "records": {"partner_a": "partner_a", "partner_b": "partner_b"}, "trial_end": "2027-03-20"}
+                    "records": {"partner_a_flights": "partner_a", "partner_a_pool": "partner_a",
+                                "partner_b_dives": "partner_b"}, "trial_end": "2027-03-20"}
         self.cfg = ap.load_config(json.dumps(self.raw))
         self.archive = self.new()
 
     def new(self, copy=True):
         stores = {"open": Store(self.cloud, OPEN_SA), "restricted": Store(self.cloud, RESTRICTED_SA)}
         return ap.Archive(self.cfg, self.registry, stores, self.copy if copy else None, self.drive, self.now,
-                          self.lines.append)
+                          self.lines.append, self.private)
 
     def now(self):
         self.time += dt.timedelta(seconds=1)
@@ -157,11 +163,21 @@ class World:
         (self.registry / "sources" / f"{record}.yaml").write_text(
             f"kind: partner_source\nsource_id: {record}\narchive_copies: {value}\n")
 
-    def tombstone(self, *blobs, request="req-1"):
-        d = self.registry / "deletions"
-        d.mkdir(exist_ok=True)
-        (d / f"{request}.yaml").write_text(f"request_id: {request}\nobjects:\n" + "".join(
-            f'  - id: obj{i}\n    sha256: "{sha(b)}"\n' for i, b in enumerate(blobs)))
+    def tombstone(self, *blobs, request="del_20270131_01", private=True):
+        """Git's file, without hashes, and the private record that holds them (A-096)."""
+        for d in (self.registry / "deletions", self.private):
+            d.mkdir(exist_ok=True)
+        (self.registry / "deletions" / f"{request}.yaml").write_text(
+            f"request_id: {request}\nstatus: DELETION_PENDING\nrequested_on: '2027-01-31'\napproved_on: '2027-01-31'\n"
+            f"due: '2027-03-02'\nclaims: []\nprivate_record: {str(private).lower()}\n")
+        if private:
+            (self.private / f"{request}.yaml").write_text(f"request_id: {request}\nobjects:\n" + "".join(
+                f'  - id: obj_{i:06}\n    sha256: "{sha(b)}"\n' for i, b in enumerate(blobs)))
+
+    def drop_lines(self, *rels, group="open"):
+        """What T0-15A does to the drive's manifest (A-096)."""
+        p = self.roots[group] / "MANIFEST.sha256"
+        p.write_text("".join(x for x in p.read_text().splitlines(True) if not any(x.endswith(f"./{r}\n") for r in rels)))
 
     def on_drive(self, group="open"):
         """Every file on a volume but our own logs and the lock."""

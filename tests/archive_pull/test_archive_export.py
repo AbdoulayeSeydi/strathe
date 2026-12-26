@@ -81,9 +81,9 @@ def test_an_object_the_manifest_doesnt_list_is_archived_and_reported(w):
 
 
 def test_each_tier_is_read_by_its_own_account_onto_its_own_volume(w):
-    w.allow("partner_a")
+    w.allow("partner_a_pool")
     w.cloud.add_job("open", "job1", FILES)
-    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a", "some_public_set"])
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a_pool", "some_public_set"])
     w.cloud.add_job("restricted", "job3", {"s.csv": b"from sealed data"}, records=["own_sealed"])
     w.cloud.add("strathe-sealed", "set1.age", b"ciphertext")
     for tier, j in (("open", "job1"), ("restricted", "job2"), ("restricted", "job3")):
@@ -98,8 +98,8 @@ def test_each_tier_is_read_by_its_own_account_onto_its_own_volume(w):
 
 
 def test_restricted_names_stay_off_the_open_volume(w):
-    w.allow("partner_a")
-    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a"])
+    w.allow("partner_a_pool")
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a_pool"])
     w.archive.export_job("restricted", "job2")
     assert not any(p.is_file() for p in w.roots["open"].rglob("*"))
     assert ("strathe-results-restricted", "ledger/archive/job2/CCCC-3.json") in w.cloud.objects
@@ -111,13 +111,13 @@ def test_restricted_names_stay_off_the_open_volume(w):
 @pytest.mark.parametrize("value", [None, "not_allowed", "unknown", "'yes'"])
 def test_partner_data_need_a_record_that_allows_archive_copies(w, value):
     if value:
-        w.allow("partner_a", value)
-    w.cloud.add_job("restricted", "job2", {"r.csv": b"x"}, records=["partner_a"])
-    w.cloud.add("strathe-data-partner", "partner_a/dive.bin", b"dive")
+        w.allow("partner_a_pool", value)
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"x"}, records=["partner_a_pool"])
+    w.cloud.add("strathe-data-partner", "partner_a_pool/dive.bin", b"dive")
     with pytest.raises(ap.Refused, match="archive_copies"):
         w.archive.export_job("restricted", "job2")
     with pytest.raises(ap.Refused, match="archive_copies"):
-        w.archive.confirm_partner("partner_a")
+        w.archive.confirm_partner("partner_a_pool")
     assert not any("dive" in u or "r.csv" in u for _, u in w.cloud.reads)
 
 
@@ -131,28 +131,49 @@ def test_rights_records_of_both_kinds(w):
 
 
 def test_two_partners_in_one_job_are_refused(w):
-    w.allow("partner_a")
-    w.allow("partner_b")
-    w.cloud.add_job("restricted", "job2", {"r.csv": b"x"}, records=["partner_a", "partner_b"])
+    w.allow("partner_a_pool")
+    w.allow("partner_b_dives")
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"x"}, records=["partner_a_pool", "partner_b_dives"])
     with pytest.raises(ap.Refused, match="2 partners"):
         w.archive.export_job("restricted", "job2")
 
 
+def test_all_records_of_one_partner_share_its_volume(w):
+    for r in ("partner_a_pool", "partner_a_flights"):
+        w.allow(r)
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"x"}, records=["partner_a_pool", "partner_a_flights"])
+    assert w.archive.export_job("restricted", "job2") == "SAFE"
+    assert "04_cloud/results/job2/r.csv" in w.on_drive("partner_a")
+    w.allow("partner_a_flights", "not_allowed")         # each record needs its own permission
+    w.cloud.add_job("restricted", "job3", {"r.csv": b"y"}, records=["partner_a_pool", "partner_a_flights"])
+    with pytest.raises(ap.Refused, match="partner_a_flights doesn't say"):
+        w.archive.export_job("restricted", "job3")
+
+
+def test_a_partner_record_missing_from_the_config_is_refused(w):
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"x"}, records=["partner_c_lake"])
+    with pytest.raises(ap.Refused, match="no volume in the config"):
+        w.archive.export_job("restricted", "job2")
+    w.cloud.add_job("open", "job1", FILES, records=["partner_c_lake"])
+    with pytest.raises(ap.Refused, match="incident"):
+        w.archive.export_job("open", "job1")
+
+
 def test_partner_data_in_the_open_bucket_is_an_incident(w):
-    w.allow("partner_a")
-    w.cloud.add_job("open", "job1", FILES, records=["partner_a"])
+    w.allow("partner_a_pool")
+    w.cloud.add_job("open", "job1", FILES, records=["partner_a_pool"])
     with pytest.raises(ap.Refused, match="incident"):
         w.archive.export_job("open", "job1")
     assert w.on_drive() == {}
 
 
 def test_partner_originals_are_compared_not_copied(w):
-    w.allow("partner_a")
+    w.allow("partner_a_pool")
     (w.roots["partner_a"] / "MANIFEST.sha256").write_text(f"{sha(b'dive')}  ./01_raw_logs/dive.bin\n")
-    w.cloud.add("strathe-data-partner", "partner_a/renamed.bin", b"dive")
-    assert w.archive.confirm_partner("partner_a") == []
-    w.cloud.add("strathe-data-partner", "partner_a/changed.bin", b"divf")
-    assert w.archive.confirm_partner("partner_a") == ["partner_a/changed.bin"]
+    w.cloud.add("strathe-data-partner", "partner_a_pool/renamed.bin", b"dive")
+    assert w.archive.confirm_partner("partner_a_pool") == []
+    w.cloud.add("strathe-data-partner", "partner_a_pool/changed.bin", b"divf")
+    assert w.archive.confirm_partner("partner_a_pool") == ["partner_a_pool/changed.bin"]
     assert list(w.on_drive("partner_a")) == ["MANIFEST.sha256"]
 
 
@@ -474,8 +495,10 @@ def test_a_log_line_cut_short_is_skipped_and_the_next_one_is_kept(tmp_path):
 @pytest.mark.parametrize("change", [
     lambda c: c["accounts"].update(restricted=c["accounts"]["open"]), lambda c: c["volumes"].pop("open"),
     lambda c: c["volumes"]["partner_a"].update(uuid=UUIDS["open"].lower()), lambda c: c.update(private_group="open"),
-    lambda c: c["records"].update(partner_a="open"), lambda c: c["records"].update(partner_a="owner_private"),
-    lambda c: c["records"].update(partner_b="partner_a"), lambda c: c.pop("trial_end"),
+    lambda c: c["records"].update(partner_a_pool="open"),
+    lambda c: c["records"].update(partner_a_pool="owner_private"),
+    lambda c: c["records"].update(partner_b_dives="partner_a"), lambda c: c["records"].update(some_lab="partner_a"),
+    lambda c: c.pop("trial_end"),
     lambda c: c.update(weekly=[{"bucket": "strathe-sealed", "prefix": "", "dest": "04_cloud/ci"}]),
     lambda c: c.update(weekly=[{"bucket": "strathe-results", "prefix": "", "dest": "01_raw_logs"}])])
 def test_an_unsafe_config_is_refused(w, change):
@@ -493,14 +516,40 @@ def test_the_config_stays_outside_git(w, tmp_path, capsys):
     assert "inside a Git working tree" in capsys.readouterr().err
 
 
-def test_job_manifests_are_read_strictly():
-    good = {"job_id": "j", "files": [{"path": "a", "sha256": "0" * 64}], "inputs": [{"rights_record": "r"}], "image": "i"}
-    assert ap.parse_job_manifest(json.dumps(good).encode(), "j") == ap.Job({"a": "0" * 64}, ["r"], "i")
-    for bad in ({**good, "job_id": "k"}, {**good, "files": good["files"] * 2}, {**good, "inputs": [{}]},
-                {**good, "files": [{"path": "a", "sha256": "0"}]}, {**good, "files": [{"path": "../a", "sha256": "0" * 64}]},
-                {k: v for k, v in good.items() if k != "inputs"}, []):
-        with pytest.raises(ap.Refused):
-            ap.parse_job_manifest(json.dumps(bad).encode(), "j")
+H64 = "ab" * 32
+# The exact example of the review log, 26 Dec 2026. T0-15A and T0-11 test the same one.
+SHARED = """{"job_id": "job-1", "image": "host/p/r/n@sha256:<64 hex>", "data_rights_record_ids": ["partner_a_pool"], "inputs": \
+[{"sha256": "<64 hex>", "rights_record": "partner_a_pool"}], "outputs": [{"path": "out/a.csv", "sha256": "<64 hex>", \
+"class": "B"}], "logs": [{"path": "logs/run.jsonl", "sha256": "<64 hex>"}]}""".replace("<64 hex>", H64)
+
+
+def test_the_shared_job_manifest_example():
+    assert ap.parse_job_manifest(SHARED.encode(), "job-1") == ap.Job(
+        {"out/a.csv": H64, "logs/run.jsonl": H64}, ["partner_a_pool"], f"host/p/r/n@sha256:{H64}")
+
+
+def test_what_else_a_job_manifest_may_hold():
+    d = json.loads(SHARED)
+    d["inputs"].append({"sha256": H64, "rights_record": None})                      # the project's own output
+    d["logs"][0]["md5"] = d["outputs"][0]["md5"] = "0" * 32
+    d["cost"] = 1.5
+    assert ap.parse_job_manifest(json.dumps(d).encode(), "job-1").records == ["partner_a_pool"]
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d.update(job_id="other"), lambda d: d.update(image="host/p/r/n:latest"), lambda d: d.pop("image"),
+    lambda d: d.pop("data_rights_record_ids"), lambda d: d.update(data_rights_record_ids="partner_a_pool"),
+    lambda d: d.update(data_rights_record_ids=[]),      # the input's record isn't in the list
+    lambda d: d.pop("inputs"), lambda d: d["inputs"][0].pop("rights_record"), lambda d: d["inputs"][0].update(sha256="ab"),
+    lambda d: d.pop("logs"), lambda d: d["logs"][0].update(path="out/a.csv"), lambda d: d["logs"][0].update(path="../a"),
+    lambda d: d["logs"][0].update(path="manifest.json"), lambda d: d["logs"][0].update(md5="x"),
+    lambda d: d["outputs"][0].pop("class"), lambda d: d["outputs"][0].update({"class": "D"}),
+    lambda d: d["outputs"][0].update(sha256="ab")])
+def test_a_job_manifest_that_isnt_right_is_refused(change):
+    d = json.loads(SHARED)
+    change(d)
+    with pytest.raises(ap.Refused):
+        ap.parse_job_manifest(json.dumps(d).encode(), "job-1")
 
 
 def test_md5_is_only_used_to_skip(job):

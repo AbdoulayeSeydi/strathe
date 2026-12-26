@@ -60,3 +60,29 @@ The Google and rclone code was tested against a local HTTP server and a fake rcl
 - `PENDING` in the ledger stays: P-0.14 passes only with T0-14.
 
 **Next:** an independent run by physics, at the PR's head: the first two commands above.
+
+## 2026-12-26: T0-14A, the review of PR 136 at 598e2f1, and A-096
+**Answers the orchestrator's four findings, and adds the owner's decision for A-096 (T0-21), in one commit.** Files: the script, its tests and this log.
+
+| Finding | Fix | Test |
+|---|---|---|
+| 1 High: one partner, several records | `records` in the config may map several records to one group, and `_volume_for` counts partners. A record must start with its group's name (`partner_a_pool`, `partner_a`), as in T0-15A, so two partners can't share a volume. Each record still needs its own permission | `test_all_records_of_one_partner_share_its_volume`, `test_an_unsafe_config_is_refused` |
+| 2 Medium: mistyped first passphrase | Asked twice, at least 20 characters, when nothing is stored for the group | `test_the_first_passphrase_of_a_group_is_asked_twice` |
+| 3 Medium: job manifest | The format fixed in the review log, with its exact example. A record under `inputs` that isn't in `data_rights_record_ids` is refused | `test_the_shared_job_manifest_example` and two more |
+| 4 Low: `*.yaml.tmp` | Skipped, that suffix only | `test_a_write_that_was_cut_short_is_ignored` |
+
+**A-096:** `--private-deletions DIR` gives the folder of the private records; one inside a Git tree is refused. Export, check and restore stop if a Git file says `private_record: true` and its record is missing or unreadable. A Git file without
+`private_record`, or with `objects`, is refused too. A private record that Git doesn't name yet counts, because it is written first.
+
+**Also changed, found while doing this:**
+- A job that names a partner record missing from the config is refused. Before, a restricted one would have gone to the owner's private volume, and an open one to the open volume.
+- A restore says a job isn't complete when its deleted files' lines are gone from `MANIFEST.sha256`, or when its own manifest is missing.
+- The monthly check stores the current manifest in the second copy if it isn't there, since a deletion now changes it.
+- Job IDs can't hold a dot, as in T0-15A.
+
+**Tests (PC, exploratory):** `tests/archive_pull`: 174 passed, 0 failed, 0 skipped (102 + 58 + 14). `mutations.py`: 115 of 115 breaks noticed. This replaces the counts in the entry above, and that entry's notes on the job manifest and on tombstones in Git.
+
+**physics (T0-15A):** hold `incoming/.lock` on a volume while you change its `MANIFEST.sha256` (`flock` on macOS), as this script does, or an export running at the same time could lose your change or its own.
+`04_cloud/archive_runs/health.jsonl` on each volume also lists file names and hashes.
+
+**Next:** the independent run by physics, at the new head.

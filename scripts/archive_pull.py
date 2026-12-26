@@ -18,6 +18,9 @@ object, and nothing is ever overwritten on the drive or in the cloud.
     scan                         look for keys, tokens and credentials (P-0.14 f)
   python scripts/archive_pull.py restore --root DIR --job J --dest DIR    from the drive alone: no config, no cloud
 
+Every command that copies, repairs or restores reads the deletion requests first. Once one has a private record (A-096),
+give --private-deletions, the folder on the owner's private volume that holds those records.
+
 An export, in the plan's order: check the drive (volume ID, encryption, ownership, room for the job plus 10%); copy into
 incoming/; flush to the disk, read back and compare; move into place in one step, mark read-only, add to MANIFEST.sha256;
 write a create-only receipt; make the second copy, read it back and compare. Any step can be interrupted and run again.
@@ -76,7 +79,9 @@ REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
 CHUNK = 1 << 20
 READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
 HEX64 = re.compile(r"[0-9a-f]{64}")
-JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+PARTNER, PARTNER_RECORD = re.compile(r"partner_[a-z]"), re.compile(r"(partner_[a-z])_[a-z0-9]+")     # as in T0-15A
+MIN_PASSPHRASE = 20                                     # as in T0-01
 GROUP = re.compile(r"[a-z][a-z0-9_]{0,31}")
 OS_FILES = re.compile(r"\.DS_Store|\._.*|\.Spotlight-V100|\.fseventsd|\.Trashes|\.TemporaryItems|"
                       r"\.DocumentRevisions-V100|\.apdisk|\.lock")
@@ -242,7 +247,8 @@ def load_config(text: str) -> Config:
       volumes        {group: {"uuid": volume ID, "root": folder}}; "open" is the open volume, the others are restricted
       accounts       {"open": sa-archive-open's address, "restricted": sa-archive-restricted's}
       private_group  the restricted volume for the owner's own data, the sealed ciphertext and the restricted read log
-      records        {data-rights record ID: group}, one entry per partner
+      records        {data-rights record ID: group}, every record of every partner, such as partner_a_pool: partner_a.
+                     All of one partner's records go to that partner's one volume
       weekly         optional [{"bucket", "prefix", "dest"}]; the default is T1 reports and the ledger
       trial_end      the Free Trial's last day, YYYY-MM-DD
     """
@@ -265,8 +271,11 @@ def load_config(text: str) -> Config:
         raise Refused("config: private_group must be a restricted volume")
     if any(g in (OPEN, cfg.private_group) or g not in volumes for g in cfg.records.values()):
         raise Refused("config: each partner record needs that partner's own restricted volume")
-    if len(set(cfg.records.values())) != len(cfg.records):
-        raise Refused("config: two partner records share a volume, so one couldn't be deleted without the other (A-072)")
+    for r, g in cfg.records.items():
+        m = PARTNER_RECORD.fullmatch(r)
+        if not PARTNER.fullmatch(g) or not m or m.group(1) != g:
+            raise Refused(f"config: record {r} can't be on the volume of {g}: a volume holds one partner's records only, "
+                          "so that it can be destroyed without touching another's (A-072)")
     for w in cfg.weekly:
         if w.get("bucket") in (RESULTS[RESTRICTED], PARTNER_BUCKET, SEALED_BUCKET) or \
                 w.get("dest") not in ("04_cloud/ci", "04_cloud/ledger", "04_cloud/billing"):
@@ -288,32 +297,53 @@ def _mapping(loader, node):
 _Yaml.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
 
 
-def load_tombstones(registry: Path) -> dict[str, str]:
-    """{sha256: request ID} from data_registry/deletions/<request_id>.yaml. Anything unreadable stops the run: going on
-    could bring deleted data back (A-072)."""
-    if not registry.is_dir():
-        raise Refused(f"no data registry at {registry}, so deletion requests can't be read")
-    out: dict[str, str] = {}
-    folder = registry / "deletions"
+def _deletion_files(folder: Path) -> dict[str, dict]:
+    """{request ID: its content}. A file that can't be read stops the run."""
+    out: dict[str, dict] = {}
     for p in sorted(folder.iterdir()) if folder.is_dir() else []:
-        if p.name in ("README.md", ".gitkeep"):
-            continue
+        if p.name in ("README.md", ".gitkeep") or p.name.endswith(".yaml.tmp") or OS_FILES.fullmatch(p.name):
+            continue                                    # .yaml.tmp: T0-15A was cut short before it took effect
         try:
             if p.suffix != ".yaml":
                 raise ValueError("isn't a .yaml file")
             d = yaml.load(p.read_text(encoding="utf-8"), Loader=_Yaml)
             if not isinstance(d, dict) or str(d.get("request_id")) != p.stem:
                 raise ValueError("request_id isn't the file's name")
-            if not isinstance(d.get("objects"), list):
-                raise ValueError("objects isn't a list")
-            for o in d["objects"]:
-                h = o["sha256"]
-                if not isinstance(h, str) or not HEX64.fullmatch(h.lower()):
-                    raise ValueError("an object has no usable sha256 (64 hex digits, quoted)")
-                out[h.lower()] = p.stem
-        except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as e:
+            out[p.stem] = d
+        except (OSError, ValueError, yaml.YAMLError) as e:
             raise Refused(f"tombstone {p.name} can't be read ({type(e).__name__}: {e}); nothing is copied or "
                           "repaired until it can") from None
+    return out
+
+
+def load_tombstones(registry: Path, private: Path | None = None) -> dict[str, str]:
+    """{sha256: request ID} of everything deleted on request (A-072, A-096). Git's data_registry/deletions/ says which
+    requests exist; the hashes are in the private record of the same name, never in Git. If a private record that Git
+    names is missing or unreadable, for example because its volume isn't attached, the run stops: going on could bring
+    deleted data back. A private record that Git doesn't name yet counts too, because it is written first."""
+    if not registry.is_dir():
+        raise Refused(f"no data registry at {registry}, so deletion requests can't be read")
+    if private is not None:
+        real = Path(os.path.realpath(private))
+        if any((p / ".git").exists() for p in (real, *real.parents)):
+            raise Refused("the private deletion records are inside a Git working tree; they must never be in Git (A-096)")
+    known = _deletion_files(registry / "deletions")
+    records = _deletion_files(private) if private is not None else {}
+    for request, d in known.items():
+        if not isinstance(d.get("private_record"), bool) or "objects" in d:
+            raise Refused(f"tombstone {request} must say private_record: true or false, and hold no objects (A-096)")
+        if d["private_record"] and request not in records:
+            raise Refused(f"the private record of tombstone {request} isn't there: attach the private volume and give "
+                          "--private-deletions. Nothing is copied, repaired or restored without it")
+    out: dict[str, str] = {}
+    for request, d in records.items():
+        try:
+            hashes = [o["sha256"].lower() for o in d["objects"]]
+            if not isinstance(d["objects"], list) or not all(HEX64.fullmatch(h) for h in hashes):
+                raise ValueError("a sha256 isn't 64 hex digits")
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            raise Refused(f"the private record of tombstone {request} can't be used ({type(e).__name__}: {e})") from None
+        out |= dict.fromkeys(hashes, request)
     return out
 
 
@@ -506,6 +536,9 @@ class RcloneCopy:
         r = self._run(group, ["lsf", "-R", "--files-only", remote], ok=(0, 3))         # 3: the folder isn't there yet
         return {x for x in r.stdout.split("\n") if x} if r.returncode == 0 else set()
 
+    def is_empty(self, group: str) -> bool:
+        return not self._files(group, self._raw(group))
+
     def unlock(self, group: str, passphrase: str) -> None:
         """Refuses a passphrase that can't read what is stored: with a wrong one the copy would look empty, and
         everything would be uploaded a second time."""
@@ -562,27 +595,41 @@ class RcloneCopy:
 class Job:
     files: dict[str, str]                               # path under the job's folder -> sha256
     records: list[str]                                  # data-rights record IDs of its inputs
-    image: str | None
+    image: str
 
 
 def parse_job_manifest(data: bytes, job_id: str) -> Job:
-    """What the export needs from a job's manifest.json (plan 2c). No schema exists yet, so this is the one place that
-    knows the format: `job_id`; `files`, a list of {path, sha256} with every file under the job's folder (outputs,
-    logs, attempt records); `inputs`, a list with each input's `rights_record`; `image`."""
+    """What the export needs from a job's manifest.json, in the format the review log fixed on 26 Dec 2026 for this
+    script, T0-15A and T0-11: `job_id`; `image`, by digest; `data_rights_record_ids`; `inputs`, a list of {sha256,
+    rights_record}, null for the project's own outputs; `outputs`, a list of {path, sha256, class, md5}, and `logs`, of
+    {path, sha256, md5}: together every file under the job's folder but manifest.json. `md5` is optional. Other fields
+    are ignored."""
     try:
         d = json.loads(data)
         if d["job_id"] != job_id:
             raise ValueError("it is another job's manifest")
         files: dict[str, str] = {}
-        for f in d["files"]:
-            rel, sha = safe_rel(f["path"]), f["sha256"]
-            if rel in files or rel == "manifest.json" or not HEX64.fullmatch(sha):
-                raise ValueError(f"bad entry for {rel}")
-            files[rel] = sha
-        records = [i["rights_record"] for i in d["inputs"]]
-        if not all(isinstance(r, str) and r for r in records):
-            raise ValueError("an input has no data-rights record")
-        return Job(files, records, d.get("image"))
+        for kind in ("outputs", "logs"):
+            for f in d[kind]:
+                rel, sha = safe_rel(f["path"]), f["sha256"]
+                if rel in files or rel == "manifest.json" or not HEX64.fullmatch(sha):
+                    raise ValueError(f"bad entry for {rel}")
+                if kind == "outputs" and f["class"] not in ("A", "B", "C"):
+                    raise ValueError(f"{rel} has no class A, B or C")
+                if f.get("md5") is not None and not re.fullmatch(r"[0-9a-f]{32}", f["md5"]):
+                    raise ValueError(f"{rel} has a bad md5")
+                files[rel] = sha
+        records = d["data_rights_record_ids"]
+        if not isinstance(records, list) or not all(isinstance(r, str) and r for r in records):
+            raise ValueError("data_rights_record_ids isn't a list of record IDs")
+        for i in d["inputs"]:
+            if not HEX64.fullmatch(i["sha256"]):
+                raise ValueError("an input has a bad sha256")
+            if i["rights_record"] is not None and i["rights_record"] not in records:
+                raise ValueError(f"input record {i['rights_record']} isn't in data_rights_record_ids")
+        if not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", d["image"]):
+            raise ValueError("image isn't named by digest")
+        return Job(files, records, d["image"])
     except (ValueError, KeyError, TypeError) as e:
         raise Refused(f"{job_id}: manifest.json isn't usable ({type(e).__name__}: {e})") from None
 
@@ -658,8 +705,10 @@ def utcnow() -> dt.datetime:
 
 
 class Archive:
-    def __init__(self, cfg: Config, registry: Path, stores: dict, copy=None, drive=read_drive, now=utcnow, out=print):
+    def __init__(self, cfg: Config, registry: Path, stores: dict, copy=None, drive=read_drive, now=utcnow, out=print,
+                 private_deletions: Path | None = None):
         self.cfg, self.registry, self.stores, self.copy = cfg, registry, stores, copy
+        self.private_deletions = private_deletions
         self.drive, self.now, self.out = drive, now, out
 
     # ---- the drive
@@ -697,7 +746,7 @@ class Archive:
             yield
 
     def tombstones(self) -> dict[str, str]:
-        return load_tombstones(self.registry)
+        return load_tombstones(self.registry, self.private_deletions)
 
     @staticmethod
     def manifest(vol: Volume) -> dict[str, str]:
@@ -844,15 +893,19 @@ class Archive:
         if bad:
             self._events(vol, "copy", {r: todo[r] for r in bad}, bad)
             raise Refused(f"{len(bad)} files in the second copy don't have their SHA-256, such as {bad[0]}")
+        self._copy_manifest(vol, there)
+        self._events(vol, "copy", todo)
+        return True
+
+    def _copy_manifest(self, vol: Volume, there: set[str]) -> None:
+        """The volume's current manifest, under a name with its hash, so a lost drive can be rebuilt from the copy."""
         text = (vol.root / MANIFEST).read_bytes()
         name = f"{MANIFESTS_DIR}/MANIFEST.{hashlib.sha256(text).hexdigest()[:16]}.sha256"
-        if name not in there:                                       # so a lost drive can be rebuilt from the copy
+        if name not in there:
             with self._scratch(vol) as d:
                 (d / MANIFESTS_DIR).mkdir()
                 (d / name).write_bytes(text)
                 self.copy.put(vol.group, d, [name])
-        self._events(vol, "copy", todo)
-        return True
 
     @contextlib.contextmanager
     def _scratch(self, vol: Volume):
@@ -897,18 +950,21 @@ class Archive:
     def _volume_for(self, tier: str, job_id: str, job: Job) -> Volume:
         """A job that read a partner's data goes to that partner's volume, so that destroying it destroys the results
         too (A-072). It needs that partner's permission for archive copies."""
-        partners = sorted({r for r in job.records if r in self.cfg.records})
+        records = sorted({r for r in job.records if r in self.cfg.records or r.startswith("partner_")})
         if tier == OPEN:
-            if partners:
+            if records:
                 raise Refused(f"{job_id} read partner data but is in the open results bucket: an incident")
             return self.cfg.volumes[OPEN]
-        for r in partners:
+        for r in records:
+            if r not in self.cfg.records:
+                raise Refused(f"{job_id}: partner record {r} has no volume in the config")
             if not archive_allowed(self.registry, r):
                 raise Refused(f"{job_id}: record {r} doesn't say archive_copies: allowed")
+        partners = sorted({self.cfg.records[r] for r in records})           # one partner may have several records
         if len(partners) > 1:
             raise Refused(f"{job_id} read the data of {len(partners)} partners, and the plan has no volume for that: "
                           "destroying one partner's volume must not touch another's")
-        return self.cfg.volumes[self.cfg.records[partners[0]] if partners else self.cfg.private_group]
+        return self.cfg.volumes[partners[0] if partners else self.cfg.private_group]
 
     def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None) -> Item:
         """Without a hash from a manifest, the object is read twice, separately, and the two must agree."""
@@ -1188,7 +1244,10 @@ class Archive:
         return True
 
     def _check_copy(self, vol, manifest, dead, good, rep: Report, sample: int, seed: int) -> None:
-        there = {r for r in self.copy.listing(vol.group) if not r.startswith(MANIFESTS_DIR + "/")}
+        stored = self.copy.listing(vol.group)
+        if manifest:
+            self._copy_manifest(vol, stored)                        # a deletion on request changes it (A-096)
+        there = {r for r in stored if not r.startswith(MANIFESTS_DIR + "/")}
         rep.copy_unlisted = sorted(there - set(manifest))
         rep.still_present += [f"second copy: {r}" for r in sorted(there) if manifest.get(r) in dead]
         rels = sorted(set(good) & there)
@@ -1354,11 +1413,15 @@ def restore(root: Path, job_id: str, dest: Path, dead: dict[str, str], out=print
                 done.pop()
 
     bring(todo, base, real / job_id)
-    image = None
+    image, whole = None, False
     if (own := real / job_id / "manifest.json").is_file():
-        job = parse_job_manifest(own.read_bytes(), job_id)
+        job, whole = parse_job_manifest(own.read_bytes(), job_id), True
         bad += [f"{base}{r}" for r, s in job.files.items() if s not in dead and todo.get(base + r) != s]
+        # a deletion also takes the partner's lines out of the drive's manifest (A-096)
+        deleted += sum(s in dead and base + r not in todo for r, s in job.files.items())
         image = job.image
+    else:
+        out(f"{job_id}: its manifest.json isn't there, so nothing shows that the job is complete")
     out(f"{job_id}: {len(done)} files restored and verified, {len(bad)} bad or missing, "
         f"{deleted} deleted on request")
     if image and (m := re.search(r"@sha256:([0-9a-f]{64})$", image)):
@@ -1373,7 +1436,7 @@ def restore(root: Path, job_id: str, dest: Path, dead: dict[str, str], out=print
             out(f"Its image isn't on this volume: {image}. Images are on the open volume")
     for r in bad:
         out(f"  BAD: {r}")
-    return not bad and not deleted
+    return whole and not bad and not deleted
 
 
 # ---------------------------------------------------------------- our read log against Google's
@@ -1435,6 +1498,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--config", type=Path, help="the private config, outside Git")
     ap.add_argument("--registry", type=Path, default=Path(__file__).resolve().parent.parent / "data_registry",
                     help="data_registry/ of an up-to-date clone: rights records and deletion requests")
+    ap.add_argument("--private-deletions", type=Path, metavar="DIR",
+                    help="the private deletion records, on the owner's private volume (A-096)")
     ap.add_argument("--no-second-copy", action="store_true", help="after the credit's end; everything is then ONE_COPY")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("status", "export", "cleanup"):
@@ -1468,8 +1533,17 @@ def parser() -> argparse.ArgumentParser:
 
 
 def unlock_groups(copy: RcloneCopy, groups, prompt=getpass.getpass) -> None:
-    """Each restricted group has its own passphrase (A-084), so that destroying one destroys only one."""
-    given = {g: prompt(f"Passphrase for {g} (from your password manager): ") for g in groups}
+    """Each restricted group has its own passphrase (A-084), so that destroying one destroys only one. A group with
+    nothing stored can't show that a passphrase is wrong, and a mistyped one would make a copy nobody can open: so the
+    first time it is asked twice."""
+    given = {}
+    for g in groups:
+        given[g] = prompt(f"Passphrase for {g} (from your password manager): ")
+        if copy.is_empty(g):
+            if len(given[g]) < MIN_PASSPHRASE:
+                raise Refused(f"the passphrase for {g} is shorter than {MIN_PASSPHRASE} characters")
+            if prompt(f"Nothing is stored for {g} yet. The same passphrase again: ") != given[g]:
+                raise Refused(f"the two passphrases for {g} differ; nothing was uploaded")
     if len(set(given.values())) != len(given):
         raise Refused("two groups were given the same passphrase")
     for g, p in given.items():
@@ -1478,7 +1552,8 @@ def unlock_groups(copy: RcloneCopy, groups, prompt=getpass.getpass) -> None:
 
 def run(args, out=print) -> int:
     if args.cmd == "restore":
-        return 0 if restore(args.root, args.job, args.dest, load_tombstones(args.registry), out) else 1
+        dead = load_tombstones(args.registry, args.private_deletions)
+        return 0 if restore(args.root, args.job, args.dest, dead, out) else 1
     if not args.config:
         raise Refused("--config is needed")
     if any((p / ".git").exists() for p in args.config.resolve().parents):
@@ -1502,7 +1577,8 @@ def run(args, out=print) -> int:
 
     tokens = {t: Token(a) for t, a in cfg.accounts.items()}
     copy = None if args.no_second_copy else RcloneCopy(tokens)
-    archive = Archive(cfg, args.registry, {t: GcsStore(k) for t, k in tokens.items()}, copy, out=out)
+    archive = Archive(cfg, args.registry, {t: GcsStore(k) for t, k in tokens.items()}, copy, out=out,
+                      private_deletions=args.private_deletions)
     attached = [g for g, v in cfg.volumes.items() if v.root.is_dir()]
     if args.cmd == "check" and args.group:
         attached = [g for g in attached if g == args.group]

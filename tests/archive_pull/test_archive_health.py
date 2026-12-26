@@ -55,8 +55,8 @@ def test_the_manifest_goes_to_the_second_copy_too(job):
 
 
 def test_restricted_files_are_scrambled_in_the_copy_and_never_leave_their_volume(w, monkeypatch):
-    w.allow("partner_a")
-    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a"])
+    w.allow("partner_a_pool")
+    w.cloud.add_job("restricted", "job2", {"r.csv": b"partner result"}, records=["partner_a_pool"])
     seen = []
     real = w.copy.fetch
     monkeypatch.setattr(w.copy, "fetch", lambda g, r, d: (seen.append(d), real(g, r, d)))
@@ -235,21 +235,70 @@ def test_deleted_data_still_on_the_drive_are_reported(job):
     assert A in rep.still_present and rep.deleted == 0 and not rep.healthy()
 
 
-@pytest.mark.parametrize("name, text", [
-    ("r.yaml", "request_id: r\nobjects: [{id: a, sha256: 'abc'}]"), ("r.yaml", "request_id: other\nobjects: []"),
-    ("r.yaml", "request_id: r\nobjects: [{id: a}]"), ("r.yaml", "request_id: r"), ("r.yaml", "{"), ("r.yaml", ""),
-    ("r.yaml", f"request_id: r\nobjects: [{{id: a, sha256: '{'0' * 64}'}}]\nobjects: []"),
-    ("r.yml", "request_id: r\nobjects: []"), ("r.yaml", f"request_id: r\nobjects: [{{id: a, sha256: {'1' * 64}}}]")])
-def test_an_unreadable_tombstone_stops_everything(job, name, text):
-    d = job.registry / "deletions"
-    d.mkdir()
-    (d / name).write_text(text)
-    job.damage(A)
-    job.cloud.add_job("open", "job9", FILES)
-    for act in (lambda: job.archive.export_job("open", "job9"), lambda: job.archive.check(job.vol())):
+def stops_everything(w):
+    """Export, check and restore all refuse, and nothing changes."""
+    w.damage(A)
+    w.cloud.add_job("open", "job9", FILES)
+    for act in (lambda: w.archive.export_job("open", "job9"), lambda: w.archive.check(w.vol())):
         with pytest.raises(ap.Refused, match="tombstone"):
             act()
-    assert job.on_drive()[A].read_bytes() == b"rot"
+    assert cli(w, w.tmp / "clean") == 2 and not (w.tmp / "clean").exists()
+    assert w.on_drive()[A].read_bytes() == b"rot"
+    return True
+
+
+@pytest.mark.parametrize("name, text", [
+    ("r.yaml", "request_id: other\nprivate_record: false"), ("r.yaml", "request_id: r"), ("r.yaml", "{"), ("r.yaml", ""),
+    ("r.yaml", "request_id: r\nprivate_record: 'false'"), ("r.yml", "request_id: r\nprivate_record: false"),
+    ("r.yaml", "request_id: r\nprivate_record: true\nprivate_record: false"),
+    ("r.yaml", "request_id: r\nprivate_record: false\nobjects: []"), ("r.tmp", "")])
+def test_an_unreadable_tombstone_stops_everything(job, name, text):
+    (job.registry / "deletions").mkdir()
+    (job.registry / "deletions" / name).write_text(text)
+    assert stops_everything(job)
+
+
+@pytest.mark.parametrize("text", [
+    "request_id: r\nobjects: [{id: a, sha256: 'abc'}]", "request_id: other\nobjects: []", "request_id: r", "{", "",
+    "request_id: r\nobjects: [{id: a}]", f"request_id: r\nobjects: [{{id: a, sha256: {'1' * 64}}}]", None])
+def test_a_private_record_that_is_missing_or_unreadable_stops_everything(job, text):
+    job.tombstone(request="r")
+    p = job.private / "r.yaml"
+    p.unlink() if text is None else p.write_text(text)
+    assert stops_everything(job)
+
+
+def test_the_private_volume_must_be_attached_only_once_a_request_has_a_record(job):
+    job.tombstone(private=False)                        # an agreement that forbids keeping hashes: no private record
+    job.private.rmdir()
+    assert ap.load_tombstones(job.registry, job.private) == ap.load_tombstones(job.registry) == {}
+    job.tombstone(b"x")
+    assert ap.load_tombstones(job.registry, job.private) == {sha(b"x"): "del_20270131_01"}
+    with pytest.raises(ap.Refused, match="--private-deletions"):
+        ap.load_tombstones(job.registry)
+    os.rename(job.private, job.tmp / "detached")
+    assert stops_everything(job)
+
+
+def test_a_private_record_that_git_doesnt_name_yet_counts(w):
+    w.tombstone(b"x")
+    (w.registry / "deletions" / "del_20270131_01.yaml").unlink()
+    assert ap.load_tombstones(w.registry, w.private) == {sha(b"x"): "del_20270131_01"}
+
+
+def test_private_records_are_refused_inside_git(w):
+    (w.tmp / "repo" / ".git").mkdir()
+    (w.registry / "private").mkdir()
+    with pytest.raises(ap.Refused, match="never be in Git"):
+        ap.load_tombstones(w.registry, w.registry / "private")
+
+
+def test_a_write_that_was_cut_short_is_ignored(job):
+    job.tombstone(b"x")
+    for d in (job.registry / "deletions", job.private):
+        (d / "del_20270131_02.yaml.tmp").write_text("request_id: del_2027")
+    assert ap.load_tombstones(job.registry, job.private) == {sha(b"x"): "del_20270131_01"}
+    assert job.archive.check(job.vol()).healthy()
 
 
 def test_a_missing_registry_isnt_the_same_as_no_requests(w):
@@ -259,9 +308,25 @@ def test_a_missing_registry_isnt_the_same_as_no_requests(w):
 
 
 def test_a_tombstone_hash_in_capitals_counts(w):
-    (w.registry / "deletions").mkdir()
-    (w.registry / "deletions" / "r.yaml").write_text(f"request_id: r\nobjects: [{{id: a, sha256: '{sha(b'x').upper()}'}}]")
-    assert ap.load_tombstones(w.registry) == {sha(b"x"): "r"}
+    w.tombstone(b"x", request="r")
+    (w.private / "r.yaml").write_text(f"request_id: r\nobjects: [{{id: a, sha256: '{sha(b'x').upper()}'}}]")
+    assert ap.load_tombstones(w.registry, w.private) == {sha(b"x"): "r"}
+
+
+def test_nothing_comes_back_once_the_manifest_lines_are_gone(job):
+    """A-096: the deletion also takes the file's line out of the drive's manifest. The bucket still holds the file."""
+    job.tombstone(FILES["out/a.csv"])
+    os.chmod(job.on_drive()[A], 0o600)
+    job.on_drive()[A].unlink()
+    del job.copy.files["open", A]
+    job.drop_lines(A)
+    text = (job.roots["open"] / "MANIFEST.sha256").read_bytes()
+    assert job.archive.check(job.vol()).healthy()
+    assert job.copy.files["open", f"_manifests/MANIFEST.{sha(text)[:16]}.sha256"] == text  # the new one is stored too
+    assert job.archive.export_job("open", "job1") == "SAFE"
+    assert A not in job.on_drive() and ("open", A) not in job.copy.files
+    assert (job.roots["open"] / "MANIFEST.sha256").read_bytes() == text
+    assert cli(job, job.tmp / "clean") == 1             # and a restore says that the job isn't whole
 
 
 # ---------------------------------------------------------------- status
@@ -339,7 +404,7 @@ def offline(monkeypatch):
 
 
 def cli(w, dest, job="job1"):
-    return ap.main(["--registry", str(w.registry), "restore", "--root", str(w.roots["open"]), "--job", job,
+    return ap.main(["--registry", str(w.registry), "--private-deletions", str(w.private), "restore", "--root", str(w.roots["open"]), "--job", job,
                     "--dest", str(dest)])
 
 
@@ -365,6 +430,11 @@ def test_restore_doesnt_bring_deleted_data_back(job, offline):
     job.tombstone(FILES["out/a.csv"])
     assert cli(job, job.tmp / "clean") == 1             # it isn't the complete job any more
     assert not (job.tmp / "clean/job1/out/a.csv").exists() and (job.tmp / "clean/job1/out/b.csv").exists()
+
+
+def test_restore_without_the_jobs_own_manifest_isnt_complete(job, offline):
+    job.drop_lines(f"{JOB}/manifest.json")
+    assert cli(job, job.tmp / "clean") == 1
 
 
 def test_restore_refuses_an_unsafe_folder(job, offline):
