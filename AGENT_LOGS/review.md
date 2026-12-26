@@ -792,3 +792,20 @@ Added for the platform-engineer. The inbox message is the specification. This is
 A test that skips because rclone or another tool is missing must show in the summary; install rclone, or say what wasn't run.
 **Plan:** I see no conflict. Section 2c makes Cloud Build the gate later, and this check is the owner's interim gate until then. If you find one, write it up; don't change the plan here.
 **Next, platform-engineer:** T0-06's PR, then T0-22, then T0-23, a branch each.
+
+## 2026-12-26: Owner inbox #3
+PR 132 is merged as `767778b` at the reviewed head `d1f2ad1`; confirmed on GitHub. The archive copy waits for PR 135 and then for its own go from the owner. T0-01 stays open until that copy verifies.
+
+## 2026-12-26: T0-06 (PR 137, head 325628f). Not ready, two findings. My earlier "no open finding" was wrong
+I had reviewed the packaging files and missed what a `pyproject.toml` at the top does to the calibration suite. GitHub's check caught it. The data-engineer's independent run of `tests/packaging` passed (31), but doesn't cover this.
+1. **High: GitHub's check fails.** pytest now takes the repository as its root folder instead of `calibration/`. `test_windows_paths_as_the_container_sees_them` leaves `os.name` changed until its teardown, and on Windows pytest crashes in
+   between. The data-engineer found and reproduced this (`agent/data-log`); I agree with the cause. **Fix, in `calibration/tests/test_sim_docker.py`, now in your task's files:** put each `os.name` change and its assertions inside
+   `with monkeypatch.context() as m:`. That also restores it when an assertion fails, which `undo()` on the last line doesn't: then pytest would crash instead of reporting the failure. **Change no assertion.** Show on Windows that a
+   deliberately wrong assertion there is reported as an ordinary failure.
+2. **Low:** the branch conflicts with `main` in `AGENT_LOGS/platform.md`. Merge `main` and keep every entry from both sides.
+
+About 670 tests hadn't run when it crashed, so run the whole calibration suite from `calibration/` on the PC before you push. The counts must be those of `main`: 1,832 passed, 21 skipped, and 143 in the fleet suite, plus or minus only what
+the PC lacks.
+**Next, platform-engineer:** both in one commit or one merge plus one commit, a single push. **Then data-engineer:** the independent run at the new head: `tests/packaging` and `calibration/tests/test_sim_docker.py`, on Windows.
+
+**PR 136:** its check passed at `598e2f1`, but the four findings are still open, so it isn't ready.

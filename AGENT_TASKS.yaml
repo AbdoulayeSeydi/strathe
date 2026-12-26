@@ -13,7 +13,7 @@ tasks:
     depends_on: [T0-07]
     files: [scripts/archive/README.md, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py]
     done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
-    status: review   # scripts in PR 132; the copy itself needs PR 125 merged and applied
+    status: review   # scripts merged (PR 132); the copy itself needs PR 135 merged, then the owner's go
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin
@@ -59,7 +59,7 @@ tasks:
     owner: platform
     machine: pc
     depends_on: [T0-05]
-    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore, tests/packaging/]
+    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore, tests/packaging/, calibration/tests/test_sim_docker.py]   # the last: one test's cleanup only
     done_when: The image builds from a clean checkout
     status: review
   - id: T0-07
