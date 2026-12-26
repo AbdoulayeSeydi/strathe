@@ -118,6 +118,7 @@ def names(source):
     ("from . import median\nmedian(x)", []), ("from .numpy import median\nmedian(x)", []), ("import numpy.ma as ma\nma.median(x)", ["numpy.ma.median"]),
     ("import numpy.ma\nnumpy.median(x)", ["numpy.median"]), ("n = 1\nimport numpy\nn = numpy\nn.median(x)", ["numpy.median"]),
     ("import numpy as np\nhasattr(np, 'median')", []), ("hasattr(df, 'median')", []),
+    ("from numpy import mean\nmedian(x)", []), ("getattr()", []),
     ("import_module()\n__import__()\n__import__(3)\nimport_module(3)\ngetattr(np)\ngetattr(np, 3)", []),
     ("import pandas as pd\nf = pd.Series.median", ["method.median"]),
     # methods that aren't called where they are read
@@ -128,6 +129,32 @@ def names(source):
     ("df.agg('median')", ["method.median"]), ("g.agg({'a': ['mean', 'median']})", ["method.median"]),
     ("g.transform(func='quantile')", ["method.quantile"]), ("df.pivot_table(aggfunc='median')", ["method.median"]),
     ("df.agg('mean'); df.rename('median'); print('median')", []),
+    ("pd.crosstab(a, b, v, aggfunc='median')", ["method.median"]), ("from pandas import crosstab\ncrosstab(a, aggfunc='quantile')", ["method.quantile"]),
+    # a name used twice keeps both meanings
+    ("import numpy as np\nnp.percentile(x, 5)\ndef f():\n    import math as np", ["numpy.percentile"]),
+    ("def f():\n    import math as np\nimport numpy as np\nnp.percentile(x, 5)", ["numpy.percentile"]),
+    ("from numpy import median as m\nm(x)\ndef f():\n    from math import floor as m", ["numpy.median"]),
+    ("from math import floor as m\ndef f():\n    from numpy import median as m\nm(x)", ["numpy.median"]),
+    ("import numpy, math\nn = numpy\nn = math\nn.percentile(x, 5)", ["numpy.percentile"]),
+    ("from numpy import mean, median\nm = mean\nm = median\nm(x)", ["numpy.median", "numpy.median"]),
+    ("import numpy as np\nimport statistics as np\nnp.median(x)", ["numpy.median"]),                      # one use, one line
+    ("import numpy\nx = numpy\nx = x.ma\nx.median(y)", ["numpy.ma.median"]),                              # comes to an end
+    ("import numpy\nx = numpy\nwhile 1:\n    x = x.a\n    x = x.b\nx.mean(y)", []),
+    # numpy under a name that isn't followed
+    ("import numpy\nn: object = numpy\nn.percentile(x, 5)", ["method.percentile"]),
+    ("import numpy\n(n := numpy)\nn.percentile(x, 5)", ["method.percentile"]),
+    ("import numpy\nn, k = numpy, 1\nn.percentile(x, 5)", ["method.percentile"]),
+    ("import numpy\ndef f(x, n=numpy):\n    return n.percentile(x, 5)", ["method.percentile"]),
+    ("import numpy\nfor n in [numpy]:\n    n.percentile(x, 5)", ["method.percentile"]),
+    ("import numpy\nself.n = numpy\nself.n.nanmedian(x)", ["method.nanmedian"]),
+    *[(f"n.{f}(x)", [f"method.{f}"]) for f in ("quantile", "percentile", "median", "nanquantile", "nanpercentile", "nanmedian", "quantiles")],
+    # looked up by a plain string
+    ("import operator\noperator.methodcaller('median')(df)", ["method.median"]), ("methodcaller('quantile', 0.9)(df)", ["method.quantile"]),
+    ("operator.attrgetter('percentile')(np)", ["method.percentile"]), ("attrgetter('ma.median')(np)", ["method.median"]),
+    ("getattr(n, 'nanmedian')(x)", ["method.nanmedian"]),
+    ("vars(np)['percentile'](x, 5)", ["method.percentile"]), ("np.__dict__['median'](x)", ["method.median"]),
+    ("vars(np)['mean'](x); vars(np)[name]; vars(np)['median'] = 1; row['median']; f(np)['median']; row.cells['median']", []),
+    ("methodcaller('mean'); attrgetter(name); methodcaller(); attrgetter('median.x')", []),
     ("# np.median(x)\ns = 'np.median(x)'", []),
 ])
 def test_lint_finds(source, want):
@@ -136,7 +163,9 @@ def test_lint_finds(source, want):
 
 @pytest.mark.parametrize("source", [
     "import numpy as np\ngetattr(np, name)(x)", "how = 'median'\ndf.agg(how)", "eval('np.median(x)')", "from helpers import median\nmedian(x)",
-    "from scipy.stats.mstats import mquantiles\nmquantiles(x)", "sorted(x)[len(x) // 2]",
+    "from scipy.stats.mstats import mquantiles\nmquantiles(x)", "df.describe()", "import statistics\nstatistics.median_low(x)",
+    "from scipy.stats import iqr\niqr(x)", "vars(np).get('median')(x)", "from numpy import *\nglobals()['median'](x)",
+    "df.eval('a.median()')", "exec('np.median(x)')", "sorted(x)[len(x) // 2]",
 ])
 def test_known_limit_the_lint_cant_see(source):
     """What P-0.2 says it doesn't cover. If one starts being found, narrow the limits in the ledger."""

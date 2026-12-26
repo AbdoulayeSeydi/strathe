@@ -181,3 +181,53 @@ has a test now. Every test fails for at least one break, counting these made by 
 | `L26 not math.isfinite(float(x)) → False` | `known_limit_an_int_too_large_for_a_float_is_an_overflow_error` and 4 more |
 | `L26 not math.isfinite(float(x)) → True` | `against_an_exact_integer_reference` and 21 more |
 | `L16 isinstance(q, bool) or not isinstance(q, numbers.Real) → True` | `refuses[values3-nan-ValueError]` |
+
+## 2026-12-26 · T0-05 · Third review of PR 123 (branch `agent/data-t0-05`)
+
+**Files changed.** `proofs/stats_lint.py`, `proofs/test_p0_2.py`, `proofs/LEDGER.md` (P-0.2, limits of the lint), this log.
+`lint_baseline.txt` is unchanged: 176 uses in 47 files, 0 new.
+
+**Findings** (numbers from `AGENT_LOGS/review.md`, head a974db0)
+1. **`nearest_rank`:** not touched. It waits for PR 127 (T0-17).
+2. **A reused name hid a call:** a name now keeps every meaning it is given in the file, and a use is reported if any is banned.
+3. **Ways it couldn't see:** any attribute that is read and has a banned function's name is now reported, whatever it is read from. That
+   covers the annotated, walrus, unpacked and default-argument cases without following each. `methodcaller`, `attrgetter`,
+   `vars(x)[...]`, `x.__dict__[...]` and `crosstab` with a plain string are found too. **Listed as not seen,** in the docstring and the
+   ledger, each with a test: `df.describe()` (Strathe has many `describe` functions of its own), `statistics.median_low`,
+   `scipy.stats.iqr`, `vars(np).get(...)`, `globals()[...]`, `df.eval`, `exec`.
+4. **Conflict with PR 124:** after 123 merges, I merge `main` into 124.
+
+**Tests** (PC, exploratory; Python 3.13.5): `python -m pytest proofs`: 178 passed. `python proofs/stats_lint.py`: ok.
+
+**Rule 7: broken on purpose.** 96 automatic breaks of `stats_lint.py` and 25 by hand, in copies; the unbroken copy passes, and every break makes a
+test fail. An earlier run of this sweep was thrown away: its unbroken copy failed too, because files were missing. The table covers the
+98 cases of the two tests of what the lint finds and doesn't. `nearest_rank.py` and `plan_manifest.py` are unchanged, so their table above stands.
+
+| Broken in `proofs/stats_lint.py` | First test that fails |
+|---|---|
+| `"getattr": 1, → (removed)` | `lint_finds[getattr(df, 'quantile')(0.9)-want43]` and 1 more |
+| `"getattr": 1 → "getattr": 0` | `lint_finds[getattr(df, 'quantile')(0.9)-want43]` and 1 more |
+| `"attrgetter": 0, → (removed)` | `lint_finds[operator.attrgetter('percentile')(np)-want77]` and 1 more |
+| `, "methodcaller": 0 → (removed)` | `lint_finds[import operator\\noperator.methodcaller('median')(df)-want75]` and 1 more |
+| `, "crosstab"} → }` | `lint_finds[pd.crosstab(a, b, v, aggfunc='median')-want51]` and 1 more |
+| `"pivot_table", → (removed)` | `lint_finds[df.pivot_table(aggfunc='median')-want49]` |
+| `.split(".")[-1] # attr → # attr` | `lint_finds[attrgetter('ma.median')(np)-want78]` |
+| `".".join(parts[:1] + parts[1:][-1:]) → parts[0]` | `lint_finds[import numpy as np\\nf = np.median\\nf(x)-want28]` and 2 more |
+| `names.setdefault(name, set()).add(full) → names[name] = {full}` | `lint_finds[import numpy as np\\nnp.percentile(x, 5)\\ndef f():\\n    import math` and 4 more |
+| `names.setdefault(name, set()).add(full) → names.setdefault(name, {full})` | `lint_finds[from math import floor as m\\ndef f():\\n    from numpy import median` and 2 more |
+| `ast.Attribute, ast.Subscript)) and → ast.Attribute)) and` | `lint_finds[vars(np)['mean'](x); vars(np)[name]; vars(np)['median'] = 1; row['med` |
+| `looked_up in NAMES → looked_up in METHODS` | `lint_finds[import numpy\\nn: object = numpy\\nn.percentile(x, 5)-want62]` and 13 more |
+| `METHODS = {"quantile", "median"} → METHODS = {"median"}` | `lint_finds[g.transform(func='quantile')-want48]` and 1 more |
+| `METHODS = {"quantile", "median"} → METHODS = {"quantile"}` | `lint_finds[df.agg('median')-want46]` and 3 more |
+| `min(filter(is_banned, resolve(node)), default=None) → next(iter(resolve(node)), None)` | `lint_finds[import numpy as np\\nnp.quantile(x, 0.5)-want0]` and 47 more |
+| `_called(node.value) == "vars" or → (removed)` | `lint_finds[vars(np)['percentile'](x, 5)-want80]` |
+| ` or getattr(node.value, "attr", None) == "__dict__" → (removed)` | `lint_finds[np.__dict__['median'](x)-want81]` |
+| `getattr(node.func, "attr", getattr(node.func, "id", None)) → getattr(node.func, "attr", None)` | `lint_finds[import numpy as np\\ngetattr(np, 'median')(x)-want19]` and 9 more |
+| `getattr(node.func, "attr", getattr(node.func, "id", None)) → getattr(node.func, "id", None)` | `lint_finds[import importlib\\nimportlib.import_module('numpy').median(x)-want23]` and 7 more |
+| `"percentile" → "xpercentile"` | `lint_finds[import numpy as np\\nnp.percentile(x, 0.5)-want1]` and 11 more |
+| `"nanquantile" → "xnanquantile"` | `lint_finds[import numpy as np\\nnp.nanquantile(x, 0.5)-want3]` and 1 more |
+| `"nanpercentile" → "xnanpercentile"` | `lint_finds[import numpy as np\\nnp.nanpercentile(x, 0.5)-want4]` and 1 more |
+| `"nanmedian" → "xnanmedian"` | `lint_finds[import numpy as np\\nnp.nanmedian(x, 0.5)-want5]` and 3 more |
+| `"statistics.median", → (removed)` | `lint_finds[import statistics\\nstatistics.median(x)-want9]` and 1 more |
+| `, "statistics.quantiles" → (removed)` | `lint_finds[from statistics import quantiles\\nquantiles(x)-want10]` and 2 more |
+| `L69 isinstance(node, ast.Subscript) → True` | `known_limit_the_lint_cant_see[df.describe()]` and 29 more |

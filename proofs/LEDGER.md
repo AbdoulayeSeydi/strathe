@@ -50,8 +50,9 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
     doesn't refuse them. `fractions.Fraction` levels are exact. An int too large for a float raises OverflowError. The code is
     the plan's own, so a fix waits for the owner's amendment.
   - The lint covers the files in `stats_scope.txt`. It can't see a name built or stored at run time (`getattr(np, name)`,
-    `df.agg(how)`), `eval`, a banned function that another file hands on, other libraries' functions, a median written by hand, or
-    notebooks.
+    `df.agg(how)`), `eval`, `exec` or `df.eval`, other look-ups by string (`vars(np).get("median")`, `globals()["median"]`), a banned
+    function that another file hands on, functions that compute quantiles under another name (`df.describe()`,
+    `statistics.median_low`, `scipy.stats.iqr`), a median written by hand, or notebooks.
   - The calls in the baseline still use other conventions. They are replaced after `CLEAN_REFERENCE`.
 - **Artifact:** `proofs/nearest_rank.py`, `proofs/stats_lint.py`, `stats_scope.txt`, `lint_baseline.txt`
 - **Re-check:** `python -m pytest proofs/test_p0_2.py`, `python proofs/stats_lint.py`
