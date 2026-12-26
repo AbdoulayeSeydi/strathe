@@ -556,3 +556,10 @@ the monthly check and the export skip every hash listed there, and stop if a tom
 
 **For the owner, on the 8 to 10 days:** the longest chain is T0-07, T0-08, T0-11, T0-13, T0-14, T0-15, and the platform-engineer owns the first four. More agents don't shorten it. What does: merging and applying PR 125
 quickly, and your cloud steps not waiting. T0-14 also needs T0-01 and T0-02 on the drive.
+
+## 2026-12-26: PR 123, GitHub's check passed at 96256f9
+**Test gate: decided by GitHub's check** on the exact head: 1,832 passed, 0 failed, 21 skipped; fleet suite 143 passed. The skipped tests need tools or data that GitHub's machine doesn't have (Gazebo,
+Docker images, LCM, macOS, the SOLAQUA bags, converted DFKI files). PR 127's passing run has the same counts. Both pinned public datasets were there. With the independent run of `proofs` (231 passed) and
+no open finding, **PR 123 is ready for the owner to merge.**
+
+**Next, data-engineer, once 123 is on `main`:** merge `main` into `agent/data-t0-03` and push once. T0-19 comes first as soon as 131 is also on `main`.
