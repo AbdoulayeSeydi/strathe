@@ -692,3 +692,42 @@ A search found no use of `infra/`, `proofs/`, `data_registry/`, `AGENT_*`, `CLAU
 - Jobs: selection, short tests (every PR), full suite (today's steps unchanged), and `test`, which always runs and passes only if the others passed, or if the full suite was skipped because the selection said exactly `false`. GitHub counts a skipped required check as passed, so `test` itself must never be skipped.
 - Changed files: `git diff --no-renames -z HEAD^1 HEAD` on the PR's merge commit, so a rename lists the old path too. Any error, another base than `main`, or a head that doesn't match the event means the full suite.
 - Pushes to `main` must not cancel each other, so only PR runs are cancelled by a newer push.
+
+## 2026-12-26 · T0-23 · Fast path in GitHub's check: done, ready for review (branch `agent/data-t0-23`)
+
+**What changed.** `.github/workflows/tests.yml`, `scripts/ci_select.py` (new), `tests/ci/test_ci_select.py` (new); `tests/test_dynamics_regressions.py` deleted, as the review log decided. My own comparison agrees with it: all 10 tests are in the
+maintained copy with the same assertions, except the one that expects 22 parameters where the model has 50.
+
+**What runs.**
+- `short`, on every run, on Linux: `proofs`, `tests`, `infra`, `scripts/archive/test_archive_copy.py` (with rclone v1.74.3, pinned by SHA-256) and `agent_tasks.py check`. Each skipped test and its reason goes in the run's summary.
+- `calibration`: today's steps, unchanged. Skipped only for a pull request into `main` whose every changed path is on the list in `ci_select.py`. Every push to `main`, the weekly run and a manual run are always full.
+- `test`: the required check. It always runs, and passes only if the selection and the short tests passed, and the calibration suite passed or was skipped by a selection that said exactly `false`.
+- A pull request is judged by `main`'s copy of `ci_select.py`, not its own, so breaking the script can't skip the suite.
+- Pushes to `main` no longer share a concurrency group, so two merges in a row don't cancel each other's run.
+
+**The claim and its domain.** "The calibration suite reads no path on the list", for the repository at `85b6bb0`, on this PC (Windows, Python 3.13):
+1. **Recorded:** the whole suite with every file it opens inside the repository logged, child Python processes included. Outside `calibration/` it read only `LAB_GUIDE.md`, `LIMITS.md`, `README.md`, `requirements.txt`, `strathe.py`, `data/` and its own outputs.
+2. **Deleted:** the whole suite again with all 54 listed files deleted. All 111 test files gave the same counts and the same failures as before: 1,940 passed, 49 skipped, 7 failed. The four fleet smoke runs passed.
+3. **Kept true:** a test on every pull request fails if a string in calibration's code names a listed path.
+- **The 7 failures** are not from this change: this Windows account may not create symbolic links (`WinError 1314`), and one of them fails the same way in a plain run.
+- **Not covered:** the 49 tests skipped here (GitHub skips 21; the public datasets aren't on this PC), and a path built from pieces that don't name it. Every push to `main` still runs everything.
+- These runs are exploratory and prove nothing in the ledger.
+
+**Shown to fail.** 34 breaks, one at a time, in the script, the workflow and `objective.py`: 32 were caught at first. The other two: one rule was redundant, so I deleted it; the other needed a test with a merge of three parents, which I added, and it is now caught.
+
+**Tests on the PC:** `proofs` 231 passed; `tests` 402 passed (306 registry, 96 here); `infra` 274 passed; registry ok; `stats_lint.py` ok.
+**Not run here:** the Linux job. This PC has no Linux with git, `ps` and pytest, and `test_archive_copy.py` can't run on Windows. This pull request's own run is its first test.
+
+**For the owner to confirm, after the merge:** open one PR that changes only a file in `infra/`, and one that changes only a comment in `calibration/`. The first should show `calibration` skipped and `test` passed; the second should run it in full (28 to 71 minutes
+in past runs). Each run's summary says why. This task's own PR runs in full, because it changes `.github/`.
+
+**For the orchestrator:**
+- `scripts/archive_pull.py` (PR 136) isn't on the list, so a PR that changes it runs the full suite until someone adds it.
+- `requirements*` and `Dockerfile` count in any folder, so a change to `infra/billing_stop/requirements.txt` also runs the full suite, as the specification says.
+- I found no conflict with the plan.
+
+## 2026-12-26 · Independent run of PR 137 (T0-06) at `7972c26`, for the orchestrator: passed
+In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/packaging -q`: 31 passed, 0 skipped. From `calibration/`, `python -m pytest tests/test_sim_docker.py -q`: 15 passed, 0 skipped. With a deliberately wrong assertion in
+`test_windows_paths_as_the_container_sees_them`, pytest now reports 1 failed and 14 passed instead of crashing. I didn't see the pyarrow import crash. The comment on the PR waits for the user's yes.
+
+**PR 138** at `b65d076`: I also ran `infra/projects` (274 passed) and `infra/billing_stop` (15 passed), 0 skipped. The statistician had already logged theirs.
