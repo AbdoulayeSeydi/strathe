@@ -1215,4 +1215,4 @@ After the merge the owner's session runs `apply.py --apply` and `check.py`, with
 
 ## Owner inbox #15 (26 December 2026)
 T0-15A is marked done (PR 141, merged as `9d53b9a`). T0-15, the real rehearsal, still waits for T0-13 and T0-14.
-**PR 146** met all its conditions at 17:23 EST (entry above).
+**PR 146** meets all its conditions (entry above).
