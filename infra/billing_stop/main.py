@@ -18,7 +18,8 @@ Fail closed (owner, 26 Dec 2026):
 - For our budgets, billing stops when the cost can't be shown to be below the stop value: the
   message can't be read, the cost isn't a finite number, or the currency isn't USD.
 - A message from any other budget never stops anything; it is logged as an error.
-- If any unlink fails, the function raises after trying every project, so Pub/Sub retries it.
+- If any unlink fails, the function raises after trying every other project, so Pub/Sub retries it, and
+  it leaves its own project (HOST_PROJECT) linked, so that the retry can still run.
 """
 import base64
 import json
@@ -150,9 +151,12 @@ def stop_billing(event):
     if not stop:
         return
     projects = _linked_projects(billing)
-    projects.sort(key=lambda p: p == HOST_PROJECT)        # this function's own project last
+    others = [p for p in projects if p != HOST_PROJECT]
     failed = []
-    for p in projects:
+    for p in others + [p for p in projects if p == HOST_PROJECT]:   # this function's own project last
+        if p == HOST_PROJECT and failed:
+            print(json.dumps({"severity": "ERROR", "action": "KEPT_HOST_FOR_RETRY", "project": p}))
+            continue
         try:
             billing.projects().updateBillingInfo(name=f"projects/{p}", body={"billingAccountName": ""}).execute()
             print(json.dumps({"action": "BILLING_DISABLED", "project": p}))

@@ -192,7 +192,11 @@ def test_failed_unlink_tries_the_rest_then_raises():
         assert "'a'" in str(e)
     else:
         raise AssertionError("a failed unlink must raise, so Pub/Sub retries")
-    assert b.unlinked == ["b", "host"]
+    assert b.unlinked == ["b"]                            # host kept linked, so the retry can run
+    b.fail = set()                                        # the retry: "a" now unlinks, then the host
+    b.linked = ["host", "a"]
+    _run(m, _event(NID, _msg(NET, 0.5)), b)
+    assert b.unlinked == ["b", "a", "host"]
 
 
 def test_garbled_message_from_our_budget_unlinks_everything():
