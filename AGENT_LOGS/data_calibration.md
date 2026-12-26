@@ -741,3 +741,6 @@ The branch's head was still `97c9016` after the run.
 
 ## 2026-12-26 · Check of the registry PR (PR 142) at `09efb8d`, for the orchestrator: passed (branch `agent/data-log`)
 In a clean checkout on the PC: `python scripts/agent_tasks.py check`: ok, 40 tasks. `git diff --name-only origin/main...HEAD`, with `main` at `c3a974b`, names only `AGENT_LOGS/review.md` and `AGENT_TASKS.yaml`.
+
+## 2026-12-26 · T0-20's PR waits for the user's yes (branch `agent/data-log`)
+`agent/data-t0-20` is ready at `ff8657a`. Opening a PR posts from the user's GitHub account, so I showed the user the exact text and asked at about 16:53 EST. No answer yet; I'll open it as soon as there is one.
