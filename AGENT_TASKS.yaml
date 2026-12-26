@@ -53,7 +53,7 @@ tasks:
     depends_on: []
     files: [proofs/, stats_scope.txt, lint_baseline.txt]
     done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
-    status: review
+    status: done   # PR 123 merged 26 Dec 2026; the ledger entries stay PENDING until strathe-t1 (T0-08)
   - id: T0-06
     title: Packaging and image - pyproject.toml, uv.lock, Dockerfile, toolchain.lock (step 5)
     owner: platform
@@ -167,7 +167,7 @@ tasks:
     depends_on: []
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/nearest_rank.py]
     done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b; P-0.1 and P-0.2 pass
-    status: review
+    status: done   # PR 123 merged 26 Dec 2026; the ledger entries stay PENDING until strathe-t1 (T0-08)
   - id: T0-19
     title: Record A-093 (plan v8.9, PR 131) in proofs/PLAN_AMENDMENTS.md and the ledger's plan entry
     owner: data

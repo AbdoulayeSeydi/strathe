@@ -563,3 +563,35 @@ Docker images, LCM, macOS, the SOLAQUA bags, converted DFKI files). PR 127's pas
 no open finding, **PR 123 is ready for the owner to merge.**
 
 **Next, data-engineer, once 123 is on `main`:** merge `main` into `agent/data-t0-03` and push once. T0-19 comes first as soon as 131 is also on `main`.
+
+## 2026-12-26: PR 123 merged by the owner (538e610). T0-05 and T0-17 are done
+P-0.1 and P-0.2 passed in the independent run on the merged head. In the ledger they stay `PENDING` until `strathe-t1` exists.
+
+## 2026-12-26: plan v8.10, A-094 and A-095 (PR 134, head f50290d, on top of PR 131). Not ready
+**Checked:** 378,735 bytes, SHA-256 `56845a9fe31b52765c6f6d4bfe3d225b33bd2779d937db60304db1fe5e6ddc60`, as stated; 95 amendments, none missing or repeated; Appendix A unchanged; it contains PR 131's head.
+A-094 says what I suggested. The decisions are the owner's; these findings are about whether the text carries them out.
+1. **Medium: A-095 lifts one rule, but others still forbid the upload.** It makes an exception to "no record means no access" (§2d). It doesn't mention A-060 in §2c, "No partner upload before the access tests pass", or its
+   echoes: the upload rule above it, §11 (A-060, A-067, A-072: before any partner data are uploaded), the "in use after" table, and the note after the Phase 0 steps. P-0.12 needs T0-13, long after T0-01.
+   Fix: name these in A-095 and say why this copy is different: it is encrypted on the Mac, the keys never reach the cloud, and no agent or job has a role in `strathe-store`. The rules stay for every other upload.
+2. **Medium: A-095 decides in advance what the rights record will say.** "Each says `archive_copies: allowed`" is written before anyone records what the agreements say. The owner reports that they are in writing. Fix:
+   the record says `allowed` only if that partner's written agreement covers archive copies, and cites its date and SHA-256; if not, the refusal route in A-095 applies.
+3. **Low: A-094's second check needs two details.** `sa-archive-restricted` can't decrypt, so the comparison with the manifest has to happen on the Mac, with the owner's keys. Reading back every object also costs
+   credit: about as much as the uploads, plus retrieval and download per GB. Say both, and size it before it runs.
+4. **Low, PR description:** it still gives the size, hash and title of A-094 alone.
+
+**Merge order, a simpler way (the owner decides):** the data agent merges PR 134's final head into the T0-19 branch and records A-093, A-094 and A-095 there. That one PR then brings 131 and 134 with it, needs one check, and
+P-0.1 never fails on `main`. **Next, data-engineer:** don't start T0-19 until the owner has chosen.
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head 110d83c). Strong update, not ready
+**Independent run at `110d83c`:** 28 ok, 0 failed, 0 skipped (Mac, `strathe-agent`, rclone 1.74.3). All ten findings are answered in the code; I repeated my break of finding 1, and no partner path is in the open bucket any
+more. What is left, each from a run on a synthetic drive except number 5:
+1. **High, `open_folders`: the list hides a forgotten partner folder below the third level, and never names loose files.** With `01_raw_logs/public/2025/PARTNERX/dive.bin`, the owner is shown only `01_raw_logs/public/2025/`,
+   types the confirmation, and it is uploaded in clear. A loose `PARTNERY_dive.bin` in an open folder is only part of a count. Fix: show every folder that holds files, whatever its depth, or stop at any folder that has more below
+   the cut; write the full list of open files to a private file for the owner to read before confirming.
+2. **High, `restore` needs the drive. I missed this in my first review.** `_prepare` reads `MANIFEST.sha256` from the drive, so with the drive gone, which is what this copy is for, every restore is refused. Fix: restore the manifest from
+   the cloud first, then the group, with no drive attached, and test it with the drive folder deleted. The classes file is needed too: keep an encrypted copy with the manifest.
+3. **Medium, `_check_dest`: a restore can still land in a Git tree.** `repo/a` is refused, but `repo/a/b`, where `a` doesn't exist yet, is accepted, and partner files are written there. Fix: test the nearest folder that exists.
+4. **Low, same function: another letter case gets past the drive check.** `/…/STRATHE_DATA/out` wrote onto the drive, because macOS ignores case. Fix: compare with `os.path.samefile` up the parents.
+5. **Low, `classify`'s own docstring** still says a missed partner folder can't fall into an open prefix. The module docstring and the README are right.
+
+**Next, owner's session:** fix 1 to 5 in one commit, with a test for each code change, after the running check ends. T0-01 can't run before PRs 125 and 134 are merged.
