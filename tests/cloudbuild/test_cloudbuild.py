@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -70,7 +71,8 @@ def test_the_step_image_is_in_the_toolchain_lock():
 def test_the_build_declares_its_limits_and_only_the_last_step_passes_it():
     assert list(STEPS) == ["commit", "image", "t1", "report", "verdict"]
     assert BUILD["timeout"] == "5400s"
-    assert BUILD["options"] == {"machineType": "E2_HIGHCPU_8", "logging": "CLOUD_LOGGING_ONLY", "automapSubstitutions": True}
+    assert BUILD["options"] == {"machineType": "E2_HIGHCPU_8", "logging": "CLOUD_LOGGING_ONLY", "automapSubstitutions": True,
+                                "env": ["MACHINE=E2_HIGHCPU_8", "USD_PER_MINUTE=0.0156"]}
     assert set(BUILD) == {"steps", "timeout", "options"}
     for s in BUILD["steps"]:                 # nothing that lets a step fail, or run out of order
         assert set(s) == {"id", "name", "script"} and s["script"].startswith("#!/bin/sh\nset -eu\n")
@@ -107,7 +109,7 @@ esac
 """
 
 
-def step(tmp_path, name, **change):
+def step(tmp_path, name, started=1798305479, **change):
     """Run one step's script. /workspace and /tmp become the test's folder. Returns the exit code, the error text and the calls."""
     tools = tmp_path / "bin"
     tools.mkdir(exist_ok=True)
@@ -115,11 +117,14 @@ def step(tmp_path, name, **change):
         (tools / tool).write_text(text, newline="\n")
         (tools / tool).chmod(0o755)
     shutil.copy(ROOT / "toolchain.lock", tmp_path)
+    (tmp_path / ".git").mkdir(exist_ok=True)
+    if name == "report" and started is not None:
+        (tmp_path / ".git/strathe-started").write_text(f"{started}\n")
     here = tmp_path.as_posix()
     script = re.sub("/workspace|/tmp(?=/)", lambda m: here, STEPS[name]["script"])
     log = tmp_path / "calls"
     log.unlink(missing_ok=True)
-    env = {**os.environ, **ENV, "HEAD_IS": SHA, "DIRTY": "", "UPLOAD_FAILS": "0", "RAW": '{"config": {}}', "BEFORE": "", "BUILT": DIGEST,
+    env = {**os.environ, **ENV, **dict(e.split("=") for e in BUILD["options"]["env"]), "HEAD_IS": SHA, "DIRTY": "", "UPLOAD_FAILS": "0", "RAW": '{"config": {}}', "BEFORE": "", "BUILT": DIGEST,
            "BUILD_FAILS": "", "LABEL": SHA, "T1_CODE": "0", "NO_REPORT": "", "DIR": here, "LOG": log.as_posix(), **change}
     env["PATH"] = str(tools) + os.pathsep + os.environ["PATH"]
     run = subprocess.run([SH, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
@@ -128,6 +133,13 @@ def step(tmp_path, name, **change):
 
 def test_the_right_commit_is_accepted(tmp_path):
     assert step(tmp_path, "commit")[:2] == (0, "")
+
+
+def test_the_build_notes_when_it_started_where_git_and_docker_ignore_it(tmp_path):
+    before = int(time.time())
+    step(tmp_path, "commit")
+    assert before <= int((tmp_path / ".git/strathe-started").read_text()) <= time.time()
+    assert ".git" in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
 
 
 @pytest.mark.parametrize("change, why", [
@@ -198,6 +210,21 @@ def test_the_verdict_is_t1s_and_the_report_is_saved_first(tmp_path, change, kept
 
 def test_no_verdict_is_a_failure(tmp_path):
     assert step(tmp_path, "verdict")[0] == 1
+
+
+def test_the_report_gives_the_minutes_the_cost_and_what_that_leaves_out(tmp_path):
+    t1_step(tmp_path)
+    started = int(time.time()) - 1800
+    assert step(tmp_path, "report", started=started)[0] == 0
+    record = json.loads((tmp_path / "report/build.json").read_text())
+    assert 30 <= record["minutes"] < 31 and record["usd_per_minute"] == 0.0156 and record["machine"] == "E2_HIGHCPU_8"
+    assert record["usd"] == pytest.approx(record["minutes"] * 0.0156, abs=2e-4) and 0.468 <= record["usd"] < 0.4836      # 30 to 31 minutes
+    assert "before the first step" in record["cost_leaves_out"]
+
+
+def test_no_start_time_is_a_failure(tmp_path):
+    t1_step(tmp_path)
+    assert step(tmp_path, "report", started=None)[0] != 0
 
 
 def test_the_report_is_written_once_into_the_builds_own_folder(tmp_path):

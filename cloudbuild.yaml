@@ -1,6 +1,6 @@
 # strathe-t1 (plan §2c, A-043, A-047, A-056): build the official image of one commit, run T1 inside it, keep the report.
-# Only the trigger `strathe-t1` in the project strathe-ci runs this, on the head of a pull request, as sa-build. How the
-# owner creates the trigger is in T0-08's entry in AGENT_LOGS/platform.md.
+# Only the trigger `strathe-t1` in the project strathe-ci runs this, on the head of a pull request, as sa-build, and only when
+# the owner's session asks for it. How the owner creates the trigger is in T0-08's entries in AGENT_LOGS/platform.md.
 # GitHub shows the result as "strathe-t1 (strathe-ci)". Each step stops at its first error, and only the last one passes T1.
 steps:
   - id: commit
@@ -8,6 +8,7 @@ steps:
     script: |
       #!/bin/sh
       set -eu
+      date +%s > .git/strathe-started      # .git never goes into the image
       no() { echo "refused: $1" >&2; exit 1; }
       [ "$PROJECT_ID" = strathe-ci ] || no "this isn't the project strathe-ci"
       [ "$TRIGGER_NAME" = strathe-t1 ] || no "the trigger strathe-t1 didn't start this build"
@@ -70,10 +71,14 @@ steps:
       #!/bin/sh
       set -eu
       cp toolchain.lock /workspace/report/toolchain.lock
+      seconds=$(($(date +%s) - $(cat .git/strathe-started)))
+      cost=$(awk -v s="$seconds" -v p="$USD_PER_MINUTE" 'BEGIN { printf "\"minutes\": %.2f, \"usd\": %.4f", s / 60, s / 60 * p }')
       cat > /workspace/report/build.json <<END
       {"commit": "$COMMIT_SHA", "build_id": "$BUILD_ID", "image": "$(cat /workspace/image.txt)", "t1_exit": $(cat /workspace/t1.exit),
-       "written_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)", "machine": "E2_HIGHCPU_8", "service_account": "$SERVICE_ACCOUNT_EMAIL",
-       "docker": "$(docker version --format '{{.Client.Version}} / {{.Server.Version}}')", "buildx": "$(docker buildx version)"}
+       "written_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)", "machine": "$MACHINE", "service_account": "$SERVICE_ACCOUNT_EMAIL",
+       "docker": "$(docker version --format '{{.Client.Version}} / {{.Server.Version}}')", "buildx": "$(docker buildx version)",
+       $cost, "usd_per_minute": $USD_PER_MINUTE,
+       "cost_leaves_out": "fetching the code and this step's image before the first step, saving this report, the last step, storage, network"}
       END
       token=$(wget -q -O - --header 'Metadata-Flavor: Google' \
         http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token \
@@ -100,5 +105,8 @@ steps:
 timeout: 5400s
 options:
   machineType: E2_HIGHCPU_8
+  env:
+    - MACHINE=E2_HIGHCPU_8
+    - USD_PER_MINUTE=0.0156      # https://cloud.google.com/build/pricing, 26 Dec 2026; no free minutes for this machine
   logging: CLOUD_LOGGING_ONLY
   automapSubstitutions: true

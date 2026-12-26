@@ -60,7 +60,7 @@ def test_every_image_is_pinned_by_digest():
 
 
 def test_the_toolchain_lock_lists_the_same_images():
-    pinned = {k: f"{t['image']}@{t['digest']}" for k, t in TOOLS.items()}
+    pinned = {k: f"{t['image']}@{t['digest']}" for k, t in TOOLS.items() if k != "debian"}
     assert [k for k, v in pinned.items() if not PINNED.fullmatch(v)] == []
     assert pinned.pop("buildkit").startswith("docker.io/moby/buildkit:v")       # it runs the build, so no line names it
     assert pinned.pop("cloud_build_step").startswith("docker.io/library/docker:")   # tests/cloudbuild compares it with cloudbuild.yaml
@@ -116,23 +116,93 @@ def system_packages():
     return [i for i in instructions() if re.search(r"\bapt(-get)?\b", i)]
 
 
-def test_system_packages_have_fixed_versions_from_the_base_images_own_day():
+def test_system_packages_are_only_those_in_the_toolchain_lock():
     run, = system_packages()                            # one instruction, so what it removes never gets into a layer
     assert re.findall(r"https?://[^/\s]+[^\s$]*", run) == ["https://snapshot.debian.org/archive/"]
-    assert re.search(r"\bat=(\w+);", run).group(1) == "20261218T000000Z"
     parts = re.search(r"for part in (.*?); do", run).group(1)
     assert re.findall(r'"([^"]+)"', parts) == ["debian/$at trixie", "debian/$at trixie-updates", "debian-security/$at trixie-security"]
     assert "sourcelist=/tmp/snapshot.list" in run and "sourceparts=/dev/null" in run and "Error-Mode=any" in run
-    assert "signed-by=/usr/share/keyrings/debian-archive-keyring.pgp" in run
-    assert not re.search(r"(?i)unauthenticated|insecure|trusted=|allow-|--force|\b(curl|wget|pip)\b", run)
-    assert re.findall(r"(?:\bapt|\"\$@\"; \};) +(update|install|\w*upgrade)\b", run) == ["update", "install"]
-    names = re.search(r"\bapt install -y --no-install-recommends --no-remove ([^;]+);", run).group(1).split()
-    assert [n for n in names if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+=[0-9][\w.+:~-]*", n)] == []
-    assert len(names) == len({n.split("=")[0] for n in names}) == 31 and "git=1:2.47.3-0+deb13u1" in names
+    assert re.findall(r"\bdeb \[([^]]*)\]", run) == ["check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp"]
+    assert not re.search(r"(?i)unauthenticated|insecure|trusted\W*=|allow-|--force|\b(curl|wget|pip)\b", run)
+    fetch, check, install = (run.index(x) for x in (" --download-only $pins;", "cmp /tmp/wanted /tmp/got || no ", " --no-download $pins;"))
+    assert fetch < check < install
+    assert re.findall(r"; +apt +(.*?)(?=;)", run) == [
+        "update", "install -y --no-install-recommends --no-remove --download-only $pins",
+        "install -y --no-install-recommends --no-remove --no-download $pins"]
     # Left in place, each of these would hold the time of the build and change the digest.
-    removed = run.split("rm -rf ")[1].split()
-    assert set(removed) == {"/tmp/snapshot.list", "/var/lib/apt/lists/*", "/var/cache/apt/*", "/var/log/apt", "/var/log/*.log",
-                            "/var/cache/ldconfig/aux-cache", "/var/cache/debconf/*-old"}
+    assert set(run.split("rm -rf ")[1].split()) == {
+        "/tmp/snapshot.list", "/tmp/wanted", "/tmp/got", "/var/lib/apt/lists/*", "/var/cache/apt/*", "/var/log/apt", "/var/log/*.log",
+        "/var/cache/ldconfig/aux-cache", "/var/cache/debconf/*-old"}
+
+
+def test_the_lock_pins_every_system_package():
+    lock = TOOLS["debian"]
+    assert set(lock) == {"snapshot", "packages"} and re.fullmatch(r"20\d{6}T\d{6}Z", lock["snapshot"])
+    rows = [p.split(" ") for p in lock["packages"]]
+    assert [r for r in rows if len(r) != 4 or not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+ [0-9][\w.+:~-]* [1-9]\d* [0-9a-f]{64}", " ".join(r))] == []
+    assert len({r[0] for r in rows}) == len(rows) == 31 and "git" in {r[0] for r in rows}
+
+
+FAKE_APT = r"""#!/bin/sh
+case "$*" in
+*update*) echo update >> "$LOG" ;;
+*"--download-only git=1:2.0~x+deb13u1 perl=1:2.0~x+deb13u1") echo download >> "$LOG"; cp "$FILES"/*.deb "$DIR/archives/" ;;
+*"--no-download git=1:2.0~x+deb13u1 perl=1:2.0~x+deb13u1") echo install >> "$LOG" ;;
+esac
+"""
+FAKE_DEB = r"""#!/bin/sh
+sed -n "s/^$3: //p" "$2"
+"""
+
+
+def install(tmp_path, change=None, lock=None):
+    """Run the Dockerfile's own instruction with stand-ins for apt-get and dpkg-deb, on two small packages."""
+    if sys.platform == "darwin" or not shutil.which("sh"):
+        pytest.skip("needs a shell with GNU tools, as in the image")
+    (tmp_path / "files").mkdir()
+    (tmp_path / "archives").mkdir()
+    rows = []
+    for name in ("git", "perl"):
+        data = f"Package: {name}\nVersion: 1:2.0~x+deb13u1\nNote: a\n".encode()
+        (tmp_path / f"files/{name}_2.0_all.deb").write_bytes(data)
+        rows.append(f'  "{name} 1:2.0~x+deb13u1 {len(data)} {hashlib.sha256(data).hexdigest()}",\n')
+    (tmp_path / "toolchain.lock").write_text(lock or '[debian]\nsnapshot = "20261218T000000Z"\npackages = [\n' + "".join(rows) + "]\n", newline="\n")
+    if change:
+        change(tmp_path / "files")
+    for tool, text in (("apt-get", FAKE_APT), ("dpkg-deb", FAKE_DEB)):
+        (tmp_path / tool).write_text(text, newline="\n")
+        (tmp_path / tool).chmod(0o755)
+    here = tmp_path.as_posix()
+    script = system_packages()[0].split(" ", 2)[2]
+    script = script[:script.index("rm -rf ")].rstrip("; ")
+    script = re.sub("/var/cache/apt/archives|/tmp(?=/)", lambda m: f"{here}/archives" if "archives" in m.group(0) else here, script)
+    log = tmp_path / "calls"
+    env = {**os.environ, "DIR": here, "FILES": f"{here}/files", "LOG": log.as_posix(), "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
+    run = subprocess.run([shutil.which("sh"), "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+    return run.returncode, run.stderr, log.read_text().split() if log.exists() else []
+
+
+def test_the_packages_in_the_lock_are_installed(tmp_path):
+    code, error, calls = install(tmp_path)
+    assert (code, error, calls) == (0, "", ["update", "download", "install"])
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: (d / "git_2.0_all.deb").write_bytes(b"Package: git\nVersion: 1:2.0~x+deb13u1\nchanged"),
+    lambda d: (d / "git_2.0_all.deb").write_bytes(b"Package: git\nVersion: 1:2.0~x+deb13u1\nNote: b\n"),   # same name, version and size
+    lambda d: (d / "git_2.0_all.deb").write_bytes(b"Package: git\nVersion: 1:2.0~y+deb13u1\nNote: a\n"),   # another version
+    lambda d: (d / "less_1_all.deb").write_bytes(b"Package: less\nVersion: 1\n"),                     # one more
+    lambda d: (d / "perl_2.0_all.deb").unlink()])                                                     # one missing
+def test_any_other_package_stops_the_build_before_it_is_installed(tmp_path, change):
+    code, error, calls = install(tmp_path, change)
+    assert code == 1 and "aren't those in toolchain.lock" in error and calls == ["update", "download"]
+
+
+@pytest.mark.parametrize("lock", ["[debian]\npackages = [\n  \"git 1 1 a\",\n]\n", '[debian]\nsnapshot = "latest"\npackages = [\n  "git 1 1 a",\n]\n',
+                                  '[debian]\nsnapshot = "20261218T000000Z"\npackages = []\n'])
+def test_a_lock_without_a_snapshot_or_packages_is_refused(tmp_path, lock):
+    code, error, calls = install(tmp_path, lock=lock)
+    assert code == 1 and "in toolchain.lock" in error and calls == []
 
 
 def test_nothing_unpinned_is_fetched_during_the_build():
