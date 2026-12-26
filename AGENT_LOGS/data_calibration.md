@@ -50,3 +50,45 @@ single quantile function, and nothing stopped new `np.median`-style calls (plan 
   `nearest_rank` lives.
 
 **Plan references.** §0, §16, Phase 0 step 4, Appendix A; P-0.1, P-0.2; A-014, A-033, A-036, A-040, A-087.
+
+## 2026-12-26 · Handoff to the orchestrator · Tether investigation (PRE-2)
+
+**Ask.** Create a task and assign an owner. There is none in `AGENT_TASKS.yaml`. Suggested: physics-engineer, whose role covers
+energy and passivity proofs. This doesn't block T0-05 or T0-03.
+
+**Status.** PRE-2 is `PENDING`, with a note in `proofs/LEDGER.md` that the claim isn't supported as worded (`a909b61`).
+
+**Evidence** (PC, local and exploratory: not citable in the ledger, rule 9)
+
+| `prove_tether.py` | Committed: seed 11, 300 cases | New: seed 0, 400 cases |
+|---|---|---|
+| Blew up / pushed / past reach | 0 / 0 / 0 | 0 / 0 / 0 |
+| Worst solver error bound | 5.2 µm | 2.0 m |
+| Energy rise over 1% | 1 (2.1%) | 4 (worst 12.6%) |
+| Halving the step moves the end by over 5% | 12 | 15 (worst 88%) |
+
+- The committed file doesn't record its seed. Seed 11 was found by matching all 300 vehicle masses.
+- Seed 0 cases 170, 96 and 278 gave the same results when rerun.
+- Eight seed 11 cases were rerun: six match the committed file closely, 73 and 260 don't (case 260's energy rise is now 2.8%, not
+  2.1%). The cause isn't known.
+
+**Questions, in priority order**
+1. **Does the solver fail to converge in case 170?** 1.0 m cable, 1,013 kg glider, rigid anchor, 18 segments. The bound is larger
+   than the cable, so it says nothing about the real error. The Newton loop at `calibration/tether.py:188` stops after 60 passes
+   without a warning; whether case 170 hits that limit hasn't been checked. Case 96 (1.8 mm) is also a short, stiff cable with a
+   heavy vehicle.
+2. **Where does the extra energy come from?** Cases 278 (12.6%), 176 (3.4%), 154 (2.9%) and 275 (1.3%): vehicles under 10 kg on 37
+   to 122 m cables. `TETHER.md` blames the vehicle's own time-stepping for the earlier rise. That needs checking here, because Claim
+   2 in `TETHER_MATH.md` covers only the cable.
+3. **What should PRE-2 claim about step size?** `TETHER.md` already warns against trusting exact paths after hard snatches, so
+   "changes little" is too strong.
+
+**Done when**
+- Questions 1 and 2 have a cause, and any fix has a regression test.
+- `prove_tether.py` has agreed pass limits, fails when they're broken, and records its seed.
+- PRE-2, `calibration/TETHER.md` ("never more than 5 micrometres") and `PROJECT_STATUS.md` ("broke none of them") match the results.
+- The evidence comes from Cloud Build, not a local run.
+
+**To reproduce.** From `calibration/`: `python stress/prove_tether.py 400 0`, or `300 11` for the committed set. The 400-case run took
+55 minutes on the PC. It overwrites the tracked `stress/results_tether.csv`, so use a copy of the folder. For one case, call
+`run((170, 0, None))`; cases 170, 96 and 278 took 41 seconds together.
