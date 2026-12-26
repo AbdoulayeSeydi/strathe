@@ -70,19 +70,23 @@ class Fake(dp.Place):
 
 
 class Bucket(Fake):
-    """`soft`: deleting leaves a soft-deleted object, which can't be deleted. `retention`: deleting is refused."""
+    """`soft`: deleting leaves a soft-deleted object, which can't be deleted. `retention`: deleting is refused.
+    Lists MD5 only, as Cloud Storage does (review of 505cac8)."""
     soft = retention = False
+
+    def __init__(self, name, kind, log, hashes="md5"):
+        super().__init__(name, kind, log, hashes)
 
     def delete(self, item):
         if self.retention or item.version == "soft_deleted":
             raise dp.PlaceError(self.name)
         super().delete(item)
         if self.soft:
-            self.put(item.key, "x" if item.sha256 is None else self.gone[item.sha256], item.owner, "soft_deleted")
+            self.put(item.key, self.gone.get(item.sha256 or item.md5, "x"), item.owner, "soft_deleted")
 
     @property
     def gone(self):
-        return {sha(c): c for c in ALL}
+        return {h(c): c for c in ALL for h in (sha, md5)}
 
 
 class Drive(Fake):
@@ -434,6 +438,64 @@ def test_a_shared_file_that_is_the_partners_is_deleted_everywhere_once_listed(la
     assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
 
 
+@pytest.mark.parametrize("twin", ["mac", "pc", "archive-drive"])
+def test_a_file_known_only_by_its_md5_in_the_partners_prefix_stops_at_its_twin(lab, twin):
+    """Review of 505cac8: Cloud Storage lists MD5 only and a folder gave SHA-256 only, so the twin was missed and the request closed."""
+    lab.at["strathe-data-partner"].put("partner_x/unlisted.bin", "unlisted dive", P)
+    lab.at[twin].put("elsewhere/unlisted.bin", "unlisted dive")
+    lab.initial = lab.everything()
+    with pytest.raises(dp.Refused, match="1 files elsewhere"):
+        lab.run()
+    assert lab.unchanged()
+    lab.request["objects"].append(dict(sha256=sha("unlisted dive"), md5=md5("unlisted dive")))
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_a_file_known_only_by_its_md5_is_remembered_for_the_next_run(lab):
+    """The bucket's copy goes while the Mac is out of reach; the next run must still stop at the Mac's copy."""
+    lab.at["strathe-data-partner"].put("partner_x/unlisted.bin", "unlisted dive", P)
+    lab.at["mac"].put("elsewhere/unlisted.bin", "unlisted dive")
+    lab.at["mac"].up = False
+    assert lab.run()["status"] == "DELETION_PENDING"
+    assert ("strathe-data-partner", "partner_x/unlisted.bin") not in left(lab)
+    assert (md5("unlisted dive"), "A") in [(o["md5"], o["class"]) for o in lab.saved()["place_md5"]]
+    lab.at["mac"].up = True
+    with pytest.raises(dp.Refused, match="1 files elsewhere"):
+        lab.run()
+    assert ("mac", "elsewhere/unlisted.bin") in left(lab)
+    lab.request["not_partner_data"] = [sha("unlisted dive")]
+    assert lab.run()["status"] == "CLOSED" and ("mac", "elsewhere/unlisted.bin") in left(lab)
+    assert md5("unlisted dive") not in lab.path.read_text()
+
+
+def test_a_file_only_buckets_hold_can_be_settled_by_its_md5(lab):
+    lab.at["strathe-data-partner"].put("partner_x/unlisted.bin", "unlisted dive", P)
+    lab.at["strathe-data-open"].put("open/unlisted.bin", "unlisted dive")
+    lab.initial = lab.everything()
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert f"    settle open/unlisted.bin {md5('unlisted dive')}" in out
+    with pytest.raises(dp.Refused, match="1 files elsewhere"):
+        lab.run()
+    assert lab.unchanged()
+    lab.request["not_partner_data"] = [md5("unlisted dive")]
+    assert lab.run()["status"] == "CLOSED" and ("strathe-data-open", "open/unlisted.bin") in left(lab)
+    assert md5("unlisted dive") not in lab.path.read_text()
+
+
+def test_an_empty_file_known_only_by_its_md5_is_nobodys(lab):
+    lab.at["strathe-data-partner"].put("partner_x/empty", "", P)
+    lab.at["mac"].put("strathe/empty", "")
+    assert lab.run()["status"] == "CLOSED" and ("mac", "strathe/empty") in left(lab)
+
+
+def test_a_folder_gives_both_hashes(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "f.bin").write_bytes(b"unlisted dive")
+    [it] = dp.FolderPlace("mac", tmp_path).scan()
+    assert (it.key, it.sha256, it.md5) == ("a/f.bin", sha("unlisted dive"), md5("unlisted dive"))
+
+
 def test_what_the_request_says_isnt_the_partners_isnt_hunted_even_if_a_manifest_lists_it(lab):
     lab.manifests[0]["outputs"].append({"path": "config.yaml", "sha256": sha("config"), "class": "B"})
     lab.at["strathe-results-restricted"].put("results/job-fit-1/config.yaml", "config")
@@ -448,14 +510,14 @@ def test_a_twin_in_a_place_that_was_out_of_reach_waits_for_an_answer(lab):
     lab.at["mac"].put("strathe/config.yaml", "config")
     lab.at["mac"].up = False
     lab.run()
-    assert {o["sha256"]: o.get("known_by") for o in lab.saved()["objects"]}[sha("config")] == "place"
+    assert md5("config") in {o["md5"] for o in lab.saved()["place_md5"]}         # the bucket lists MD5 only
     lab.at["mac"].up = True
     with pytest.raises(dp.Refused, match="1 files elsewhere"):
         lab.run()
     assert ("mac", "strathe/config.yaml") in left(lab)
     lab.request["not_partner_data"] = [sha("config")]
     assert lab.run()["status"] == "CLOSED" and ("mac", "strathe/config.yaml") in left(lab)
-    assert sha("config") not in lab.path.read_text()                            # so the archive check may restore it again
+    assert sha("config") not in lab.path.read_text() and md5("config") not in lab.path.read_text()   # so the archive check may restore it
 
 
 def test_a_twin_that_turns_up_during_the_run_isnt_deleted(lab):
@@ -558,7 +620,7 @@ def test_a_file_that_appears_during_the_run_is_recorded_before_it_is_deleted(lab
 
     def delete(item):
         if item.key.endswith("late.npz"):
-            recorded.append(sha("config") in lab.path.read_text())
+            recorded.append(md5("config") in lab.path.read_text())      # the bucket lists MD5 only
         real(item)
     place.on_scan, place.delete = plant, delete
     assert lab.run()["status"] == "CLOSED" and recorded == [True]
@@ -679,13 +741,15 @@ def test_a_copy_that_appears_during_the_run_stops_it_closing(lab):
 
 # --- P-0.15 (c): deleted data don't come back ---
 def restore_and_export(lab, contents):
-    """The monthly check and the export, as section 2d describes them: skip every hash in `objects` of any tombstone."""
+    """The monthly check and the export, as section 2d describes them: skip every hash in `objects` of any tombstone, and every MD5
+    in `place_md5` (files known only by their place in a bucket, which lists no SHA-256). archive_pull.py must do the same (T0-15)."""
     skip = set()
     for p in lab.git.parent.glob("*.yaml"):
         if yaml.safe_load(p.read_text())["private_record"]:
-            skip |= {o["sha256"] for o in yaml.safe_load((lab.records / p.name).read_text())["objects"]}
+            record = yaml.safe_load((lab.records / p.name).read_text())
+            skip |= {o["sha256"] for o in record["objects"]} | {o["md5"] for o in record.get("place_md5", [])}
     for c in contents:
-        if sha(c) not in skip:
+        if sha(c) not in skip and md5(c) not in skip:
             lab.at["archive-drive"].put(f"restored/{c}", c)
 
 
@@ -1136,7 +1200,7 @@ def test_a_folder_that_isnt_there_or_cant_be_read_isnt_empty(tmp_path, monkeypat
 
     def locked(path):
         raise PermissionError(path)
-    monkeypatch.setattr(dp, "sha256_file", locked)
+    monkeypatch.setattr(dp, "hash_file", locked)                              # what scan reads with
     with pytest.raises(dp.Unavailable):
         folder(tmp_path).scan()
 

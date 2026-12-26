@@ -36,7 +36,7 @@ REQUEST.json is private, because it says who asked. It is refused inside a Git t
   class_c (keep or delete, as in the agreement and the registry), hashes_may_be_kept, sealed_data (true or false),
   objects: [{sha256, md5 if known}], every raw, converted and sealed file of the partner
   manifest_prefixes: the partner's folders ("a/b/") and files, as MANIFEST.sha256 lists them, so that every line of theirs is removed
-  optional: deadline_days (30 if the agreement names none); not_partner_data: [sha256], files that aren't the partner's although a job of
+  optional: deadline_days (30 if the agreement names none); not_partner_data: [sha256, or md5 for a file only buckets hold], files that aren't the partner's although a job of
   theirs, or their own storage, holds a copy: these are never hunted or recorded
 APPROVAL.json: request_id, request_sha256, approved_by, approved_on.
 
@@ -89,6 +89,7 @@ MANIFEST_NAME = re.compile(r"(?:.*/)?MANIFEST(?:\.open)?(?:\.[0-9a-f]{16})?\.sha
 MANIFEST_LINE = re.compile(r"\\?([0-9a-fA-F]{64}) [ *](.+)")                               # shasum starts an escaped name with a backslash
 # An empty file holds no data, and its hash is everyone's: matching on it would delete every empty file on the Mac
 EMPTY = hashlib.sha256(b"").hexdigest()
+EMPTY_MD5 = hashlib.md5(b"").hexdigest()
 
 
 class Refused(Exception):
@@ -174,7 +175,7 @@ class FolderPlace(Place):
                 if path.is_symlink():
                     continue
                 try:
-                    out.append(Item(path.relative_to(self.root).as_posix(), sha256=sha256_file(path)))
+                    out.append(Item(path.relative_to(self.root).as_posix(), *hash_file(path)))
                 except OSError as e:
                     fail(e)
         return out
@@ -195,6 +196,16 @@ class FolderPlace(Place):
 
 
 # ---------------------------------------------------------------- small helpers
+
+
+def hash_file(path):
+    """(SHA-256, MD5) in one read. A folder gives both, so a file here matches a bucket's copy, which has only MD5."""
+    a, b = hashlib.sha256(), hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            a.update(chunk)
+            b.update(chunk)
+    return a.hexdigest(), b.hexdigest()
 
 
 def sha256_file(path):
@@ -325,7 +336,8 @@ def load_request(request_path, approval_path, today):
     objects.pop(EMPTY, None)
     _need(objects, "objects lists only empty files")
     other, prefixes = r.get("not_partner_data", []), r["manifest_prefixes"]
-    _need(isinstance(other, list) and all(_is(SHA, h) for h in other), "not_partner_data must list SHA-256 values")
+    _need(isinstance(other, list) and all(_is(SHA, h) or _is(MD5, h) for h in other),
+          "not_partner_data must list SHA-256 values, or MD5 values for files that only a bucket holds")
     _need(not set(objects) & set(other), "a file of the partner is also listed as something else")
     _need(isinstance(prefixes, list) and prefixes and all(isinstance(x, str) and _plain(x.removesuffix("/")) for x in prefixes),
           "manifest_prefixes must list relative paths; a folder ends in /")
@@ -401,6 +413,8 @@ class Found:
     delete: dict = field(default_factory=dict)  # sha256 -> [class, md5 or None]: named by the request or a manifest, hunted everywhere
     keep: dict = field(default_factory=dict)    # sha256 -> md5 or None
     local: dict = field(default_factory=dict)   # sha256 -> [class, md5 or None]: known only by its place, and deleted only there
+    local_md5: dict = field(default_factory=dict)   # md5 -> class: the same, for a copy whose place lists only MD5 (Cloud Storage)
+    not_theirs_md5: set = field(default_factory=set)    # MD5s of files that not_partner_data names, seen with both hashes
     jobs: set = field(default_factory=set)      # jobs that partner data went into
     unexplained: set = field(default_factory=set)
     downstream: set = field(default_factory=set)    # jobs and files that rest on a kept C only: their claims are withdrawn too
@@ -475,6 +489,7 @@ class Selection:
     unidentified: list = field(default_factory=list)    # can't be told apart from the partner's data
     shared: list = field(default_factory=list)          # the same bytes as a file known only by its place: whose is it?
     lines: int = 0                                      # the partner's lines in archive manifests
+    not_theirs_md5: set = field(default_factory=set)    # MD5s of local_md5 that a file in not_partner_data has
 
 
 def _in_job_folder(key, jobs, cloud):
@@ -490,6 +505,8 @@ def select(items, request, found, cloud):
     known_blind = any(md5 is None for _, md5 in known.values())
     for it in items:
         h = it.sha256 or by_md5.get(it.md5)
+        if it.md5 and (it.sha256 in request.not_partner_data or it.md5 in request.not_partner_data):
+            out.not_theirs_md5.add(it.md5)
         if h in found.delete:
             out.targets.append(it)
         elif it.owner == partner:
@@ -502,6 +519,8 @@ def select(items, request, found, cloud):
             (out.unidentified if maybe_kept else out.targets).append(it)
         elif h in found.local:
             out.shared.append(it)
+        elif it.md5 in found.local_md5 and it.md5 not in found.not_theirs_md5 | out.not_theirs_md5:
+            out.shared.append(it)
         elif h is None and it.owner is None and (it.md5 is None or known_blind):
             out.unidentified.append(it)
     return out
@@ -509,9 +528,21 @@ def select(items, request, found, cloud):
 
 def learn(selection, request, found):
     """Files that are being deleted because of where they are, and that nothing names."""
+    found.not_theirs_md5 |= selection.not_theirs_md5
+    for m in found.not_theirs_md5:
+        found.local_md5.pop(m, None)
     for it in selection.targets:
-        if it.sha256 and it.sha256 != EMPTY and it.sha256 not in found.delete and it.sha256 not in request.not_partner_data:
-            found.local.setdefault(it.sha256, ["A" if it.owner == request.partner else "B", it.md5])
+        cls = "A" if it.owner == request.partner else "B"
+        if it.sha256:
+            if it.sha256 != EMPTY and it.sha256 not in found.delete and it.sha256 not in request.not_partner_data:
+                found.local.setdefault(it.sha256, [cls, it.md5])
+        elif it.md5 and it.md5 != EMPTY_MD5 and it.md5 not in known_md5s(found) | found.not_theirs_md5 | request.not_partner_data:
+            found.local_md5.setdefault(it.md5, cls)     # under the only hash it has (review of 505cac8)
+
+
+def known_md5s(found):
+    """The MD5s of everything found by SHA-256 (deleted, known by place, or kept)."""
+    return {m for _, m in (found.delete | found.local).values() if m} | {m for m in found.keep.values() if m}
 
 
 def strip_manifest(data, request, found):
@@ -549,6 +580,7 @@ _TOMBSTONE = {
     "datasets": [SOURCE_ID], "jobs": [JOB_ID], "claims": [CLAIM_ID], "reappeared_on": [DATE],
     "objects": [{"id": OBJECT_ID, "sha256": SHA, "md5": MD5, "class": re.compile("[ABC]"), "known_by": re.compile("place")}],
     "kept": [{"id": OBJECT_ID, "sha256": SHA, "md5": MD5}],
+    "place_md5": [{"id": OBJECT_ID, "md5": MD5, "class": re.compile("[AB]")}],      # known only by place, and only by MD5
     "locations": [{"place": PLACE_NAME, "status": re.compile("cleared|pending"), "cleared_on": DATE,
                    "reason": re.compile("waiting|unavailable|error|remains|key_remains|unidentified|kept_class_c_inside|"
                                         "shared|manifest_lines")}]}
@@ -568,7 +600,8 @@ def _bad(value, rule):
 def check_tombstone(t):
     """The private record. Only IDs, hashes, dates and fixed words fit, so no data value, name or free text can get in."""
     _need(isinstance(t, dict) and _PRIVATE <= set(t) and not _bad(t, _TOMBSTONE)
-          and all({"id", "sha256"} <= set(o) for o in t["objects"] + t["kept"]), "a private record is malformed")
+          and all({"id", "sha256"} <= set(o) for o in t["objects"] + t["kept"])
+          and all({"id", "md5", "class"} <= set(o) for o in t.get("place_md5", [])), "a private record is malformed")
     return t
 
 
@@ -606,7 +639,8 @@ def read_tombstones(git_folder, private_folder):
 def merge_objects(t, request, found):
     """Adds what was found; an entry keeps its ID. Deleting wins over keeping. Only what the request now says isn't the partner's goes."""
     entries = {o["sha256"]: o for o in t["kept"] + t["objects"]}
-    n = max([int(o["id"][4:]) for o in entries.values()], default=0)
+    by_md5 = {o["md5"]: o for o in t.get("place_md5", [])}
+    n = max([int(o["id"][4:]) for o in [*entries.values(), *by_md5.values()]], default=0)
     gone = found.local | found.delete
     for h in sorted((set(gone) | set(found.keep)) - set(entries)):
         n += 1
@@ -619,6 +653,10 @@ def merge_objects(t, request, found):
         entries[h] |= {"md5": md5} if md5 else {}
     t["objects"] = [e for h, e in entries.items() if h in gone]
     t["kept"] = [e for h, e in entries.items() if h not in gone and h not in request.not_partner_data]
+    for m in sorted(set(found.local_md5) - set(by_md5)):
+        n += 1
+        by_md5[m] = {"id": f"obj_{n:06d}", "md5": m}
+    t["place_md5"] = [by_md5[m] | {"class": cls} for m, cls in found.local_md5.items()]
 
 
 # ---------------------------------------------------------------- section 5: claims and bundles
@@ -699,6 +737,8 @@ def find(request, world):
         found = trace(request, manifests, named, known)
     running = {j: on for j, on in running.items() if j in found.jobs}
     # What an earlier run recorded still counts: the manifests it came from may be gone by now
+    for o in old.get("place_md5", []) if old else []:
+        found.local_md5.setdefault(o["md5"], o["class"])
     for o in old["objects"] if old else []:
         if o["sha256"] not in request.not_partner_data:
             where = found.local if o.get("known_by") == "place" else found.delete
@@ -708,6 +748,7 @@ def find(request, world):
             for o in t["kept"] if set(t["datasets"]) & request.source_ids else []:
                 found.keep.setdefault(o["sha256"], o.get("md5"))
     found.local = {h: v for h, v in found.local.items() if h not in found.delete}
+    found.local_md5 = {m: c for m, c in found.local_md5.items() if m not in known_md5s(found) and m not in request.not_partner_data}
     found.keep = {h: m for h, m in found.keep.items() if h not in found.delete and h not in request.not_partner_data}
     return found, running
 
@@ -873,7 +914,7 @@ def execute(request, world, today):
 
 def confirmation(request, t):
     """The text of step 7's message to the partner, for the owner to check and send."""
-    n = Counter(o["class"] for o in t["objects"])
+    n = Counter(o["class"] for o in t["objects"] + t.get("place_md5", []))
     where = "\n".join(f"  - {x['place']}: {x['cleared_on']}" for x in t["locations"])
     models = {"keep": "kept, as our agreement says", "delete": f"deleted, as our agreement says ({n['C']} files)"}[request.class_c]
     return (f"Request {request.request_id}, received {request.requested_on}, completed {t['closed_on']}.\n\n"
