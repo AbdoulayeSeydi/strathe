@@ -670,6 +670,42 @@ def test_default_compute_account_loses_editor():
 
 # ---- the config's domain ----
 
+TWO = ["serviceAccount:{number}@cloudservices.gserviceaccount.com",
+       "serviceAccount:{number}-compute@developer.gserviceaccount.com"]
+
+
+def test_two_members_of_one_role_can_both_be_listed(cloud):
+    """The kill switch's project, with both accounts Google can make Editor."""
+    n = cloud.projects[KILL["project"]]["projectNumber"]
+    _policy(cloud, KILL["project"]).append({"role": "roles/editor", "members": [m.format(number=n) for m in TWO]})
+    cfg = copy.deepcopy(CFG)
+    for listed, missing in ((TWO, []), (TWO[:1], TWO[1:]), (TWO[1:], TWO[:1])):
+        cfg["kill_switch"]["other_roles"] = {"roles/editor": listed}
+        chk = check.Checker(cloud, c.validate(cfg), ACCOUNT)
+        chk.all()
+        assert [d for ok, _, _, d in chk.results if not ok] == [f"roles/editor: {m.format(number=n)}" for m in missing]
+
+
+@pytest.mark.parametrize("text", [
+    '{"roles/editor": ["a"], "roles/editor": ["b"]}', '{"x": {"y": 1, "y": 1}}', '{"x": [{"y": 1, "y": 2}]}'])
+def test_a_repeated_key_is_refused(text, tmp_path, monkeypatch):
+    (tmp_path / "config.json").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(c, "HERE", tmp_path)
+    with pytest.raises(SystemExit, match="is there twice"):
+        c.load_config()
+
+
+@pytest.mark.parametrize("where", ["other_roles", "google_agents"])
+@pytest.mark.parametrize("value", ["serviceAccount:x@y", [], [1], None, ["allUsers"], ["serviceAccount:x@y"] * 2, [""],
+                                   {"serviceAccount:x@y": 1}, ":"])
+def test_a_role_without_a_proper_list_of_members_is_refused(where, value):
+    cfg = copy.deepcopy(CFG)
+    (cfg["kill_switch"]["other_roles"] if where == "other_roles" else
+     cfg["google_agents"]["compute.googleapis.com"])["roles/editor"] = value
+    with pytest.raises(SystemExit, match="roles/editor"):
+        c.validate(cfg)
+
+
 @pytest.mark.parametrize("path, value", [
     (("trial_start_date",), v) for v in (None, "", "2026-13-01", "25 Dec 2026", "2027-01-01", "2026-12-26", 20261225)] + [
     (("kill_switch", k), v) for k in ("gross_stop_usd", "net_stop_usd")
@@ -693,8 +729,9 @@ def test_lifecycle_file_matches_the_config():
     assert rule == [{"action": {"type": "Delete"}, "condition": {"age": days}}]
 
 
-def test_default_services_hold_no_compute():
-    """Google's list of 26 Dec 2026 has 23 names; none of them runs a workload."""
+def test_default_services_name_none_of_five_compute_services():
+    """Google's list of 26 Dec 2026 has 23 names. None is one of the five compute services named below. Some do
+    bill for use: BigQuery runs queries."""
     assert len(set(CFG["default_services"])) == len(CFG["default_services"]) == 23
     assert not {s.split(".")[0] for s in CFG["default_services"]} & {"compute", "batch", "run", "cloudbuild", "container"}
 

@@ -27,11 +27,11 @@
   ],
   "google_agents": {
     "compute.googleapis.com": {
-      "roles/editor": "serviceAccount:{number}@cloudservices.gserviceaccount.com",
-      "roles/compute.serviceAgent": "serviceAccount:service-{number}@compute-system.iam.gserviceaccount.com"
+      "roles/editor": ["serviceAccount:{number}@cloudservices.gserviceaccount.com"],
+      "roles/compute.serviceAgent": ["serviceAccount:service-{number}@compute-system.iam.gserviceaccount.com"]
     },
     "artifactregistry.googleapis.com": {
-      "roles/artifactregistry.serviceAgent": "serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
+      "roles/artifactregistry.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]
     }
   },
   "projects": {

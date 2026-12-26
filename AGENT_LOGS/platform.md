@@ -168,3 +168,33 @@ caught; the 14th (`objectAdmin` for `projectOwner`) already was. No existing ass
 
 **Limitation:** on linked projects that are neither in the config nor the kill switch's own, only the kill switch's role and public
 access are checked.
+
+## 2026-12-26 · T0-07 · Fixes for the fourth review of PR 125 (head 53571de)
+
+**Status:** findings 1 and 2 are fixed; 3 is for the independent runner. **Domain:** the offline fake, as above.
+**Files changed:** `common.py`, `check.py`, `config.json`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+1. **Members per role:** `other_roles` and `google_agents` now hold a list for each role. A key that appears twice, anywhere in
+   `config.json`, is refused when it loads. So is a role whose value isn't a list of different members of the form `kind:name`
+   (text, an empty list, a repeated member, `allUsers`).
+2. **Wording:** the test is now `test_default_services_name_none_of_five_compute_services`, and its text says BigQuery bills for use.
+   The assertion is unchanged. The third entry's "guards the config" line means this test under its old name.
+3. **For the independent runner:** the 23 names come from the table under "Services enabled by default" on
+   https://cloud.google.com/service-usage/docs/enabled-service, read on 26 Dec 2026.
+
+**Still waiting:** PR 127 on `main` (A-091), and the owner's reading of the kill switch project's roles (third entry).
+
+**Test results** (PC, offline, the author's own run): `217 passed`.
+
+**Rule 7:** before the fix, 18 of the first 18 new tests failed. Broken copies, 71 in all, every one caught:
+
+| Broken | Fail | First failing test |
+|---|---|---|
+| only the first member of a role is read | 1 | `test_two_members_of_one_role_can_both_be_listed` |
+| repeated keys kept | 3 | `test_a_repeated_key_is_refused` |
+| member lists not validated | 18 | `test_a_role_without_a_proper_list_of_members_is_refused` |
+| a value that isn't a list accepted | 4 | the same test, for `":"` and for an object |
+| a repeated member / `allUsers` accepted | 2 / 2 | the same test |
+
+At first nothing failed when the "must be a list" condition was removed. The tests had a gap (an object in place of a list); the
+last two values of that test were added to close it.

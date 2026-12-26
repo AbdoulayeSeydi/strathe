@@ -42,7 +42,7 @@ Anything not listed here fails, by name. A later task that adds an account or a 
   Google creates for the enabled services (`google_agents`, from Google's
   [service agents page](https://cloud.google.com/iam/docs/service-agents)).
 - **Roles in `strathe-remediation-plan`,** where the kill switch lives: you as Owner and the kill switch's own
-  role, plus whatever `other_roles` lists. It is empty until the owner has read that project's policy, so
+  role, plus whatever `other_roles` lists (a list of members for each role). It is empty until the owner has read that project's policy, so
   **this check is expected to fail at first** and names each role it finds.
 - **Services:** those in the config, and the 23 that Google enables in every new project
   ([its list](https://cloud.google.com/service-usage/docs/enabled-service)). An API that Google switches on along

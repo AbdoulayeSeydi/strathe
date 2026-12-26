@@ -20,8 +20,17 @@ class GcloudError(RuntimeError):
     pass
 
 
+def no_repeats(pairs):
+    """json.loads keeps the last of two equal keys and drops the first in silence, so refuse them."""
+    keys = [k for k, _ in pairs]
+    twice = sorted({k for k in keys if keys.count(k) > 1})
+    if twice:
+        raise SystemExit(f"config.json is refused: {', '.join(twice)} is there twice")
+    return dict(pairs)
+
+
 def load_config():
-    return validate(json.loads((HERE / "config.json").read_text(encoding="utf-8")))
+    return validate(json.loads((HERE / "config.json").read_text(encoding="utf-8"), object_pairs_hook=no_repeats))
 
 
 def is_number_in(value, top):
@@ -44,6 +53,11 @@ def validate(cfg):
         for key in ("alert_budget_usd", *(["cpu_quota"] if spec["compute"] else [])):
             if type(spec[key]) is not int or spec[key] <= 0:
                 bad.append(f"{name}: {key} isn't a whole number above 0")
+    for roles in (k["other_roles"], *cfg["google_agents"].values()):
+        for role, members in roles.items():
+            if type(members) is not list or not members or len(set(map(str, members))) < len(members) or not all(
+                    type(m) is str and ":" in m for m in members):         # ":" also keeps allUsers out
+                bad.append(f"{role} needs a list of different members, like serviceAccount:...")
     if bad:
         raise SystemExit("config.json is refused:\n- " + "\n- ".join(bad))
     return cfg

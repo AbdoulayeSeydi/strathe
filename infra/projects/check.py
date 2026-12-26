@@ -114,7 +114,7 @@ class Checker:
         ok = {("roles/owner", f"user:{a}") for a in you}
         ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)))
         for roles in others:
-            ok |= {(role, m.format(number=number)) for role, m in roles.items()}
+            ok |= {(role, m.format(number=number)) for role, members in roles.items() for m in members}
         have = {(b["role"], m) for b in c.iam_policy(self.g, name).get("bindings", []) for m in b.get("members", [])}
         self.add(name, "only allowed roles", not have - ok, "; ".join(f"{r}: {m}" for r, m in sorted(have - ok)))
 
