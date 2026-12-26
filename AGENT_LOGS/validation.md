@@ -1,3 +1,105 @@
 # validation log
 
 Implementation packages, newest last: date, task ID, files changed, problem, tests added, test results (summary lines), limitations, dependencies, plan references.
+
+## 2026-12-26: T0-14A, archive export, monthly check and restore (code for step 13)
+**Plan:** §2d (A-069, A-071, A-072, A-084, A-091), P-0.14, and our half of P-0.15 (c). **Branch:** `agent/validation-t0-14a`, from `main` at `4e4d11b`.
+
+**Files:** `scripts/archive_pull.py`; `tests/archive_pull/` (`conftest.py` with the fakes, `test_archive_export.py`, `test_archive_health.py`, `test_archive_transport.py`, `mutations.py`); this log.
+
+**Problem:** nothing copied finished cloud work to the drive, proved the copies, repaired them or restored them.
+
+**What it does:** the six export steps in §2d's order, for open and restricted jobs, the weekly folders, the sealed ciphertext, the repository and images; the monthly check with repair; the comparison of our read log with Google's; the status
+with the 7-day reminder and the export deadline; a clean-up **list** (it can't delete anything in the cloud); a scan for secrets; and a restore that needs only the drive. It reads tombstones as agreed with T0-15A (`request_id`, and
+`objects` with `id` and `sha256`), skips every hash in them, reads them again just before files move into place, and stops if one can't be read.
+
+**Tests (PC, Windows 10, Python 3.14.6, exploratory; synthetic data and fakes only):**
+- `python -m pytest tests/archive_pull -q`: 138 passed, 0 failed, 0 skipped (81 + 44 + 13, run as three processes at once).
+- `python tests/archive_pull/mutations.py`: 96 of 96 breaks noticed. It breaks the script one line at a time in a temporary copy, and the named test must fail. At first 4 weren't noticed; I sharpened those tests. **Not every test has a break
+  of its own:** the script lists which ones do.
+- `python -m pytest proofs -q`: 231 passed. `plan_manifest.py` and `stats_lint.py`: ok.
+- **Not run:** the `calibration/` suite, because nothing under `calibration/` changed. GitHub's check doesn't run `tests/archive_pull`, so the independent run matters.
+- On this PC pytest's default temporary folder is closed to this account. Add `--basetemp <a new folder>` if you see `PermissionError ... pytest-of-aseyd`.
+
+| P-0.14 | Tested here | Left for T0-14, on the real drive and cloud |
+|---|---|---|
+| a | Every file of a job on the drive with its hash, read back; the right account for each tier; one volume per partner | That the read-back really comes from the disk (`F_NOCACHE`, `F_FULLFSYNC`: macOS only, never run) |
+| a2 | We refuse without `archive_copies: allowed`, before any data are read | The real IAM: every "fails to" in the claim |
+| a3 | The log is on disk before each read; differences in either direction are found | Google's real log. Data-access logging must be on for these buckets, and rclone's look-ups may appear in it as reads |
+| b | A cut in the middle, and a crash at each later step, then a resume | Pulling the real cable |
+| c | Corrupt and missing files repaired from the second copy; a bad second copy never used | The same on the drive |
+| d | Wrong ID, unencrypted, still converting, ownership off, read-only, full | What `diskutil` prints for the real volumes. A missing key counts as "no", so a surprise refuses |
+| e | Nothing | All of it (needs the agent account) |
+| f | Nine kinds of secret stopped before the drive; a scan | The scan of the real drive. It can't see inside bundles, images or other compressed files |
+| g | Both copies are read again before an object is listed | One real clean-up list |
+| h | Restore with the network and other programs blocked; image hashes checked | `docker load` and T1 in the image, on a clean folder |
+
+The Google and rclone code was tested against a local HTTP server and a fake rclone, never the real ones. rclone must be recent enough to have the `access_token` option for Google Cloud Storage.
+
+**Decisions I made where the plan is silent. Please confirm:**
+1. **One `MANIFEST.sha256` per volume,** because one shared manifest would put partner file names on the open volume. T0-02 must split today's manifest.
+2. **A restricted job goes to the volume of the partner whose data it read,** and needs that partner's `archive_copies: allowed`. Otherwise destroying the partner's volume would leave their results behind.
+3. **A job that read two partners' data is refused** and stays `ARCHIVE_PENDING`. No volume fits it: destroying one partner's would destroy the other's results. **This needs a decision before such a job runs.**
+4. **After a read error, nothing is written to that drive,** not even a repair, since §2d says to start a full copy onto a replacement.
+5. **The restricted read log is on the owner's private volume.** It holds object names, partner jobs' included.
+
+**What others need to know:**
+- **platform (job manifest):** I assumed `job_id`; `files`, a list of `path` and `sha256` for every file under the job's folder but `manifest.json`; `inputs`, each with `rights_record`; and `image` by digest. All of it is in
+  `parse_job_manifest()`. Objects are read at `gs://strathe-results/<job_id>/`, as the ledger cites them. Please confirm or tell me the real format.
+- **physics (T0-15A):** a partner's file names and hashes are also in the receipts (`strathe-results-restricted/ledger/archive/<job_id>/`), in the private volume's `04_cloud/archive_runs/reads.jsonl`, and in `_manifests/` in the second copy.
+  Damaged files set aside are in `04_cloud/archive_runs/damaged/` on their own volume. An empty file's hash in a tombstone makes every empty file skipped.
+- **data (T0-03):** §2d wants the number of archive copies in the rights record, and the schema has only `archive_copies`. So the number isn't checked.
+- **owner (T0-02, T0-14):** the private config is described at `load_config()`. The retention period has no value in the plan, so `cleanup` asks for it.
+
+**Limits:**
+- The billing export's bucket isn't known yet, so it must be added under `weekly` in the config.
+- New recordings and external downloads (`01_raw_logs/`) aren't added to the manifest by this script; T0-01's doesn't either.
+- "The locked packages" of an image are taken to be its `uv.lock`; the packages themselves are in the image's layers.
+- P-0.14 (f) and OOI's `.ini` files: the scan doesn't look for the AES keys they are published with.
+- A file that only looks like a secret blocks its job until someone looks; there is no override.
+- `PENDING` in the ledger stays: P-0.14 passes only with T0-14.
+
+**Next:** an independent run by physics, at the PR's head: the first two commands above.
+
+## 2026-12-26: T0-14A, the review of PR 136 at 598e2f1, and A-096
+**Answers the orchestrator's four findings, and adds the owner's decision for A-096 (T0-21), in one commit.** Files: the script, its tests and this log.
+
+| Finding | Fix | Test |
+|---|---|---|
+| 1 High: one partner, several records | `records` in the config may map several records to one group, and `_volume_for` counts partners. A record must start with its group's name (`partner_a_pool`, `partner_a`), as in T0-15A, so two partners can't share a volume. Each record still needs its own permission | `test_all_records_of_one_partner_share_its_volume`, `test_an_unsafe_config_is_refused` |
+| 2 Medium: mistyped first passphrase | Asked twice, at least 20 characters, when nothing is stored for the group | `test_the_first_passphrase_of_a_group_is_asked_twice` |
+| 3 Medium: job manifest | The format fixed in the review log, with its exact example. A record under `inputs` that isn't in `data_rights_record_ids` is refused | `test_the_shared_job_manifest_example` and two more |
+| 4 Low: `*.yaml.tmp` | Skipped, that suffix only | `test_a_write_that_was_cut_short_is_ignored` |
+
+**A-096:** `--private-deletions DIR` gives the folder of the private records; one inside a Git tree is refused. Export, check and restore stop if a Git file says `private_record: true` and its record is missing or unreadable. A Git file without
+`private_record`, or with `objects`, is refused too. A private record that Git doesn't name yet counts, because it is written first.
+
+**Also changed, found while doing this:**
+- A job that names a partner record missing from the config is refused. Before, a restricted one would have gone to the owner's private volume, and an open one to the open volume.
+- A restore says a job isn't complete when its deleted files' lines are gone from `MANIFEST.sha256`, or when its own manifest is missing.
+- The monthly check stores the current manifest in the second copy if it isn't there, since a deletion now changes it.
+- Job IDs can't hold a dot, as in T0-15A.
+
+**Tests (PC, exploratory):** `tests/archive_pull`: 174 passed, 0 failed, 0 skipped (102 + 58 + 14). `mutations.py`: 115 of 115 breaks noticed. This replaces the counts in the entry above, and that entry's notes on the job manifest and on tombstones in Git.
+
+**physics (T0-15A):** hold `incoming/.lock` on a volume while you change its `MANIFEST.sha256` (`flock` on macOS), as this script does, or an export running at the same time could lose your change or its own.
+`04_cloud/archive_runs/health.jsonl` on each volume also lists file names and hashes.
+
+**Next:** the independent run by physics, at the new head.
+
+## 2026-12-26: T0-14A, the review of PR 136 at c9af2a2
+**Low, `load_tombstones`: fixed.** If `--private-deletions` is given and the folder isn't there, export, check and restore refuse, even when Git names no request. Without the option nothing changes.
+Test: `test_a_private_folder_that_isnt_there_stops_everything_even_without_a_request`. Files: the script, its tests and this log.
+
+**Tests (PC, exploratory):** `tests/archive_pull`: 175 passed, 0 failed, 0 skipped (102 + 59 + 14). `mutations.py`: 116 of 116 breaks noticed.
+
+**physics (T0-15A, read at 505cac8, not run):** the private record's fields fit this script. One difference: you read only `del_*` in the private folder, and this script refuses any other file there. Keep requests and approvals in another folder.
+
+**Next:** the independent run by physics, at the new head.
+
+## 2026-12-26: independent run of T0-22 (PR 138) at b65d076: passed
+In a clean checkout of `b65d076` on the PC (Windows 10, Python 3.14.6):
+- `python -m pytest infra/projects -q`: 274 passed, 0 failed, 0 skipped.
+- `python -m pytest infra/projects infra/billing_stop -q` (the wider command of inbox #4): 289 passed, 0 failed, 0 skipped.
+
+These use fakes. The live `check.py` result is the owner's session's; I have no Google Cloud login.
