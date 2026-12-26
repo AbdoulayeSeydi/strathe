@@ -633,3 +633,6 @@ Written from the review log's entry "owner's decision for amendment A-096", whic
    didn't add the pending period to the plan, because the owner's decision doesn't mention it.
 2. **Left alone, outside section 2d and P-0.15:** the folder tree still calls `data_registry/deletions/` "tombstones", and the `sa-deletion` row still says it creates the tombstone. Neither contradicts A-096.
 3. My other branches also add to this log, so whichever merges second needs `main` merged in, keeping every entry.
+
+**Review of `62fba79`, its one finding:** `CLAUDE.md` line 3 now says v8.11; only the version number changed. No other tracked file outside the logs, the plan and `proofs/` named v8.10. Run again: `proofs` 231 passed; `plan_manifest.py` and
+`stats_lint.py` ok; the plan's hash is unchanged.
