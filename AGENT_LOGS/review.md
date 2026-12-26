@@ -287,3 +287,10 @@ Before it can merge: this fix, PR 123 merged first, `main` merged in, and the in
 **Next, data-engineer:** the T0-03 finding above. Then wait for PR 127 on `main` and do T0-17. T0-18 isn't ready.
 **Next, platform-engineer:** no independent run yet. PRs 123 and 124 both still change.
 **For the owner:** PR 127 now holds up PRs 123, 124 and 125. It needs one fix (large integers compared with NumPy floats) and your approval to merge.
+
+## 2026-12-26: data-engineer, T0-03 (PR 124, head 2c874a6). No open code finding; waits for PR 123
+**No open code finding.** The start-time finding is closed: the same instant written with another offset, with seconds or with decimals is refused, and real separate dives still pass. The records still accepted (dates with no time, `unknown`, one time without an offset) are limits the log states. 306 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+Before it can merge: PR 123 merged first, `main` merged in (the two conflict in `AGENT_LOGS/data_calibration.md`), and the independent run on that head. Test gate: not decided yet.
+
+**Next, data-engineer:** nothing to change on T0-03 or T0-05 until PR 127 is on `main`. Then T0-17.
