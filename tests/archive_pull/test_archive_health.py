@@ -270,7 +270,6 @@ def test_a_private_record_that_is_missing_or_unreadable_stops_everything(job, te
 
 def test_the_private_volume_must_be_attached_only_once_a_request_has_a_record(job):
     job.tombstone(private=False)                        # an agreement that forbids keeping hashes: no private record
-    job.private.rmdir()
     assert ap.load_tombstones(job.registry, job.private) == ap.load_tombstones(job.registry) == {}
     job.tombstone(b"x")
     assert ap.load_tombstones(job.registry, job.private) == {sha(b"x"): "del_20270131_01"}
@@ -278,6 +277,16 @@ def test_the_private_volume_must_be_attached_only_once_a_request_has_a_record(jo
         ap.load_tombstones(job.registry)
     os.rename(job.private, job.tmp / "detached")
     assert stops_everything(job)
+
+
+def test_a_private_folder_that_isnt_there_stops_everything_even_without_a_request(job):
+    """The clone may be out of date, so no request in Git doesn't show that nothing was deleted."""
+    job.private.rmdir()
+    assert not (job.registry / "deletions").exists()
+    assert stops_everything(job)
+    job.private.write_text("not a folder")
+    assert stops_everything(job)
+    assert ap.load_tombstones(job.registry) == {}       # without the option nothing changes
 
 
 def test_a_private_record_that_git_doesnt_name_yet_counts(w):

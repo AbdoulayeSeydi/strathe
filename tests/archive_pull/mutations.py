@@ -135,6 +135,8 @@ BREAKS = [
     ('    if not registry.is_dir():', '    if False:', H, "test_a_missing_registry_isnt_the_same_as_no_requests"),
     ('o["sha256"].lower() for', 'o["sha256"] for', H, "test_a_tombstone_hash_in_capitals_counts"),
     # A-096
+    ('if not private.is_dir():', 'if False:', H,
+     "test_a_private_folder_that_isnt_there_stops_everything_even_without_a_request"),
     ('            self._copy_manifest(vol, stored) ', '            pass ', H,
      "test_nothing_comes_back_once_the_manifest_lines_are_gone"),
     ('if d["private_record"] and request not in records:', 'if False:', H,

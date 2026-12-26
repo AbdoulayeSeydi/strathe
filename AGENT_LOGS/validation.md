@@ -86,3 +86,20 @@ The Google and rclone code was tested against a local HTTP server and a fake rcl
 `04_cloud/archive_runs/health.jsonl` on each volume also lists file names and hashes.
 
 **Next:** the independent run by physics, at the new head.
+
+## 2026-12-26: T0-14A, the review of PR 136 at c9af2a2
+**Low, `load_tombstones`: fixed.** If `--private-deletions` is given and the folder isn't there, export, check and restore refuse, even when Git names no request. Without the option nothing changes.
+Test: `test_a_private_folder_that_isnt_there_stops_everything_even_without_a_request`. Files: the script, its tests and this log.
+
+**Tests (PC, exploratory):** `tests/archive_pull`: 175 passed, 0 failed, 0 skipped (102 + 59 + 14). `mutations.py`: 116 of 116 breaks noticed.
+
+**physics (T0-15A, read at 505cac8, not run):** the private record's fields fit this script. One difference: you read only `del_*` in the private folder, and this script refuses any other file there. Keep requests and approvals in another folder.
+
+**Next:** the independent run by physics, at the new head.
+
+## 2026-12-26: independent run of T0-22 (PR 138) at b65d076: passed
+In a clean checkout of `b65d076` on the PC (Windows 10, Python 3.14.6):
+- `python -m pytest infra/projects -q`: 274 passed, 0 failed, 0 skipped.
+- `python -m pytest infra/projects infra/billing_stop -q` (the wider command of inbox #4): 289 passed, 0 failed, 0 skipped.
+
+These use fakes. The live `check.py` result is the owner's session's; I have no Google Cloud login.

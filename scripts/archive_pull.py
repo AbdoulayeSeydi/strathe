@@ -324,6 +324,9 @@ def load_tombstones(registry: Path, private: Path | None = None) -> dict[str, st
     if not registry.is_dir():
         raise Refused(f"no data registry at {registry}, so deletion requests can't be read")
     if private is not None:
+        if not private.is_dir():
+            raise Refused("the folder of private tombstone records isn't there: attach the private volume. Nothing is "
+                          "copied, repaired or restored without it")
         real = Path(os.path.realpath(private))
         if any((p / ".git").exists() for p in (real, *real.parents)):
             raise Refused("the private deletion records are inside a Git working tree; they must never be in Git (A-096)")

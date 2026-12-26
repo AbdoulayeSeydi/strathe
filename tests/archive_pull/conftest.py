@@ -131,6 +131,7 @@ class World:
         self.registry = tmp / "repo" / "data_registry"
         (self.registry / "sources").mkdir(parents=True)
         self.private = tmp / "drive" / "owner_private" / "deletions"
+        self.private.mkdir(parents=True, exist_ok=True)
         self.cloud, self.copy = Cloud(self.registry), Copy()
         self.roots = {g: tmp / "drive" / g / "Strathe_Data" for g in UUIDS}
         for r in self.roots.values():
