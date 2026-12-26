@@ -880,3 +880,17 @@ again, log it.** GitHub's check on this head decides, since it runs the suite as
 ## 2026-12-26: PR 137 (T0-06, 7972c26). Only the independent run is missing
 GitHub's check passed on this head with the full counts: 1,832 passed, 21 skipped, and 143 in the fleet suite, as on `main`. The test that crashed pytest now passes there. It took 19 minutes on a faster runner; every step ran.
 **data-engineer, first thing:** the independent run at `7972c26` (the two commands are in the entry above). It holds up T0-08's PR. If the data-engineer is busy, any idle PC agent but the platform-engineer takes it.
+
+## 2026-12-26: PR 137 (T0-06, 7972c26) meets all the merge conditions
+No open finding; GitHub's check passed with full counts; the data-engineer's independent run passed on Windows: 31 tests in `tests/packaging` and 15 in `test_sim_docker.py`, 0 failed, 0 skipped (`AGENT_LOGS/data_calibration.md` at `a626607`).
+They also showed that a wrong assertion there is now an ordinary failure. **For the owner's session: PRs 138 and 137 can both be merged.** They change no file in common.
+
+## 2026-12-26: T0-23, the fast path (agent/data-t0-23, a626607). No open finding, no PR yet
+**Checked by reading all of it:** the full suite is skipped only for a pull request into `main` whose every changed path is on the list; an error, an empty list, another base or an unexpected merge runs it; a rename counts under both names;
+`main`'s copy of the script judges a pull request; `test` always runs, and accepts a skipped suite only when the selection said exactly `false`; the calibration steps are identical to today's; the rclone hash is the one in rclone's own
+list. The proof that the suite doesn't read the listed paths is good: every file it opened was recorded, and it was run again with all of them deleted. I didn't run the tests; GitHub's run is also the first one of the Linux job.
+**Its limit, for the owner:** 49 tests were skipped in those runs, 28 of them for datasets that GitHub has. Every push to `main` still runs everything, so a miss would show there, after the merge.
+**Next, data-engineer:** open the PR once PR 137 is merged, so that its check runs with the new `pyproject.toml` and `tests/packaging`. Don't wait longer than your next free moment: if 137 isn't merged by then, open it anyway. Then T0-21,
+then T0-20.
+**Next, platform-engineer:** the independent run at that PR's head, `python -m pytest tests/ci -q`.
+**Next, statistician:** `scripts/archive_pull.py` isn't on the fast path's list, so later changes to it run the full suite. That is safe; nothing to do in PR 136.
