@@ -85,6 +85,8 @@ class Checker:
             self.section(name, bucket, self.bucket, name, number, bucket, s)
         if spec.get("registry"):
             self.section(name, "image registry", self.registry, name, spec["registry"])
+        for sa in spec.get("service_accounts", {}):
+            self.section(name, f"service account {sa}", self.service_account, name, sa)
         if spec.get("archive_region"):
             self.section(name, "archive buckets", self.archive, name, number, spec)
 
@@ -113,12 +115,30 @@ class Checker:
         """§2c least privilege, as an allowlist: you as Owner, the kill switch, and the agents Google
         creates for the enabled services (IAM's service agents page). A task that adds an account adds it."""
         you = [a["account"] for a in self.g.read(["auth", "list", "--filter=status:ACTIVE"])]
-        ok = {("roles/owner", f"user:{a}") for a in you}
-        ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)))
+        ok = {("roles/owner", f"user:{a}", None) for a in you}
+        ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg), None))
         for roles in others:
-            ok |= {(role, m.format(number=number)) for role, members in roles.items() for m in members}
-        have = {(b["role"], m) for b in c.iam_policy(self.g, name).get("bindings", []) for m in b.get("members", [])}
-        self.add(name, "only allowed roles", not have - ok, "; ".join(f"{r}: {m}" for r, m in sorted(have - ok)))
+            ok |= {(role, m.format(number=number), None) for role, members in roles.items() for m in members}
+        ours = c.our_access(name, self.cfg["projects"][name])["project"] if name in self.cfg["projects"] else set()
+        bad = c.differences(c.bindings(c.iam_policy(self.g, name)), ok | ours, ours, extra="")
+        self.add(name, "only allowed roles", not bad, "; ".join(bad))
+
+    def service_account(self, name, sa):
+        """It exists, works, has no key, and nobody was given access to it. Only the project's Owner and
+        Google's Cloud Build agent can act as it, through their roles on the project."""
+        email, bad = c.account_email(name, sa), []
+        found = [a for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"]) if a["email"] == email]
+        if not found:
+            self.add(name, f"service account {sa}", False, "not found")
+            return
+        if found[0].get("disabled"):
+            bad.append("is disabled")
+        if self.g.read(["iam", "service-accounts", "keys", "list", f"--iam-account={email}", "--managed-by=user",
+                        f"--project={name}"]):
+            bad.append("has a key, which could leave Google Cloud")
+        bad += c.differences(c.bindings(self.g.read(
+            ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"])), set(), set())
+        self.add(name, f"service account {sa}", not bad, "; ".join(bad))
 
     def known_buckets(self, name, spec):
         have = {b["name"] for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"])}
@@ -126,12 +146,13 @@ class Checker:
         self.add(name, "only known buckets", not extra, "not in config.json: " + ", ".join(extra))
 
     def bucket_access(self, name, bucket):
-        """Only the defaults Cloud Storage grants on a new bucket with uniform access (its "IAM roles" page)."""
+        """The defaults Cloud Storage grants on a new bucket with uniform access (its "IAM roles" page), and exactly
+        what config.json gives our own service accounts."""
         policy = self.g.read(["storage", "buckets", "get-iam-policy", f"gs://{bucket}"])
-        ok = {(f"roles/storage.legacy{what}{level}", f"{who}:{name}") for what in ("Bucket", "Object")
+        ok = {(f"roles/storage.legacy{what}{level}", f"{who}:{name}", None) for what in ("Bucket", "Object")
               for who, level in (("projectOwner", "Owner"), ("projectEditor", "Owner"), ("projectViewer", "Reader"))}
-        have = {(b["role"], m) for b in policy.get("bindings", []) for m in b.get("members", [])}
-        return ["access granted to " + "; ".join(f"{r}: {m}" for r, m in sorted(have - ok))] if have - ok else []
+        ours = c.our_access(name, self.cfg["projects"][name]).get(bucket, set())
+        return c.differences(c.bindings(policy), ok | ours, ours)
 
     def budget(self, name, number, spec):
         b = c.only_budget(self.budgets, budget_name(name))
@@ -223,7 +244,8 @@ class Checker:
             bad.append("has a clean-up policy, which could delete an image the ledger cites")
         policy = self.g.read(["artifacts", "repositories", "get-iam-policy", repo, f"--project={name}",
                               f"--location={self.cfg['compute_region']}"])
-        bad += [f"access granted to {b['role']}: {m}" for b in policy.get("bindings", []) for m in b["members"]]
+        ours = c.our_access(name, self.cfg["projects"][name])["registry"]
+        bad += c.differences(c.bindings(policy), ours, ours)
         self.add(name, "image registry", not bad, "; ".join(bad))
 
     def archive(self, name, number, spec):
