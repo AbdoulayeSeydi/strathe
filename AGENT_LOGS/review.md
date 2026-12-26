@@ -336,3 +336,12 @@ PR 129 doesn't say which test run decided it.
 **Next, data-engineer and platform-engineer:** nothing until PR 127 is on `main`. Then the data-engineer does T0-17 (size and hash from the plan on `main`), and the
 platform-engineer merges `main` into the T0-07 branch.
 **For the owner:** PRs 126, 127 and 128 have no open finding. Each needs its test gate decided and your approval.
+
+## 2026-12-26: PR 126 merged by the owner (9a1c974); T0-04L stays in review
+- The open listings are on `main`, and the T0-03 validator (PR 124) runs cleanly with them in place.
+- PR 126 doesn't say which test run decided it. Neither does PR 129.
+- **T0-04L isn't done yet.** Its finish line includes "no partner names, counts or hashes in Git", and GitHub still serves the closed PR 122
+  (`refs/pull/122/head`), which has partner hashes. Only GitHub Support can remove it, at the owner's request.
+
+**For the owner:** ask GitHub Support to remove the cached commits of PR 122, or tell me that T0-04L may be marked done with this recorded as an exception while the
+repository is private. Next merge: PR 127.
