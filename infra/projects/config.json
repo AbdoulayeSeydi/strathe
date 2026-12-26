@@ -41,12 +41,21 @@
   ],
   "google_agents": {
     "compute.googleapis.com": {
-      "roles/editor": ["serviceAccount:{number}@cloudservices.gserviceaccount.com"],
+      "roles/compute.instanceGroupManagerServiceAgent": ["serviceAccount:{number}@cloudservices.gserviceaccount.com"],
       "roles/compute.serviceAgent": ["serviceAccount:service-{number}@compute-system.iam.gserviceaccount.com"]
     },
     "artifactregistry.googleapis.com": {
       "roles/artifactregistry.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]
     }
+  },
+  "services_enabled_with": {
+    "compute.googleapis.com": ["backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"]
+  },
+  "sources": {
+    "google_agents compute.googleapis.com roles/compute.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Compute Engine Service Agent)",
+    "google_agents compute.googleapis.com roles/compute.instanceGroupManagerServiceAgent": "https://cloud.google.com/compute/docs/access/iam (Google APIs Service Agent, {number}@cloudservices); seen on strathe-ci and strathe-studies, 26 Dec 2026",
+    "google_agents artifactregistry.googleapis.com roles/artifactregistry.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Artifact Registry Service Agent)",
+    "services_enabled_with compute.googleapis.com": "No Google page found. The owner's observation on 26 Dec 2026: enabling compute.googleapis.com in strathe-ci and strathe-studies also enabled these three; strathe-store, without Compute Engine, has none of them"
   },
   "projects": {
     "strathe-ci": {
