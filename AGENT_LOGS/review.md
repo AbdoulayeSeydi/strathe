@@ -1216,3 +1216,21 @@ After the merge the owner's session runs `apply.py --apply` and `check.py`, with
 ## Owner inbox #15 (26 December 2026)
 T0-15A is marked done (PR 141, merged as `9d53b9a`). T0-15, the real rehearsal, still waits for T0-13 and T0-14.
 **PR 146** meets all its conditions (entry above).
+
+## 2026-12-26: two new tasks that can start now, for the data-engineer and the statistician
+T0-11 (the coordinator) is the longest step on the critical path, and only the platform-engineer works on it. Two parts are plain code with no cloud, no credentials and none of T0-08's files, so I split them off. The platform-engineer keeps the service itself, Firestore, Batch and the
+runner, and imports both parts. The folder names in the registry now follow the plan's layout (`services/coordinator/`, `services/watchdog/`).
+**T0-11A, data-engineer: the job definition and the job manifest.** `jobs/schema/job.schema.json`, a schema for `results/<job_id>/manifest.json`, and a validator in `jobs/schema/`; tests in `tests/jobs/`. Source: section 2c, the tables "Job definition: required fields" and "The job manifest: required
+fields".
+- Every refusal names the field. Unknown fields are refused, and raw Batch JSON above all. The fixed rules are checked: an image by digest, `tasks_per_vm` 1, no existing disk, only allowed resources, at most 7 dataset prefixes, one region, retries only on infrastructure exit codes.
+- The manifest keeps the shape that `archive_pull.py` and `delete_partner.py` already read (`outputs`, `logs`, `inputs`, `data_rights_record_ids`, `image`), with `md5` required for every output and log. Test it with both scripts' own parsers.
+**T0-11B, statistician: the cost.** `services/coordinator/cost.py`, `jobs/prices.yaml`, `tests/coordinator/test_cost.py`. Source: section 2c, "Cost: E, W and the contingency" and the atomic reservation's two inequalities; P-0.4.
+- Pure functions: E; W with every term listed there; r_max; and the decision, with its reason, from given numbers (ceilings, allowance, contingency, slots, table age). `now` is an argument. No network, and no reservation: that is T0-11.
+- Until L_watch is measured, W uses 30 minutes. Money is `Decimal`, rounded up, never down. A missing term, price or unit is refused, never taken as zero.
+- Prices from Google's public pages, each with SKU, region, source and date. Reading a page is fine; no download, no login. Where a page doesn't give the SKU, say so in the entry instead of guessing.
+**The interface between them, which I fix here:** field names exactly as in the plan's table. Durations are whole seconds, sizes whole bytes, amounts of money strings of US dollars such as `"2.50"`. `machine` has `type`, `vcpu`, `memory_bytes`, `min_cpu_platform`; `disks` is a list of `{kind: boot|new, type,
+size_bytes}`; `resource_gate` has `runtime_per_task`, `memory_bytes`, `failure_rate`. `cost.py` takes the validated definition as a dict, and doesn't import the validator. If one of you needs a change here, write it in your log and I'll decide.
+**No `jsonschema` package:** it isn't in `uv.lock`, and T0-08 owns that file now. `job.schema.json` stays the one source of the fields and types; the validator reads it, supports only the few keywords that the file uses, and refuses a schema with any other keyword. Rules between fields
+are in Python beside it.
+**For both:** use only packages already in `uv.lock`; a branch from `main` (`agent/data-t0-11a`, `agent/validation-t0-11b`); if the plan is unclear or contradicts itself, stop and ask in your log. No P-check is claimed: those pass in Google Cloud.
+**Each other's independent run:** the statistician for T0-11A, the data-engineer for T0-11B. T0-08's independent run, with its full image build, comes first when it is ready.
