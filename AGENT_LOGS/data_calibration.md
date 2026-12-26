@@ -618,3 +618,22 @@ unchanged, in date order, checked by script. `schema.json`, `registry_check.py` 
 (228 + 3). `registry_check.py`: ok, 0 records. `stats_lint.py`: ok, 176 uses in 47 files, 0 new. `plan_manifest.py`: ok, plan v8.8. No new test, so nothing new to break.
 
 **Needed before merging:** GitHub's check and an independent run of `tests/registry` on this head. GitHub's check doesn't run them.
+
+## 2026-12-26 · T0-20 · Two `strathe fleet` runs in the same second; `CurrentConfig` in `arena.py` (branch `agent/data-t0-20`)
+**The fault.** `experiment_with_overrides` named the generated YAML file and the output folder with a time stamp in whole seconds, so a second experiment in the same second overwrote the first one's settings and shared its results folder.
+
+**The fix (`calibration/strathe_cli.py`).** Each experiment now creates its own folder and its own file, and fails over to `_2`, `_3` and so on if either exists. Creating them is one step in the file system, so commands running at once can't take each
+other's names. They are claimed together because they can clash separately: the file is named after the config, the folder after `--name`. An experiment that is alone in its second keeps exactly the names it had before.
+**Type hint (`calibration/arena.py`).** `CurrentConfig` is imported for type checkers only; nothing changes at run time.
+
+**Tests (`calibration/tests/test_cli_same_second.py`, 7).** On the old code 6 fail; the seventh checks that a lone experiment keeps its old names. One test starts four processes that generate 40 experiments at once.
+**Broken on purpose, all caught:** checking for the folder before creating it instead of claiming it (caught by the four-process test); overwriting the file; leaving a folder behind after a clash; numbering a lone experiment.
+**F821:** ruff isn't on this PC. pyflakes 4.0.3, the origin of that rule, reports `undefined name 'CurrentConfig'` on the old `arena.py` and nothing on the new one.
+
+**Full suite on the PC (Windows, Python 3.13), on the final code:** 1,804 passed, 49 skipped, 7 failed; fleet suite 143 passed; four smoke runs passed. Every existing test file gives the same counts and failures as `main`. The 7 failures are this
+Windows account's missing right to create symbolic links, as before.
+
+**Domain and limits.** This holds for experiments generated through `experiment_with_overrides`, on a file system where creating a folder is atomic (local disks; not checked on network drives). If the settings turn out to be invalid, the YAML
+file is removed as before, but its empty folder can stay.
+**For the orchestrator, not changed:** `strathe arena` (`strathe_cli.py`, `cmd_arena`) and the web page's arena form (`strathe_web.py`) name their output folder the same way, so two arena runs of one task in the same second would share it. It
+wasn't in this task.
