@@ -268,20 +268,43 @@ def experiment_with_current(config: Optional[str], block: dict, jobs_dir: Option
     return experiment_with_overrides(config, {"current": block}, jobs_dir)
 
 
+def claim_names(jobs_dir: str, folder: str, file: Optional[str] = None) -> tuple:
+    """A new output folder for one run and, if `file` is given, a new, empty YAML file, both created here and named with the time. A second run
+    in the same second gets _2, and so on. Creating them is what claims them, so commands running at once can't take each other's."""
+    import time
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    os.makedirs(jobs_dir, exist_ok=True)
+    n = 1
+    while True:
+        tag = stamp if n == 1 else f"{stamp}_{n}"
+        n += 1
+        out_dir = os.path.join(jobs_dir, f"{folder}_{tag}")
+        try:
+            os.mkdir(out_dir)
+        except FileExistsError:
+            continue
+        if file is None:
+            return out_dir, None
+        path = os.path.join(jobs_dir, f"{file}_{tag}.yaml")
+        try:
+            open(path, "x").close()
+        except FileExistsError:
+            os.rmdir(out_dir)
+            continue
+        return out_dir, path
+
+
 def experiment_with_overrides(config: Optional[str], overrides: dict, jobs_dir: Optional[str] = None) -> str:
     """Copy an experiment YAML with some top-level fields replaced (current, thrusters,
     vehicle_spec, truth_params) and its output redirected into jobs_dir (so shipped
     results are never overwritten). Returns the new YAML's path."""
-    import time
     import yaml
     jobs_dir = jobs_dir or JOBS_DIR
     src = _abs(config) if config else DEFAULT_FLEET_CONFIG
     with open(src, encoding="utf-8") as f:
         exp = yaml.safe_load(f)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
     suffix = "_current" if set(overrides) == {"current"} else "_custom"
     name = safe_name(f"{exp.get('name') or os.path.splitext(os.path.basename(src))[0]}{suffix}")
-    os.makedirs(jobs_dir, exist_ok=True)
     exp["name"] = overrides.pop("name", None) or name
     for k, v in overrides.items():  # nested blocks (communication, task, ...) are merged, not replaced
         if isinstance(v, dict) and isinstance(exp.get(k), dict) and k not in ("current", "thrusters"):
@@ -294,8 +317,7 @@ def experiment_with_overrides(config: Optional[str], overrides: dict, jobs_dir: 
                     exp[k][sub] = {**before[sub], **v[sub]}
         else:
             exp[k] = v
-    exp["output_dir"] = os.path.join(jobs_dir, f"{safe_name(exp['name'])}_{stamp}")
-    out = os.path.join(jobs_dir, f"{name}_{stamp}.yaml")
+    exp["output_dir"], out = claim_names(jobs_dir, safe_name(exp["name"]), name)
     what = ", ".join({"current": "a water current", "thrusters": "thruster limits", "vehicle_spec": "your vehicle "
                       "description", "truth_params": "your calibration"}.get(k, k) for k in overrides) or "no changes"
     with open(out, "w", encoding="utf-8") as f:
@@ -1355,9 +1377,7 @@ def cmd_arena(args, runner=None) -> int:
     except ValueError as e:
         print(f"❌ {e}")
         return 2
-    import time
-    out = _abs(args.out) if args.out else os.path.join(JOBS_DIR, f"arena_{safe_name(args.task)}_"
-                                                                  f"{time.strftime('%Y%m%d-%H%M%S')}")
+    out = _abs(args.out) if args.out else claim_names(JOBS_DIR, f"arena_{safe_name(args.task)}")[0]
     argv += ["--out", out]
     print(f"Report: {os.path.join(out, 'report.md')}", flush=True)
     return run_step(argv, runner)
