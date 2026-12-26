@@ -207,3 +207,11 @@ Still open from before: the 23 default services (independent runner), A-091 (PR 
 `main`, copy the function from Appendix A exactly and record both amendments. The earlier size and hash (368,675 bytes, `f6396f88…`) are out of
 date: use those of the plan on `main` after the merge. Your findings on T0-05 and T0-03 above are still open: work on those now.
 **For the owner:** PR 127 describes A-092 as your decision. Your merge approval confirms it. PRs 127 and 128 each need one more fix first.
+
+## 2026-12-26: T0-04L listings (PR 126, head 97f094a). Two low wording findings left
+**Closed:** all four earlier findings. **Checked:** 404, 351 and 334 rows, and the sizes, match the README; no duplicate or malformed row; the only rows removed since `4dce7f8` are the 60, 59, 57 and 46 named, and none was added, so the earlier comparison with the withheld partner rows still holds. The hashes themselves can't be recomputed from the agent account.
+
+1. **Low, README: the PC's `tryton/data/raw/` is called "a copy of the reference dataset with Windows line endings" as a fact.** That was my inference from names and sizes: 45 of its 46 files are larger than their same-named reference files, and one is identical. Nobody has shown the contents match. Fix: on the PC, convert the line endings of the text files in memory, compare the hashes with the reference and state the result; or write "appears to be, from names and sizes; contents not compared".
+2. **Low, PR description:** its name-scan line still lists matches (pygments, `mercurial` and others) that are no longer in the listings. The README's version is right.
+
+**For the owner:** after these two wording fixes I have no other finding on PR 126. The merge is yours to approve.
