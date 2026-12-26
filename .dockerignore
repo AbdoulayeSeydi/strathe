@@ -3,10 +3,10 @@
 .git
 data/raw
 holoocean
-strathe_jobs
-stonefish_fit_*
-venv
-.venv
+**/strathe_jobs
+**/stonefish_fit_*
+**/venv
+**/.venv
 **/__pycache__
 **/*.pyc
 **/.pytest_cache

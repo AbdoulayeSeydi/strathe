@@ -23,12 +23,13 @@ RUN set -eu; no() { echo "refused: $1" >&2; exit 1; }; \
     printf %s "$GIT_SHA" | grep -Eqx '[0-9a-f]{40}' || no "GIT_SHA must be a full commit SHA"; \
     printf %s "$SOURCE_DATE_EPOCH" | grep -Eqx '[1-9][0-9]{8,9}' || no "SOURCE_DATE_EPOCH must be the commit's time in seconds"; \
     [ "$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)" = "$COMMIT_TIME" ] || no "COMMIT_TIME isn't SOURCE_DATE_EPOCH"; \
-    [ "$(sha256sum < uv.lock)" = "$UV_LOCK_SHA256  -" ] || no "UV_LOCK_SHA256 isn't the SHA-256 of uv.lock"
+    printf '%s  uv.lock\n' "$UV_LOCK_SHA256" | sha256sum -c --strict --status || no "UV_LOCK_SHA256 isn't the SHA-256 of uv.lock"
 COPY --from=uv /uv /usr/local/bin/uv
-# Only the lock's hashed wheels: nothing is resolved or compiled here. The bytecode is checked by content, not by time.
-RUN UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never \
-      uv sync --frozen --no-build --no-cache --link-mode=copy --no-progress \
-    && /opt/venv/bin/python -m compileall -q -j 1 --invalidation-mode checked-hash /opt/venv/lib
+# Only the lock's hashed wheels: nothing is resolved or compiled here. The bytecode is checked by content, not by time:
+# without PYTHONDONTWRITEBYTECODE, starting Python writes one file (_distutils_hack) with the time of the build in it.
+RUN export PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never \
+    && uv sync --frozen --no-build --no-cache --link-mode=copy --no-progress \
+    && /opt/venv/bin/python -m compileall -q -f -j 1 --invalidation-mode checked-hash /opt/venv/lib
 
 FROM base
 ARG GIT_SHA COMMIT_TIME UV_LOCK_SHA256
@@ -37,7 +38,7 @@ LABEL org.opencontainers.image.revision=$GIT_SHA \
       strathe.uv-lock-sha256=$UV_LOCK_SHA256
 # A job compares STRATHE_GIT_SHA with its manifest: a container can't read its own labels. One BLAS thread, for bitwise runs.
 ENV PATH=/opt/venv/bin:$PATH HOME=/home/strathe STRATHE_GIT_SHA=$GIT_SHA \
-    OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+    OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MLFLOW_DISABLE_TELEMETRY=true
 RUN echo 'strathe:x:10001:10001::/home/strathe:/usr/sbin/nologin' >> /etc/passwd \
     && echo 'strathe:x:10001:' >> /etc/group && install -d -o 10001 -g 10001 -m 0755 /home/strathe
 COPY --from=build /opt/venv /opt/venv
