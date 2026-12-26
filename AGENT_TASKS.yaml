@@ -61,7 +61,7 @@ tasks:
     depends_on: [T0-05]
     files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore, tests/packaging/, calibration/tests/test_sim_docker.py]   # the last: one test's cleanup only
     done_when: The image builds from a clean checkout
-    status: review
+    status: done
   - id: T0-07
     title: Cloud projects, budgets, quotas, buckets, registry as scripts; admin applies (step 6)
     owner: platform
@@ -70,7 +70,7 @@ tasks:
     decisions: ["#17", "#22"]
     files: [infra/projects/]
     done_when: A-091 on main (PR 127) and recorded (T0-17); settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
-    status: review   # merged (ac3856e) and applied; done when check.py has no failure, which needs T0-22
+    status: done   # check.py on the live projects: 48 passed, 0 failed, 2 not checked (owner's session, with T0-22)
   - id: T0-08
     title: Cloud Build trigger, strathe-t1, merge script (step 7)
     owner: platform
@@ -79,7 +79,7 @@ tasks:
     decisions: ["#9"]
     files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
-    status: in_progress   # the code can start on top of agent/platform-t0-06; its PR waits for PR 137, and the trigger is the owner's step
+    status: in_progress   # the trigger is the owner's step, after A-097 (T0-26)
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -127,7 +127,7 @@ tasks:
     depends_on: []
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: Export, monthly check and restore follow plan 2d; the parts of P-0.14 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-14
-    status: review
+    status: done
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
@@ -183,7 +183,7 @@ tasks:
     depends_on: []
     files: [infra/projects/config.json, infra/projects/check.py, infra/projects/test_projects.py, infra/projects/README.md]
     done_when: The additions are accepted only in projects with Compute Engine and only for the exact account and role; anything else still fails; the source of each is written down; the owner's next check.py run has no failure outside T0-01
-    status: review
+    status: done
   - id: T0-23
     title: Fast path in GitHub's check for PRs that can't affect calibration (owner's request, 26 Dec 2026)
     owner: data
@@ -215,6 +215,14 @@ tasks:
     depends_on: [T0-22]
     files: [infra/projects/]
     done_when: apply.py and check.py know sa-build in strathe-ci with exactly the plan's roles (section 2c), the storage role only under results/ci/; any other role, member or condition fails; tested with fakes
+    status: ready
+  - id: T0-26
+    title: Plan amendment A-097 - strathe-t1 is built only on the owner's session's /gcbrun comment, its cost is tracked against $15, and each build has its own report folder (owner inbox #7)
+    owner: platform
+    machine: pc
+    depends_on: [T0-21, T0-25]
+    files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
+    done_when: The plan and CLAUDE.md say what owner inbox #7 answers 2 and 3 say, and nothing else changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
     status: pending
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)

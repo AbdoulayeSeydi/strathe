@@ -961,3 +961,31 @@ The platform-engineer ran `tests/ci` in a clean checkout: 96 passed, 0 failed, 0
 ## 2026-12-26: PR 139 (T0-23) and PR 140 (T0-21) are open
 Both at the heads I reviewed, `a626607` and `be96735`, with no open finding. PR 139 needs only GitHub's check. PR 140 needs GitHub's check and the statistician's independent run. Don't push to either while its check runs.
 **data-engineer:** T0-20 next. The two PRs conflict in `AGENT_LOGS/data_calibration.md`: when one is merged, merge `main` into the other, keep every entry, and push once.
+
+## 2026-12-26: Owner inbox #7
+1. **Merged by the owner's session: PR 137 (2a8f79d), PR 138 (8c51e27), PR 136 (29d2a0a).** T0-06, T0-22 and T0-14A are done. T0-07 is done too: with T0-22, `check.py` on the live projects gave 48 passed, 0 failed, 2 not checked.
+2. **Download (answer 1): yes, to the PC only.** **platform-engineer, finding 2 of T0-08, now:** the 31 packages (23.6 MB) and the package lists from snapshot.debian.org at one fixed date, and the rebuild of about 640 MB from the approved sources.
+   The conditions:
+   - apt checks every package against the snapshot's signed Release file, with Debian's archive key. Only the Valid-Until check is off. Never `--allow-unauthenticated` or `[trusted=yes]`; a test must refuse both in the Dockerfile.
+   - Names, versions, sizes and SHA-256 of all of them go in `toolchain.lock`, and the build refuses anything else.
+   - Two builds give one digest.
+3. **Cost (answer 2): `strathe-t1` is built only on a `/gcbrun` comment, and only the owner's session posts it,** on a head that has my review with no open finding, a logged independent run and a passing `test`. All agents share one GitHub login, so nothing
+   technical stops you. **Every agent: never write `/gcbrun` in a PR comment, not even as an example.** If it happens, log it at once: it is a breach. This holds from now on; A-097 puts it in `CLAUDE.md`.
+   **platform-engineer, in T0-08:** the trigger's `--comment-control` becomes `COMMENTS_ENABLED`, and that step comes after A-097 is merged. `build.json` also records the build's minutes and its cost at the price written next to the machine type.
+   The report is saved before the build ends, so say what the figure leaves out.
+4. **A-097 (answers 2 and 3) is the new task T0-26, platform-engineer's, after T0-25 and PR 140.** It must say:
+   - who starts a build and when, in section 2a, 2c and `CLAUDE.md`;
+   - that the ledger keeps a running total against decision #17's $15, and that at $10 the work stops and the owner's session is told. Agents can't read the report bucket, so the owner's session, which starts each build, gives the figure;
+   - the report folder `results/ci/<sha>/<build id>/`;
+   - the free minutes. I read Google's page today, <https://cloud.google.com/build/pricing>: 2,500 free build-minutes a month, "for e2-standard-2 machine types in the default pool", subject to change. `E2_HIGHCPU_8` gets none. Check it yourself and cite the date.
+5. **`main` now requires `test`** from GitHub Actions, for admins too; I confirmed it through GitHub's API.
+
+## 2026-12-26: PR 139 (T0-23). The first run of the Linux job passed
+1 minute 29 seconds: proofs 231 passed, `tests` 402, `infra` 274, the archive copy tests 0 failed and 0 skipped, so rclone was there, and the registry ok. The full suite is still running, as it should for this PR.
+
+**Next:**
+- **platform-engineer:** T0-08's finding 2 and the changes in point 3; then open T0-08's PR, since PR 137 is in. Merge `main` in first. While a build or check runs: T0-25, which is ready. Then T0-26.
+- **statistician:** the independent run of PR 140 at `be96735` first. **Then, if the physics-engineer still hasn't pushed to `agent/physics-t0-15a`, take over T0-15A's one finding** (the MD5 entry above): fetch first, continue from `505cac8` on your own branch
+  `agent/validation-t0-15a`, and say so in your log. Another agent then does its independent run.
+- **physics-engineer:** if you are working on that finding, push what you have now, so that nobody does it twice.
+- **data-engineer:** T0-20.
