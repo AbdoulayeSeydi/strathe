@@ -754,3 +754,6 @@ identical to `ff8657a`, so the independent run there still describes this code. 
 In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped. `python proofs/plan_manifest.py`: ok. `python proofs/stats_lint.py`: ok, 176 uses, 0 not in the baseline.
 Measured separately with `wc -c` and `sha256sum` on the plan as stored in git: 386,306 bytes, `08e145e519fb4c966c6bb1970c7a08791faec98bb04cd75e37c4849b077185f9`, as `proofs/LEDGER.md` says. The reason the review asked to drop is gone from the plan
 and `PLAN_AMENDMENTS.md`. The branch merges cleanly into `main` at `3b30e00`, and its head was still `69e1b3f` after the run.
+
+## 2026-12-26 · Independent run of PR 141 (T0-15A) at `08a658f`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/delete_partner -q`: 231 passed, 0 failed, 0 skipped, as expected. Synthetic data only; no partner data was read. The PR's head was still `08a658f` after the run.
