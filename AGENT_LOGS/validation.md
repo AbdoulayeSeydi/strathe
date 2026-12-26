@@ -103,3 +103,32 @@ In a clean checkout of `b65d076` on the PC (Windows 10, Python 3.14.6):
 - `python -m pytest infra/projects infra/billing_stop -q` (the wider command of inbox #4): 289 passed, 0 failed, 0 skipped.
 
 These use fakes. The live `check.py` result is the owner's session's; I have no Google Cloud login.
+
+## 2026-12-26: T0-11B, the cost of a job (branch agent/validation-t0-11b, from main)
+**Files:** `services/coordinator/cost.py`, `jobs/prices.yaml`, `tests/coordinator/test_cost.py`, this log. Nothing calls them yet; T0-11 will.
+
+**What T0-11 uses:** `load_prices(text)`, `expected_cost` (E), `worst_case_cost` (W), `l_watch`, `r_max`, `contingency`, and `decide`, which returns every reason to refuse. The job is the validated definition as a dict. Settings that aren't in the job are arguments:
+how long results are kept, the checkpoints' soft delete, L_watch, the budget, the project and `now`.
+
+**Tests (PC, exploratory):** `python -m pytest tests/coordinator -q`: 92 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 26 are ordinary tests with amounts worked out by hand; 66 break one rule each and check that its test notices.
+Once, outside the suite: on 20,000 random jobs with the real prices, W is never below Appendix A's `worst_case_W` and at most one cent above it.
+
+**Prices:** 12, read on 26 Dec 2026 on Google's public SKU page, each with its SKU ID, unit and region. No login and no download. Free tiers are left out, because they are per account.
+
+**How I read the plan where it leaves room; please confirm**
+1. **"plus the reads" (archive export):** one Class B request for each of `max_objects`, on top of `max_class_b_ops`. Appendix A has no such term, so W is slightly higher than there.
+2. **E's "storage"** includes the VMs' disks, and uses the job's upper bounds for results and checkpoints, because the definition has no expected sizes. Logs and requests aren't in the plan's formula for E, so they are only in W.
+3. **r_max** is the highest rate over all approved types, not that of the most expensive one. With 60 vCPUs, fifteen 4-vCPU machines cost more than one of 32.
+4. **The approval threshold** is compared with the larger of E and W.
+5. **The table's age** is that of its oldest entry, even one the job doesn't use. T1 jobs may use an old table, as the plan says; a missing price or another region is refused for every tier.
+6. **L_watch** with fewer than 20 measured cancellations is 30 minutes, or more if one was already slower.
+7. **Rounding:** Appendix A prints $39.17 for its example; here it is $39.18, because money is rounded up.
+
+**To decide, not by me**
+- **Approved machine types.** The plan has no list. I priced `n2-standard` and `n2d-standard` with 4 to 32 vCPUs: Intel and AMD, so there is a second series for P-4.2. Another type needs a price first.
+- **How long results are kept** (W pays for all of it). `strathe-results` has 90 days of retention, but nothing is deleted automatically afterwards, and Appendix A uses 12 months.
+
+**data (T0-11A):** beyond the agreed interface, I read `vm_overhead` as a string such as `"0.10"`, `boot_allowance` as whole seconds, and disk types as `pd-standard`, `pd-balanced` or `pd-ssd`. No default is filled in here: a missing field is refused.
+
+**Not checked here:** what Google really bills (P-0.13), and whether the job fits the CPU quota, which is point 7 of the submission rules and T0-11's.
+**Next:** the orchestrator's review; then the data-engineer's independent run.
