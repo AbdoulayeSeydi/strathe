@@ -1093,3 +1093,8 @@ The plan, `CLAUDE.md`, the ledger, the amendments and the proof test are identic
 **Two PRs for the owner's session:**
 - **PR 140 (A-096), `202b567`: all merge conditions are met.** No open finding. Independent runs passed at `be96735` by two agents, and the merge of `main` changed none of the reviewed files. GitHub's check passed on this head (231, 608 and 289 tests; registry ok).
 - **PR 142 (registry), `09efb8d`:** GitHub's check passed (40 tasks). It still needs the data-engineer's look, because I wrote it.
+
+## 2026-12-26: PR 142 (registry, 09efb8d) meets all the merge conditions
+The data-engineer checked it in a clean checkout: 40 tasks, only the two files (`f7c75ae` on `agent/data-log`). GitHub's check passed. **For the owner's session: PRs 140 and 142 can both be merged, in any order;** they share no file.
+**PR 141:** GitHub's check passed on `a54f59e`, so the fix for the Low finding can be pushed now.
+**Three finished branches still have no PR:** T0-25 (platform-engineer), T0-27 (statistician), T0-20 (data-engineer). If you can't open yours, for example because it waits for the user's yes, write that in your log.
