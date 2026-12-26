@@ -29,15 +29,15 @@ tasks:
     depends_on: []
     files: [data_registry/schema.json, scripts/registry_check.py, tests/registry/]
     done_when: The validator rejects a record with a blank rights status or scope
-    status: ready
+    status: review
   - id: T0-04L
-    title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC
+    title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC; partner rows in the private record only (A-082)
     owner: admin
     machine: mac
     depends_on: []
     files: [data_registry/listings/]
-    done_when: Listings committed; no file contents of restricted data leave the drive
-    status: ready
+    done_when: Open listings committed; no partner names, counts or hashes in Git; no file contents of restricted data leave the drive
+    status: review
   - id: T0-04
     title: Registry records for data already held, then the external list (step 3)
     owner: data
@@ -53,7 +53,7 @@ tasks:
     depends_on: []
     files: [proofs/, stats_scope.txt, lint_baseline.txt]
     done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
-    status: ready
+    status: review
   - id: T0-06
     title: Packaging and image - pyproject.toml, uv.lock, Dockerfile, toolchain.lock (step 5)
     owner: platform
@@ -69,8 +69,8 @@ tasks:
     depends_on: []
     decisions: ["#17", "#22"]
     files: [infra/projects/]
-    done_when: Settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
-    status: ready
+    done_when: A-091 recorded (T0-17); settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
+    status: review
   - id: T0-08
     title: Cloud Build trigger, strathe-t1, merge script (step 7)
     owner: platform
@@ -144,6 +144,14 @@ tasks:
     files: [jobs/clean_reference.yaml]
     done_when: Re-runs from its manifest; on the drive and in the cloud copy; admin approved the job
     status: pending
+  - id: T0-17
+    title: Amendment A-091 - working buckets stay in the compute projects, strathe-store is archive only (owner, 26 Dec 2026)
+    owner: data
+    machine: pc
+    depends_on: [T0-05]
+    files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md]
+    done_when: A-091 is in the plan and PLAN_AMENDMENTS.md, the plan's SHA-256 is updated in the ledger, and P-0.1 passes
+    status: pending
 
   # ---------------- Wave 2 ----------------
   - id: P1
@@ -177,6 +185,14 @@ tasks:
     depends_on: [T0-08]
     files: [set when it starts; never the calibration modules data owns]
     done_when: Phase 3 exit gate
+    status: pending
+  - id: P3-TETHER
+    title: Tether proof PRE-2 - solver accuracy, energy rise and step-size claim (hand-off in AGENT_LOGS/data_calibration.md, PR 123)
+    owner: physics
+    machine: pc
+    depends_on: [T0-05, T0-08]
+    files: [calibration/tether.py, calibration/stress/prove_tether.py, calibration/stress/results_tether.csv, calibration/TETHER.md, calibration/TETHER_MATH.md, calibration/tests/test_tether.py, PROJECT_STATUS.md]
+    done_when: The solver error and the energy rise each have a cause, and any fix has a regression test; prove_tether.py records its seed and fails outside agreed limits; the documents match the results; it passes in Cloud Build. Data updates PRE-2 in the ledger
     status: pending
   - id: P4
     title: Phase 4 - packaging, cross-platform reproducibility, golden suite
