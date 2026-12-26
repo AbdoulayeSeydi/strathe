@@ -545,3 +545,11 @@ A clean detached worktree at the exact head of `agent/data-t0-23`, on the PC (Wi
 `python -m pytest tests/ci -q`: 96 passed, 0 failed, 0 skipped.
 I ran the tests; I didn't review the code. GitHub's run on the PR is the first one of the Linux job.
 In the official image, which has no `git`, 18 of these tests fail today; T0-08's finding 2 (git in the image) is the fix.
+
+## 2026-12-26 · Independent run of PR 140 (T0-21) at `be96735`: passed
+
+A clean detached worktree at the exact head, on the PC (Windows, Python 3.13.5). I wrote none of this code. The head of `agent/data-t0-21` was still `be96735`.
+- `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped.
+- `python proofs/plan_manifest.py`: ok, `ae575106cd64f53713380aceb00a19cf923f684d64e3a8d0145ee2990ce2e550`. `sha256sum` gives the same for the file and for
+  the version in Git (383,378 bytes).
+- `python proofs/stats_lint.py`: ok, 176 uses in 47 files, 0 not in the baseline.
