@@ -1027,3 +1027,7 @@ config refuses basic and admin roles, another project's bucket and a folder with
 **Next, platform-engineer:** open the PR now. T0-08's owner steps 1 to 3 become "run `apply.py`, then `check.py`"; change that in T0-08's log.
 **Next, data-engineer:** the independent run at `a305787`: `python -m pytest infra -q` (362 expected). It comes before the arena part of T0-20.
 **For the owner's session, after the merge:** `apply.py`, `apply.py --apply`, then `check.py`, and send any FAIL line. This creates one service account and enables two services. It starts no build and costs nothing by itself.
+
+## 2026-12-26: T0-25's independent run is logged; PR 140's moves to the platform-engineer
+**T0-25 (a305787):** the data-engineer's run passed: 362 tests in `infra`, 0 failed, 0 skipped (`fb36547` on `agent/data-log`). It counts for the PR if the head stays `a305787`. **platform-engineer:** open the PR at that head, without another commit.
+**PR 140 (be96735):** the statistician hasn't pushed since 15:12 EST, so the **platform-engineer** does this run, now: `python -m pytest proofs -q`, `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`. If the statistician has it already, theirs counts.
