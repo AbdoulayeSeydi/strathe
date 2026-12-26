@@ -92,3 +92,92 @@ energy and passivity proofs. This doesn't block T0-05 or T0-03.
 **To reproduce.** From `calibration/`: `python stress/prove_tether.py 400 0`, or `300 11` for the committed set. The 400-case run took
 55 minutes on the PC. It overwrites the tracked `stress/results_tether.csv`, so use a copy of the folder. For one case, call
 `run((170, 0, None))`; cases 170, 96 and 278 took 41 seconds together.
+
+## 2026-12-26 · T0-05 · Review findings on PR 123 (branch `agent/data-t0-05`)
+
+**Files changed.** `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `proofs/nearest_rank.py` (its description only), `proofs/LEDGER.md`,
+`proofs/test_p0_1.py`, `proofs/test_p0_2.py`, `proofs/test_plan_calcs.py`, `proofs/plan_calcs/expected_output.txt` (new), this log.
+
+**Findings** (numbers from `AGENT_LOGS/review.md`)
+1. **`nearest_rank`: not fixed, waits for the owner.** The code is the plan's. My own count, with integer arithmetic, agrees with the review's:
+   1,263 wrong ranks in 610,610 cases. The ledger's claim now covers only the five plan levels, written as such, with 1 to 5,000 values,
+   and says that other levels can be wrong without a warning. Tests record `1 - 0.95` and `10**400` as known limits.
+2. **Lint.** Now seen: star imports, `getattr` and `__import__`/`import_module` with a plain string, submodules such as `numpy.ma`, `n = numpy`,
+   `.median` and `.quantile` read without a call, and their names as strings in `.agg()`, `.aggregate()`, `.apply()`, `.transform()` and
+   `.pivot_table()`. What it can't see is listed in the ledger, with a test. Strathe's code: still 176 uses in 47 files, so
+   `lint_baseline.txt` is unchanged. One existing expectation was tightened: `row.median` used to be ignored and is now reported.
+3. **Figures.** The whole output (97 lines) is compared line by line, in order. I read the expected file against every "# expected"
+   comment in Appendix A, and the script run whole prints exactly the same file. Not compared: two rounding-noise figures, which the
+   script itself asserts are below 1e-12, and the way NumPy numbers are written.
+4. **Byte count:** checked along with the hash.
+5. **Rule 7:** below.
+6. **T0-17:** waits for PR 127 to be on `main`.
+
+**Tests** (PC, exploratory; Python 3.13.5, NumPy 2.5.2, SciPy 1.18.1): `python -m pytest proofs`: 136 passed.
+`python proofs/stats_lint.py`: ok. `python proofs/plan_manifest.py`: ok.
+
+**Rule 7: broken on purpose.** As for T0-03: conditions forced true and false, parts dropped, reports skipped, one at a time, in copies.
+`stats_lint.py` 101 breaks, `plan_manifest.py` 40, `nearest_rank.py` 19. Three made no test fail, because they can't change a result
+(`stats_lint.py:77`, and `:84` twice: a name such as `numpy.None` is never banned). A fourth (`:65`, `from .numpy import median`) was a gap and
+has a test now. Every test fails for at least one break, counting these made by hand:
+
+| Broken by hand | What fails |
+|---|---|
+| Appendix A script: labels 48 and 50 swapped | line 4, `M_family=  50  first=449  sustained=474` |
+| Appendix A script: `13: 0.37` printed for `3: 0.37` | line 77 |
+| Appendix A script: a line printed twice | one line too many |
+| Appendix A script: a 0.05 changed to 0.06 | `test_committed_script_is_appendix_a` |
+| `test_plan_calcs.py`: more, or no, figures treated as noise | `test_only_rounding_noise_is_ignored` |
+| `plan_manifest.py`: headings not checked | `test_a_missing_heading_is_found`, all 25, and 2 more |
+| `plan_manifest.py`: CRLF not converted | `test_line_ends_dont_change_the_hash` and 6 more |
+| `nearest_rank.py`: `None` let through | `test_refuses[values12-0.5-TypeError]`, `test_same_code_as_the_plan` |
+| `nearest_rank.py`: `q = float(q)` first | `test_refuses[values13-0.5-TypeError]` and 4 more |
+| `stats_lint.py`: relative imports not skipped | `test_lint_finds[from .numpy import median...]` |
+
+| Broken in `proofs/stats_lint.py` | First test that fails |
+|---|---|
+| `L94 isinstance(target, ast.Name) → False` | `lint_finds[import numpy as np\\nf = np.median\\nf(x)-want28]` and 2 more |
+| `L81 _string(node, 0) or '' → drop1` | `lint_finds[import_module()\\n__import__()\\n__import__(3)\\nimport_module(3)\\ngetattr(np)\\` and 2 more |
+| `L82 called == 'import_module' → False` | `lint_finds[from importlib import import_module\\nimport_module('numpy.ma').median(x)-want24]` and 1 more |
+| `L81 _string(node, 0) or '' → drop0` | `lint_finds[__import__('numpy').median(x)-want21]` and 1 more |
+| `L70 a.asname or a.name → drop1` | `lint_finds[from numpy.ma import median\\nmedian(x)-want26]` and 1 more |
+| `L67 a.name == '*' → False` | `lint_finds[from numpy import *\\nmedian(x)-want15]` and 1 more |
+| `L177 new → True` | `baseline_mode_fails_only_on_new_calls` and 1 more |
+| `L119 getattr(node.func, 'id', None) == 'getattr' and _string(node, 1) in METHODS → drop0` | `lint_finds[hasattr(df, 'median')-want34]` and 1 more |
+| `L111 isinstance(node, (ast.Name, ast.Attribute)) and (not isinstance(node.ctx, ast.Load)) → False` | `lint_finds[import numpy as np\\nf = np.median-want8]` and 1 more |
+| `L84 called == 'getattr' and _string(node, 1) and resolve(node.args[0]) → False` | `lint_finds[import numpy as np\\ngetattr(np, 'median')(x)-want19]` |
+| `L70 a.asname or a.name → drop0` | `lint_finds[from numpy import median as mid\\nmid(x)-want7]` |
+| `L64 a.asname → True` | `lint_finds[import numpy.ma\\nnumpy.median(x)-want31]` |
+| `L64 a.asname → False` | `lint_finds[import numpy.ma as ma\\nma.median(x)-want30]` |
+| `L41 raise ValueError(f'stats_scope.txt: nothing matches {line!r}') → pass` | `scope_refuses_a_path_that_matches_nothing` |
+| `L39 p.is_file() → nofilter` | `a_folder_in_scope_isnt_a_file` |
+| `L119 getattr(node.func, 'id', None) == 'getattr' and _string(node, 1) in METHODS → False` | `lint_finds[getattr(df, 'quantile')(0.9)-want40]` |
+| `L42 line.startswith('!') → False` | `only_this_file_is_exempt` |
+| `L121 isinstance(node.func, ast.Attribute) and node.func.attr in BY_NAME → drop1` | `lint_finds[df.agg('mean'); df.rename('median'); print('median')-want47]` |
+| `L124 method in given → True` | `known_limit_the_lint_cant_see[how = 'median'\\ndf.agg(how)]` and 5 more |
+| `L116 isinstance(node, ast.Attribute) and node.attr in METHODS → False` | `lint_finds[df.groupby('a').b.median()-want12]` and 4 more |
+| `L119 getattr(node.func, 'id', None) == 'getattr' and _string(node, 1) in METHODS → drop1` | `known_limit_the_lint_cant_see[import numpy as np\\ngetattr(np, name)(x)]` and 2 more |
+| `L64 a.asname or a.name.split('.')[0] → drop1` | `lint_finds[import numpy\\nnumpy.median(x)-want6]` and 1 more |
+| `L64 a.asname or a.name.split('.')[0] → drop0` | `lint_finds[def f():\\n    import numpy as np\\n    return np.median(x)-want13]` and 7 more |
+| `L116 isinstance(node, ast.Attribute) and node.attr in METHODS → drop1` | `lint_finds[import numpy as np\\nnp.mean(x); np.sort(x); summary['median']; row.mean-want14]` |
+| `L79 isinstance(node.func, ast.Attribute) → True` | `known_limit_the_lint_cant_see[eval('np.median(x)')]` and 6 more |
+| `L92 isinstance(node, ast.Assign) and resolve(node.value) → drop0` | `lint_finds[# np.median(x)\\ns = 'np.median(x)'-want48]` |
+
+| Broken in `proofs/plan_manifest.py` | First test that fails |
+|---|---|
+| `L54 m → True` | `a_missing_heading_is_found[## Appendix A: ]` and 2 more |
+| `L79 out.append(f'the ledger names plan {ledger_plan_hash(ledger)}, the plan is {sha256(plan)}') → pass` | `a_wrong_or_missing_size_or_hash_is_found` and 1 more |
+| `L90 out.append('amendment numbers have a gap') → pass` | `amendments_run_from_001_to_090_and_a_lost_or_repeated_one_is_found` |
+| `L36 b >= 0 → True` | `section` |
+| `L81 ledger_plan_size(ledger) != size → True` | `plan_is_complete_and_is_the_one_in_the_ledger` |
+
+| Broken in `proofs/nearest_rank.py` | First test that fails |
+|---|---|
+| `L24 isinstance(x, bool) or not isinstance(x, numbers.Real) → drop1` | `refuses[123-0.5-TypeError]` and 2 more |
+| `L19 raise ValueError('q must satisfy 0 <= q <= 1') → pass` | `refuses[values1-1.5-ValueError]` and 1 more |
+| `L24 isinstance(x, bool) or not isinstance(x, numbers.Real) → drop0` | `refuses[values8-0.5-TypeError]` |
+| `L22 raise ValueError('empty input') → pass` | `refuses[values0-0.5-ValueError]` |
+| `L17 raise TypeError('q must be a real number') → pass` | `refuses[values14-True-TypeError]` |
+| `L26 not math.isfinite(float(x)) → False` | `known_limit_an_int_too_large_for_a_float_is_an_overflow_error` and 4 more |
+| `L26 not math.isfinite(float(x)) → True` | `against_an_exact_integer_reference` and 21 more |
+| `L16 isinstance(q, bool) or not isinstance(q, numbers.Real) → True` | `refuses[values3-nan-ValueError]` |

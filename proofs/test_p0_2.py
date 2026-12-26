@@ -3,6 +3,8 @@ import ast
 import math
 import random
 import statistics
+import subprocess
+import sys
 from fractions import Fraction
 
 import numpy as np
@@ -53,6 +55,12 @@ def test_differs_from_the_interpolated_median():
 
 def test_known_limit_a_float_level_can_land_one_rank_high():
     assert nearest_rank(range(1, 101), 0.07) == 8 and nearest_rank(range(1, 101), Fraction(7, 100)) == 7
+    assert nearest_rank(range(1, 21), 1 - 0.95) == 2 and nearest_rank(range(1, 21), 0.05) == 1       # a computed level
+
+
+def test_known_limit_an_int_too_large_for_a_float_is_an_overflow_error():
+    with pytest.raises(OverflowError):
+        nearest_rank([10 ** 400], 0.5)
 
 
 # --- the input contract ---
@@ -96,11 +104,43 @@ def names(source):
     ("from statistics import quantiles\nquantiles(x)", ["statistics.quantiles"]),
     ("df['a'].quantile(0.9)", ["method.quantile"]), ("df.groupby('a').b.median()", ["method.median"]),
     ("def f():\n    import numpy as np\n    return np.median(x)", ["numpy.median"]),
-    ("import numpy as np\nnp.mean(x); np.sort(x); summary['median']; row.median", []),
+    ("import numpy as np\nnp.mean(x); np.sort(x); summary['median']; row.mean", []),
+    # imported or reached another way
+    ("from numpy import *\nmedian(x)", ["numpy.median"]), ("from statistics import *\nquantiles(x)", ["statistics.quantiles"]),
+    ("from numpy import *\npercentiles(x); sort(x)", []), ("from pandas import *\nmedian(x)", []),
+    ("import numpy as np\ngetattr(np, 'median')(x)", ["numpy.median"]), ("import numpy as np\ngetattr(np, 'mean')(x)", []),
+    ("__import__('numpy').median(x)", ["numpy.median"]), ("__import__('numpy.ma').median(x)", ["numpy.median"]),
+    ("import importlib\nimportlib.import_module('numpy').median(x)", ["numpy.median"]),
+    ("from importlib import import_module\nimport_module('numpy.ma').median(x)", ["numpy.ma.median"]),
+    ("import numpy as np\nnp.ma.median(x)", ["numpy.ma.median"]), ("from numpy.ma import median\nmedian(x)", ["numpy.ma.median"]),
+    ("import numpy\nn = numpy\nk = n\nk.median(x)", ["numpy.median"]),
+    ("import numpy as np\nf = np.median\nf(x)", ["numpy.median", "numpy.median"]),
+    ("from . import median\nmedian(x)", []), ("from .numpy import median\nmedian(x)", []), ("import numpy.ma as ma\nma.median(x)", ["numpy.ma.median"]),
+    ("import numpy.ma\nnumpy.median(x)", ["numpy.median"]), ("n = 1\nimport numpy\nn = numpy\nn.median(x)", ["numpy.median"]),
+    ("import numpy as np\nhasattr(np, 'median')", []), ("hasattr(df, 'median')", []),
+    ("import_module()\n__import__()\n__import__(3)\nimport_module(3)\ngetattr(np)\ngetattr(np, 3)", []),
+    ("import pandas as pd\nf = pd.Series.median", ["method.median"]),
+    # methods that aren't called where they are read
+    ("f = x.quantile\nf(0.9)", ["method.quantile"]), ("g.agg(pd.Series.median)", ["method.median"]), ("row.median", ["method.median"]),
+    ("getattr(df, 'quantile')(0.9)", ["method.quantile"]), ("getattr(df, 'mean')()", []),
+    ("self.median = x\ndel self.quantile", []),
+    # a method named in a string
+    ("df.agg('median')", ["method.median"]), ("g.agg({'a': ['mean', 'median']})", ["method.median"]),
+    ("g.transform(func='quantile')", ["method.quantile"]), ("df.pivot_table(aggfunc='median')", ["method.median"]),
+    ("df.agg('mean'); df.rename('median'); print('median')", []),
     ("# np.median(x)\ns = 'np.median(x)'", []),
 ])
 def test_lint_finds(source, want):
     assert names(source) == want
+
+
+@pytest.mark.parametrize("source", [
+    "import numpy as np\ngetattr(np, name)(x)", "how = 'median'\ndf.agg(how)", "eval('np.median(x)')", "from helpers import median\nmedian(x)",
+    "from scipy.stats.mstats import mquantiles\nmquantiles(x)", "sorted(x)[len(x) // 2]",
+])
+def test_known_limit_the_lint_cant_see(source):
+    """What P-0.2 says it doesn't cover. If one starts being found, narrow the limits in the ledger."""
+    assert names(source) == []
 
 
 def project(tmp_path, code):
@@ -125,6 +165,31 @@ def test_baseline_mode_fails_only_on_new_calls(tmp_path):
     assert stats_lint.main([], tmp_path) == 0
     (tmp_path / "pkg" / "new.py").write_text(old)                                  # a new file
     assert stats_lint.main([], tmp_path) == 1
+
+
+def test_what_the_command_says(tmp_path, capsys):
+    f = project(tmp_path, "import numpy as np\nm = np.median(x)\nk = np.mean(x)\n")
+    assert capsys.readouterr().out == "baseline: 1 uses in 1 files\n"
+    base = tmp_path / "lint_baseline.txt"
+    base.write_text(base.read_text() + "\n")                                       # a blank line is not an entry
+    assert stats_lint.main([], tmp_path) == 0 and capsys.readouterr().out == "ok: 1 uses in 1 files, 0 not in the baseline\n"
+    f.write_text("m = x.median()\n")
+    assert stats_lint.main([], tmp_path) == 1
+    assert capsys.readouterr().out == (
+        "pkg/a.py:1: method.median is banned here, use nearest_rank(values, q): x.median()\n"
+        "note: no longer used, run --write-baseline: pkg/a.py: np.median(x)\nFAIL: 1 uses in 1 files, 1 not in the baseline\n")
+    assert stats_lint.main(["--fix"], tmp_path) == 2 and "Banned quantile" in capsys.readouterr().out
+
+
+def test_the_script_itself():
+    run = subprocess.run([sys.executable, stats_lint.__file__, "--help"], capture_output=True, text=True)
+    assert run.returncode == 2 and "--write-baseline" in run.stdout
+
+
+def test_a_folder_in_scope_isnt_a_file(tmp_path):
+    f = project(tmp_path, "")
+    (tmp_path / "pkg" / "sub.py").mkdir()
+    assert stats_lint.scope(tmp_path) == [f]
 
 
 def test_scope_refuses_a_path_that_matches_nothing(tmp_path):

@@ -68,10 +68,18 @@ def ledger_plan_hash(ledger):
     return m.group(1) if m else None
 
 
+def ledger_plan_size(ledger):
+    m = re.search(r"^\| `REMEDIATION_PLAN\.md` \|[^|]*\| ([0-9,]+) \|", ledger, re.M)
+    return int(m.group(1).replace(",", "")) if m else None
+
+
 def problems(plan, ledger, amendments):
     out = ["missing: " + x for x in missing(plan)]
     if ledger_plan_hash(ledger) != sha256(plan):
         out.append(f"the ledger names plan {ledger_plan_hash(ledger)}, the plan is {sha256(plan)}")
+    size = len(plan.encode("utf-8"))
+    if ledger_plan_size(ledger) != size:
+        out.append(f"the ledger says the plan has {ledger_plan_size(ledger)} bytes, it has {size}")
     want, have = plan_amendments(plan), recorded_amendments(amendments)
     if len(have) != len(set(have)):
         out.append("an amendment is recorded twice")

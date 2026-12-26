@@ -6,9 +6,14 @@
 stats_scope.txt lists the statistical code by path. lint_baseline.txt lists the calls it already had: count, path, name and
 source text, with no line numbers, so moving code around inside a file changes nothing.
 
-Numpy and statistics functions are found by what the name was imported as, called or merely passed along. Any other
-.quantile() or .median() method call counts as pandas, because a syntax tree has no types; torch's are caught too.
-Not seen: names given as strings, such as df.agg("median").
+Found, called or merely passed along:
+  - the banned numpy and statistics functions, in any submodule (numpy.ma.median), under whatever name they were imported as, through
+    a star import, __import__() or import_module() with a plain string, getattr() with a plain string, or a plain x = numpy;
+  - any other .quantile or .median attribute that is read. It counts as pandas, because a syntax tree has no types; torch's are caught too;
+  - "median" or "quantile" written as a string in an argument of .agg(), .aggregate(), .apply(), .transform() or .pivot_table().
+Names are tracked per file, not per function, so a name reused for something else can be reported too often, never too seldom.
+Not seen: a name built or stored at run time (getattr(np, name), df.agg(how)), eval and exec, a banned function that another file
+hands on (from helpers import median), other libraries' functions (scipy.stats.mstats.mquantiles), a median written by hand, notebooks.
 """
 import ast
 import re
@@ -19,8 +24,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BANNED = {f"numpy.{n}" for n in ("quantile", "percentile", "median", "nanquantile", "nanpercentile", "nanmedian")}
 BANNED |= {"statistics.median", "statistics.quantiles"}
+FUNCTIONS = {tuple(n.split(".")) for n in BANNED}
 METHODS = {"quantile", "median"}
-MODULES = {"numpy", "statistics"}
+BY_NAME = {"agg", "aggregate", "apply", "transform", "pivot_table"}      # pandas methods that take a function's name
+
 
 
 def scope(root=ROOT):
@@ -36,18 +43,31 @@ def scope(root=ROOT):
     return sorted(keep - drop)
 
 
-def banned_uses(source):
-    """[(line, name, source text)] for every banned use in one file."""
-    tree = ast.parse(source)
+def is_banned(name):
+    """numpy.median, and numpy.ma.median too."""
+    parts = (name or "").split(".")
+    return (parts[0], parts[-1]) in FUNCTIONS
+
+
+def _string(call, i):
+    """The call's i-th argument if it is a plain string."""
+    node = call.args[i] if len(call.args) > i else None
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _resolver(tree):
+    """A function from a syntax node to the full name of what it refers to, if the file imports that by name."""
     names = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
-                if a.name.split(".")[0] in MODULES:
-                    names[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
-        elif isinstance(node, ast.ImportFrom) and node.module in MODULES and not node.level:
+                names[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
             for a in node.names:
-                names[a.asname or a.name] = f"{node.module}.{a.name}"
+                if a.name == "*":
+                    names.update({f: f"{node.module}.{f}" for _, f in FUNCTIONS})
+                else:
+                    names[a.asname or a.name] = f"{node.module}.{a.name}"
 
     def resolve(node):
         if isinstance(node, ast.Name):
@@ -55,20 +75,54 @@ def banned_uses(source):
         if isinstance(node, ast.Attribute):
             base = resolve(node.value)
             return f"{base}.{node.attr}" if base else None
+        if isinstance(node, ast.Call):
+            called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+            if called == "__import__":
+                return (_string(node, 0) or "").split(".")[0]
+            if called == "import_module":
+                return _string(node, 0)
+            if called == "getattr" and _string(node, 1) and resolve(node.args[0]):
+                return f"{resolve(node.args[0])}.{_string(node, 1)}"
         return None
 
+    known = -1
+    while known != len(names):                                   # x = numpy; y = x
+        known = len(names)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and resolve(node.value):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        names.setdefault(target.id, resolve(node.value))
+    return resolve
+
+
+def banned_uses(source):
+    """[(line, name, source text)] for every banned use in one file."""
+    tree = ast.parse(source)
+    resolve = _resolver(tree)
     calls = {id(n.func): n for n in ast.walk(tree) if isinstance(n, ast.Call)}
     out = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.Name, ast.Attribute)):
-            continue
-        name, call = resolve(node), calls.get(id(node))
-        if name is None and isinstance(node, ast.Attribute) and node.attr in METHODS and call is not None:
-            name = f"method.{node.attr}"
-        elif name not in BANNED:
-            continue
-        text = re.sub(r"\s+", " ", ast.unparse(call or node))
+
+    def report(node, name):
+        text = re.sub(r"\s+", " ", ast.unparse(calls.get(id(node), node)))
         out.append((node.lineno, name, text))
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Name, ast.Attribute)) and not isinstance(node.ctx, ast.Load):
+            continue
+        name = resolve(node)
+        if is_banned(name):
+            report(node, name)
+        elif isinstance(node, ast.Attribute) and node.attr in METHODS:
+            report(node, f"method.{node.attr}")
+        elif isinstance(node, ast.Call):
+            if getattr(node.func, "id", None) == "getattr" and _string(node, 1) in METHODS:
+                report(node, f"method.{_string(node, 1)}")
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in BY_NAME:
+                given = [n.value for a in node.args + [k.value for k in node.keywords] for n in ast.walk(a) if isinstance(n, ast.Constant)]
+                for method in sorted(METHODS):
+                    if method in given:
+                        report(node, f"method.{method}")
     return sorted(out)
 
 

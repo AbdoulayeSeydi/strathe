@@ -28,7 +28,7 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 
 ### P-0.1 The plan is complete and unchanged
 - **Claim:** the plan has every part its document manifest promises (sections 0 to 3 with 2a to 2e, Phases 0 to 7, sections 10 to
-  16, Appendix A, the notation block, and IC-1 to IC-10), its SHA-256 is the one above, and `PLAN_AMENDMENTS.md` has each
+  16, Appendix A, the notation block, and IC-1 to IC-10), its size and SHA-256 are the ones above, and `PLAN_AMENDMENTS.md` has each
   amendment once with no gaps.
 - **Kind:** tested property
 - **Independence:** code `shared` (one checker, tested on damaged copies of the plan); derivation: the list of parts is the plan's own
@@ -38,27 +38,34 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 - **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
 
 ### P-0.2 One quantile convention
-- **Claim:** `nearest_rank(values, q)` returns the ⌈q·n⌉-th smallest value and refuses bad input as the plan says (A-040), and no
-  banned quantile or median call is added to the statistical code beyond those in `lint_baseline.txt` (A-087).
+- **Claim:** for the levels 0.05, 0.50, 0.90, 0.95 and 0.99, written as such, and 1 to 5,000 values, `nearest_rank(values, q)` returns
+  the ⌈q·n⌉-th smallest value. It refuses empty input, a level outside [0, 1], NaN, ±∞, booleans and strings (A-040). No banned
+  quantile or median use that `stats_lint.py` can see is added to the statistical code beyond `lint_baseline.txt` (A-087).
 - **Kind:** tested property
 - **Independence:** code: hand-computed cases, integer arithmetic, and NumPy's `inverted_cdf` as an external reference;
   derivation: independent
 - **Assumptions and scope:**
-  - Exact at levels 0.05, 0.50, 0.90, 0.95 and 0.99 for every n up to 5,000. At some other levels, such as 0.07 or 0.55, float
-    rounding can give one rank too high when q·n should be a whole number. `fractions.Fraction` levels are exact.
-  - The lint covers the files in `stats_scope.txt`. It can't see a name given as a string, such as `df.agg("median")`.
+  - **Outside those levels the rank can be wrong without a warning, which the review rejects (PR 123, finding 1).** Float rounding can give
+    one rank too high when q·n should be a whole number: at 0.07 or 0.55, or at a computed level such as `1 - 0.95`. The function
+    doesn't refuse them. `fractions.Fraction` levels are exact. An int too large for a float raises OverflowError. The code is
+    the plan's own, so a fix waits for the owner's amendment.
+  - The lint covers the files in `stats_scope.txt`. It can't see a name built or stored at run time (`getattr(np, name)`,
+    `df.agg(how)`), `eval`, a banned function that another file hands on, other libraries' functions, a median written by hand, or
+    notebooks.
   - The calls in the baseline still use other conventions. They are replaced after `CLEAN_REFERENCE`.
 - **Artifact:** `proofs/nearest_rank.py`, `proofs/stats_lint.py`, `stats_scope.txt`, `lint_baseline.txt`
 - **Re-check:** `python -m pytest proofs/test_p0_2.py`, `python proofs/stats_lint.py`
 - **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
 
 ### CALC-1 The plan's own numbers
-- **Claim:** the script in Appendix A prints the sample sizes, powers, bounds, costs and simulated coverages quoted in the plan.
+- **Claim:** the script in Appendix A prints, line for line and in order, the output in `expected_output.txt`, which has every figure
+  that Appendix A's own "# expected" comments give.
 - **Kind:** numerical diagnostic
 - **Independence:** code `shared` (the script is the source of the numbers); derivation: shared
 - **Assumptions and scope:** the numbers are reproduced, not independently derived. Simulated figures depend on seed 1 and on
-  NumPy's random generator. Dollar figures use illustrative prices.
-- **Artifact:** `proofs/plan_calcs/coverage_power.py`, the same text as Appendix A
+  NumPy's random generator. Dollar figures use illustrative prices. Two rounding-noise figures (below 1e-12, which the script
+  asserts) and the way NumPy numbers are written aren't compared.
+- **Artifact:** `proofs/plan_calcs/coverage_power.py`, the same text as Appendix A; `proofs/plan_calcs/expected_output.txt`
 - **Re-check:** `python -m pytest proofs/test_plan_calcs.py`
 - **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
 

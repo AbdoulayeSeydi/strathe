@@ -2,8 +2,8 @@
 
 The function is the same code as in the plan's Appendix A; test_p0_2.py fails if they drift apart.
 q * n is computed in floating point. At the plan's levels (0.05, 0.50, 0.90, 0.95, 0.99) that is exact enough for every n
-up to 5,000, but a level such as 0.07 or 0.55 can land one rank high when q * n should be a whole number. Pass
-fractions.Fraction(7, 100) for such a level.
+up to 5,000, but a level such as 0.07 or 0.55, or a computed one such as 1 - 0.95, can land one rank high when q * n should be a whole
+number, without a warning. Pass fractions.Fraction(7, 100) for such a level. An int too large for a float raises OverflowError.
 """
 import math
 import numbers

@@ -1,0 +1,97 @@
+M_family=   1  first=179  sustained=203
+M_family=  10  first=340  sustained=365
+M_family=  24  first=396  sustained=422
+M_family=  48  first=449  sustained=474
+M_family=  50  first=450  sustained=475
+M_family=  96  first=489  sustained=515
+M_family= 100  first=503  sustained=528
+M_family= 400  first=596  sustained=621
+M_family=24: old N 422, family passes 1.4e-02 if independent; new N 459 (no correction), 1836 fits
+M_family=48: old N 474, family passes 3.0e-04 if independent; new N 504 (no correction), 2016 fits
+M_family=96: old N 515, family passes 2.3e-08 if independent; new N 560 (no correction), 4480 fits
+all-pass rule, n_C = 9: [0.5, 0.39, 0.24]
+p_req 0.6, n_C 9: 0.74 0.77 0.80 0.90 0.92
+p_req 0.6, n_C 19: 0.73 0.78 0.81 0.94 0.96
+p_req 0.7, n_C 9: 0.47 0.62 0.69 0.75 0.78
+p_req 0.7, n_C 19: 0.42 0.59 0.68 0.76 0.81
+p_req 0.8, n_C 9: 0.00 0.37 0.31 0.56 0.57
+6x2x8: 515 per stratum, 4120 fits
+6x2x4: 474 per stratum, 1896 fits
+3x2x4: 422 per stratum, 1688 fits
+R=1: G >= 6
+R=2: G >= 7
+R=4: G >= 8
+R=8: G >= 9
+n_C=4: finest level 0.800; at 1-alpha=0.80 use the 4-th smallest score; coverage = 0.800 exactly without ties (>= with ties)
+n_C=9: finest level 0.900; at 1-alpha=0.90 use the 9-th smallest score; coverage = 0.900 exactly without ties (>= with ties)
+n_C=19: finest level 0.950; at 1-alpha=0.95 use the 19-th smallest score; coverage = 0.950 exactly without ties (>= with ties)
+n_S=5 all passing: 95% lower bound 0.549
+n_S=10 all passing: 95% lower bound 0.741
+n_S=15 all passing: 95% lower bound 0.819
+n_S=20 all passing: 95% lower bound 0.861
+n_S=29 all passing: 95% lower bound 0.902
+lower bound >= 0.7: 9 sessions
+lower bound >= 0.8: 14 sessions
+lower bound >= 0.9: 29 sessions
+N=3000: false flags (upper <= 0.065) P(pass) 0.968 at 0.05, 0.000 at 0.08; power from the same S2 (lower >= 0.80) 1.000 at 0.85, 0.047 at 0.80
+N=1500: false flags (upper <= 0.07) P(pass) 0.942 at 0.05, 0.001 at 0.08; power from the same S2 (lower >= 0.80) 1.000 at 0.85, 0.049 at 0.80
+N=1000: false flags (upper <= 0.075) P(pass) 0.949 at 0.05, 0.013 at 0.08; power from the same S2 (lower >= 0.80) 0.993 at 0.85, 0.043 at 0.80
+power at N=3000, true 0.82: 0.868
+routing, true 0.95: P(pass) = 0.951
+routing, true 0.9: P(pass) = 0.046
+mean permutations per null channel per fold: 62.5 (B_max: 2000)
+smallest Holm step 0.00417; merged floor 0.00100; one fold may reach 0.0084
+refits per dataset run: S1 exact 1,905, S2 exact 30,967, worst 60,030
+total refits: planning 373 M, worst 504 M
+ridge at 10 ms, planning: 1,037 vCPU-h, ~$41
+ridge at 10 ms, worst: 1,401 vCPU-h, ~$56
+calibrations (32000) at 3 vCPU-min: 1,600 vCPU-h, ~$64
+calibrations (32000) at 30 vCPU-min: 16,000 vCPU-h, ~$640
+W: 10 VMs x (16.5 h + 0.5 h) + disks + 1 GiB logs + 10 GB kept 12 months: $37.37
+W with storage requests and the archive export: $39.17
+spend-rate cap 1.62 $/h; exposure over 24 h response: $39
+spend-rate cap 1.62 $/h; exposure over 14 days, Batch's own limit: $545
+coverage >= 0.95 shown, true 0.99: P(pass) = 1.000
+coverage >= 0.95 shown, true 0.98: P(pass) = 0.989
+coverage >= 0.95 shown, true 0.95: P(pass) = 0.032
+needed: 580 of 600; nominal level of the 198th of 199: 0.99
+all 8 tests pass at true 0.98: 600 datasets 0.92, 500 datasets 0.81
+prior sd 100.0, truth 0.0 sd away: covered by v8.1 0.62, Q_boot 0.990, E 0.990
+prior sd 0.3, truth 2.0 sd away: covered by v8.1 0.60, Q_boot 0.989, E 1.000
+prior sd 0.1, truth 3.0 sd away: covered by v8.1 0.43, Q_boot 0.963, E 1.000
+10 directions: 99% bound / average = 2.32; rho with 2,500 samples = 0.0093
+6 parameters: the prior's 95% region reaches 3.55 prior sd
+20 parameters: the prior's 95% region reaches 5.60 prior sd
+prior sd 100.0, truth 0.0 sd: all channels, bootstrap only 0.988, with prior term 0.989, all cells 0.991; conflict raised 0.000; covered or flagged 0.989
+  simultaneous bound / separate bounds: 1.10x
+prior sd 0.1, truth 3.0 sd: all channels, bootstrap only 0.989, with prior term 1.000, all cells 1.000; conflict raised 0.016; covered or flagged 1.000
+  simultaneous bound / separate bounds: 1.11x
+prior sd 0.1, truth 5.0 sd: all channels, bootstrap only 0.957, with prior term 1.000, all cells 1.000; conflict raised 0.497; covered or flagged 1.000
+  simultaneous bound / separate bounds: 1.11x
+prior sd 0.03, truth 5.0 sd: all channels, bootstrap only 0.816, with prior term 1.000, all cells 1.000; conflict raised 0.117; covered or flagged 1.000
+  simultaneous bound / separate bounds: 1.09x
+prior sd 0.03, truth 10.0 sd: all channels, bootstrap only 0.300, with prior term 0.932, all cells 0.911; conflict raised 0.769; covered or flagged 0.978
+  simultaneous bound / separate bounds: 1.09x
+six separate 99% bounds hold together at least 0.94 of the time; one separate direction each: bounds 1.49x wider
+four bounds quoted together, 580 of 600 at 98.75%: 0.946
+vehicles, all passing: 3: 0.37, 5: 0.55, 8: 0.69, 10: 0.74, 14: 0.81
+five sources, two vehicles, all passing: counted as five 0.55, correctly 0.22; chance of earning the wrong claim when it is just false: 0.30
+best case, wave 1: V=3, D=2: 0.37, 0.22; waves 1 and 2: V=7, D=5: 0.65, 0.55
+possible duplicate, both failed: kept apart 0.19, merged 0.25; report the lower
+v8.1 screen misses a 20% variance spread at n=300: 0.93
+v8.1 screen misses a 20% variance spread at n=1000: 0.48
+equivalence at n=1500: P(E1 and E2 pass) 0.35, P(E3 passes) 1.00
+equivalence at n=2000: P(E1 and E2 pass) 0.83, P(E3 passes) 1.00
+equivalence at n=2500: P(E1 and E2 pass) 0.97, P(E3 passes) 1.00
+30 junctions can only rule out correlations above 0.30
+3 years: one drive fails 0.059; both of two within 30 days 0.00020
+three sensors, correlated a and b: [np.float64(0.04), np.float64(0.2), np.float64(0.54)] true [np.float64(0.09), np.float64(0.25), np.float64(0.49)]
+four sensors: misfit independent 2.0e-16, correlated 0.058
+four sensors, shared noise: misfit 8.0e-16; every variance too small by 0.02
+valid fraction 1.0: at least 0.90 of scheduled windows known to pass
+valid fraction 0.9: at least 0.81 of scheduled windows known to pass
+valid fraction 0.8: at least 0.72 of scheduled windows known to pass
+15 8 19
+10 18 43
+5 71 171
+argmin 0.5
