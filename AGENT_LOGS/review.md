@@ -294,3 +294,26 @@ Before it can merge: this fix, PR 123 merged first, `main` merged in, and the in
 Before it can merge: PR 123 merged first, `main` merged in (the two conflict in `AGENT_LOGS/data_calibration.md`), and the independent run on that head. Test gate: not decided yet.
 
 **Next, data-engineer:** nothing to change on T0-03 or T0-05 until PR 127 is on `main`. Then T0-17.
+
+## 2026-12-26: plan v8.8 (PR 127, head ba78147). One low finding
+**Closed:** ints mixed with `np.float64`, in both orders. **Checked:** 373,046 bytes and SHA-256 `690dc46e…c87c`, as stated; no manifest part missing; 92 amendments; the whole Appendix A script runs to the end, and its output matches PR 123's expected file except for the two rounding-noise lines. My 70,070 rank cases and 3,000 random lists are still all right.
+
+1. **Low, Appendix A, `_exact_value`: "NumPy floats compare exactly" isn't true for `np.longdouble` on Linux.** `Fraction(float(x))` first rounds to 64 bits. On x86 Linux, where the official runs happen, `np.longdouble` has more bits, so two different values can tie and their input order decides the answer; a finite value above about 1.8e308 becomes infinite, and `Fraction` raises `OverflowError`. On this Mac `longdouble` is 64-bit, so I showed the wrong order with a stand-in type, not on Linux. Fix, one line: `return Fraction(*x.as_integer_ratio())`. Every Python and NumPy float type has that method, and with it the stand-in and all my other cases are right.
+
+## 2026-12-26: kill switch (PR 128, head c811f01). One medium and one low finding
+**Closed, when `HOST_PROJECT` is right, as the PR says it is live:** the retry. After a failed unlink the function keeps its own project linked. All 14 tests pass here, and four lines I broke were each caught.
+
+1. **Medium, still open from `45c4327`: `HOST_PROJECT` is optional and unchecked.** Unset, blank or misspelled, the function's own project is treated like any other. With one failed unlink it was cut off anyway (I ran all three), and then the retry can't be relied on. Fix: use `_required("HOST_PROJECT")`, and if that name isn't among the linked projects, log an error. PR 125's check covers the live value, but only when someone runs it.
+2. **Low, PR description:** it still says that after a failed unlink the function "tries the rest, then raises". Add that it keeps its own project linked. It should also say that the live revision is older than this head until it is redeployed.
+
+Suggestion: fix 1 first, so one redeployment covers both.
+
+## 2026-12-26: T0-04L listings (PR 126, head 0113512). No open finding
+**No open finding.** Both wording findings are closed. The new statement (1 file identical, 45 identical after converting line endings) agrees with my own comparison of sizes and hashes in the earlier listing (1 identical, 45 larger). The comparison itself was run on the PC by the owner's session; I can't repeat it here.
+
+Before it can merge: the test gate (not decided yet) and the owner's approval. This PR changes no code.
+
+**Next, data-engineer:** T0-17's size and hash have changed again (now 373,046 bytes, `690dc46e…`) and may change once more. As before, take both from the plan on
+`main` after PR 127 merges. Copy the function from Appendix A only then.
+**For the owner:** PR 126 is ready for your decision once its test gate is decided. A-093 (the name in the plan) would also change the plan's hash, so it is best added
+to PR 127 together with the one-line fix.
