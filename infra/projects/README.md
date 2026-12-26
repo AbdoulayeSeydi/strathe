@@ -51,7 +51,14 @@ Anything not listed here fails, by name. A later task that adds an account or a 
   until the owner removes that role.
 - **Services:** those in the config, and the 23 that Google enables in every new project
   ([its list](https://cloud.google.com/service-usage/docs/enabled-service)). An API that Google switches on along
-  with another one isn't on that list, so it fails by name until it is reviewed.
+  with another one isn't on that list, so it fails by name until it is reviewed, then goes in
+  `services_enabled_with` under the service that brings it. **Compute Engine** brings `backupdr`, `oslogin` and
+  `servicenetworking` (T0-22): they pass only in a project with Compute Engine, never in `strathe-store`.
+- **Sources:** every entry in `google_agents` and `services_enabled_with` has a line in `sources` saying where it comes
+  from, a Google page or a dated observation of the live projects. `config.json` is refused without one.
+- **Google's own API service agent** (`{number}@cloudservices.gserviceaccount.com`) gets
+  `roles/compute.instanceGroupManagerServiceAgent` with Compute Engine, and nothing broader: it is no longer allowed
+  Editor, which the live projects showed it doesn't have (T0-22, 26 Dec 2026).
 - **Bucket roles:** only the defaults Cloud Storage gives the project's own Owners, Editors and Viewers.
 - **The kill switch's stop amounts:** above $0, at most $250 before credits and $0.01 after them (A-090).
   Its budgets must be in US dollars and count from the trial's first day, 25 Dec 2026 (`trial_start_date`,
