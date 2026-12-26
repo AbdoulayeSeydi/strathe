@@ -59,9 +59,9 @@ tasks:
     owner: platform
     machine: pc
     depends_on: [T0-05]
-    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore]
+    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore, tests/packaging/]
     done_when: The image builds from a clean checkout
-    status: ready   # started before T0-05 is merged, by the owner (26 Dec 2026)
+    status: review
   - id: T0-07
     title: Cloud projects, budgets, quotas, buckets, registry as scripts; admin applies (step 6)
     owner: platform
@@ -127,7 +127,7 @@ tasks:
     depends_on: []
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: Export, monthly check and restore follow plan 2d; the parts of P-0.14 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-14
-    status: ready
+    status: review
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
@@ -143,7 +143,7 @@ tasks:
     depends_on: []
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: Finding, deletion order and tombstones follow plan 2d; the parts of P-0.15 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-15
-    status: ready
+    status: review
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics
@@ -175,7 +175,15 @@ tasks:
     depends_on: [T0-05, T0-17]
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]   # REMEDIATION_PLAN.md and CLAUDE.md change only by merging PR 134, never by hand
     done_when: The plan and CLAUDE.md are identical to PR 134's reviewed head; the three rows match its section 15; the ledger entry is v8.10 (A-001 to A-095) with the size and SHA-256 recomputed from the file; P-0.1 and P-0.2 pass
-    status: pending   # starts when the orchestrator's review of PR 134's corrected head has no open finding
+    status: review   # PR 135
+  - id: T0-20
+    title: Give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
+    owner: data
+    machine: pc
+    depends_on: [T0-19]
+    files: [calibration/strathe_cli.py, calibration/tests/test_cli_same_second.py]
+    done_when: Two different experiments generated in the same second keep their own settings and output folders; the test fails on today's code; the calibration suite passes
+    status: pending
 
   # ---------------- Wave 2 ----------------
   - id: P1

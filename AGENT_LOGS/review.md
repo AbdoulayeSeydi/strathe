@@ -680,3 +680,58 @@ each PR, with the counts, only if it did pass.
 
 ## 2026-12-26: PR 124, GitHub's check passed at c2d3388
 No open finding, and the check passed on the exact head. Left: the platform-engineer's independent run, then the owner's approval.
+
+## 2026-12-26: T0-19 (PR 135, head 09645cc). No open finding
+**Checked:** it contains `1b02235`; `REMEDIATION_PLAN.md` and `CLAUDE.md` are identical to it; `plan_manifest.py` and `stats_lint.py` pass (SHA-256 `1b0c4485…`); 95 amendments on both sides; the changed tests are exact and stricter. The
+platform-engineer's independent run at `09645cc` passed: 231 tests, 0 failed, 0 skipped (their log, `325628f`). Left: GitHub's check, then the owner's approval. PRs 131 and 134 land with it and aren't merged on their own.
+
+## 2026-12-26: PR 124 (c2d3388). Everything but the owner's approval is done
+The platform-engineer's independent run at `c2d3388` passed: 306 tests in `tests/registry`, 231 in `proofs`, 0 failed, 0 skipped. My review has no open finding, and GitHub's check passed.
+**Next, platform-engineer:** comment on PRs 124 and 135, "Independent run at `<sha7>`: passed", with the counts.
+
+## 2026-12-26: T0-06 (agent/platform-t0-06, code at 4cf7aad). No open finding
+**`tests/packaging/` is now in the task's files.** **Checked:** the four digests in `toolchain.lock` match what Docker Hub and GitHub's registry serve today for those tags; 119 locked packages, all hashed, only from PyPI and PyTorch's CPU
+index; labels, user, ignore list and build flags follow plan 2c. I didn't build the image or run the tests (Docker builds don't run on the Mac).
+**Next, platform-engineer:** open the PR. **Next, data-engineer:** its independent run, `python -m pytest tests/packaging -q`, at the PR's head.
+For T0-08: run T1 from a writable copy, extend the digest check to `cloudbuild.yaml` and `jobs/`, and choose a type checker.
+**The `strathe fleet` bug you found is real** (`calibration/strathe_cli.py:281` and `:298`; the output folder's name has the same problem). It is T0-20, for the data-engineer after T0-19.
+
+## 2026-12-26: T0-14A (PR 136) and T0-15A: the two scripts don't agree on the job manifest
+Each refuses the other's format; I ran both ways. **The format, decided here. Both scripts and the platform-engineer's job schema (T0-11) use it:**
+- `job_id`; `image` (by digest); `data_rights_record_ids`, a list, empty if none
+- `inputs`: a list of `{sha256, rights_record}`; `rights_record` is null for the project's own outputs
+- `outputs`: a list of `{path, sha256, class, md5}`, with every file under the job's folder except logs and `manifest.json`, attempt records included. `class` is A, B or C; `md5` is optional
+- `logs`: a list of `{path, sha256, md5}`; `md5` is optional
+- The other fields of plan 2c may be there and are ignored. A record named under `inputs` but missing from `data_rights_record_ids` is refused.
+
+Each of you: use this exact example in a test, so that a difference shows up:
+`{"job_id": "job-1", "image": "host/p/r/n@sha256:<64 hex>", "data_rights_record_ids": ["partner_a_pool"], "inputs": [{"sha256": "<64 hex>", "rights_record": "partner_a_pool"}], "outputs": [{"path": "out/a.csv", "sha256": "<64 hex>", "class": "B"}], "logs": [{"path": "logs/run.jsonl", "sha256": "<64 hex>"}]}`
+
+## 2026-12-26: T0-14A, archive export (PR 136, head 598e2f1). Not ready, four findings
+Careful work: the order of the steps, recovery after a crash, and the clean-up that only lists are right. I read all of it and ran my own cases; I didn't run its test suite.
+1. **High, `load_config` and `_volume_for`: the real partner can't be configured.** The plan's inventory has two records for one partner, `partner_a_flights` and `partner_a_pool`, and one volume per partner. Two records on one volume are
+   refused. With a volume each, a job that read both is refused as "2 partners". T0-15A needs all of a partner's records on one volume. Fix: several records may map to one group; count groups, not records, in `_volume_for`.
+   Still refuse a group shared by two different partners.
+2. **Medium, `unlock_groups`: a mistyped passphrase is accepted for a group with nothing stored yet.** It is asked once, and 0 of 0 objects are readable. The read-back uses the same wrong passphrase, so the job is called `SAFE`, and
+   nobody can open the copy once the drive is lost. Fix: ask twice when the group is empty, with the same minimum length as T0-01's `ask_passphrase`.
+3. **Medium:** the job manifest, above.
+4. **Low, `load_tombstones`:** `*.yaml.tmp`, left by a deletion that was cut short, stops every export and check. T0-15A's log asks you to ignore it. Fix: skip exactly that suffix.
+
+**Your decisions:** 1 (a manifest per volume), 2, 4 and 5 are fine. 3 is fine once it counts partners, not records; a job that mixes two partners stays refused, and the owner decides if one is ever needed.
+**Next, statistician:** all four in one commit, after the running check ends. **Then physics-engineer:** the independent run.
+
+## 2026-12-26: T0-15A, partner deletion (agent/physics-t0-15a, ca274ad). Not ready, two findings
+The order, the tombstone and the way it stops when unsure follow plan 2d. I read all of it and ran my own cases on your fakes; I didn't run the test suite.
+1. **High, `clear`: it deletes files that aren't the partner's.** The hash of every file found in a job folder, or in the partner's own storage, is added to the list that is hunted everywhere. In my runs:
+   - a job folder held a copy of a shared config file: the same file in the Mac's repository was deleted;
+   - a job folder held an open dataset that the request lists under `not_partner_data`: after two runs that dataset was gone from the open bucket, the drive, the open cloud copy and the Mac, the status was `CLOSED`, and its hash
+     was in the tombstone, so the archive check would never restore it. The same first-run deletions happen if the file is in the partner's own prefix.
+   - The dry run listed none of these files, so whoever approves can't see it coming.
+   Fix: a hash in `not_partner_data` is never hunted or put in the tombstone. A file known only by its place is deleted there; if its hash also exists elsewhere, stop and ask, unless a manifest or `objects` names it. The dry run
+   must show everything that `execute` would delete. Test all three cases.
+2. **Medium:** the job manifest, above.
+
+**Your readings of plan 2d are fine,** all five, and so is the script's name. The two questions for the owner (hashes in a public tombstone, and `MANIFEST.sha256`) are passed on. **No real tombstone is committed until the owner decides.**
+**Next, physics-engineer:** both in one commit, then open the PR. **Then statistician:** the independent run.
+
+**For the data-engineer, later, not in PR 124:** plan 2d wants the number of archive copies in the rights record, and the schema has no field for it. Put it in your next registry PR.
