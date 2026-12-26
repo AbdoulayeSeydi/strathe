@@ -46,7 +46,7 @@ only difference in 53,999 entries. The step now stops Python writing bytecode by
 
 **Out-of-domain inputs are refused,** in a real build: no arguments, a short commit SHA, a time that isn't the commit's, a wrong lock hash. The tests run the same check in a shell with 17 wrong values.
 
-**Rule 7.** 43 broken copies, all caught, and every test failed on at least one: unpinned images (4), a digest, uv, Python or package version that differs (6), a missing hash, another index, torch with CUDA, no wheel for the image,
+**Rule 7.** 43 broken copies, all caught, and every test failed on at least one: unpinned images (5), a digest, uv, Python or package version that differs (6), a missing hash, another index, torch with CUDA, no wheel for the image,
 something fetched or compiled in the build (6), bytecode with times (3), labels (2), user and permissions (4), the ignore list (5), and the label check itself (8). The first try at "no wheel" broke nothing, so I redid it.
 
 **Found outside my files, for the orchestrator: `strathe fleet` can use another run's settings.** `experiment_with_overrides` (`calibration/strathe_cli.py:281`) names its file by the time to the second. Two different experiments
