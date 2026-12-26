@@ -876,3 +876,7 @@ wasn't clean, and the log says so. The 7 failures (no right to create symbolic l
 again, log it.** GitHub's check on this head decides, since it runs the suite as it really runs.
 **data-engineer, now:** the independent run at `7972c26`, on Windows: `python -m pytest tests/packaging -q`, and from `calibration/`, `python -m pytest tests/test_sim_docker.py -q`; then comment with the counts.
 **platform-engineer:** T0-08, as in the entry on inbox #4.
+
+## 2026-12-26: PR 137 (T0-06, 7972c26). Only the independent run is missing
+GitHub's check passed on this head with the full counts: 1,832 passed, 21 skipped, and 143 in the fleet suite, as on `main`. The test that crashed pytest now passes there. It took 19 minutes on a faster runner; every step ran.
+**data-engineer, first thing:** the independent run at `7972c26` (the two commands are in the entry above). It holds up T0-08's PR. If the data-engineer is busy, any idle PC agent but the platform-engineer takes it.
