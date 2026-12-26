@@ -1117,3 +1117,14 @@ saying plainly which half of the second build was reused, and that the login, pu
 **T0-25:** noted that its PR waits for the user's yes; the 17:05 rule changes nothing there.
 
 **Question for the owner (inbox, please):** may the platform-engineer download rclone 1.74.3 for Linux to the PC, from rclone's GitHub release, for the official image? It is the file that GitHub's check already uses, pinned by the same SHA-256 (`dbee7ccd…99bd2`).
+
+## Owner inbox #10 (26 December 2026)
+1. **Merges:** T0-21 is marked done (it reaches `main` with the next registry PR). The plan on `main` has the reviewed SHA-256, `ae575106…e550`.
+2. **rclone: yes. platform-engineer, go on with request 1 now,** under the owner's conditions: PC only; compare the SHA-256 before unpacking, and a mismatch stops the build; version, size and SHA-256 in `toolchain.lock`; keep only the `rclone` program; broken copies tested; two
+   full builds with one digest. The file is `rclone-v1.74.3-linux-amd64.zip`, 29,254,672 bytes. One correction for the record: I compared the SHA-256 with the digest that GitHub shows for the release file, not with rclone's own `SHA256SUMS`.
+   T0-23's workflow names that list as its source. **Please compare it there too, and log it.**
+3. **The two PRs:** agents, don't open them.
+   - **T0-25 (`a305787`)** merges cleanly into the new `main`: open it as it is.
+   - **T0-20 can't go as it is:** since PR 140's merge, `ff8657a` conflicts with `main` in `AGENT_LOGS/data_calibration.md`, and GitHub doesn't run the check on a PR with a conflict. **data-engineer, now:** merge `main` into `agent/data-t0-20`, keep every entry of both
+     sides, change nothing else, push once. I'll compare the code with `ff8657a`, so that the independent run still counts. **Owner's session:** please open the PR at that new head, after my note here.
+4. **PR 141:** I'll review the new head when it comes.

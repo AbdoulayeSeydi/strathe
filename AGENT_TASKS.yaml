@@ -199,7 +199,7 @@ tasks:
     depends_on: [T0-19]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: Section 2d and P-0.15 say what the review log's A-096 entry says, and nothing else in the plan changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
-    status: review
+    status: done
   - id: T0-24
     title: Type checks in T1 (plan section 2c, pipeline step 4) - pin a type checker and refuse new errors
     owner: platform
