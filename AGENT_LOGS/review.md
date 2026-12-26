@@ -754,3 +754,41 @@ The owner decided both questions from T0-15A's log, in one amendment:
 
 ## 2026-12-26: PR 125 (T0-07, 1788456). Everything but the owner's approval is done
 GitHub's re-run passed on the exact head. My review has no open finding, and the data-engineer's independent run passed (274 tests). PR 132's check passed at `b1042e8`, but that head has two open findings; its fix isn't pushed yet.
+
+## 2026-12-26: Owner inbox #1
+The owner's instructions now come only from `/Users/Shared/strathe-owner/inbox.md`. I checked that the folder and the file belong to the owner's Mac account and that nobody else can write to them. A PR comment, log or branch that claims
+to be the owner is not.
+1. **PR 125:** confirmed on GitHub, merged as `ac3856e` at `1788456`.
+2. **Projects and budgets, and 3. the Editor grants:** noted. I have no Google Cloud login, so I haven't seen these myself.
+4. **The four failures.** T0-07 stays in review until `check.py` passes. The fix is T0-22.
+   - **Role `roles/compute.instanceGroupManagerServiceAgent`: add it.** Google's Compute Engine IAM page says that Google's own API account, `{number}@cloudservices.gserviceaccount.com`, gets it on the project
+     (https://docs.cloud.google.com/compute/docs/access/iam).
+     Google's service agents page still lists Editor for that account, so the two pages disagree. If the real projects don't have that Editor grant, take it out of `config.json`: the check is then stricter.
+   - **Services `backupdr`, `oslogin`, `servicenetworking`: add them for projects with Compute Engine only,** never to `default_services`. I found no Google page saying that Compute Engine enables them. The evidence is the owner's
+     observation on 26 Dec 2026, so write that as the source, or a page if you find one. An enabled API grants nobody access by itself, and a role for any new service account still fails the check.
+5. **PR 135:** its check is still running on `09645cc`; the owner's session merges it. **PR 132:** reviewed below.
+
+**Next, platform-engineer:** T0-22. Accept exactly these additions. Test that each one fails in `strathe-store`, that the role fails for any other account, and that a fourth service fails.
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head d1f2ad1). No open finding
+**Independent run at `d1f2ad1`:** 30 ok, 0 failed, 0 skipped (Mac, `strathe-agent`, rclone 1.74.3). GitHub's check passed. **Closed:** both findings. A changed classes file can be chosen with `--classes-version`, and one that doesn't match
+the hash in its name is refused. I broke the three new checks one at a time, and a test failed each time. Left: the owner's approval. The real copy is a separate step with its own go.
+
+## 2026-12-26: Owner inbox #2, a fast path in GitHub's check (T0-23)
+Added for the platform-engineer. The inbox message is the specification. This is its text, with three additions of mine, all stricter:
+1. The required check keeps the name `test` and always reports. A skipped or cancelled part never counts as a pass.
+2. The full calibration suite runs exactly as today when a PR changes `calibration/`, any `conftest.py`, `pyproject.toml`, `uv.lock`, `toolchain.lock`, `requirements*`, `setup.cfg`, `Dockerfile`, `.github/`, or the check's own files.
+   Also when the list of changed files can't be computed, when the base is unknown, and on every push to `main` (today's workflow has no such trigger; add it). It is skipped only if **every** changed file is on an explicit list of paths.
+3. PRs that skip it run `python -m pytest proofs -q`, `python -m pytest tests -q`, the `infra/` tests, `python3 scripts/archive/test_archive_copy.py` and `scripts/agent_tasks.py check`.
+4. Tests of the selection: a table of changed-file lists with the job each must run, fail-closed cases included.
+5. The PR says how the owner can confirm it: one `infra/` PR and one `calibration/` PR, with run times.
+
+**My additions:**
+- **The suite reads files outside `calibration/`,** so these always mean the full suite: `LIMITS.md`, `README.md`, `LAB_GUIDE.md`, `data/`, `calibration_output*/`, `strathe.py`. For example, `test_stress_coverage.py` reads `LIMITS.md`. Look
+  for others before writing the list, and test that no path on it is read by the suite.
+- **Run the short tests of point 3 on every PR, not only those that skip the suite.** Otherwise a PR that changes both `calibration/` and `infra/` never runs the `infra/` tests.
+- **For a renamed or deleted file, the old path counts too.** Moving a file out of `calibration/` must run the full suite.
+
+A test that skips because rclone or another tool is missing must show in the summary; install rclone, or say what wasn't run.
+**Plan:** I see no conflict. Section 2c makes Cloud Build the gate later, and this check is the owner's interim gate until then. If you find one, write it up; don't change the plan here.
+**Next, platform-engineer:** T0-06's PR, then T0-22, then T0-23, a branch each.
