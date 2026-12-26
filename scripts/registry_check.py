@@ -18,7 +18,7 @@ Each record is checked against its schema in data_registry/schema.json, then:
              scored once; a source with a sealed or calibration session has a complete history that its sessions explain
   leakage    all sessions cut from one raw file, or in one independent unit, have the same role
   sealing    a split source has at least 3 independent units, each session naming its own, and at least a third of them, rounded up,
-             is sealed
+             is sealed; no vehicle starts at the same instant in two units, as far as the start times say
   eligible   confirmatory_eligible needs an ACTIVE source that isn't REFUSED, an empty and complete history, and 3 independent units.
              A partner can't be eligible yet: its record has nowhere to show them
   repeats    sources joined by repeat_of, in either direction and through chains, share their uses: none is eligible, or has a sealed or
@@ -35,6 +35,7 @@ import json
 import math
 import re
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import yaml
@@ -47,6 +48,7 @@ FROZEN_USES = {"proper_training": {"ingestion", "fit", "score"}, "conformal_cali
                "sealed": {"ingestion", "score"}}
 FRESH = {"sealed", "conformal_calibration"}     # roles whose sessions nothing may have seen before (plan section 5e)
 MIN_UNITS = 3                                   # plan section 2e, sealing rule: below this, everything is for development
+WHEN = re.compile(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(?:Z|[+-](\d\d:\d\d))?)?", re.ASCII)
 LATEST_ZONE = datetime.timedelta(hours=14)      # the zone furthest ahead of UTC (IANA tz database: Pacific/Kiritimati, UTC+14)
 FOLDER = {"source": "sources", "partner_source": "sources", "vehicle": "vehicles"}
 KEYWORDS = {"$schema", "title", "description", "type", "properties", "required", "additionalProperties", "enum", "pattern",
@@ -147,7 +149,7 @@ def when_errors(where, value, today):
     """A date, or an ISO 8601 date and time with an optional offset, that exists and isn't after `today`; or 'unknown'."""
     if value == "unknown":
         return []
-    found = re.fullmatch(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(?:Z|[+-](\d\d:\d\d))?)?", value, re.ASCII)
+    found = WHEN.fullmatch(value)
     try:
         if not found:
             raise ValueError
@@ -158,6 +160,22 @@ def when_errors(where, value, today):
     except ValueError:
         return [f"{where}: {value!r} isn't a real date or time"]
     return [f"{where}: {value!r} is in the future"] if day > today else []
+
+
+def instant(value):
+    """(whether the offset is known, exact seconds, in UTC if it is) for a valid start time; None if it gives no time of day.
+    Plain arithmetic: datetime can't hold more than 6 decimals, or a UTC time before the year 1."""
+    found = WHEN.fullmatch(value)
+    if not found or not found[2]:
+        return None
+    day, clock, offset = found.groups()
+    parts = [int(x) for x in clock.split(":")]
+    seconds = datetime.date.fromisoformat(day).toordinal() * 86400 + sum(x * u for x, u in zip(parts, (3600, 60, 1)))
+    seconds += Fraction((re.search(r"\.\d+", value) or ["0"])[0])
+    if offset:
+        shift = int(offset[:2]) * 3600 + int(offset[3:]) * 60
+        seconds += shift if value[-6] == "-" else -shift
+    return bool(offset) or value.endswith("Z"), seconds
 
 
 def repeat_errors(where, values):
@@ -213,6 +231,12 @@ def sealing_errors(r):
         mixed = sorted({s["role"] for s in sessions if s["independent_unit"] == u})
         if len(mixed) > 1:
             out.append(f"sessions: independent unit {u} has sessions in more than one role ({', '.join(mixed)})")
+    starts = {}
+    for s in sessions:
+        if instant(s["start_time"]):
+            starts.setdefault((s["vehicle_id"], instant(s["start_time"])), set()).add(s["independent_unit"])
+    out += [f"sessions: {vehicle} starts at the same time in units {', '.join(sorted(shared))}, so they aren't independent"
+            for (vehicle, _), shared in sorted(starts.items()) if len(shared) > 1]
     need = -(-len(units) // 3)                                       # a third, rounded up
     sealed = len({s["independent_unit"] for s in sessions if s["role"] == "sealed"})
     if len(units) < MIN_UNITS:

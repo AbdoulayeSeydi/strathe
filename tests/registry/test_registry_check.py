@@ -1,13 +1,14 @@
 """The data registry's validator, on made-up records. Run: python -m pytest tests/registry"""
 import copy
-import datetime
 import contextlib
+import datetime
 import io
 import json
 import os
 import random
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -250,6 +251,61 @@ def test_a_third_of_the_dives_is_sealed(tmp_path, roles, need):
 def test_too_few_dives_cant_be_split(tmp_path, roles):
     assert problems(tmp_path, VEHICLE, split(roles)) == [
         f"sources/lake_rov.yaml: sessions: {len(roles)} independent units; with fewer than 3 everything is for development"]
+
+
+def starting(*times):
+    return edited(split("tcs"), {f"sessions.{i}.start_time": t for i, t in enumerate(times)})
+
+
+SAME = "sources/lake_rov.yaml: sessions: rov_one starts at the same time in units {}, so they aren't independent"
+
+
+@pytest.mark.parametrize("a, b", [
+    ("2026-01-01T10:00Z", "2026-01-01T10:00Z"), ("2026-01-01T10:00Z", "2026-01-01T10:00:00.000+00:00"),
+    ("2026-01-01T10:00Z", "2026-01-01T05:00-05:00"), ("2026-01-01T10:00Z", "2026-01-01T15:45+05:45"),
+    ("2026-01-01T02:00+03:00", "2025-12-31T23:00Z"), ("2024-02-29T23:30-01:00", "2024-03-01T00:30Z"),       # another day
+    ("2026-01-01T10:00", "2026-01-01T10:00:00"),                                       # no offset, the same clock
+    ("2026-01-01T10:00:01.5Z", "2026-01-01T10:00:01.50Z"), ("0001-01-01T00:00+05:00", "0001-01-01T00:00+05:00")])
+def test_one_vehicle_cant_start_two_dives_at_once(tmp_path, a, b):
+    for x, y in ((a, b), (b, a)):
+        assert problems(tmp_path, VEHICLE, starting(x, y, "unknown")) == [SAME.format("dive_0, dive_1")]
+
+
+def test_three_dives_at_once_cant_be_eligible(tmp_path):
+    """The reviewer's record."""
+    r = edited(UNSPLIT, {f"sessions.{i}.start_time": "2026-01-01T10:00Z" for i in range(3)})
+    assert problems(tmp_path, VEHICLE, r) == [SAME.format("dive_1, dive_2, dive_3")]
+
+
+@pytest.mark.parametrize("times", [
+    ("2026-01-01T10:00Z", "2026-01-01T10:01Z", "2026-01-01T10:00:01Z"), ("2026-01-01T10:00Z", "2026-01-01T10:00+01:00", "2026-01-01T10:00-01:00"),
+    ("2026-01-01T10:00:00.0000001Z", "2026-01-01T10:00:00.0000002Z", "2026-01-01T10:00Z"), ("2026-01-01T10:00Z", "2026-01-02T10:00Z", "2025-01-01T10:00Z"),
+    ("unknown", "unknown", "unknown"), ("2026-01-01", "2026-01-01", "2026-01-01"),      # can't be checked: no time of day
+    ("2026-01-01T10:00", "2026-01-01T10:00Z", "unknown")])                             # nor this: one offset isn't known
+def test_start_times_that_differ_or_cant_be_compared(tmp_path, times):
+    assert problems(tmp_path, VEHICLE, starting(*times)) == []
+
+
+def test_one_start_time_is_fine_for_two_vehicles_or_one_dive(tmp_path):
+    now = "2026-01-01T10:00Z"
+    (tmp_path / "one").mkdir()
+    two = edited(starting(now, now, "unknown"), {"vehicle_ids": ["rov_one", "rov_two"], "sessions.1.vehicle_id": "rov_two"})
+    assert problems(tmp_path, VEHICLE, edited(VEHICLE, {"vehicle_id": "rov_two"}), two) == []
+    one = split("tcss")
+    one["sessions"][3].update(independent_unit="dive_2", start_time=now)
+    one["sessions"][2]["start_time"] = now
+    assert problems(tmp_path / "one", VEHICLE, one) == []
+
+
+def test_instant_against_datetime():
+    """The library as an independent reference, wherever it can hold the time."""
+    rng, epoch = random.Random(0), datetime.datetime(1, 1, 1, tzinfo=datetime.timezone.utc)
+    for _ in range(3000):
+        zone = datetime.timezone(datetime.timedelta(minutes=rng.randint(-1439, 1439)))
+        t = datetime.datetime(rng.randint(2, 9998), rng.randint(1, 12), rng.randint(1, 28), rng.randrange(24), rng.randrange(60),
+                              rng.randrange(60), rng.choice([0, rng.randrange(10 ** 6)]), tzinfo=zone)
+        since = t - epoch
+        assert rc.instant(t.isoformat()) == (True, (since.days + 1) * 86400 + since.seconds + Fraction(since.microseconds, 10 ** 6))
 
 
 def test_two_sealed_sessions_of_one_dive_count_once(tmp_path):

@@ -240,3 +240,42 @@ numbers are those of the script at this commit. The table covers the 100 cases o
 | `k = k if isinstance(k, str) else show(k) → pass` | `a_number_too_long_to_write_is_reported` |
 | `"independent_unit": { → "independent_unitt": {` | `one_wrong_thing_about_a_split[base0-changes0-confirmatory_eligible: needs an emp` and 83 more |
 | `L405 not p.is_dir() → nofilter` | `a_partner_cant_be_eligible_yet` and 5 more |
+
+## 2026-12-26 · T0-03 · Fourth review of PR 124 (branch `agent/data-t0-03`)
+
+**Files changed.** `scripts/registry_check.py`, `tests/registry/test_registry_check.py`, this log.
+
+**Finding 1 (low), closed.** A split or eligible source is refused if one vehicle starts at the same instant in two independent units. Times
+are compared exactly, after converting offsets to UTC.
+
+**What this can't check**
+- `unknown` start times, and dates with no time of day: two dives on one day are allowed.
+- A time with no offset against one that has an offset. Two times with no offset are compared as written.
+- Dives that overlap but start at different times: the record has no end time.
+
+**Independent check.** The conversion to UTC agrees with Python's `datetime` on 3,000 random times with random offsets.
+
+**Tests** (PC, exploratory; Python 3.13.5): `python -m pytest tests/registry`: 306 passed. `python scripts/registry_check.py`: ok: 0 records.
+
+**Rule 7: broken on purpose.** 48 automatic breaks of the three functions touched (`when_errors`, `instant`, `sealing_errors`) and 15 by hand, in copies.
+The unbroken copy passes, and every break makes a test fail. The table covers all 19 new cases. The rest of the script is unchanged
+since the sweep above, except that its line numbers have moved.
+
+| Broken in `scripts/registry_check.py` | First test that fails |
+|---|---|
+| `if len(shared) > 1] → if len(shared) > 2]` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T10:00Z]` and 8 more |
+| `s["vehicle_id"], instant → 0, instant` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T10:00Z]` and 10 more |
+| `seconds += shift if value[-6] == "-" else -shift → seconds += shift` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T15:45+05:4` and 3 more |
+| `seconds += shift if value[-6] == "-" else -shift → seconds -= shift` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T05:00-05:0` and 3 more |
+| `int(offset[:2]) * 3600 → int(offset[:2]) * 60` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T05:00-05:0` and 4 more |
+| `int(offset[3:]) * 60 → int(offset[3:]) * 0` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T15:45+05:4` and 1 more |
+| `return bool(offset) or value.endswith("Z"), seconds → return True, seconds` | `start_times_that_differ_or_cant_be_compared[times6]` |
+| `return bool(offset) or value.endswith("Z"), seconds → return bool(offset), seconds` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T10:00:00.0` and 5 more |
+| `.toordinal() * 86400 → .toordinal() * 0` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T02:00+03:00-2025-12-31T23:00` and 3 more |
+| `(3600, 60, 1) → (3600, 60, 0)` | `start_times_that_differ_or_cant_be_compared[times0]` and 1 more |
+| `(3600, 60, 1) → (3600, 0, 1)` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T15:45+05:4` and 2 more |
+| `seconds += Fraction(( → seconds += 0 * Fraction((` | `start_times_that_differ_or_cant_be_compared[times2]` and 1 more |
+| `seconds += Fraction((re.search(r"\.\d+", value) or ["0"])[0]) → seconds += round(float((re.search(r"\.\d+", value) or ["` | `start_times_that_differ_or_cant_be_compared[times2]` and 1 more |
+| `.add(s["independent_unit"]) out → .add(s["session_id"]) out` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T10:00Z]` and 10 more |
+| `or not found[2]: → :` | `start_times_that_differ_or_cant_be_compared[times5]` |
+| `L244 "roles != {'unassigned'} and sealed < need" → drop1` | `start_times_that_differ_or_cant_be_compared[times4]` |
