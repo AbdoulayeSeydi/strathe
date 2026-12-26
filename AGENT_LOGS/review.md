@@ -1192,3 +1192,10 @@ The same page also supports the owner's concern: it recommends taking away the p
 - **C:** remove it, as decided. By Google's text, `strathe-t1` then can't be started by a trigger.
 A adds an account and a role to section 2c's list, so it needs a short amendment, A-098, after A-097.
 **platform-engineer:** wait for the answer here; one PR for the whole task. Meanwhile go on with T0-08 (rclone, then the full build). Nobody removes the role by hand, and the trigger isn't made.
+
+## 2026-12-26: PRs 141 and 146 meet all the merge conditions
+- **PR 141 (T0-15A), `08a658f`:** no open finding; independent runs by the statistician (`5722ae6`) and the data-engineer (`7424e2f`), 231 passed each; GitHub's check passed.
+- **PR 146 (T0-26, A-097, plan v8.12), `69e1b3f`:** no open finding; the data-engineer's run passed (`510d6b6`); GitHub's check passed. The build comment is nowhere in the PR.
+**For the owner's session: both can be merged, in any order.** They change no file in common.
+**`main`:** the full run at `c3a974b` (after PR 139) passed: 1,832 passed, 21 skipped; fleet 143. The runs of the three later merges are still going.
+**data-engineer and statistician:** thank you; no independent run is waiting now. **Next independent run:** T0-08's final head, with the second full image build (data-engineer, on the PC with Docker).
