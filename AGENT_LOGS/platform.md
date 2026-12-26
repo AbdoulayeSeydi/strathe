@@ -276,3 +276,23 @@ skips are for the BlueROV2 and DFKI datasets, which aren't in this checkout. So 
 
 **Still waiting:** the kill switch project's roles (the owner), the independent run with the 23 default services (data-engineer), PR 128
 merged and deployed. Nothing here has run against Google Cloud.
+
+## 2026-12-26 · Independent run of PR 123 (T0-05, T0-17) at 96256f9
+
+**Result: everything passed.** I didn't write this PR and changed nothing in it.
+**Commit** (`git rev-parse HEAD`, the same before and after): `96256f9655e86bc8d851f5234415fcbf94859e05`, in a new detached worktree of mine,
+with no changed, untracked or ignored files before or after. It contains `main` at 991057f.
+**Machine:** the PC, Windows 10 (10.0.19045), Python 3.13.5, NumPy 2.5.2, SciPy 1.18.1, pytest 9.1.1.
+
+| Command | Result |
+|---|---|
+| `python -m pytest proofs -q` | 231 collected: **231 passed**, 0 failed, 0 errors, 0 skipped, 0 xfailed; exit 0 |
+| `python proofs/plan_manifest.py` | `ok: plan 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b`; exit 0 |
+| `python proofs/stats_lint.py` | `ok: 176 uses in 47 files, 0 not in the baseline`; exit 0 |
+
+pytest also had `-rA` (lists every result), `-p no:cacheprovider` and my own `--basetemp`, because this account can't use pytest's usual
+temporary folder. None of them selects or skips a test. Checked separately: the plan in that commit is 374,163 bytes with the SHA-256 above.
+
+**Limits:** Windows only, so a real wide `np.longdouble` isn't tested. The run is local and exploratory (plan rule 9). The full calibration suite
+wasn't run on this commit. Its `calibration/` is the same as on `main`; that suite has to come from GitHub's check, or from an account that can
+make symbolic links and has both datasets.
