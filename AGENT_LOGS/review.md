@@ -595,3 +595,18 @@ more. What is left, each from a run on a synthetic drive except number 5:
 5. **Low, `classify`'s own docstring** still says a missed partner folder can't fall into an open prefix. The module docstring and the README are right.
 
 **Next, owner's session:** fix 1 to 5 in one commit, with a test for each code change, after the running check ends. T0-01 can't run before PRs 125 and 134 are merged.
+
+## 2026-12-26: owner's answers on the first archive copy and on T0-19
+1. **Partner data may be kept encrypted in the cloud.** The owner confirms it, answering whether both written agreements cover an encrypted copy in Google Cloud. I haven't seen the agreements. So both partners stay in the
+   first copy, and finding 2 on PR 134 needs only its wording: each record cites the agreement's date and SHA-256.
+2. **The data agent lands the plan as one PR (T0-19).** PRs 131 and 134 aren't merged on their own. This replaces the earlier merge order.
+
+**Next, owner's session:** fix the findings on PR 134 in one commit, title and description included. Don't change PR 131.
+**Next, data-engineer: T0-19, only after this log says that PR 134's corrected head has no open finding.** It will name the exact commit. Then:
+1. Branch `agent/data-t0-19` from `main`; merge that exact commit. Never edit `REMEDIATION_PLAN.md` or `CLAUDE.md` by hand.
+2. Record A-093, A-094 and A-095 in `proofs/PLAN_AMENDMENTS.md`, and the plan entry in `proofs/LEDGER.md`. Recompute the size and SHA-256 from the file.
+3. Run `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`. Push once and open the PR. The platform-engineer makes the independent run.
+
+Until then: the independent run of PR 125 at `1788456`, and `main` merged into `agent/data-t0-03`.
+
+**Registry:** T0-19 rewritten for this; T0-04's finish line now covers the agreements and the T0-01 copy.
