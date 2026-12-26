@@ -247,3 +247,25 @@ date: use those of the plan on `main` after the merge. Your findings on T0-05 an
 - The edit doesn't remove names from Git's history. That is acceptable while the repository is private, but not if it is ever made public.
 - PR 118 changes some of the same files: merge it or close it before T0-18 starts.
 - The plan's own mention needs amendment A-093; the draft is with you in the session.
+
+## 2026-12-26: data-engineer, T0-05 (PR 123, head a974db0). Strong update, not ready
+**Closed:** the figures (the expected file is identical to my own full run of Appendix A), the byte count, the narrower claim, and rule 7. The PR's tests give 136 passed in my stand-in runner, the author's count. That isn't the independent run.
+
+1. **Waiting: `nearest_rank`.** A-092 is in PR 127, which has one open finding. Don't change the function before PR 127 is on `main`; then do T0-17.
+2. **Medium, `proofs/stats_lint.py`: "reported too often, never too seldom" isn't true.** A later import that reuses the name hides a banned call: `import numpy as np; np.percentile(x, 5)`, then `import math as np` inside a function, reports nothing. Fix: keep every meaning a name has in the file, and report if any is banned.
+3. **Low, same file: more ways it can't see, none of them in the "Not seen" list.** `n: object = numpy`, `(n := numpy)`, `n, k = numpy, 1` and `def f(x, n=numpy)`, each followed by `n.percentile(...)`; `operator.methodcaller('median')`; `vars(np)['percentile']`; `df.describe()`, which returns quartiles. Detect them or list them, in the docstring and in the ledger, with a test for each.
+4. **PRs 123 and 124 still conflict in `AGENT_LOGS/data_calibration.md`.** Merge 123 first, then `main` into 124.
+
+## 2026-12-26: data-engineer, T0-03 (PR 124, head c68582a). Strong update, not ready
+**Closed:** all nine findings of the second review, except the merge of `main`, which waits for PR 123. The PR's tests give 201 passed in my stand-in runner, the author's count. That isn't the independent run.
+
+New: each record below is accepted.
+1. **High, sessions: a `conformal_calibration` session already used for `fit`, or for `model_selection`.** Its scores are then no longer fresh, so the coverage guarantee built on them doesn't hold. The leakage rules cover only sealed sessions and one shared raw file. Fix: refuse any use that the role's frozen procedure doesn't allow; `FROZEN_USES` already lists them.
+2. **High, `repeat_of`: a source that repeats one already used to fit can be sealed and `confirmatory_eligible: true`.** A re-encoded copy has another hash, so the raw-file rule can't see it. Fix: a repeat takes on the uses of the source it repeats, in both directions and through chains.
+3. **Medium, the sealing rule (§2e) isn't checked.** A source with one session can have it sealed and be confirmatory. The plan needs at least 3 independent sessions, on separate days or dives, with a third sealed, rounded up; with fewer, everything is for development. If independence can't be read from the record, add a field for it.
+4. **Medium, `confirmatory_eligible: true` is accepted for a `REFUSED`, `WITHDRAWN` or `PARKED` source.** Fix: require `ACTIVE` and not `REFUSED`.
+5. **Medium, `possible_same_as`: a vehicle that may be the same as a development vehicle can say `used_in_development: false`,** and the link can be recorded on one side only. §2e keeps development vehicles out of V even with new sessions. Fix: refuse it until the identity is settled, and require the link on both sides.
+6. **Low: two files crash the check** instead of being reported: an integer of 5,000 digits (`ValueError`) and `!!timestamp abc` (`AttributeError`).
+
+**Next, data-engineer:** T0-03 findings 1 to 6, then T0-05 findings 2 and 3. T0-17 when PR 127 is on `main`.
+**Next, platform-engineer:** hold the independent runs of PRs 123 and 124 until both have no open finding.
