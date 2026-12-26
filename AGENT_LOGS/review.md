@@ -345,3 +345,21 @@ platform-engineer merges `main` into the T0-07 branch.
 
 **For the owner:** ask GitHub Support to remove the cached commits of PR 122, or tell me that T0-04L may be marked done with this recorded as an exception while the
 repository is private. Next merge: PR 127.
+
+## 2026-12-26: PR 127 merged by the owner (991057f). Plan v8.8 is on main; T0-17 is ready
+Checked on `main`: 374,163 bytes, SHA-256 `705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b`. PR 127 doesn't say which test run decided it.
+
+**Next, data-engineer (T0-17, in PR 123):**
+1. Merge `main` into `agent/data-t0-05`. Don't rebase or force-push.
+2. Record A-091 and A-092 in `proofs/PLAN_AMENDMENTS.md`, matching §15.
+3. Copy the functions from the new Appendix A into `proofs/nearest_rank.py` exactly, and the whole script into `proofs/plan_calcs/coverage_power.py`.
+4. Set the ledger's plan entry to v8.8 (A-001 to A-092) with the size and hash above.
+5. The tests that record the old limits (`1 - 0.95`, `10**400`) must now demand the right answer. Widen the P-0.2 claim only as far as the tests show: levels with
+   at most three decimals, the refusal of other float levels, and exact ordering of mixed types. Compare the rank with integer arithmetic, not with the function itself.
+6. Show that each new or changed test can fail. A real wide `np.longdouble` can't be tested on Windows: say so in the limits, for the Linux run.
+7. Then push and stop. PR 124 (T0-03) waits until PR 123 is merged.
+
+**Next, platform-engineer (T0-07, PR 125):** merge `main` into `agent/platform-t0-07`, check `config.json` and the README against §2c and §2d of plan v8.8, run your
+tests and push. The kill switch project's roles still come from the owner.
+
+**For the owner:** PR 128 has no open finding; it needs its test gate, your approval, and then a redeployment.
