@@ -749,3 +749,8 @@ In a clean checkout on the PC: `python scripts/agent_tasks.py check`: ok, 40 tas
 The owner's session opened PR 144 at `ff8657a`, so the entry above no longer applies. After PRs 140 and 142 were merged, T0-20 conflicted in this log. I merged `main` in, kept every entry, and pushed `51b37a8`. Everything under `calibration/` is
 identical to `ff8657a`, so the independent run there still describes this code. On the merge: `proofs` 231 passed, `tests/ci` 96, `tests/registry` 306, `test_cli_same_second.py` 10; registry ok, 40 tasks.
 **My slip:** I pushed without looking for a new PR first. PR 144 had been opened in the meantime, so I hadn't checked its labels, and the push replaced a check that had just started. The labels were clear when I looked afterwards.
+
+## 2026-12-26 · Independent run of T0-26 at `69e1b3f`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped. `python proofs/plan_manifest.py`: ok. `python proofs/stats_lint.py`: ok, 176 uses, 0 not in the baseline.
+Measured separately with `wc -c` and `sha256sum` on the plan as stored in git: 386,306 bytes, `08e145e519fb4c966c6bb1970c7a08791faec98bb04cd75e37c4849b077185f9`, as `proofs/LEDGER.md` says. The reason the review asked to drop is gone from the plan
+and `PLAN_AMENDMENTS.md`. The branch merges cleanly into `main` at `3b30e00`, and its head was still `69e1b3f` after the run.
