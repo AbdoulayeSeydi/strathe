@@ -429,3 +429,80 @@ in the Linux image, where this can't show. Each change of `os.name` is now insid
   file gives 40 passed, on this branch and on `main`. I don't know the cause; it happened once.
 - Together: 1,797 passed, 49 skipped, 7 failed. The PC skips 28 more than GitHub: it lacks the datasets that the check downloads.
 - One file per process doesn't repeat how GitHub runs the suite (`-n auto`), so only its check settles that.
+
+## 2026-12-26 · T0-08 · The build `strathe-t1`, T1 inside the image, and the merge script (branch `agent/platform-t0-08`)
+
+**Status:** the code is ready for review. **Nothing has run in Google Cloud,** so `done_when` isn't met: that needs the owner's steps
+below and one real pull request. One test fails on purpose until request 1 is granted. The PR waits for PR 137.
+
+**Files changed:** `cloudbuild.yaml`, `scripts/merge.sh`, `tests/cloudbuild/t1.py`, `tests/cloudbuild/test_cloudbuild.py` (new); this log.
+
+**What it does**
+- `cloudbuild.yaml`: checks that it is the right project, trigger, repository, account and commit, with no extra file; builds with the pinned
+  BuildKit and pushes; refuses an index, a wrong label, or a digest that differs from an earlier build of the same commit; runs T1 in the
+  pushed image; saves the report; and only then passes or fails.
+- T1 runs with `--network none`: the pull request's code can't reach the build's Google token.
+- The report goes to `gs://strathe-results/results/ci/<sha>/<build id>/`. One folder per build: a second build of a commit may not overwrite
+  the first (`ifGenerationMatch=0`, and the bucket's retention).
+- `tests/cloudbuild/t1.py` runs all 16 parts even after a failure, and names every skipped pytest test and its reason in `t1.json`.
+- `scripts/merge.sh [--check] <PR>` is for the owner. It refuses unless `strathe-t1 (strathe-ci)` from GitHub app 10529 is `completed` and
+  `success` on the exact head, then merges with `--match-head-commit`. It is a procedure, not enforcement.
+
+**Sources, read on 26 Dec 2026**
+- App 10529 is Google Cloud Build: <https://api.github.com/apps/google-cloud-build>.
+- The check's name, `<trigger> (<project>)`: not in Google's pages. Seen on real pull requests of google/osv.dev, google/oss-fuzz and
+  google/clusterfuzz. They also end as `neutral`, so only `success` counts.
+- Price of `E2_HIGHCPU_8`: $0.0156 a minute (<https://docs.cloud.google.com/build/pricing>). The 90-minute limit caps a build at $1.41 of
+  the credit. Google's 2,500 free minutes a month are for `e2-standard-2` only.
+- Step image: `docker.io/library/docker:29.10.2-cli`, digest from Docker Hub. Its Dockerfile installs git and buildx. I haven't downloaded it.
+
+**Tests:** 75 in `tests/cloudbuild`; the steps' real scripts and `merge.sh` run in a shell with stand-ins for docker, git, wget and gh.
+**Rule 7:** 68 broken copies of `cloudbuild.yaml`, `t1.py` and `merge.sh`, one change each; the tests catch all 68. Two weren't caught at first (object names
+  sent unescaped, and a head that isn't a commit), so I sharpened those two tests.
+
+**Tried on the PC** (exploratory, plan rule 9)
+- T1 in the image of `222ffca` with this branch's files, no network, 8 CPUs, 8 GB (no memory kill; one reading showed 4.7 GB): about 28 minutes.
+  Calibration 1,853 tests, 0 failed, 58 skipped; fleet 143, proofs 231, projects 259 and billing_stop 15 passed; the four smoke runs, the
+  plan's hash, the statistics lint, the registry and the task list passed. **T1 as a whole failed,** for the reasons in the requests.
+- That run predates two changes: `archive` now uses its own runner, and a test helper was fixed. I repeated those two parts afterwards:
+  `tests/` without the outdated file, 411 passed and 1 failed (request 1); `archive`, 10 failed and 6 skipped (request 4).
+- The push commands, with the pinned BuildKit, a tiny image and a stand-in registry: a second build gave the same digest, and the earlier
+  tag was found.
+- The upload, with busybox `wget` and a stand-in server: a second write is refused. This `wget` cuts a file at its first zero byte (300,000
+  bytes arrived as 6), so the step refuses such a file.
+
+**Requests to the orchestrator**
+1. **`toolchain.lock` and `tests/packaging/test_packaging.py` in T0-08's files.** §2c wants the step image in the lock. Add
+   `[cloud_build_step]` with `image = "docker.io/library/docker:29.10.2-cli"` and
+   `digest = "sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439"`; the packaging test must then leave that entry out of
+   its comparison with the Dockerfile, as it does for BuildKit. `test_the_step_image_is_in_the_toolchain_lock` fails until then.
+2. **`calibration/arena.py:346` names `CurrentConfig`, which isn't defined or imported** (ruff F821). T1's `ruff` part fails until its owner
+   fixes it. T1 runs ruff's E9, F63, F7 and F82 rules; its default rules report 3,173 findings today, which is a separate decision.
+3. **`tests/test_dynamics_regressions.py`** stops pytest in `tests/`. T0-23 deletes it.
+4. **The image has no `git`,** and it can't be installed without a pinned source. 10 tests of `scripts/archive/test_archive_copy.py` and 18 of
+   T0-23's `tests/ci` need it, and 6 archive tests need rclone. Both files test tools that never run in the image, and T0-23's check on GitHub
+   runs both. Proposal: T1 leaves these two out, by name, and says so in its report. I haven't done it: it takes tests out of T1.
+5. **`infra/projects` must learn the new account, roles and service,** or `check.py` fails after the owner's steps.
+6. **Type checks:** I propose mypy. It needs `pyproject.toml` and `uv.lock`, so a task of its own.
+7. **Which check decides after this?** `strathe-t1` has no datasets, so it skips 58 calibration tests where GitHub's `test` skips 21. Should
+   `merge.sh` also require GitHub's `test`? The plan names only `strathe-t1`, so it doesn't now.
+
+**The owner's steps, after the merge and request 5** (not run or tested by me; compare them with `gcloud ... --help` first)
+1. `gcloud services enable cloudbuild.googleapis.com --project=strathe-ci`
+2. `gcloud iam service-accounts create sa-build --project=strathe-ci`
+3. Three roles for `sa-build@strathe-ci.iam.gserviceaccount.com`, and no others: `roles/logging.logWriter` on the project;
+   `roles/artifactregistry.writer` on the repository `strathe` in `us-central1`; `roles/storage.objectCreator` on `gs://strathe-results`, with
+   the condition `resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/ci/")`.
+4. In the console, connect the GitHub repository to Cloud Build in `strathe-ci`, region `us-central1`, and only that repository.
+5. `gcloud builds triggers create github --name=strathe-t1 --project=strathe-ci --region=us-central1 --repo-owner=AbdoulayeSeydi
+   --repo-name=strathe --pull-request-pattern='^main$' --comment-control=COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY
+   --build-config=cloudbuild.yaml --service-account=projects/strathe-ci/serviceAccounts/sa-build@strathe-ci.iam.gserviceaccount.com`
+   **Keep the comment control:** the repository is public, so without it anyone's pull request could run code as `sa-build` and use the credit.
+6. Show that it works: on one PR, `scripts/merge.sh --check <PR>` refuses before the build ends, refuses a failing head, and accepts a passing one.
+
+**Limitations**
+- Only a live build shows the trigger, the accounts, the registry login, the push of a commit built before, the time and the cost.
+- Someone who can push a branch can change `cloudbuild.yaml` in it, so a pull request that touches this task's files needs a careful review.
+- The golden `stand_in` subset doesn't exist yet (Phase 4). No test is marked `slow` or `proof`; the whole of `proofs/` runs.
+
+**Plan references:** §2 rule 6, §2a, §2c (A-043, A-047, A-056), A-040, A-060, A-090, A-091, §14 #9; Phase 0 step 7. No P-check is claimed.

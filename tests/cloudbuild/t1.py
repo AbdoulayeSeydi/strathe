@@ -31,7 +31,6 @@ TESTS = {
     "repository": (".", ["tests"]),
     "billing_stop": (".", ["infra/billing_stop"]),
     "projects": (".", ["infra/projects"]),
-    "archive": (".", ["scripts/archive/test_archive_copy.py"]),
     "calibration": (CAL, ["tests", "-n", "auto"]),
     "fleet": (CAL, FLEET),
 }
@@ -40,6 +39,7 @@ COMMANDS = {
     "stats_lint": (".", ["proofs/stats_lint.py"]),                   # the banned-API rule (A-040)
     "registry_check": (".", ["scripts/registry_check.py"]),
     "agent_tasks": (".", ["scripts/agent_tasks.py", "check"]),
+    "archive": (".", ["scripts/archive/test_archive_copy.py"]),       # it has its own runner and prints what it skips
     # Code that can't be right: syntax errors, wrong comparisons and formats, undefined names.
     "ruff": (".", ["-m", "ruff", "check", "--no-cache", "--select", "E9,F63,F7,F82", "."]),
     "smoke_default": (CAL, ["run_fleet_experiment.py", "--config", "ci_smoke_experiment.yaml"]),

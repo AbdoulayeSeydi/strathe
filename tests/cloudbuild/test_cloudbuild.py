@@ -116,7 +116,7 @@ def step(tmp_path, name, **change):
         (tools / tool).chmod(0o755)
     shutil.copy(ROOT / "toolchain.lock", tmp_path)
     here = tmp_path.as_posix()
-    script = STEPS[name]["script"].replace("/workspace", here).replace("/tmp/", here + "/")
+    script = re.sub("/workspace|/tmp(?=/)", lambda m: here, STEPS[name]["script"])
     log = tmp_path / "calls"
     log.unlink(missing_ok=True)
     env = {**os.environ, **ENV, "HEAD_IS": SHA, "DIRTY": "", "UPLOAD_FAILS": "0", "RAW": '{"config": {}}', "BEFORE": "", "BUILT": DIGEST,
@@ -256,7 +256,8 @@ def test_t1_refuses_another_commits_image(tmp_path, monkeypatch):
 
 def test_t1_runs_every_test_file():
     """A new folder of tests must be added to T1. test_c0_1 is a script to run by hand: it has no tests for pytest."""
-    paths = [(ROOT / folder / p).resolve() for folder, args in t1.TESTS.values() for p in args if not p.startswith("-") and p != "auto"]
+    paths = [(ROOT / folder / p).resolve() for folder, args in [*t1.TESTS.values(), *t1.COMMANDS.values()]
+             for p in args if "/test" in p or p in ("proofs", "tests") or p.startswith(("infra/", "test_"))]
     assert all(p.exists() for p in paths)
     found = [p for d in ("calibration", "infra", "proofs", "scripts", "tests") for p in (ROOT / d).rglob("test_*.py") if "venv" not in p.parts]
     left = {p.name for p in found if not any(p == q or q in p.parents for q in paths)}
@@ -265,10 +266,11 @@ def test_t1_runs_every_test_file():
 
 def test_t1_runs_what_githubs_check_runs():
     jobs = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))["jobs"]
-    runs = [s["run"].split() for s in jobs["test"]["steps"] if s.get("run", "").startswith(("python ", "pytest "))]
+    steps = [s for job in jobs.values() for s in job["steps"] if s.get("working-directory") == "calibration"]
+    runs = [s["run"].split() for s in steps if s.get("run", "").startswith(("python ", "pytest "))]
     mine = [args for _, args in t1.COMMANDS.values()]
     fleet = [r for r in runs if r[0] == "pytest" and "tests/" not in r]
-    assert len(fleet) == 1 and [w for w in fleet[0] if w.endswith(".py")] == t1.FLEET
+    assert len(runs) == 6 and len(fleet) == 1 and [w for w in fleet[0] if w.endswith(".py")] == t1.FLEET
     smoke = [r[1:] for r in runs if r[0] == "python"]
     assert len(smoke) == 4 and [r for r in smoke if r not in mine] == []
 
