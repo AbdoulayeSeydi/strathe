@@ -56,3 +56,77 @@ the ARCHIVE class, uniform access and public-access prevention, or the check fai
 
 **Plan references:** §2c (cost controls, storage and integrity, identity), §2d (A-084), §14 #17 and #22,
 A-068, A-071, A-072, A-087, A-090; Phase 0 step 6. No P-check is claimed.
+
+## 2026-12-26 · T0-07 · Fixes for the two reviews of PR 125 (branch `agent/platform-t0-07`)
+
+**Status:** ready for another review. **Still nothing run against Google Cloud.** Don't run `apply.py --apply` before
+this is reviewed. This entry replaces the test counts, the archive note and decision 2's open point above.
+
+**Domain of every claim here:** the offline fake Google Cloud in `test_projects.py`, whose answers follow Google's
+reference pages as read on 26 Dec 2026. Nothing here shows how the live project behaves.
+
+**Files changed:** `infra/projects/` (all but `checkpoints_lifecycle.json`); this log.
+
+| Finding | Fix |
+|---|---|
+| 1. `gcloud beta` | Dropped. `apply.py` first asks for the command group's help, and stops before any change if it's missing. **Quotas can't move before billing:** Compute Engine needs a project with billing. They now come straight after it, before any bucket or registry; the README says so |
+| 2. `nan` stop | A stop must be finite, above 0 and at most $250 / $0.01, whatever PR 128 allows. Applies to `apply.py` too |
+| 3. Late gross budget | It must count from the trial's first day or earlier, with a real date |
+| 4. Archive buckets | Checked by name against §2d. A missing one is `NOT CHECKED`, and the exit code is then 2, not 0 |
+| 5. Least privilege | Allowlists for project roles, bucket access and registry access; any bucket not in the config fails; no linked project may have a public role |
+| 6. A-091 | Waiting: PR 127 isn't on `main` yet |
+| 7. Evidence | Below |
+
+**The same kinds of gap, found while fixing and closed:** a net budget that starts late or ends; an alert budget that
+starts late; kill-switch budgets not in US dollars; a quota of -1 or `nan` counted as "at most 32"; an account ID with a
+trailing newline accepted; object retention or default holds on a restricted bucket (A-072); a lifecycle rule on an
+archive bucket; config values outside their domain (`validate`).
+
+**Owner's answers, 26 Dec 2026:** the trial started on 25 Dec 2026; the archive buckets are `strathe-archive-open` and
+`strathe-archive-restricted`. **Admin, T0-01:** please create them under these names, with the settings in the README.
+
+**Sources of the constants:** $250 and $0.01: decision #22, A-090. 30 days of soft delete, and none for restricted data:
+§2d. 86,400 s a day; the tests hold 2,592,000 (30 days) and 7,776,000 (90 days) as literals. Google agents: IAM's
+"Service agents" page. Default bucket roles: Cloud Storage's "IAM roles" page. Usage before a budget's start isn't
+counted: Budget API, `CustomPeriod`. Quota commands, flags and the `quotaId`, `metric`, `dimensions` fields: the gcloud
+reference without `beta`, and `QuotaInfo` in the Cloud Quotas API.
+
+**Test results** (PC, Windows, offline; the author's own run, so exploratory): `180 passed` in `infra/projects`.
+No existing assertion was loosened. Two existing helpers changed because the check is stricter: the fake archive bucket
+now has the real names, and the fake cloud gives the Owner role, Google agents and default bucket access that Google does.
+
+**Rule 7.** 58 copies of the scripts, each with one line broken, were run against the tests; all 58 were caught. The
+script is not in the repository. A selection, with the number of failing tests and the first failing line:
+
+| Broken | Fail | First failing line |
+|---|---|---|
+| `beta` put back | 123 | `unknown command: beta quotas preferences create` |
+| no check that the quota commands exist | 1 | `test_apply_changes_nothing_if_the_quota_command_is_missing`: DID NOT RAISE |
+| quotas after the buckets | 1 | `test_quotas_are_capped_before_anything_else_is_created` |
+| `apply.py` ignores kill-switch problems | 6 | `test_apply_refuses_a_kill_switch_that_would_not_stop`: DID NOT RAISE |
+| `apply.py` ignores the host's missing grant | 1 | `test_apply_refuses_if_the_host_does_not_grant_the_role`: DID NOT RAISE |
+| grant not read back / billing linked first | 1 / 3 | `test_billing_is_not_linked_if_the_grant_did_not_take` |
+| dry run executes / prints the account | 1 / 1 | `test_dry_run_changes_nothing_and_hides_the_account` |
+| `apply.py` leaves a quota of -1 | 1 | `test_apply_lowers_an_unlimited_quota` |
+| `nan` stop accepted | 12 | `test_check_catches[GROSS_STOP_USD = 'nan']` |
+| late start ignored / one day allowed | 6 / 1 | `test_check_catches[gross starts a day late]` |
+| start on the trial's first day refused | 10 | `test_a_gross_budget_from_the_trials_first_day_passes` |
+| currency ignored | 2 | `test_check_catches[gross budget in pounds]` |
+| archive soft delete / versioning / retention ignored | 4 / 1 / 1 | `test_check_catches[restricted archive, ...]` |
+| missing archive bucket not reported | 3 | `test_a_missing_archive_bucket_is_reported_as_not_checked` |
+| exit 0 with something not checked | 1 | `test_exit_code`: `assert (0 == 2)` |
+| role allowlist / public access ignored | 5 / 1 | `test_check_catches[a group]` / `[public host project]` |
+| unknown bucket / bucket access / registry access ignored | 2 / 3 / 1 | `test_check_catches[unknown bucket]`, `[stranger on a bucket]`, `[public registry]` |
+| config not validated | 39 | `test_a_config_outside_its_domain_is_refused`: DID NOT RAISE |
+
+Six tests no broken copy made fail, all from the first version: four malformed account IDs, and the two that compare
+the config with the plan (they guard the config, not the scripts).
+
+**Limitations:**
+- The first package's limitations still hold, except the one about archive buckets.
+- If Google adds an agent the allowlist doesn't know, `only allowed roles` fails on it: a false alarm, never a miss.
+- §2d doesn't say whether the open archive bucket has versioning or an unlocked retention period; neither is checked.
+- The check reads project, bucket and registry policies. It doesn't read who may impersonate a service account
+  (T0-08, T0-11 to T0-13 create those accounts).
+
+**For the orchestrator:** the independent run of PR 125 is the data engineer's (rule 8).

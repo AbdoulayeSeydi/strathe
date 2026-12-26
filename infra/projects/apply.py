@@ -6,6 +6,8 @@
 - It creates what is missing and stops at the first error. Running it again continues.
 - The kill switch's role is granted, and read back, BEFORE billing is linked, so no project can
   spend money the kill switch can't stop.
+- Quotas can only be lowered after billing is linked, because Compute Engine can't be enabled without
+  it. They come straight after that, before any bucket or registry exists.
 - It never deletes anything, never locks a bucket, and never changes an existing budget, retention
   or soft-delete setting: check.py reports those differences for you to decide.
 """
@@ -27,6 +29,7 @@ class Applier:
             self.g.run(list(args))
 
     def all(self):
+        self.g.run(["quotas", "preferences", "--help"])   # stops here if this gcloud lacks it
         budgets = c.list_budgets(self.g, self.cfg, self.account)
         bad = c.kill_switch_problems(self.g, self.cfg, self.account, budgets)
         host = self.cfg["kill_switch"]["project"]
@@ -65,8 +68,8 @@ class Applier:
         live = exists and (self.execute or not missing)    # can the services be read now?
 
         if spec["compute"]:
-            self.default_account(name, found, live)
             self.quotas(name, spec["cpu_quota"], live)
+            self.default_account(name, found, live)
         self.buckets(name, spec["buckets"], live)
         if spec.get("registry"):
             self.registry(name, spec["registry"], live)
@@ -90,12 +93,12 @@ class Applier:
             return
         limits = c.cpu_quotas(self.g, name, region)
         limits.setdefault("CPUS_ALL_REGIONS", float("inf"))
-        high = sorted(m for m, v in limits.items() if v > cap)
+        high = sorted(c.over_cap(limits, cap))
         if not high:
             return
         scope = [f"--project={name}", f"--billing-project={name}"]
-        infos = self.g.read(["beta", "quotas", "info", "list", "--service=compute.googleapis.com", *scope])
-        asked = {p["name"].rsplit("/", 1)[-1] for p in self.g.read(["beta", "quotas", "preferences", "list", *scope])}
+        infos = self.g.read(["quotas", "info", "list", "--service=compute.googleapis.com", *scope])
+        asked = {p["name"].rsplit("/", 1)[-1] for p in self.g.read(["quotas", "preferences", "list", *scope])}
         for metric in high:
             pref = f"strathe-{metric.lower().replace('_', '-')}"
             if pref in asked:
@@ -107,7 +110,7 @@ class Applier:
             if len(ids) != 1:
                 self.out(f"NOTE  {metric}: no single matching quota ID; lower it in the console (Quotas page)")
                 continue
-            self.do("beta", "quotas", "preferences", "create", "--service=compute.googleapis.com", *scope,
+            self.do("quotas", "preferences", "create", "--service=compute.googleapis.com", *scope,
                     f"--quota-id={ids[0]}", f"--preferred-value={cap}", f"--preference-id={pref}",
                     *([f"--dimensions=region={region}"] if dims else []), "--allow-high-percentage-quota-decrease")
 
@@ -149,7 +152,7 @@ def budget_args(cfg, project, spec, account):
     return ["billing", "budgets", "create", f"--billing-account={account}",
             f"--billing-project={cfg['kill_switch']['project']}", f"--display-name={budget_name(project)}",
             f"--budget-amount={spec['alert_budget_usd']}USD", f"--filter-projects=projects/{project}",
-            "--credit-types-treatment=exclude-all-credits", f"--start-date={cfg['budget_start_date']}",
+            "--credit-types-treatment=exclude-all-credits", f"--start-date={cfg['trial_start_date']}",
             *[f"--threshold-rule=percent={t}" for t in cfg["budget_thresholds"]]]
 
 

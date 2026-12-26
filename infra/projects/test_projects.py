@@ -13,6 +13,18 @@ ACCOUNT = "ABCDEF-012345-6789AB"
 CFG = c.load_config()
 KILL = CFG["kill_switch"]
 MEMBER = c.kill_member(CFG)
+OWNER = "owner@example.com"
+
+
+def default_bucket_policy(project):
+    """What Cloud Storage grants on a new bucket with uniform access (its IAM roles page)."""
+    return [{"role": f"roles/storage.legacy{r}", "members": [f"{m}:{project}" for m in who]} for r, who in (
+        ("BucketOwner", ("projectEditor", "projectOwner")), ("ObjectOwner", ("projectEditor", "projectOwner")),
+        ("BucketReader", ("projectViewer",)), ("ObjectReader", ("projectViewer",)))]
+
+
+def usd(units, currency="USD"):
+    return {"specifiedAmount": {"currencyCode": currency, "units": str(units)}}
 
 
 class FakeCloud:
@@ -24,7 +36,8 @@ class FakeCloud:
         self.log, self.fail_on = [], None
         self.drop_grants = False
         self.projects = {host: self.new_project(host, 1)}
-        self.projects[host]["policy"] = [{"role": KILL["role"], "members": [MEMBER]}]
+        self.projects[host]["policy"].append({"role": KILL["role"], "members": [MEMBER]})
+        self.bucket_policy, self.repo_policy = {}, {}
         self.linked = {host}
         self.buckets, self.repos = {}, {}
         topic = f"projects/{host}/topics/{KILL['topic']}"
@@ -33,14 +46,15 @@ class FakeCloud:
             "environmentVariables": {"BILLING_ACCOUNT": f"billingAccounts/{ACCOUNT}"}}}
         period = {"startDate": {"year": 2026, "month": 12, "day": 1}}
         self.budgets = [
-            {"displayName": KILL["gross_budget"], "notificationsRule": {"pubsubTopic": topic},
+            {"displayName": KILL["gross_budget"], "amount": usd(300), "notificationsRule": {"pubsubTopic": topic},
              "budgetFilter": {"creditTypesTreatment": "EXCLUDE_ALL_CREDITS", "customPeriod": period}},
-            {"displayName": KILL["net_budget"], "notificationsRule": {"pubsubTopic": topic},
+            {"displayName": KILL["net_budget"], "amount": usd(1), "notificationsRule": {"pubsubTopic": topic},
              "budgetFilter": {"creditTypesTreatment": "INCLUDE_ALL_CREDITS", "calendarPeriod": "MONTH"}}]
 
     @staticmethod
     def new_project(name, number):
-        return {"projectId": name, "projectNumber": str(number), "lifecycleState": "ACTIVE", "policy": [],
+        return {"projectId": name, "projectNumber": str(number), "lifecycleState": "ACTIVE",
+                "policy": [{"role": "roles/owner", "members": [f"user:{OWNER}"]}],
                 "services": {"storage.googleapis.com"}, "prefs": {},
                 "quota": {"CPUS": 72, "N2_CPUS": 24, "C2_CPUS": 50, "COMMITTED_CPUS": 500, "DISKS_TOTAL_GB": 4096,
                           "CPUS_ALL_REGIONS": 64}}
@@ -75,6 +89,12 @@ class FakeCloud:
 
     def dispatch(self, pos):
         cmd = " ".join(pos)
+        if self.f("help") == "":
+            assert cmd == "quotas preferences"
+            return None
+        if cmd == "auth list":
+            assert self.f("filter") == "status:ACTIVE"
+            return [{"account": OWNER, "status": "ACTIVE"}]
         if cmd == "projects list":
             return [p for p in self.projects.values() if f"projectId={p['projectId']}" == self.f("filter")]
         if pos[:2] == ["projects", "create"]:
@@ -120,7 +140,12 @@ class FakeCloud:
         elif pos[:2] == ["services", "enable"]:
             p = self.proj()
             p["services"] |= set(pos[2:])
+            if "artifactregistry.googleapis.com" in pos:
+                p["policy"].append({"role": "roles/artifactregistry.serviceAgent", "members": [
+                    f"serviceAccount:service-{p['projectNumber']}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]})
             if "compute.googleapis.com" in pos:      # what Google does in a project without an organisation
+                p["policy"].append({"role": "roles/compute.serviceAgent", "members": [
+                    f"serviceAccount:service-{p['projectNumber']}@compute-system.iam.gserviceaccount.com"]})
                 p["policy"].append({"role": "roles/editor", "members": [
                     f"serviceAccount:{p['projectNumber']}-compute@developer.gserviceaccount.com",
                     f"serviceAccount:{p['projectNumber']}@cloudservices.gserviceaccount.com"]})
@@ -131,14 +156,14 @@ class FakeCloud:
         elif cmd == "compute project-info describe":
             return {"quotas": [{"metric": m, "limit": v} for m, v in self.proj()["quota"].items()
                                if m == "CPUS_ALL_REGIONS"]}
-        elif cmd == "beta quotas info list":
+        elif cmd == "quotas info list":
             self.f("service"), self.f("billing-project")
             return [{"quotaId": f"ID-{m}", "metric": f"compute.googleapis.com/{m.lower()}",
                      **({} if m == "CPUS_ALL_REGIONS" else {"dimensions": ["region"]})} for m in self.proj()["quota"]]
-        elif cmd == "beta quotas preferences list":
+        elif cmd == "quotas preferences list":
             self.f("billing-project")
             return [{"name": f"projects/1/locations/global/quotaPreferences/{k}"} for k in self.proj()["prefs"]]
-        elif cmd == "beta quotas preferences create":
+        elif cmd == "quotas preferences create":
             self.f("service"), self.f("billing-project"), self.f("allow-high-percentage-quota-decrease")
             metric = self.f("quota-id")[3:]
             assert self.f("dimensions") == (None if metric == "CPUS_ALL_REGIONS" else "region=us-central1")
@@ -148,6 +173,8 @@ class FakeCloud:
             self.f("raw")
             n = self.proj()["projectNumber"]
             return [b for b in self.buckets.values() if b["projectNumber"] == n]
+        elif pos[:3] == ["storage", "buckets", "get-iam-policy"]:
+            return {"bindings": self.bucket_policy[pos[3][5:]]}
         elif pos[:3] == ["storage", "buckets", "describe"]:
             self.f("raw")
             if pos[3][5:] not in self.buckets:
@@ -167,6 +194,7 @@ class FakeCloud:
                     b["lifecycle"] = json.load(fh)
             assert b["name"] not in self.buckets
             self.buckets[b["name"]] = b
+            self.bucket_policy[b["name"]] = default_bucket_policy(self.f("project"))
         elif pos[:3] == ["storage", "buckets", "update"]:
             self.f("versioning")
             self.buckets[pos[3][5:]]["versioning"] = {"enabled": True}
@@ -179,6 +207,9 @@ class FakeCloud:
             loc, p = self.f("location"), self.f("project")
             self.repos[pos[3]] = {"name": f"projects/{p}/locations/{loc}/repositories/{pos[3]}", "project": p,
                                   "format": "DOCKER", "dockerConfig": {"immutableTags": self.f("immutable-tags") == ""}}
+        elif pos[:3] == ["artifacts", "repositories", "get-iam-policy"]:
+            self.f("location"), self.f("project")
+            return {"etag": "ACAB", **self.repo_policy}
         elif pos[:3] == ["artifacts", "repositories", "describe"]:
             self.f("location"), self.f("project")
             return self.repos[pos[3]]
@@ -193,7 +224,7 @@ READS = re.compile(r"\b(list|describe|get-iam-policy)\b")
 
 
 def writes(cloud):
-    return [a for a in cloud.log if not READS.search(" ".join(a[:5]))]
+    return [a for a in cloud.log if not READS.search(" ".join(a[:5])) and "--help" not in a]
 
 
 def do_apply(cloud, execute=True):
@@ -334,11 +365,43 @@ def _ubla_off(cl):
     cl.buckets["strathe-sealed"]["iamConfiguration"]["uniformBucketLevelAccess"] = {"enabled": False}
 
 
-def _archive(**change):
+OPEN, RESTRICTED = "strathe-archive-open", "strathe-archive-restricted"
+
+
+def _archive(which=RESTRICTED, **change):
+    """T0-01's two archive buckets, set as §2d says, then one of them changed."""
     def go(cl):
         n = cl.projects["strathe-store"]["projectNumber"]
-        cl.buckets["arch"] = {**copy.deepcopy(cl.buckets["strathe-sealed"]), "name": "arch", "projectNumber": n,
-                              "location": "US-EAST1", "storageClass": "ARCHIVE", **change}
+        for name, soft in ((OPEN, "2592000"), (RESTRICTED, "0")):          # 30 days x 86,400 s
+            cl.buckets[name] = {**copy.deepcopy(cl.buckets["strathe-sealed"]), "name": name, "projectNumber": n,
+                                "location": "US-EAST1", "storageClass": "ARCHIVE",
+                                "softDeletePolicy": {"retentionDurationSeconds": soft}}
+            cl.bucket_policy[name] = default_bucket_policy("strathe-store")
+        cl.buckets[which].update(change)
+    return go
+
+
+def _grant(p, role, member):
+    return lambda cl: _policy(cl, p).append({"role": role, "members": [member]})
+
+
+def _grant_bucket(b, role, member):
+    return lambda cl: cl.bucket_policy[b].append({"role": role, "members": [member]})
+
+
+def _starts(name, y, m, d, **more):
+    def go(cl):
+        f = _budget(cl, name)["budgetFilter"]
+        f.pop("calendarPeriod", None)
+        f["customPeriod"] = {"startDate": {"year": y, "month": m, "day": d}, **more}
+    return go
+
+
+def _extra_bucket(project):
+    def go(cl):
+        cl.buckets["stray"] = {**copy.deepcopy(cl.buckets["strathe-sealed"]), "name": "stray",
+                               "projectNumber": cl.projects[project]["projectNumber"]}
+        cl.bucket_policy["stray"] = default_bucket_policy(project)
     return go
 
 
@@ -417,6 +480,62 @@ BREAKS = {
     "clean-up policy": (lambda cl: cl.repos["strathe"].update(cleanupPolicies={"x": {}}), "clean-up policy"),
     "archive in compute region": (_archive(location="US-CENTRAL1"), "not us-east1"),
     "archive class": (_archive(storageClass="STANDARD"), "ARCHIVE"),
+    # Second review, 26 Dec 2026, finding 2: a stop value that never stops.
+    **{f"{var} = {v!r}": (_env(**{var: v}), msg) for var, msg in
+       (("GROSS_STOP_USD", "gross stop"), ("NET_STOP_USD", "net stop"))
+       for v in ("nan", "-nan", "inf", "-inf", "0", "-1", "", "250 USD", "1e999")},
+    # Finding 3: a budget that starts counting after the trial did, or stops counting.
+    "gross starts in 2027": (_starts(KILL["gross_budget"], 2027, 6, 1), "starts counting on 2027-06-01"),
+    "gross starts a day late": (_starts(KILL["gross_budget"], 2026, 12, 26), "starts counting on 2026-12-26"),
+    "gross start has no day": (_starts(KILL["gross_budget"], 2026, 12, 0), "no valid start date"),
+    "gross ends": (_starts(KILL["gross_budget"], 2026, 12, 1, endDate={"year": 2027, "month": 1, "day": 1}),
+                   "starts again at zero"),
+    "net starts in 2027": (_starts(KILL["net_budget"], 2027, 6, 1), "starts counting on 2027-06-01"),
+    "net ends": (_starts(KILL["net_budget"], 2026, 12, 1, endDate={"year": 2027, "month": 1, "day": 1}), "ends"),
+    "alert starts in 2027": (_starts("strathe-ci alerts", 2027, 6, 1), "starts counting on 2027-06-01"),
+    "gross budget in pounds": (lambda cl: _budget(cl, KILL["gross_budget"]).update(amount=usd(300, "GBP")), "US dollars"),
+    "net budget, no currency": (lambda cl: _budget(cl, KILL["net_budget"]).pop("amount"), "US dollars"),
+    # Finding 4: archive buckets against §2d, by name.
+    "restricted archive, default soft delete": (
+        _archive(softDeletePolicy={"retentionDurationSeconds": "604800"}), "soft delete must be off"),
+    "restricted archive, soft delete unknown": (_archive(softDeletePolicy={}), "soft delete must be off"),
+    "restricted archive, versioning": (_archive(versioning={"enabled": True}), "versioning must be off"),
+    "restricted archive, retention": (_archive(retentionPolicy={"retentionPeriod": "60"}), "no retention"),
+    "restricted archive, object retention": (_archive(objectRetention={"mode": "Enabled"}), "object retention"),
+    "restricted archive, held": (_archive(defaultEventBasedHold=True), "hold"),
+    "open archive, default soft delete": (
+        _archive(OPEN, softDeletePolicy={"retentionDurationSeconds": "604800"}), "soft delete must be 30 days"),
+    "open archive, no soft delete": (
+        _archive(OPEN, softDeletePolicy={"retentionDurationSeconds": "0"}), "soft delete must be 30 days"),
+    "open archive, locked": (_archive(OPEN, retentionPolicy={"retentionPeriod": "60", "isLocked": True}), "LOCKED"),
+    "archive expires": (_archive(OPEN, lifecycle={"rule": [{"action": {"type": "Delete"}, "condition": {"age": 1}}]}),
+                        "no lifecycle"),
+    "archive writable by a stranger": (lambda cl: (_archive()(cl), _grant_bucket(
+        RESTRICTED, "roles/storage.objectAdmin", "serviceAccount:x@y")(cl)), "serviceAccount:x@y"),
+    "unknown bucket in store": (_extra_bucket("strathe-store"), "not in config.json: stray"),
+    "partner data held": (_bucket("strathe-data-partner", defaultEventBasedHold=True), "hold"),
+    # Finding 5: least privilege, by allowlist.
+    "unknown bucket": (_extra_bucket("strathe-studies"), "not in config.json: stray"),
+    "public viewer": (_grant("strathe-ci", "roles/storage.objectViewer", "allUsers"), "storage.objectViewer: allUsers"),
+    "any Google account": (_grant("strathe-studies", "roles/viewer", "allAuthenticatedUsers"), "allAuthenticatedUsers"),
+    "public host project": (_grant(KILL["project"], "roles/viewer", "allUsers"),
+                            "strathe-remediation-plan: not open to the public"),
+    "storage admin account": (_grant("strathe-studies", "roles/storage.admin", "serviceAccount:bot@x"),
+                              "roles/storage.admin: serviceAccount:bot@x"),
+    "second person": (_grant("strathe-ci", "roles/owner", "user:other@example.com"), "user:other@example.com"),
+    "owner with an odd role": (_grant("strathe-ci", "roles/storage.admin", f"user:{OWNER}"), "roles/storage.admin"),
+    "a group": (_grant("strathe-ci", "roles/viewer", "group:g@example.com"), "group:g@example.com"),
+    "another project's Google agent": (_grant("strathe-ci", "roles/editor",
+                                              "serviceAccount:7@cloudservices.gserviceaccount.com"), "serviceAccount:7@"),
+    "stranger on a bucket": (_grant_bucket("strathe-sealed", "roles/storage.objectViewer", "serviceAccount:x@y"),
+                             "serviceAccount:x@y"),
+    "another project on a bucket": (_grant_bucket("strathe-sealed", "roles/storage.legacyObjectReader",
+                                                  "projectViewer:other"), "projectViewer:other"),
+    "public registry": (lambda cl: cl.repo_policy.update(bindings=[
+        {"role": "roles/artifactregistry.reader", "members": ["allUsers"]}]), "artifactregistry.reader: allUsers"),
+    # A limit outside 0..cap, e.g. -1 for "unlimited", isn't a cap.
+    "unlimited quota": (lambda cl: cl.projects["strathe-ci"]["quota"].update(CPUS=-1), "vCPU quotas at most 32"),
+    "quota nan": (lambda cl: cl.projects["strathe-ci"]["quota"].update(CPUS=float("nan")), "vCPU quotas at most 32"),
     "unreadable": (lambda cl: setattr(cl, "fail_on", "projects get-iam-policy strathe-ci"), "couldn't be checked"),
 }
 
@@ -429,9 +548,127 @@ def test_check_catches(cloud, name):
     assert any(expected in line for line in bad), bad
 
 
-def test_a_good_archive_bucket_passes(cloud):
+def unchecked(cloud):
+    chk = check.Checker(cloud, CFG, ACCOUNT)
+    chk.all()
+    return [f"{w}: {what}" for w, what, _ in chk.unchecked]
+
+
+def test_good_archive_buckets_pass(cloud):
     _archive()(cloud)
+    assert failures(cloud) == [] and unchecked(cloud) == []
+
+
+def test_a_missing_archive_bucket_is_reported_as_not_checked(cloud):
+    both = [f"strathe-store: bucket {OPEN}", f"strathe-store: bucket {RESTRICTED}"]
+    assert unchecked(cloud) == both
+    _archive()(cloud)
+    del cloud.buckets[OPEN]
+    assert unchecked(cloud) == both[:1]
+
+
+@pytest.mark.parametrize("prepare, code, last", [
+    (_archive(), 0, "0 failed, 0 not checked"),
+    (lambda cl: None, 2, "0 failed, 2 not checked"),
+    (_env(GROSS_STOP_USD="nan"), 1, "1 failed, 2 not checked")])
+def test_exit_code(cloud, monkeypatch, capsys, prepare, code, last):
+    prepare(cloud)
+    monkeypatch.setattr(c, "Gcloud", lambda: cloud)
+    monkeypatch.setattr("sys.argv", ["check.py", "--billing-account", ACCOUNT])
+    with pytest.raises(SystemExit) as e:
+        check.main()
+    out = capsys.readouterr().out
+    assert e.value.code == code and out.strip().endswith(last) and ACCOUNT not in out
+
+
+def test_the_net_budget_may_be_monthly_or_cumulative(cloud):
+    assert failures(cloud) == []                                              # monthly, as the fake starts
+    _starts(KILL["net_budget"], 2026, 12, 25)(cloud)
     assert failures(cloud) == []
+
+
+def test_a_gross_budget_from_the_trials_first_day_passes(cloud):
+    _starts(KILL["gross_budget"], 2026, 12, 25)(cloud)
+    assert failures(cloud) == []
+
+
+# ---- apply.py ----
+
+def test_apply_uses_no_beta_or_alpha_command():
+    cloud = FakeCloud()
+    do_apply(cloud)
+    assert not [a for a in cloud.log if {"beta", "alpha"} & set(a)]
+
+
+def test_apply_changes_nothing_if_the_quota_command_is_missing():
+    cloud = FakeCloud()
+    cloud.fail_on = "quotas preferences --help"
+    with pytest.raises(c.GcloudError):
+        do_apply(cloud)
+    assert writes(cloud) == []
+
+
+def test_quotas_are_capped_before_anything_else_is_created():
+    cloud = FakeCloud()
+    do_apply(cloud)
+    for p in ("strathe-ci", "strathe-studies"):
+        log = [a[:3] for a in writes(cloud) if f"--project={p}" in a or p in a]
+        assert log[:4] == [["projects", "create", p], ["projects", "add-iam-policy-binding", p],
+                           ["billing", "projects", "link"], ["services", "enable", log[3][2]]]
+        assert log[4] == ["quotas", "preferences", "create"]
+        assert ["quotas", "preferences", "create"] not in log[log.index(["storage", "buckets", "create"]):]
+
+
+@pytest.mark.parametrize("change", [
+    _env(GROSS_STOP_USD="nan"), _env(NET_STOP_USD="nan"), _env(GROSS_STOP_USD="x"),
+    _starts(KILL["gross_budget"], 2027, 6, 1), _starts(KILL["net_budget"], 2027, 6, 1)])
+def test_apply_refuses_a_kill_switch_that_would_not_stop(change):
+    cloud = FakeCloud()
+    change(cloud)
+    with pytest.raises(SystemExit, match="Nothing was changed"):
+        do_apply(cloud)
+    assert writes(cloud) == []
+
+
+def test_apply_refuses_if_the_host_does_not_grant_the_role():
+    cloud = FakeCloud()
+    _ungrant(KILL["project"])(cloud)
+    with pytest.raises(SystemExit, match="Nothing was changed"):
+        do_apply(cloud)
+    assert writes(cloud) == []
+
+
+def test_apply_lowers_an_unlimited_quota():
+    cloud, new = FakeCloud(), FakeCloud.new_project
+    cloud.new_project = lambda n, i: {**new(n, i), "quota": {"CPUS": -1, "CPUS_ALL_REGIONS": 12}}
+    do_apply(cloud)
+    assert cloud.projects["strathe-ci"]["quota"] == {"CPUS": 32, "CPUS_ALL_REGIONS": 12}
+
+
+def test_default_compute_account_loses_editor():
+    cloud = FakeCloud()
+    do_apply(cloud)
+    for p in ("strathe-ci", "strathe-studies"):
+        assert not [m for b in _policy(cloud, p) for m in b["members"] if "-compute@developer" in m]
+
+
+# ---- the config's domain ----
+
+@pytest.mark.parametrize("path, value", [
+    (("trial_start_date",), v) for v in (None, "", "2026-13-01", "25 Dec 2026", "2027-01-01", "2026-12-26", 20261225)] + [
+    (("kill_switch", k), v) for k in ("gross_stop_usd", "net_stop_usd")
+    for v in (float("nan"), float("inf"), 0, -1, True, "250", None)] + [
+    (("kill_switch", "gross_stop_usd"), 251), (("kill_switch", "net_stop_usd"), 0.02)] + [
+    (("projects", "strathe-ci", k), v) for k in ("cpu_quota", "alert_budget_usd")
+    for v in (float("nan"), float("inf"), 0, -1, True, "32", None, 1.5)])
+def test_a_config_outside_its_domain_is_refused(path, value):
+    cfg = copy.deepcopy(CFG)
+    at = cfg
+    for k in path[:-1]:
+        at = at[k]
+    at[path[-1]] = value
+    with pytest.raises(SystemExit, match=path[-1]):
+        c.validate(cfg)
 
 
 def test_lifecycle_file_matches_the_config():
@@ -448,7 +685,7 @@ def test_config_keeps_the_plans_rules():
     assert sum(s["alert_budget_usd"] for s in p.values()) == KILL["gross_stop_usd"] == 250
 
 
-@pytest.mark.parametrize("bad", ["", None, "ABC", "ABCDEF-012345-6789AB; rm"])
+@pytest.mark.parametrize("bad", ["", None, "ABC", "ABCDEF-012345-6789AB; rm", "ABCDEF-012345-6789AB\n"])
 def test_a_malformed_billing_account_is_refused(bad, monkeypatch):
     monkeypatch.delenv("STRATHE_BILLING_ACCOUNT", raising=False)
     with pytest.raises(SystemExit):

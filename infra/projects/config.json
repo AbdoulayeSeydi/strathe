@@ -12,8 +12,17 @@
     "net_budget": "strathe net charge stop",
     "net_stop_usd": 0.01
   },
-  "budget_start_date": "2026-12-25",
+  "trial_start_date": "2026-12-25",
   "budget_thresholds": [0.5, 0.9, 1.0],
+  "google_agents": {
+    "compute.googleapis.com": {
+      "roles/editor": "serviceAccount:{number}@cloudservices.gserviceaccount.com",
+      "roles/compute.serviceAgent": "serviceAccount:service-{number}@compute-system.iam.gserviceaccount.com"
+    },
+    "artifactregistry.googleapis.com": {
+      "roles/artifactregistry.serviceAgent": "serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
+    }
+  },
   "projects": {
     "strathe-ci": {
       "compute": true,
@@ -43,7 +52,11 @@
       "services": ["storage.googleapis.com"],
       "alert_budget_usd": 10,
       "archive_region": "us-east1",
-      "buckets": {}
+      "buckets": {},
+      "archive_buckets": {
+        "strathe-archive-open": {"soft_delete_days": 30, "restricted": false},
+        "strathe-archive-restricted": {"soft_delete_days": 0, "restricted": true}
+      }
     }
   }
 }

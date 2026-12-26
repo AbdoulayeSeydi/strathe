@@ -1,5 +1,7 @@
 """Shared by apply.py and check.py: the config, the gcloud wrapper, and the kill-switch checks."""
+import datetime
 import json
+import math
 import os
 import re
 import shutil
@@ -7,7 +9,11 @@ import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ACCOUNT_RE = re.compile(r"^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$")
+ACCOUNT_RE = re.compile(r"[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}")
+PUBLIC = {"allUsers", "allAuthenticatedUsers"}
+# Plan A-090 (25 Dec 2026): the switch stops at $250 gross or $0.01 net, and the trial was already in use.
+MAX_GROSS_STOP_USD, MAX_NET_STOP_USD = 250, 0.01
+LATEST_TRIAL_START = datetime.date(2026, 12, 25)
 
 
 class GcloudError(RuntimeError):
@@ -15,13 +21,38 @@ class GcloudError(RuntimeError):
 
 
 def load_config():
-    return json.loads((HERE / "config.json").read_text(encoding="utf-8"))
+    return validate(json.loads((HERE / "config.json").read_text(encoding="utf-8")))
+
+
+def is_number_in(value, top):
+    """True only for a real number in (0, top]. nan, infinities, booleans and text aren't."""
+    return type(value) in (int, float) and math.isfinite(value) and 0 < value <= top
+
+
+def validate(cfg):
+    """Refuse a config whose values would switch a protection off."""
+    bad, k = [], cfg["kill_switch"]
+    try:
+        if datetime.date.fromisoformat(cfg["trial_start_date"]) > LATEST_TRIAL_START:
+            bad.append(f"trial_start_date is after {LATEST_TRIAL_START}")
+    except (TypeError, ValueError):
+        bad.append("trial_start_date isn't a date like 2026-12-25")
+    for key, top in (("gross_stop_usd", MAX_GROSS_STOP_USD), ("net_stop_usd", MAX_NET_STOP_USD)):
+        if not is_number_in(k[key], top):
+            bad.append(f"{key} isn't a number above 0 and at most {top}")
+    for name, spec in cfg["projects"].items():
+        for key in ("alert_budget_usd", *(["cpu_quota"] if spec["compute"] else [])):
+            if type(spec[key]) is not int or spec[key] <= 0:
+                bad.append(f"{name}: {key} isn't a whole number above 0")
+    if bad:
+        raise SystemExit("config.json is refused:\n- " + "\n- ".join(bad))
+    return cfg
 
 
 def billing_account(value):
     """The billing account ID is given at run time and never committed."""
     value = (value or os.environ.get("STRATHE_BILLING_ACCOUNT", "")).replace("billingAccounts/", "")
-    if not ACCOUNT_RE.match(value):
+    if not ACCOUNT_RE.fullmatch(value):
         raise SystemExit("Give the billing account as --billing-account XXXXXX-XXXXXX-XXXXXX "
                          "or in STRATHE_BILLING_ACCOUNT.")
     return value
@@ -105,6 +136,24 @@ def budget_usd(budget):
     return int(a.get("units", 0)) + a.get("nanos", 0) / 1e9
 
 
+def over_cap(limits, cap):
+    """The limits that aren't a number from 0 to cap. A negative limit can mean 'unlimited'."""
+    return {m: v for m, v in limits.items() if not 0 <= v <= cap}
+
+
+def late_start(budget, cfg):
+    """'' if the budget has counted since the trial's first day, or what is wrong. Usage before the start
+    date is never counted (Cloud Billing Budget API, CustomPeriod)."""
+    try:
+        d = budget["budgetFilter"]["customPeriod"]["startDate"]
+        start = datetime.date(d["year"], d["month"], d["day"])
+    except (KeyError, TypeError, ValueError):
+        return "has no valid start date"
+    if start > datetime.date.fromisoformat(cfg["trial_start_date"]):
+        return f"starts counting on {start}, after the trial began ({cfg['trial_start_date']})"
+    return ""
+
+
 def budget_is_cumulative(budget):
     """A calendar-period budget starts again at zero each month; a custom period without an end doesn't."""
     f = budget.get("budgetFilter", {})
@@ -134,10 +183,16 @@ def kill_switch_problems(g, cfg, account, budgets):
     if env.get("BILLING_ACCOUNT") != f"billingAccounts/{account}":
         bad.append("it watches a different billing account")
     # Defaults are those of infra/billing_stop/main.py.
-    if float(env.get("GROSS_STOP_USD", "250")) > k["gross_stop_usd"]:
-        bad.append(f"gross stop is above ${k['gross_stop_usd']}")
-    if float(env.get("NET_STOP_USD", "0.01")) > k["net_stop_usd"]:
-        bad.append(f"net stop is above ${k['net_stop_usd']}")
+    for label, var, default in (("gross", "GROSS_STOP_USD", "250"), ("net", "NET_STOP_USD", "0.01")):
+        top = k[f"{label}_stop_usd"]
+        try:
+            stop = float(env.get(var, default))
+        except (TypeError, ValueError):
+            stop = math.nan
+        if not math.isfinite(stop) or stop <= 0:       # `cost >= nan` is always false: it would never stop
+            bad.append(f"{label} stop is {env.get(var)!r}, not an amount above $0")
+        elif stop > top:
+            bad.append(f"{label} stop is above ${top}")
     for var, key in (("GROSS_BUDGET_NAME", "gross_budget"), ("NET_BUDGET_NAME", "net_budget")):
         if env.get(var, k[key]) != k[key]:
             bad.append(f"it listens for budget '{env[var]}', not '{k[key]}'")
@@ -148,6 +203,8 @@ def kill_switch_problems(g, cfg, account, budgets):
             bad.append(f"there isn't exactly one budget named '{k[key]}'")
             continue
         f = b.get("budgetFilter", {})
+        if budget_usd(b) is None:
+            bad.append(f"budget '{k[key]}' isn't in US dollars, but the stop amounts are")
         if f.get("creditTypesTreatment", "INCLUDE_ALL_CREDITS") != credits:
             bad.append(f"budget '{k[key]}' must use {credits}")
         if any(f.get(x) for x in ("projects", "services", "labels", "subaccounts", "resourceAncestors")):
@@ -157,4 +214,9 @@ def kill_switch_problems(g, cfg, account, budgets):
         if key == "gross_budget" and not budget_is_cumulative(b):
             bad.append(f"budget '{k[key]}' starts again at zero each period, so ${k['gross_stop_usd']} "
                        "isn't a limit on the whole trial")
+        elif f.get("customPeriod"):
+            if f["customPeriod"].get("endDate"):
+                bad.append(f"budget '{k[key]}' ends, and then stops nothing")
+            if late_start(b, cfg):
+                bad.append(f"budget '{k[key]}' {late_start(b, cfg)}")
     return bad

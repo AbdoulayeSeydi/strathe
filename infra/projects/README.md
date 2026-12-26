@@ -8,7 +8,7 @@ compares the live settings with the config. Python 3.9+ and `gcloud` are enough;
 |---|---|---|---|
 | `strathe-ci` | `strathe-data-open`, `strathe-results`, the image registry `strathe` | 32 | $40 |
 | `strathe-studies` | `strathe-data-partner`, `strathe-results-restricted`, `strathe-sealed`, `strathe-checkpoints` | 32 | $200 |
-| `strathe-store` | The archive only (§2d); no compute. T0-01 creates its buckets | none | $10 |
+| `strathe-store` | The archive only (§2d); no compute. T0-01 creates `strathe-archive-open` and `strathe-archive-restricted` | none | $10 |
 
 Compute region `us-central1`; archive region `us-east1`. `strathe-results` keeps objects for 90 days
 (not locked). The alert budgets only send email. The $250 kill switch is separate and unchanged.
@@ -20,12 +20,34 @@ python3 infra/projects/apply.py                        # shows the commands, cha
 python3 infra/projects/apply.py --apply                # runs them
 python3 infra/projects/check.py                        # must end with "0 failed"
 ```
+`check.py` exits 0 if everything passes, 1 if anything fails, and 2 if nothing fails but an archive
+bucket doesn't exist yet. Until T0-01 creates them, both are listed as `NOT CHECKED`. That isn't a pass.
+
+**Quotas come after billing.** `apply.py` can't lower a vCPU quota before it links billing, because
+Compute Engine needs a project with billing. It lowers them straight afterwards, before it creates any
+bucket or registry. If it stops in between, the project is linked with Google's default quota. It holds
+nothing that runs, and the kill switch already covers it. Run `apply.py --apply` again.
+
 Then ask the kill switch itself. This message changes nothing; it only makes the function report
 which projects it can unlink. The three new projects must be listed as `true` in its log:
 ```
 gcloud pubsub topics publish billing-budget-alerts --project=strathe-remediation-plan --message='{"selfTest": true}'
 gcloud functions logs read billing-stop --region=us-central1 --project=strathe-remediation-plan --limit=20
 ```
+
+## What the check allows
+Anything not listed here fails, by name. A later task that adds an account or a bucket adds it to
+`config.json` and to the check in the same pull request.
+- **Project roles:** you (the account logged in to `gcloud`) as Owner, the kill switch, and the agents
+  Google creates for the enabled services (`google_agents`, from Google's
+  [service agents page](https://cloud.google.com/iam/docs/service-agents)).
+- **Bucket roles:** only the defaults Cloud Storage gives the project's own Owners, Editors and Viewers.
+- **The kill switch's stop amounts:** above $0, at most $250 before credits and $0.01 after them (A-090).
+  Its budgets must be in US dollars and count from the trial's first day, 25 Dec 2026 (`trial_start_date`,
+  given by the owner on 26 Dec 2026).
+- **Archive buckets (§2d):** `us-east1`, the ARCHIVE class, no lifecycle rule, never locked. Open: 30 days of
+  soft delete. Restricted: no soft delete, versioning, retention or holds. §2d doesn't say whether the open one
+  has versioning or an unlocked retention period, so the check doesn't look at either.
 
 ## If something stops
 `apply.py` stops at the first error, and running it again continues from there.
@@ -37,6 +59,9 @@ gcloud functions logs read billing-stop --region=us-central1 --project=strathe-r
   can't be relied on for an increase.
 - **A quota still fails the check:** Google may take a while to put a lower quota in force. Run the
   check again later. If `apply.py` printed `NOTE`, lower it on the console's Quotas page.
+- **"config.json is refused":** a value would switch a protection off. Nothing was run.
+- **`only allowed roles` fails on a Google agent:** Google may have added one this list doesn't know. Don't
+  remove it; send the line to the platform engineer.
 - **An API isn't enabled in `strathe-remediation-plan`:** the budget commands need
   `billingbudgets.googleapis.com` there. The error names the API.
 

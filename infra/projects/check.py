@@ -2,9 +2,11 @@
 
     python3 infra/projects/check.py --billing-account XXXXXX-XXXXXX-XXXXXX
 
-Exit code 0 only if every check passes. A setting that can't be read is a FAIL, never a pass.
+Exit code 0 only if every check passes; 1 if any fails; 2 if none fails but something couldn't be
+checked yet, because T0-01 hasn't created it. A setting that can't be read is a FAIL, never a pass.
 """
 import argparse
+import re
 import sys
 
 import common as c
@@ -14,6 +16,7 @@ from apply import budget_name
 class Checker:
     def __init__(self, g, cfg, account):
         self.g, self.cfg, self.account, self.results = g, cfg, account, []
+        self.unchecked = []
 
     def add(self, where, what, ok, detail=""):
         self.results.append((bool(ok), where, what, str(detail)))
@@ -49,8 +52,14 @@ class Checker:
             self.section(p, "kill switch can unlink it", lambda p=p: self.add(
                 p, "kill switch can unlink it", c.has_binding(c.iam_policy(self.g, p), role, member),
                 f"needs {role} for {member}, without a condition"))
+            self.section(p, "not open to the public", self.not_public, p)
         for p in self.cfg["projects"]:
             self.add(p, "linked to this billing account", p in linked, "not linked")
+
+    def not_public(self, name):
+        bad = [f"{b['role']}: {m}" for b in c.iam_policy(self.g, name).get("bindings", [])
+               for m in b.get("members", []) if m in c.PUBLIC]
+        self.add(name, "not open to the public", not bad, "; ".join(bad))
 
     def project(self, name, spec):
         found = c.find_project(self.g, name)
@@ -60,6 +69,8 @@ class Checker:
         number = str(found["projectNumber"])
         self.section(name, "services", self.services, name, spec)
         self.section(name, "no broad roles for service accounts", self.broad_roles, name)
+        self.section(name, "only allowed roles", self.allowed_roles, name, number, spec)
+        self.section(name, "only known buckets", self.known_buckets, name, spec)
         self.section(name, "alert budget", self.budget, name, number, spec)
         if spec["compute"]:
             self.section(name, "vCPU quotas", self.quotas, name, spec["cpu_quota"])
@@ -68,7 +79,7 @@ class Checker:
         if spec.get("registry"):
             self.section(name, "image registry", self.registry, name, spec["registry"])
         if spec.get("archive_region"):
-            self.section(name, "archive buckets", self.archive, name, spec["archive_region"])
+            self.section(name, "archive buckets", self.archive, name, number, spec)
 
     def services(self, name, spec):
         have = c.enabled_services(self.g, name)
@@ -87,6 +98,30 @@ class Checker:
                       if m.startswith("serviceAccount:") and not m.endswith("@cloudservices.gserviceaccount.com")})
         self.add(name, "no broad roles for service accounts", not bad, "Owner or Editor: " + ", ".join(bad))
 
+    def allowed_roles(self, name, number, spec):
+        """§2c least privilege, as an allowlist: you as Owner, the kill switch, and the agents Google
+        creates for the enabled services (IAM's service agents page). A task that adds an account adds it."""
+        you = [a["account"] for a in self.g.read(["auth", "list", "--filter=status:ACTIVE"])]
+        ok = {("roles/owner", f"user:{a}") for a in you}
+        ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)))
+        for service in spec["services"]:
+            ok |= {(role, m.format(number=number)) for role, m in self.cfg["google_agents"].get(service, {}).items()}
+        have = {(b["role"], m) for b in c.iam_policy(self.g, name).get("bindings", []) for m in b.get("members", [])}
+        self.add(name, "only allowed roles", not have - ok, "; ".join(f"{r}: {m}" for r, m in sorted(have - ok)))
+
+    def known_buckets(self, name, spec):
+        have = {b["name"] for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"])}
+        extra = sorted(have - set(spec["buckets"]) - set(spec.get("archive_buckets", {})))
+        self.add(name, "only known buckets", not extra, "not in config.json: " + ", ".join(extra))
+
+    def bucket_access(self, name, bucket):
+        """Only the defaults Cloud Storage grants to this project's own basic roles."""
+        policy = self.g.read(["storage", "buckets", "get-iam-policy", f"gs://{bucket}"])
+        own = re.compile(rf"project(Owner|Editor|Viewer):{re.escape(name)}")
+        extra = sorted(f"{b['role']}: {m}" for b in policy.get("bindings", []) for m in b.get("members", [])
+                       if not (b["role"].startswith("roles/storage.legacy") and own.fullmatch(m)))
+        return ["access granted to " + "; ".join(extra)] if extra else []
+
     def budget(self, name, number, spec):
         b = c.only_budget(self.budgets, budget_name(name))
         if b is None:
@@ -103,6 +138,8 @@ class Checker:
             bad.append("counts credits, so it never alerts during the trial")
         if not c.budget_is_cumulative(b):
             bad.append("starts again each period")
+        elif c.late_start(b, self.cfg):
+            bad.append(c.late_start(b, self.cfg))
         got = sorted(r.get("thresholdPercent") for r in b.get("thresholdRules", [])
                      if r.get("spendBasis", "CURRENT_SPEND") == "CURRENT_SPEND")
         if got != self.cfg["budget_thresholds"]:
@@ -116,16 +153,18 @@ class Checker:
         self.add(name, "all-regions vCPU quota exists", "CPUS_ALL_REGIONS" in limits,
                  "without it, each region and machine family adds to the spending rate")
         self.add(name, "regional vCPU quota readable", "CPUS" in limits, "CPUS missing")
-        high = {m: v for m, v in limits.items() if v > cap}
+        high = c.over_cap(limits, cap)
         self.add(name, f"vCPU quotas at most {cap}", not high, high)
 
     def bucket(self, name, number, bucket, s):
         b, bad = self.g.read(["storage", "buckets", "describe", f"gs://{bucket}", "--raw"]), []
         if str(b["projectNumber"]) != number:
             bad.append("belongs to another project")
-        bad += self.common_bucket(b, self.cfg["compute_region"])
+        bad += self.common_bucket(b, self.cfg["compute_region"]) + self.bucket_access(name, bucket)
         if bool(b.get("versioning", {}).get("enabled")) != s["versioning"]:
             bad.append(f"versioning must be {'on' if s['versioning'] else 'off'}")
+        if not s.get("retention_days"):
+            bad += self.holds(b)
         want = s.get("retention_days", 0) * 86400
         if int(b.get("retentionPolicy", {}).get("retentionPeriod", 0)) != want:
             bad.append(f"retention must be {s['retention_days']} days" if want else "must have no retention policy")
@@ -151,6 +190,16 @@ class Checker:
             bad.append("is LOCKED (irreversible): not allowed before P-0.15 and an amendment")
         return bad
 
+    @staticmethod
+    def holds(b):
+        """Other settings that can block a deletion we owe someone (A-072)."""
+        bad = []
+        if b.get("objectRetention", {}).get("mode"):
+            bad.append("object retention is on")
+        if b.get("defaultEventBasedHold"):
+            bad.append("new objects get a hold")
+        return bad
+
     def registry(self, name, repo):
         r = self.g.read(["artifacts", "repositories", "describe", repo, f"--project={name}",
                          f"--location={self.cfg['compute_region']}"])
@@ -161,15 +210,40 @@ class Checker:
             bad.append("tags aren't immutable")
         if r.get("cleanupPolicies"):
             bad.append("has a clean-up policy, which could delete an image the ledger cites")
+        policy = self.g.read(["artifacts", "repositories", "get-iam-policy", repo, f"--project={name}",
+                              f"--location={self.cfg['compute_region']}"])
+        bad += [f"access granted to {b['role']}: {m}" for b in policy.get("bindings", []) for m in b["members"]]
         self.add(name, "image registry", not bad, "; ".join(bad))
 
-    def archive(self, name, region):
-        """T0-01 creates these buckets. Whatever is there must be safe (§2d)."""
-        for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"]):
-            bad = self.common_bucket(b, region)
-            if b.get("storageClass") != "ARCHIVE":
-                bad.append("default storage class isn't ARCHIVE")
-            self.add(name, f"bucket {b['name']}", not bad, "; ".join(bad))
+    def archive(self, name, number, spec):
+        """T0-01 creates these buckets; until then they are 'not checked', never a pass (§2d)."""
+        have = {b["name"] for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"])}
+        for bucket, s in spec["archive_buckets"].items():
+            if bucket in have:
+                self.section(name, f"bucket {bucket}", self.archive_bucket, name, number, bucket, s,
+                             spec["archive_region"])
+            else:
+                self.unchecked.append((name, f"bucket {bucket}", "T0-01 hasn't created it"))
+
+    def archive_bucket(self, name, number, bucket, s, region):
+        b = self.g.read(["storage", "buckets", "describe", f"gs://{bucket}", "--raw"])
+        bad = self.common_bucket(b, region) + self.bucket_access(name, bucket)
+        if str(b["projectNumber"]) != number:
+            bad.append("belongs to another project")
+        if b.get("storageClass") != "ARCHIVE":
+            bad.append("default storage class isn't ARCHIVE")
+        if b.get("lifecycle", {}).get("rule"):
+            bad.append("must have no lifecycle rules")
+        days = s["soft_delete_days"]
+        if str(b.get("softDeletePolicy", {}).get("retentionDurationSeconds")) != str(days * 86400):
+            bad.append(f"soft delete must be {f'{days} days' if days else 'off'}")
+        if s["restricted"]:                      # a deleted partner copy must really be gone (A-072)
+            bad += self.holds(b)
+            if b.get("versioning", {}).get("enabled"):
+                bad.append("versioning must be off")
+            if b.get("retentionPolicy"):
+                bad.append("must have no retention policy")
+        self.add(name, f"bucket {bucket}", not bad, "; ".join(bad))
 
 
 def main():
@@ -181,9 +255,11 @@ def main():
     for passed, where, what, detail in chk.results:
         line = f"{'PASS' if passed else 'FAIL'}  {where}: {what}" + ("" if passed or not detail else f" ({detail})")
         print(line.replace(account, "<billing-account>"))
+    for where, what, why in chk.unchecked:
+        print(f"NOT CHECKED  {where}: {what} ({why})")
     failed = sum(not r[0] for r in chk.results)
-    print(f"\n{len(chk.results) - failed} passed, {failed} failed")
-    sys.exit(0 if ok else 1)
+    print(f"\n{len(chk.results) - failed} passed, {failed} failed, {len(chk.unchecked)} not checked")
+    sys.exit(1 if not ok else 2 if chk.unchecked else 0)
 
 
 if __name__ == "__main__":
