@@ -618,3 +618,116 @@ unchanged, in date order, checked by script. `schema.json`, `registry_check.py` 
 (228 + 3). `registry_check.py`: ok, 0 records. `stats_lint.py`: ok, 176 uses in 47 files, 0 new. `plan_manifest.py`: ok, plan v8.8. No new test, so nothing new to break.
 
 **Needed before merging:** GitHub's check and an independent run of `tests/registry` on this head. GitHub's check doesn't run them.
+
+## 2026-12-26 · T0-19 · Plan v8.10 landed; A-093, A-094 and A-095 recorded (branch `agent/data-t0-19`, PR 135)
+
+Copied from the PR's description, as the review log asks, because PR 124 was changing this log at the time.
+
+**Files changed.** `proofs/PLAN_AMENDMENTS.md`, `proofs/LEDGER.md`, `proofs/test_p0_1.py`. `REMEDIATION_PLAN.md` and `CLAUDE.md` came only from merging
+`1b02235` (PR 134, which contains PR 131), and are identical to it.
+- **Rows:** copied by script from section 15 of the plan. The Claims column comes from a rule (the P-checks the row names) that gives the same answer as all 92 earlier rows.
+- **Ledger:** v8.10 (A-001 to A-095), 380,908 bytes, SHA-256 `1b0c4485fb112299d81003fca6fe818ac9545de608af7f5de82513881e58b8da`, recomputed from the committed file.
+- **Test:** exactly 95 amendments, was 92. The recorded list must equal A-001 to A-095; before, extra entries were allowed.
+
+**Tests** (PC, exploratory; Python 3.13.5): `python -m pytest proofs`, in two parts: 231 passed (228 + 3). `plan_manifest.py`: ok. `stats_lint.py`: ok, 176 uses in 47 files, 0 new.
+
+**Rule 7: broken on purpose.** 15 damaged copies; the undamaged one passes. Where the plan was damaged, the ledger's size and hash were updated to match, so that only the amendment tests could object.
+
+| Damage | Tests that fail |
+|---|---|
+| A-093, A-094 or A-095 missing from the plan only | `test_amendments_are_in_the_plans_own_words` |
+| A-095 missing from the plan and the record | that one, and `test_amendments_run_from_001_to_095_and_a_lost_or_repeated_one_is_found` |
+| A-093, A-094 or A-045 missing from both | those two and four more |
+| A-093, A-094 or A-095 missing from the record only | those two and four more |
+| A-095 recorded twice | `test_amendments_run_from_001_to_095_…` and four more |
+| A-095 reworded in the record | `test_amendments_are_in_the_plans_own_words` |
+| an extra A-096 in the plan and the record | both |
+| the ledger's size one too high; the ledger still naming v8.8 | `test_plan_is_complete_and_is_the_one_in_the_ledger` and more |
+
+**Scope:** the text is complete and unchanged, not that it is right.
+
+## 2026-12-26 · Independent run of PR 137 (T0-06) at `325628f`, for the orchestrator (branch `agent/data-log`)
+
+**Result: passed.** `python -m pytest tests/packaging -q`: 31 tests, 0 failed, 0 skipped, 0 warnings. Commit `325628fc44cd91bcdf3a871439c91a268c88b564`, the PR's
+head, in a new detached worktree, clean before and after. Added flags: `-rA -p no:cacheprovider --basetemp <scratch folder>`.
+
+Python 3.13.5, pytest 9.1.1, Windows 10 (10.0.19045). The 18 label tests ran the Dockerfile's own check in Git Bash's `sh` (bash 5.3.15), and none was skipped. On a machine
+without `sh`, and on macOS, those 18 skip.
+
+**Domain:** the packaging files read as text, and that one shell check. I didn't build the image, download anything, or check the digests against their registries.
+This says nothing about whether the image builds, or builds the same twice. The image uses Python 3.14; I ran the tests on 3.13. I didn't break the code myself.
+
+**Why this branch:** it has no PR and starts no check. My next task branch takes it in.
+
+### PR 137: why GitHub's check failed at `325628f`, for the platform-engineer
+
+**GitHub's check failed** in "Run regression suite": 1,170 passed, 13 skipped, then pytest itself crashed with 1,853 collected. My run above doesn't cover this: it ran `tests/packaging` only.
+
+**Cause, reproduced on the PC with one test:** the new `pyproject.toml` at the top makes pytest take the repository as its root folder, where it used to take `calibration/`. pytest then works out each
+test's path relative to `calibration/`. `calibration/tests/test_sim_docker.py::test_windows_paths_as_the_container_sees_them` leaves `os.name` set to `"posix"` until its teardown, so on Windows
+pytest builds the wrong kind of path in between and stops: `ValueError: '…\calibration' is not in the subpath of '…\calibration'`.
+
+| One test, run from `calibration/` | Result |
+|---|---|
+| `325628f` as it is | pytest crashes, same message as GitHub's |
+| the same without `pyproject.toml` | passes |
+| the same with `pyproject.toml` and `--rootdir=.` | passes |
+| the same with `monkeypatch.undo()` as the test's last line | the whole file runs, no crash |
+
+**Suggested fix:** the last one. It changes no assertion, and it works however pytest is started. The file isn't in T0-06's list, so the orchestrator has to add it. About 670 tests hadn't run when it crashed, so
+the next full check may show more. PR 137 also conflicts with `main` in `AGENT_LOGS/platform.md`, since PR 125 was merged.
+
+## 2026-12-26 · T0-23 · Fast path in GitHub's check: started, nothing built yet (branch `agent/data-t0-23`)
+
+**Status:** no workflow or script is written. These are findings and a design, on `main` at `85b6bb0`.
+
+**Blocker, for the orchestrator:** the specification runs `python -m pytest tests -q`, which fails on `main`. `tests/test_dynamics_regressions.py` can't import `dynamics_model` from the
+repository root. With `PYTHONPATH=calibration`: 1 failed, 315 passed. The failure is `test_old_saved_dict_loads_with_defaults`, which expects a vector of 22 numbers. The file was last changed on 7 Aug 2026 and is
+an old copy of `calibration/tests/test_dynamics_regressions.py`, which GitHub's check does run. I suggest deleting the old copy, once it is confirmed that the maintained one has every test. It isn't in T0-23's files, and I haven't skipped or changed it.
+
+**Outside files the suite uses, from reading the code (not yet confirmed by the traced run):** `LIMITS.md`, `LAB_GUIDE.md`, `README.md`, `strathe.py`, `requirements.txt`, `data/`, `calibration_output*/`.
+A search found no use of `infra/`, `proofs/`, `data_registry/`, `AGENT_*`, `CLAUDE.md` or the plan in `calibration/`.
+
+**Design:**
+- Jobs: selection, short tests (every PR), full suite (today's steps unchanged), and `test`, which always runs and passes only if the others passed, or if the full suite was skipped because the selection said exactly `false`. GitHub counts a skipped required check as passed, so `test` itself must never be skipped.
+- Changed files: `git diff --no-renames -z HEAD^1 HEAD` on the PR's merge commit, so a rename lists the old path too. Any error, another base than `main`, or a head that doesn't match the event means the full suite.
+- Pushes to `main` must not cancel each other, so only PR runs are cancelled by a newer push.
+
+## 2026-12-26 · T0-23 · Fast path in GitHub's check: done, ready for review (branch `agent/data-t0-23`)
+
+**What changed.** `.github/workflows/tests.yml`, `scripts/ci_select.py` (new), `tests/ci/test_ci_select.py` (new); `tests/test_dynamics_regressions.py` deleted, as the review log decided. My own comparison agrees with it: all 10 tests are in the
+maintained copy with the same assertions, except the one that expects 22 parameters where the model has 50.
+
+**What runs.**
+- `short`, on every run, on Linux: `proofs`, `tests`, `infra`, `scripts/archive/test_archive_copy.py` (with rclone v1.74.3, pinned by SHA-256) and `agent_tasks.py check`. Each skipped test and its reason goes in the run's summary.
+- `calibration`: today's steps, unchanged. Skipped only for a pull request into `main` whose every changed path is on the list in `ci_select.py`. Every push to `main`, the weekly run and a manual run are always full.
+- `test`: the required check. It always runs, and passes only if the selection and the short tests passed, and the calibration suite passed or was skipped by a selection that said exactly `false`.
+- A pull request is judged by `main`'s copy of `ci_select.py`, not its own, so breaking the script can't skip the suite.
+- Pushes to `main` no longer share a concurrency group, so two merges in a row don't cancel each other's run.
+
+**The claim and its domain.** "The calibration suite reads no path on the list", for the repository at `85b6bb0`, on this PC (Windows, Python 3.13):
+1. **Recorded:** the whole suite with every file it opens inside the repository logged, child Python processes included. Outside `calibration/` it read only `LAB_GUIDE.md`, `LIMITS.md`, `README.md`, `requirements.txt`, `strathe.py`, `data/` and its own outputs.
+2. **Deleted:** the whole suite again with all 54 listed files deleted. All 111 test files gave the same counts and the same failures as before: 1,940 passed, 49 skipped, 7 failed. The four fleet smoke runs passed.
+3. **Kept true:** a test on every pull request fails if a string in calibration's code names a listed path.
+- **The 7 failures** are not from this change: this Windows account may not create symbolic links (`WinError 1314`), and one of them fails the same way in a plain run.
+- **Not covered:** the 49 tests skipped here (GitHub skips 21; the public datasets aren't on this PC), and a path built from pieces that don't name it. Every push to `main` still runs everything.
+- These runs are exploratory and prove nothing in the ledger.
+
+**Shown to fail.** 34 breaks, one at a time, in the script, the workflow and `objective.py`: 32 were caught at first. The other two: one rule was redundant, so I deleted it; the other needed a test with a merge of three parents, which I added, and it is now caught.
+
+**Tests on the PC:** `proofs` 231 passed; `tests` 402 passed (306 registry, 96 here); `infra` 274 passed; registry ok; `stats_lint.py` ok.
+**Not run here:** the Linux job. This PC has no Linux with git, `ps` and pytest, and `test_archive_copy.py` can't run on Windows. This pull request's own run is its first test.
+
+**For the owner to confirm, after the merge:** open one PR that changes only a file in `infra/`, and one that changes only a comment in `calibration/`. The first should show `calibration` skipped and `test` passed; the second should run it in full (28 to 71 minutes
+in past runs). Each run's summary says why. This task's own PR runs in full, because it changes `.github/`.
+
+**For the orchestrator:**
+- `scripts/archive_pull.py` (PR 136) isn't on the list, so a PR that changes it runs the full suite until someone adds it.
+- `requirements*` and `Dockerfile` count in any folder, so a change to `infra/billing_stop/requirements.txt` also runs the full suite, as the specification says.
+- I found no conflict with the plan.
+
+## 2026-12-26 · Independent run of PR 137 (T0-06) at `7972c26`, for the orchestrator: passed
+In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/packaging -q`: 31 passed, 0 skipped. From `calibration/`, `python -m pytest tests/test_sim_docker.py -q`: 15 passed, 0 skipped. With a deliberately wrong assertion in
+`test_windows_paths_as_the_container_sees_them`, pytest now reports 1 failed and 14 passed instead of crashing. I didn't see the pyarrow import crash. The comment on the PR waits for the user's yes.
+
+**PR 138** at `b65d076`: I also ran `infra/projects` (274 passed) and `infra/billing_stop` (15 passed), 0 skipped. The statistician had already logged theirs.

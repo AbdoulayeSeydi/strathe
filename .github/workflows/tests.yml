@@ -7,22 +7,113 @@ name: Regression Tests
 # requiring a real HoloOcean environment would need a different setup
 # (e.g. a self-hosted runner with HoloOcean pre-installed), not this one.
 
-# Minutes: a private repo on GitHub Free gets 2,000 a month, and Windows minutes count double. Every push used
-# to run this twice per PR (the branch push and the pull request) and again on main after merging, about 110
-# billed minutes per PR. It now runs once per pull request (which tests the merge with main), on demand, and
-# weekly on main to keep the caches warm; a newer push to the same PR cancels the older run.
+# What runs (T0-23; chosen by scripts/ci_select.py, tested in tests/ci/):
+#   select       which files the pull request changes, and so whether the calibration suite is needed
+#   short        the short tests, on every run
+#   calibration  the full calibration and fleet suites. Skipped only for a pull request whose every changed file is on the list in
+#                scripts/ci_select.py; a doubt or an error runs it
+#   test         the check that main requires. It always reports, and passes only if everything that had to run passed
+#
+# When: once per pull request (which tests the merge with main; a newer push to it cancels the older run), on every push to main,
+# on demand, and weekly on main to keep the caches warm.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  test:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.choose.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2        # the test merge and its parents, to list what the pull request changes
+      # A pull request is judged by main's copy of the script, so one that breaks the script can't skip the suite with it.
+      - name: Choose what to run
+        id: choose
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git show HEAD^1:scripts/ci_select.py > "$RUNNER_TEMP/ci_select.py"; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "Calibration suite: runs in full, because main has no scripts/ci_select.py to choose with." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [ -s "$RUNNER_TEMP/ci_select.py" ] || cp scripts/ci_select.py "$RUNNER_TEMP/ci_select.py"
+          python3 "$RUNNER_TEMP/ci_select.py" select >> "$GITHUB_OUTPUT"
+
+  # Linux, because the archive tests use a Unix shell and `ps`.
+  short:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        shell: bash
+        run: |
+          grep -E '^(numpy|scipy|PyYAML)==' requirements.txt > "$RUNNER_TEMP/short.txt"
+          test "$(wc -l < "$RUNNER_TEMP/short.txt")" -eq 3
+          pip install -r "$RUNNER_TEMP/short.txt" pytest
+      # The archive tests skip, and then fail, without rclone. Pinned by the SHA-256 in rclone's own SHA256SUMS for v1.74.3
+      # (https://downloads.rclone.org/v1.74.3/SHA256SUMS), the same digest GitHub shows for the release file.
+      - name: Install rclone
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo rclone.zip https://github.com/rclone/rclone/releases/download/v1.74.3/rclone-v1.74.3-linux-amd64.zip
+          echo "dbee7ccd7a5d617e4ed4cd4555c16669b511abfe8d31164f61be35ac9e999bd2  rclone.zip" | sha256sum --check --strict
+          unzip -q rclone.zip
+          echo "$RUNNER_TEMP/rclone-v1.74.3-linux-amd64" >> "$GITHUB_PATH"
+      # Each runs even if an earlier one failed, so one run shows every failure. The summary lists each skipped test and its reason.
+      - name: Proofs
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python -m pytest proofs -q -rs 2>&1 | tee "$RUNNER_TEMP/out.txt" || failed=1
+          { echo "**Proofs:** $(tail -n 1 "$RUNNER_TEMP/out.txt")"; echo; grep -iE '^(SKIPPED|skip)' "$RUNNER_TEMP/out.txt" | sed 's/^/- /' || true; echo; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: Repository tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python -m pytest tests -q -rs 2>&1 | tee "$RUNNER_TEMP/out.txt" || failed=1
+          { echo "**Repository tests:** $(tail -n 1 "$RUNNER_TEMP/out.txt")"; echo; grep -iE '^(SKIPPED|skip)' "$RUNNER_TEMP/out.txt" | sed 's/^/- /' || true; echo; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: infra tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python -m pytest infra -q -rs 2>&1 | tee "$RUNNER_TEMP/out.txt" || failed=1
+          { echo "**infra tests:** $(tail -n 1 "$RUNNER_TEMP/out.txt")"; echo; grep -iE '^(SKIPPED|skip)' "$RUNNER_TEMP/out.txt" | sed 's/^/- /' || true; echo; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: Archive copy tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python3 scripts/archive/test_archive_copy.py 2>&1 | tee "$RUNNER_TEMP/out.txt" || failed=1
+          { echo "**Archive copy tests:** $(tail -n 1 "$RUNNER_TEMP/out.txt")"; echo; grep -iE '^(SKIPPED|skip)' "$RUNNER_TEMP/out.txt" | sed 's/^/- /' || true; echo; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: Task registry
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python scripts/agent_tasks.py check 2>&1 | tee "$RUNNER_TEMP/out.txt" || failed=1
+          { echo "**Task registry:** $(tail -n 1 "$RUNNER_TEMP/out.txt")"; echo; grep -iE '^(SKIPPED|skip)' "$RUNNER_TEMP/out.txt" | sed 's/^/- /' || true; echo; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+
+  calibration:
+    needs: select
+    if: ${{ !cancelled() && needs.select.outputs.full != 'false' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,3 +190,17 @@ jobs:
         env:
           MLFLOW_DISABLE_AGENT_HINT: "1"
         run: python ../strathe.py fleet --config ci_smoke_experiment.yaml --link acoustic optical hybrid --optical-water harbor --optical-terminals fore_aft_cones --optical-compare-omni --name ci_optical_smoke
+  # The required check. Its name must stay `test`, and it must never be skipped: GitHub counts a skipped required check as passed.
+  test:
+    needs: [select, short, calibration]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that everything that had to run passed
+        env:
+          SELECTED: ${{ needs.select.result }}
+          SHORT: ${{ needs.short.result }}
+          SUITE: ${{ needs.calibration.result }}
+          FULL: ${{ needs.select.outputs.full }}
+        run: python3 scripts/ci_select.py verdict
