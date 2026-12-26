@@ -232,6 +232,14 @@ tasks:
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: A file whose MD5 is in place_md5 is never exported, repaired or restored; a malformed place_md5 stops everything; records without it behave as before; each test shown to fail when its code is broken
     status: review
+  - id: T0-28
+    title: infra/projects accepts what Google adds with Cloud Build (three services, two service agents) and removes the older Cloud Build account's builder role (owner inbox #13)
+    owner: platform
+    machine: pc
+    depends_on: [T0-25]
+    files: [infra/projects/]
+    done_when: Each addition has its source; apply.py removes only that one role binding, only if present and after Cloud Build is enabled; check.py fails if it is there, or if any addition is in a project without Cloud Build; tested with fakes that add what Google added on 26 Dec 2026
+    status: ready
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data

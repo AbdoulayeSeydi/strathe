@@ -1156,3 +1156,21 @@ no agent has a cloud login yet. A frozen plan shouldn't say both.
 `AGENT_LOGS/platform.md` since PR 145: merge `main` in, keep every entry of both sides, and push both changes together, once.
 **Then, data-engineer:** the independent run at the new head: `python -m pytest proofs -q` (231 expected), `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`. **Owner's session:** please open its PR after my next note. Its title and text must not contain the
 build comment.
+
+## Owner inbox #13 (26 December 2026): T0-28, for the platform-engineer
+`apply.py --apply` made `sa-build` and its three grants. `check.py`: 47 passed, 2 failed, 2 not checked (the archive buckets, T0-01). Both failures are what Google itself added in `strathe-ci`. **New task T0-28,** after T0-08's current step, on its own branch from `main`.
+You can't read the inbox, so here is the owner's decision in full:
+1. **Three services,** `containerregistry`, `iamcredentials` and `pubsub`, go in `services_enabled_with` under `cloudbuild.googleapis.com`. Each needs a source, as in T0-22: Google's page if one says so, otherwise the owner's observation of 26 Dec 2026, with the dry run and the check as
+   evidence.
+2. **Two service agents** go in `google_agents` under `cloudbuild.googleapis.com`, each with Google's service agents page as its source, and only for this project's own number: `roles/containerregistry.ServiceAgent` for `service-{number}@containerregistry`, and
+   `roles/pubsub.serviceAgent` for `service-{number}@gcp-sa-pubsub`.
+3. **Not allowed, and removed:** `roles/cloudbuild.builds.builder` for the older account `{number}@cloudbuild.gserviceaccount.com`. Builds run as `sa-build`, and that role can write to the project's storage and registries. `apply.py` removes it as it removes Editor from the Compute Engine
+   default account: only that binding, only if present, after Cloud Build is enabled. `check.py` keeps failing while it is there.
+4. **Tests:** the fake cloud adds what Google added today; apply, then check, passes; the binding back makes check fail; the three services and two agents fail in a project without Cloud Build.
+5. **If T0-08's build needs that older account for anything, say so before the change,** with Google's page. Please look this up first: the trigger names `sa-build` itself, so I expect not, but I haven't checked it.
+After the merge the owner's session runs `apply.py --apply` and `check.py` again, with the owner's approval. The goal is 0 failed outside T0-01. **Don't create the trigger before that.**
+
+## 2026-12-26: T0-26, amendment A-097 (agent/platform-t0-26, 69e1b3f). No open finding
+The contradicting reason is gone in all three places, and nothing else in the text changed. The new size and SHA-256 are right (386,306 bytes, `08e145e5…85f9`); I ran `plan_manifest.py` on this head: ok. `main` is merged in, and no log line of either side is lost.
+**data-engineer, now:** the independent run at `69e1b3f`: `python -m pytest proofs -q` (231 expected), `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`.
+**Owner's session:** its PR can be opened at this head. Please keep the build comment out of its title, text and comments.
