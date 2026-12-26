@@ -55,7 +55,7 @@ class FakeCloud:
     def new_project(name, number):
         return {"projectId": name, "projectNumber": str(number), "lifecycleState": "ACTIVE",
                 "policy": [{"role": "roles/owner", "members": [f"user:{OWNER}"]}],
-                "services": {"storage.googleapis.com"}, "prefs": {},
+                "services": set(CFG["default_services"]), "prefs": {},
                 "quota": {"CPUS": 72, "N2_CPUS": 24, "C2_CPUS": 50, "COMMITTED_CPUS": 500, "DISKS_TOTAL_GB": 4096,
                           "CPUS_ALL_REGIONS": 64}}
 
@@ -533,6 +533,22 @@ BREAKS = {
                                                   "projectViewer:other"), "projectViewer:other"),
     "public registry": (lambda cl: cl.repo_policy.update(bindings=[
         {"role": "roles/artifactregistry.reader", "members": ["allUsers"]}]), "artifactregistry.reader: allUsers"),
+    # Third review, 26 Dec 2026, finding 1: roles in the kill switch's own project.
+    **{f"host: {m} has {r}": (_grant(KILL["project"], r, m), f"strathe-remediation-plan: only allowed roles ({r}: {m})")
+       for r, m in (("roles/owner", "user:other@example.com"), ("roles/cloudfunctions.admin", "serviceAccount:x@y"),
+                    ("roles/billing.projectManager", "user:other@example.com"),
+                    ("roles/viewer", "group:g@example.com"),
+                    ("roles/run.serviceAgent", "serviceAccount:service-1@serverless-robot-prod.iam.gserviceaccount.com"))},
+    "host project missing": (lambda cl: cl.projects[KILL["project"]].update(lifecycleState="DELETE_REQUESTED"),
+                             "strathe-remediation-plan: only allowed roles"),
+    # Finding 2: services, by allowlist.
+    **{f"{s} in {p}": (lambda cl, p=p, s=s: cl.projects[p]["services"].add(s), f"{p}: only known services")
+       for p, s in (("strathe-store", "sqladmin.googleapis.com"), ("strathe-studies", "batch.googleapis.com"),
+                    ("strathe-ci", "run.googleapis.com"), ("strathe-store", "artifactregistry.googleapis.com"))},
+    # Finding 3: bucket defaults, as exact pairs.
+    **{f"bucket: {m} has {r}": (_grant_bucket("strathe-sealed", r, f"{m}:strathe-studies"), f"{r}: {m}:strathe-studies")
+       for r, m in (("roles/storage.legacyBucketOwner", "projectViewer"), ("roles/storage.legacyObjectOwner", "projectViewer"),
+                    ("roles/storage.legacyBucketWriter", "projectEditor"), ("roles/storage.objectAdmin", "projectOwner"))},
     # A limit outside 0..cap, e.g. -1 for "unlimited", isn't a cap.
     "unlimited quota": (lambda cl: cl.projects["strathe-ci"]["quota"].update(CPUS=-1), "vCPU quotas at most 32"),
     "quota nan": (lambda cl: cl.projects["strathe-ci"]["quota"].update(CPUS=float("nan")), "vCPU quotas at most 32"),
@@ -675,6 +691,12 @@ def test_lifecycle_file_matches_the_config():
     days = CFG["projects"]["strathe-studies"]["buckets"]["strathe-checkpoints"]["delete_after_days"]
     rule = json.loads((c.HERE / "checkpoints_lifecycle.json").read_text())["rule"]
     assert rule == [{"action": {"type": "Delete"}, "condition": {"age": days}}]
+
+
+def test_default_services_hold_no_compute():
+    """Google's list of 26 Dec 2026 has 23 names; none of them runs a workload."""
+    assert len(set(CFG["default_services"])) == len(CFG["default_services"]) == 23
+    assert not {s.split(".")[0] for s in CFG["default_services"]} & {"compute", "batch", "run", "cloudbuild", "container"}
 
 
 def test_config_keeps_the_plans_rules():

@@ -6,7 +6,6 @@ Exit code 0 only if every check passes; 1 if any fails; 2 if none fails but some
 checked yet, because T0-01 hasn't created it. A setting that can't be read is a FAIL, never a pass.
 """
 import argparse
-import re
 import sys
 
 import common as c
@@ -53,6 +52,7 @@ class Checker:
                 p, "kill switch can unlink it", c.has_binding(c.iam_policy(self.g, p), role, member),
                 f"needs {role} for {member}, without a condition"))
             self.section(p, "not open to the public", self.not_public, p)
+        self.section(self.cfg["kill_switch"]["project"], "only allowed roles", self.host_roles)
         for p in self.cfg["projects"]:
             self.add(p, "linked to this billing account", p in linked, "not linked")
 
@@ -60,6 +60,12 @@ class Checker:
         bad = [f"{b['role']}: {m}" for b in c.iam_policy(self.g, name).get("bindings", [])
                for m in b.get("members", []) if m in c.PUBLIC]
         self.add(name, "not open to the public", not bad, "; ".join(bad))
+
+    def host_roles(self):
+        """Whoever can change the kill switch's project can switch it off, so any role that isn't listed fails."""
+        host = self.cfg["kill_switch"]["project"]
+        number = c.find_project(self.g, host)["projectNumber"]
+        self.allowed_roles(host, number, self.cfg["kill_switch"]["other_roles"])
 
     def project(self, name, spec):
         found = c.find_project(self.g, name)
@@ -69,7 +75,8 @@ class Checker:
         number = str(found["projectNumber"])
         self.section(name, "services", self.services, name, spec)
         self.section(name, "no broad roles for service accounts", self.broad_roles, name)
-        self.section(name, "only allowed roles", self.allowed_roles, name, number, spec)
+        agents = [self.cfg["google_agents"].get(s, {}) for s in spec["services"]]
+        self.section(name, "only allowed roles", self.allowed_roles, name, number, *agents)
         self.section(name, "only known buckets", self.known_buckets, name, spec)
         self.section(name, "alert budget", self.budget, name, number, spec)
         if spec["compute"]:
@@ -85,6 +92,8 @@ class Checker:
         have = c.enabled_services(self.g, name)
         missing = set(spec["services"]) - have
         self.add(name, "services enabled", not missing, "missing: " + ", ".join(sorted(missing)))
+        extra = sorted(have - set(spec["services"]) - set(self.cfg["default_services"]))
+        self.add(name, "only known services", not extra, "not in config.json: " + ", ".join(extra))
         if not spec["compute"]:
             banned = have & {f"{s}.googleapis.com" for s in (
                 "compute", "batch", "run", "cloudbuild", "container", "cloudfunctions", "appengine",
@@ -98,14 +107,14 @@ class Checker:
                       if m.startswith("serviceAccount:") and not m.endswith("@cloudservices.gserviceaccount.com")})
         self.add(name, "no broad roles for service accounts", not bad, "Owner or Editor: " + ", ".join(bad))
 
-    def allowed_roles(self, name, number, spec):
+    def allowed_roles(self, name, number, *others):
         """§2c least privilege, as an allowlist: you as Owner, the kill switch, and the agents Google
         creates for the enabled services (IAM's service agents page). A task that adds an account adds it."""
         you = [a["account"] for a in self.g.read(["auth", "list", "--filter=status:ACTIVE"])]
         ok = {("roles/owner", f"user:{a}") for a in you}
         ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)))
-        for service in spec["services"]:
-            ok |= {(role, m.format(number=number)) for role, m in self.cfg["google_agents"].get(service, {}).items()}
+        for roles in others:
+            ok |= {(role, m.format(number=number)) for role, m in roles.items()}
         have = {(b["role"], m) for b in c.iam_policy(self.g, name).get("bindings", []) for m in b.get("members", [])}
         self.add(name, "only allowed roles", not have - ok, "; ".join(f"{r}: {m}" for r, m in sorted(have - ok)))
 
@@ -115,12 +124,12 @@ class Checker:
         self.add(name, "only known buckets", not extra, "not in config.json: " + ", ".join(extra))
 
     def bucket_access(self, name, bucket):
-        """Only the defaults Cloud Storage grants to this project's own basic roles."""
+        """Only the defaults Cloud Storage grants on a new bucket with uniform access (its "IAM roles" page)."""
         policy = self.g.read(["storage", "buckets", "get-iam-policy", f"gs://{bucket}"])
-        own = re.compile(rf"project(Owner|Editor|Viewer):{re.escape(name)}")
-        extra = sorted(f"{b['role']}: {m}" for b in policy.get("bindings", []) for m in b.get("members", [])
-                       if not (b["role"].startswith("roles/storage.legacy") and own.fullmatch(m)))
-        return ["access granted to " + "; ".join(extra)] if extra else []
+        ok = {(f"roles/storage.legacy{what}{level}", f"{who}:{name}") for what in ("Bucket", "Object")
+              for who, level in (("projectOwner", "Owner"), ("projectEditor", "Owner"), ("projectViewer", "Reader"))}
+        have = {(b["role"], m) for b in policy.get("bindings", []) for m in b.get("members", [])}
+        return ["access granted to " + "; ".join(f"{r}: {m}" for r, m in sorted(have - ok))] if have - ok else []
 
     def budget(self, name, number, spec):
         b = c.only_budget(self.budgets, budget_name(name))

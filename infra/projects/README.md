@@ -41,6 +41,12 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **Project roles:** you (the account logged in to `gcloud`) as Owner, the kill switch, and the agents
   Google creates for the enabled services (`google_agents`, from Google's
   [service agents page](https://cloud.google.com/iam/docs/service-agents)).
+- **Roles in `strathe-remediation-plan`,** where the kill switch lives: you as Owner and the kill switch's own
+  role, plus whatever `other_roles` lists. It is empty until the owner has read that project's policy, so
+  **this check is expected to fail at first** and names each role it finds.
+- **Services:** those in the config, and the 23 that Google enables in every new project
+  ([its list](https://cloud.google.com/service-usage/docs/enabled-service)). An API that Google switches on along
+  with another one isn't on that list, so it fails by name until it is reviewed.
 - **Bucket roles:** only the defaults Cloud Storage gives the project's own Owners, Editors and Viewers.
 - **The kill switch's stop amounts:** above $0, at most $250 before credits and $0.01 after them (A-090).
   Its budgets must be in US dollars and count from the trial's first day, 25 Dec 2026 (`trial_start_date`,
@@ -60,8 +66,8 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **A quota still fails the check:** Google may take a while to put a lower quota in force. Run the
   check again later. If `apply.py` printed `NOTE`, lower it on the console's Quotas page.
 - **"config.json is refused":** a value would switch a protection off. Nothing was run.
-- **`only allowed roles` fails on a Google agent:** Google may have added one this list doesn't know. Don't
-  remove it; send the line to the platform engineer.
+- **`only allowed roles` or `only known services` fails on something Google added:** don't remove it; send the
+  line to the platform engineer.
 - **An API isn't enabled in `strathe-remediation-plan`:** the budget commands need
   `billingbudgets.googleapis.com` there. The error names the API.
 

@@ -10,10 +10,21 @@
     "gross_budget": "strathe hard cap 300 USD",
     "gross_stop_usd": 250,
     "net_budget": "strathe net charge stop",
-    "net_stop_usd": 0.01
+    "net_stop_usd": 0.01,
+    "other_roles": {}
   },
   "trial_start_date": "2026-12-25",
   "budget_thresholds": [0.5, 0.9, 1.0],
+  "default_services": [
+    "analyticshub.googleapis.com", "apptopology.googleapis.com", "bigquery.googleapis.com",
+    "bigqueryconnection.googleapis.com", "bigquerydatapolicy.googleapis.com", "bigquerydatatransfer.googleapis.com",
+    "bigquerymigration.googleapis.com", "bigqueryreservation.googleapis.com", "bigquerystorage.googleapis.com",
+    "cloudapis.googleapis.com", "cloudtrace.googleapis.com", "dataform.googleapis.com",
+    "dataplex.googleapis.com", "datastore.googleapis.com", "logging.googleapis.com",
+    "monitoring.googleapis.com", "servicemanagement.googleapis.com", "serviceusage.googleapis.com",
+    "sql-component.googleapis.com", "storage-api.googleapis.com", "storage-component.googleapis.com",
+    "storage.googleapis.com", "telemetry.googleapis.com"
+  ],
   "google_agents": {
     "compute.googleapis.com": {
       "roles/editor": "serviceAccount:{number}@cloudservices.gserviceaccount.com",

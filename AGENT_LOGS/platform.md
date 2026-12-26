@@ -130,3 +130,41 @@ the config with the plan (they guard the config, not the scripts).
   (T0-08, T0-11 to T0-13 create those accounts).
 
 **For the orchestrator:** the independent run of PR 125 is the data engineer's (rule 8).
+
+## 2026-12-26 · T0-07 · Fixes for the third review of PR 125 (head c440b74)
+
+**Status:** findings 2 and 3 are fixed. Finding 1's check is written and **will fail on the live project until the owner has
+read its policy** (below). Nothing has been run against Google Cloud. **Domain:** as in the entry above, the offline fake.
+
+**Files changed:** `check.py`, `config.json`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+1. **The kill switch's own project:** the role allowlist now covers `strathe-remediation-plan`. It allows the logged-in owner as
+   Owner, the kill switch's role, and `kill_switch.other_roles`, which is empty. A missing project fails too.
+2. **Services:** compared with the config plus the 23 APIs Google enables in every new project (Service Usage, "Services enabled
+   by default", read 26 Dec 2026). I found no Google page saying which APIs Compute Engine or Artifact Registry switch on along with
+   themselves, so none is listed; if one appears live, the check fails and names it.
+3. **Bucket access:** exact pairs of role and member (Cloud Storage, "IAM roles": uniform-access defaults).
+
+**What the owner has to read, once, for finding 1** (read-only, on the Mac):
+`gcloud projects get-iam-policy strathe-remediation-plan --format=json`, with personal e-mail addresses removed. I need every
+`role` with its `serviceAccount:` members and any `condition`, and how many people hold a role (not who). Google's "Service agents"
+page suggests agents for Cloud Functions, Cloud Run, Cloud Build, Eventarc and Pub/Sub may be there. That is a guess about this
+project, so they aren't in the config. Each will be checked against that page before it is added.
+
+**Test results** (PC, offline, the author's own run): `195 passed`. On c440b74's code, 13 of the 14 new broken settings weren't
+caught; the 14th (`objectAdmin` for `projectOwner`) already was. No existing assertion changed.
+
+**Rule 7,** new broken copies, all caught (the earlier 58 still are):
+
+| Broken | Fail | First failing test |
+|---|---|---|
+| host roles never checked | 6 | `test_check_catches[host project missing]` |
+| services allowlist ignored | 4 | `test_check_catches[artifactregistry.googleapis.com in strathe-store]` |
+| Google's default services refused | 10 | `test_a_gross_budget_from_the_trials_first_day_passes` |
+| bucket: Viewer may hold the Owner roles | 2 | `test_check_catches[bucket: projectViewer has roles/storage.legacyBucketOwner]` |
+| bucket: any legacy role allowed | 4 | `test_check_catches[another project on a bucket]` |
+
+`test_default_services_hold_no_compute` guards the config, not the scripts, so no broken script makes it fail.
+
+**Limitation:** on linked projects that are neither in the config nor the kill switch's own, only the kill switch's role and public
+access are checked.
