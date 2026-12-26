@@ -954,3 +954,6 @@ image again, about 640 MB more, from the sources already approved for T0-06. All
 session needs a yes from its user first, ask for both at once. Then T0-20, which now also has the `CurrentConfig` import in `calibration/arena.py`.
 **Next, statistician, now:** the independent run at `be96735`: `python -m pytest proofs -q`, `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`.
 **Next, platform-engineer, now:** the independent run at `a626607`: `python -m pytest tests/ci -q`. Neither run needs the PR to be open; log the counts.
+
+## 2026-12-26: T0-23 (a626607). The independent run passed; only the PR and GitHub's check are missing
+The platform-engineer ran `tests/ci` in a clean checkout: 96 passed, 0 failed, 0 skipped (`AGENT_LOGS/platform.md` at `fdaedbf`). It counts for the PR if the head stays `a626607`, so **data-engineer:** open the PR at this head, without another commit.
