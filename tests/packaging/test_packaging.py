@@ -112,8 +112,31 @@ def test_torch_is_the_cpu_build():
     assert [n for n in PACKAGES if n.startswith(("nvidia", "cuda", "triton"))] == []
 
 
+def system_packages():
+    return [i for i in instructions() if re.search(r"\bapt(-get)?\b", i)]
+
+
+def test_system_packages_have_fixed_versions_from_the_base_images_own_day():
+    run, = system_packages()                            # one instruction, so what it removes never gets into a layer
+    assert re.findall(r"https?://[^/\s]+[^\s$]*", run) == ["https://snapshot.debian.org/archive/"]
+    assert re.search(r"\bat=(\w+);", run).group(1) == "20261218T000000Z"
+    parts = re.search(r"for part in (.*?); do", run).group(1)
+    assert re.findall(r'"([^"]+)"', parts) == ["debian/$at trixie", "debian/$at trixie-updates", "debian-security/$at trixie-security"]
+    assert "sourcelist=/tmp/snapshot.list" in run and "sourceparts=/dev/null" in run and "Error-Mode=any" in run
+    assert "signed-by=/usr/share/keyrings/debian-archive-keyring.pgp" in run
+    assert not re.search(r"(?i)unauthenticated|insecure|trusted=|allow-|--force|\b(curl|wget|pip)\b", run)
+    assert re.findall(r"(?:\bapt|\"\$@\"; \};) +(update|install|\w*upgrade)\b", run) == ["update", "install"]
+    names = re.search(r"\bapt install -y --no-install-recommends --no-remove ([^;]+);", run).group(1).split()
+    assert [n for n in names if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+=[0-9][\w.+:~-]*", n)] == []
+    assert len(names) == len({n.split("=")[0] for n in names}) == 31 and "git=1:2.47.3-0+deb13u1" in names
+    # Left in place, each of these would hold the time of the build and change the digest.
+    removed = run.split("rm -rf ")[1].split()
+    assert set(removed) == {"/tmp/snapshot.list", "/var/lib/apt/lists/*", "/var/cache/apt/*", "/var/log/apt", "/var/log/*.log",
+                            "/var/cache/ldconfig/aux-cache", "/var/cache/debconf/*-old"}
+
+
 def test_nothing_unpinned_is_fetched_during_the_build():
-    text = "\n".join(instructions())
+    text = "\n".join(i for i in instructions() if i not in system_packages())
     assert re.findall(r"(?i)\b(apt|apt-get|apk|dpkg|curl|wget|git|pip|pip3|uvx|npm)\s", text) == []
     assert not re.search(r"(?im)^ADD\b", text)
     syncs = re.findall(r"uv sync[^&|;\n]*", text)

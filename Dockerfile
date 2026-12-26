@@ -32,6 +32,25 @@ RUN export PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_
     && /opt/venv/bin/python -m compileall -q -f -j 1 --invalidation-mode checked-hash /opt/venv/lib
 
 FROM base
+# git, which the tests need, with all it brings in. The packages come from Debian's archive as it was on the date that the base
+# image was made from, and apt checks Debian's signature. What apt leaves behind holds the time of the build, so it is removed.
+RUN set -eu; at=20261218T000000Z; \
+    for part in "debian/$at trixie" "debian/$at trixie-updates" "debian-security/$at trixie-security"; do \
+      echo "deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] https://snapshot.debian.org/archive/$part main"; \
+    done > /tmp/snapshot.list; \
+    apt() { DEBIAN_FRONTEND=noninteractive apt-get -q -o Dir::Etc::sourcelist=/tmp/snapshot.list -o Dir::Etc::sourceparts=/dev/null \
+      -o Acquire::Retries=5 -o APT::Update::Error-Mode=any "$@"; }; \
+    apt update; \
+    apt install -y --no-install-recommends --no-remove \
+      git=1:2.47.3-0+deb13u1 git-man=1:2.47.3-0+deb13u1 libbrotli1=1.1.0-2+deb13u1 libcom-err2=1.47.2-3+b12 \
+      libcurl3t64-gnutls=8.14.1-2+deb13u7 liberror-perl=0.17030-1 libexpat1=2.9.0-1~deb13u1 libgdbm-compat4t64=1.24-2 \
+      libgnutls30t64=3.8.9-3+deb13u4 libgssapi-krb5-2=1.21.3-5+deb13u2 libidn2-0=2.3.8-2 libk5crypto3=1.21.3-5+deb13u2 \
+      libkeyutils1=1.6.3-6 libkrb5-3=1.21.3-5+deb13u2 libkrb5support0=1.21.3-5+deb13u2 libldap2=2.6.10+dfsg-1 \
+      libnghttp2-14=1.64.0-1.1+deb13u2 libnghttp3-9=1.8.0-1 libngtcp2-16=1.11.0-1+deb13u1 libngtcp2-crypto-gnutls8=1.11.0-1+deb13u1 \
+      libp11-kit0=0.25.5-3 libperl5.40=5.40.1-6+deb13u1 libpsl5t64=0.21.2-1.1+b1 librtmp1=2.4+20151223.gitfa8646d.1-2+b5 \
+      libsasl2-2=2.1.28+dfsg1-9 libsasl2-modules-db=2.1.28+dfsg1-9 libssh2-1t64=1.11.1-1+deb13u2 libtasn1-6=4.20.0-2+deb13u1 \
+      libunistring5=1.3-2 perl=5.40.1-6+deb13u1 perl-modules-5.40=5.40.1-6+deb13u1; \
+    rm -rf /tmp/snapshot.list /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/*.log /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old
 ARG GIT_SHA COMMIT_TIME UV_LOCK_SHA256
 LABEL org.opencontainers.image.revision=$GIT_SHA \
       org.opencontainers.image.created=$COMMIT_TIME \
