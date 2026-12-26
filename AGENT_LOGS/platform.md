@@ -429,3 +429,25 @@ in the Linux image, where this can't show. Each change of `os.name` is now insid
   file gives 40 passed, on this branch and on `main`. I don't know the cause; it happened once.
 - Together: 1,797 passed, 49 skipped, 7 failed. The PC skips 28 more than GitHub: it lacks the datasets that the check downloads.
 - One file per process doesn't repeat how GitHub runs the suite (`-n auto`), so only its check settles that.
+
+## 2026-12-26 · T0-26: plan amendment A-097 (branch `agent/platform-t0-26`)
+
+**Status:** ready for review. T0-21 is merged; the PR waits for T0-25's merge. The plan goes from v8.11 to v8.12.
+
+**Files changed:** `REMEDIATION_PLAN.md`, `CLAUDE.md`, `proofs/PLAN_AMENDMENTS.md`, `proofs/LEDGER.md`, `proofs/test_p0_1.py` (the counts), this log.
+
+**What it says** (owner inbox #7, answers 2 and 3, as the orchestrator's review log gives them; I haven't seen the inbox itself)
+- **Who and when:** only the owner's session starts `strathe-t1`, by commenting on the PR, after a review without an open finding, a logged independent run and a passing
+  `test`. Agents never write that comment. It is a procedure, not a technical limit. In section 2a, section 2c and `CLAUDE.md` rule 5.
+- **Cost:** the ledger has a table with a running total against decision #17's $15. At $10 no further build is started and the owner's session is told.
+- **Free minutes:** 2,500 a month, for `e2-standard-2` in the default pool, "subject to change"; `E2_HIGHCPU_8` costs $0.0156 a minute. I read both on Google's page,
+  <https://cloud.google.com/build/pricing>, on 26 Dec 2026.
+- **Report folder:** `results/ci/<sha>/<build id>/`, in both places that named the old one.
+
+**For the reviewer:** the old section 2a had T1 run "on every pushed PR head". That is the only rule this changes. That every merge needs `strathe-t1` on the exact head stays (rule 6).
+
+**Tests:** `python -m pytest proofs -q`: 231 passed. `plan_manifest.py`: ok, `5cfcbb6bbf60bfb64973f94ed54651f5d3addbaab6454ce7f2fa7053222c5742`, 386,395 bytes; `sha256sum` and `wc -c` agree.
+`stats_lint.py`: ok.
+**Shown to notice damage:** a changed limit in the plan, a skipped amendment number and a wrong size in the ledger stop `plan_manifest.py`; a changed limit in `PLAN_AMENDMENTS.md` fails `test_p0_1.py`.
+
+**Plan references:** section 14 #17, section 16. No P-check is claimed: P-0.1 needs a pass in Google Cloud.

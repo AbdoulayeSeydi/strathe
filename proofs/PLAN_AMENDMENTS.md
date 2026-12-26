@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-096 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-097 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-096, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-097, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -198,3 +198,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-096 | You decided both questions from T0-15A's log on 26 Dec 2026. §2d put a deleted file's hashes in `data_registry/deletions/`, which is in Git and public, while A-082 and A-093 keep partner hashes out of Git; and it didn't say what happens to the partner's entries in `MANIFEST.sha256` | **The full deletion record is private.** The tombstone (object hashes, jobs, places) is kept on your private restricted volume, never in Git. The file in Git, `data_registry/deletions/<request_id>.yaml`, keeps only the request ID, the status, the dates, the affected claims, and whether a private record exists. If the agreement forbids keeping hashes, no private record is kept. The export, the monthly check and a restore stop if the Git file names a private record that is missing or unreadable, because going on could bring deleted data back. **The partner's entries leave `MANIFEST.sha256`,** and every copy of it, on the drive and in the cloud copy; everyone else's entries stay unchanged. P-0.15 tests both | §2d, P-0.15, A-072, T0-14A, T0-15A | P-0.15 | 26 Dec 2026 |
+
+## v8.11 → v8.12 (your decisions of 26 Dec 2026): amendment A-097
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-097 | Owner inbox #7, answers 2 and 3, of 26 Dec 2026. §2a ran T1 on every pushed PR head, which spends the trial credit on heads that can't be merged yet; nothing tracked what the builds cost against decision #17's $15; and a second build of one commit would have written to the first one's report folder, whose objects can't be replaced | **`strathe-t1` is built only when the owner's session asks for it,** by commenting `/gcbrun` on the PR, on a head whose review has no open finding, whose independent run has passed and is logged, and whose GitHub check `test` has passed. Agents never write `/gcbrun` in a pull request, not even as an example. All agents share one GitHub login, so this is a procedure, not a technical limit; a breach is logged at once. **Each build's cost goes into a running total in the proof ledger,** against the $15 for shared overhead (#17). The owner's session gives the figure from `build.json`, because agents can't read the report bucket. At $10 no further build is started and the owner's session is told. No build is free: Google's free build minutes are for another machine type. **Each build has its own report folder,** `results/ci/<sha>/<build id>/` | §2a, §2c, §14 #17, `CLAUDE.md`, `proofs/LEDGER.md` | none named | 26 Dec 2026 |

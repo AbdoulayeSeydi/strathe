@@ -1,7 +1,7 @@
-# Strathe remediation plan (v8.11): implementation specification
+# Strathe remediation plan (v8.12): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d). **v8.10 adds A-094 (26 Dec 2026): the first cloud copy of the drive is made with your own login,** because the two archive accounts don't exist yet; the login is revoked afterwards, and the copy is checked again through those accounts once they exist (§2d). **It also adds A-095: that first copy includes both partners' data, encrypted,** before their data-rights records exist and before P-0.12, under the permission you already gave (A-085, A-093). Every other partner upload still waits for P-0.12 (A-060). **v8.11 adds A-096 (26 Dec 2026): when a partner's data are deleted, the record with the file hashes stays on your private restricted volume, not in Git,** and the partner's entries leave `MANIFEST.sha256` and every copy of it (§2d).
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d). **v8.10 adds A-094 (26 Dec 2026): the first cloud copy of the drive is made with your own login,** because the two archive accounts don't exist yet; the login is revoked afterwards, and the copy is checked again through those accounts once they exist (§2d). **It also adds A-095: that first copy includes both partners' data, encrypted,** before their data-rights records exist and before P-0.12, under the permission you already gave (A-085, A-093). Every other partner upload still waits for P-0.12 (A-060). **v8.11 adds A-096 (26 Dec 2026): when a partner's data are deleted, the record with the file hashes stays on your private restricted volume, not in Git,** and the partner's entries leave `MANIFEST.sha256` and every copy of it (§2d). **v8.12 adds A-097 (26 Dec 2026): `strathe-t1` is built only when the owner's session asks for it,** what the builds cost is added up in the ledger, and each build has its own report folder (§2a, §2c).
 
 v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
@@ -110,7 +110,7 @@ Line references were verified on 19 Dec 2026. Each phase re-verifies them at imp
 | **T3 Extended assurance** | Full parameter-wise coverage in every stratum, formal trajectory bounds, exhaustive environmental sensitivity, curvature on every restart | Expanded by risk; **never** a prerequisite for the first reference vehicle |
 
 **Where each tier runs (A-043):**
-- **T1:** in Cloud Build, inside the built image, on every pushed PR head.
+- **T1:** in Cloud Build, inside the built image, on a PR head, **when the owner's session asks for it (A-097, §2c).**
 - **T2 and T3:** in Cloud Batch, through the runner, behind resource gates.
 
 A tier counts as passed only on its authoritative platform (§2c).
@@ -151,7 +151,7 @@ A tier counts as passed only on its authoritative platform (§2c).
 
 ```
 local edit ──► git commit ──► git push ──► GitHub (exact SHA)
-                                              │  Cloud Build trigger
+                                              │  Cloud Build trigger, on the owner's `/gcbrun`
                                               ▼
                        Cloud Build: build image (pinned base by digest) ──► Artifact Registry (digest)
                                     run T1 inside that image ──► strathe-t1 status on the PR
@@ -212,6 +212,13 @@ strathe/
 - **The coordinator repeats every remote check** (the SHA on GitHub, a green `strathe-t1`, the image label), because a check made only on the client can be bypassed.
 - **Inside the container,** the job re-checks that the image's revision label matches the manifest's SHA. On a mismatch it aborts before reading data.
 
+**Who starts a T1 build, and when (A-097):**
+- The trigger runs only after a comment `/gcbrun` on the PR (`--comment-control=COMMENTS_ENABLED`), never by itself on a push.
+- **Only the owner's session writes that comment,** on a head whose review has no open finding, whose independent run has passed and is logged, and whose GitHub check `test` has passed.
+- **Agents never write `/gcbrun` in a pull request,** not even as an example. All agents share one GitHub login, so this is a procedure, not a technical limit. A breach is logged at once.
+- **Cost:** `proofs/LEDGER.md` keeps a running total of what the builds cost, against the $15 for shared overhead (decision #17). The owner's session gives each figure from `build.json`, because agents can't read the report bucket. **At $10 no further build is started, and the owner's session is told.**
+- **No build is free.** Google's 2,500 free build minutes a month are for `e2-standard-2` machines in the default pool, and Google can change that (<https://cloud.google.com/build/pricing>, read 26 Dec 2026). The build uses `E2_HIGHCPU_8`, at $0.0156 a minute.
+
 **Cloud Build pipeline (`cloudbuild.yaml`), in order:**
 1. **Build deterministically (A-047)** with BuildKit, from the base image pinned by digest, with `uv sync --frozen`:
    - **the toolchain itself pinned (A-056):** every Cloud Build step image, the BuildKit builder image (so the BuildKit version), the Dockerfile frontend (`# syntax=docker/dockerfile:<version>@sha256:…`) and the uv binary are pinned by digest in `toolchain.lock`. A T1 lint refuses any image reference in the Dockerfile, `cloudbuild.yaml` or `jobs/` without `@sha256`. The same commit and lockfile are therefore always processed by the same tools: deterministic **by construction**, with P-0.8 as the check rather than the way a difference is discovered;
@@ -227,11 +234,11 @@ strathe/
    - `pytest -m "not slow"`, the `proof` tier and the golden `stand_in` subset;
    - ruff, including the banned-API rule (A-040), and type checks;
    - P-0.1 and P-0.2.
-5. Write the JUnit report and a T1 manifest to `results/ci/<sha>/`.
+5. Write the JUnit report and a T1 manifest to `results/ci/<sha>/<build id>/`: one folder per build, so a second build of a commit never replaces the first one's report (A-097).
 6. Report `strathe-t1` to GitHub.
 - **Timeout:** a declared time budget, not a default.
 - **Machine:** a declared machine type.
-- **The real build time,** build ID, builder version and Cloud Build's provenance go into the external build record `results/ci/<sha>/build.json`, never into the image.
+- **The real build time,** build ID, builder version and Cloud Build's provenance go into the external build record `results/ci/<sha>/<build id>/build.json`, never into the image.
 - **Reproducible builds (P-0.8):** two uncached builds of the same SHA must produce the same digest. This is checked in Phase 0, and again by a T2 job whenever the Dockerfile, `uv.lock`, `toolchain.lock` or the base digest changes. The build record lists every toolchain digest used.
 - **Non-hermetic builds:** if two builds of the same SHA produce different digests, the build is non-hermetic. Because builds are now deterministic by construction, a difference is a real defect. It is investigated (§12), and the earlier digest stays the authoritative one.
 - **Unrepeatable is not the same as non-deterministic:** if a pinned base layer or snapshot disappears upstream, the image can no longer be rebuilt, but the authoritative image is still in Artifact Registry by digest.
@@ -930,7 +937,7 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-096; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1, and the exact rank of A-092) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-097; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1, and the exact rank of A-092) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
@@ -2321,7 +2328,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 | 14 | Influence thresholds | I* = 0.1, U* = 0.25 relative to the output thresholds | Phase 2d |
 | 15 | p_req for the sealed predictive test, and the sealed session count | **Chosen with n_C and α so that a correct method passes with probability ≥ 0.8 (A-086):** p_req = 0.6 with n_C ≥ 9 and n_S ≥ 20; or 0.7 with n_C ≥ 19 and n_S ≥ 40. With fewer sessions, the lower bound is reported as exploratory evidence | Phase 5 preregistration |
 | 16 | Discrepancy-check thresholds | R²* = 0.05, plus ρ_c from the parameter-error bound E_c; one Holm family over both checks at family-wise 0.05; cross-fitting K = 5 by session, tests within each fold, merged by 2·mean; the complete cyclic group on standardized innovations, Besag–Clifford h = 10, B_max = 2,000; H_est = 5 × the estimator's slowest time constant; diagnostics: n_s ≥ 200 and ≥ 60 s, Hosking at lags 1–20 (level 0.01), variance ratio within [0.8, 1.25]; L_min = max(20·τ_dec, 60 s) for `approximate`; noise-floor κ = 2 with block bootstrap (B = 2,000); ρ_max = 0.05; parameter-error bound simultaneous over channels at a nominal 99% (198th of B = 199, on the largest scaled error) with a demonstrated joint minimum of 95%; `prior_conflict` at p < 0.01; prior region 95%, with 99.9% as the sensitivity report; equivalence margins ±0.1 (E1, E2) and c_h ≤ 0.25 (E3), confirmed by P-2.15; one segment per session for the exact label; floor source `reference_hover` if a motion reference is available, `redundant_hover` only with ≥ 4 sensors; leave-one-session-out ridge within each fold | Phase 2 |
-| 17 | Google Cloud layout and spending | **Decided 25 Dec 2026: the defaults, inside the $300 credit only (A-090).** One project today (`strathe-remediation-plan`); the plan's projects are added in step 6, each covered by the kill switch. A trial-lifetime allowance of **$250**, of which a shared-overhead line ($15) and the contingency reserve are held back; human approval for any job over **$25**; `max_concurrent_jobs` 2 in studies, 4 in CI; alerts at 50/90/100%. **No monthly allowance and no paid spending, ever:** what the credit can't cover isn't run in the cloud | **Done** |
+| 17 | Google Cloud layout and spending | **Decided 25 Dec 2026: the defaults, inside the $300 credit only (A-090).** One project today (`strathe-remediation-plan`); the plan's projects are added in step 6, each covered by the kill switch. A trial-lifetime allowance of **$250**, of which a shared-overhead line ($15) and the contingency reserve are held back; human approval for any job over **$25**; `max_concurrent_jobs` 2 in studies, 4 in CI; alerts at 50/90/100%. **No monthly allowance and no paid spending, ever:** what the credit can't cover isn't run in the cloud. **What T1 builds cost is added up in the ledger against the $15, and they stop at $10 (A-097)** | **Done** |
 | 18 | Windows CI | Keep the GitHub Actions Windows job as an optional compatibility check, or retire it; never the merge gate | Phase 4 |
 | 19 | P-2.12 Monte Carlo size | N = 3,000 per null scenario if the pilot's cost allows, otherwise 1,500 or 1,000 from the preregistered table; power from the same S2 datasets; per-label upper-bound acceptance; S3 300 with the exact routing rule; S4 100 and the secondary feature set on 2,000 datasets, reported only; reserved at the worst-case workload | Phase 2, after the pilot |
 | 20 | Window and missing-data rules | Δ_w = h_max; causal initial state; τ_j = ½ local median interval (10 intervals); n_k ≥ 10; f_min = 0.8; cells: preregistered bins, chosen **from P only** (or a separate scope-screening set), ≥ 20 scheduled and ≥ 20 valid windows, v_c ≥ 0.8; ≤ 5% unassignable; ≤ 20% sealed exclusions | Phase 5 preregistration |
@@ -2339,6 +2346,11 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ---
 
 ## 15. Changes by version
+
+### v8.11 → v8.12 (your decisions of 26 Dec 2026): amendment A-097
+| Amendment | Your words | Change | Where |
+|---|---|---|---|
+| A-097 | Owner inbox #7, answers 2 and 3, of 26 Dec 2026. §2a ran T1 on every pushed PR head, which spends the trial credit on heads that can't be merged yet; nothing tracked what the builds cost against decision #17's $15; and a second build of one commit would have written to the first one's report folder, whose objects can't be replaced | **`strathe-t1` is built only when the owner's session asks for it,** by commenting `/gcbrun` on the PR, on a head whose review has no open finding, whose independent run has passed and is logged, and whose GitHub check `test` has passed. Agents never write `/gcbrun` in a pull request, not even as an example. All agents share one GitHub login, so this is a procedure, not a technical limit; a breach is logged at once. **Each build's cost goes into a running total in the proof ledger,** against the $15 for shared overhead (#17). The owner's session gives the figure from `build.json`, because agents can't read the report bucket. At $10 no further build is started and the owner's session is told. No build is free: Google's free build minutes are for another machine type. **Each build has its own report folder,** `results/ci/<sha>/<build id>/` | §2a, §2c, §14 #17, `CLAUDE.md`, `proofs/LEDGER.md` |
 
 ### v8.10 → v8.11 (your decision of 26 Dec 2026): amendment A-096
 | Amendment | Your words | Change | Where |
@@ -2655,7 +2667,7 @@ An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was wi
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-096 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-097 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2663,7 +2675,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, v8.8 adds A-091 and A-092, v8.9 adds A-093, v8.10 adds A-094 and A-095, and v8.11 adds A-096), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7, v8.8, v8.9, v8.10 and v8.11. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, v8.8 adds A-091 and A-092, v8.9 adds A-093, v8.10 adds A-094 and A-095, v8.11 adds A-096, and v8.12 adds A-097), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7, v8.8, v8.9, v8.10, v8.11 and v8.12. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
