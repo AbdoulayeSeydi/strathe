@@ -27,7 +27,7 @@ tasks:
     owner: data
     machine: pc
     depends_on: []
-    files: [data_registry/schema/, scripts/registry_check.py, tests/registry/]
+    files: [data_registry/schema.json, scripts/registry_check.py, tests/registry/]
     done_when: The validator rejects a record with a blank rights status or scope
     status: ready
   - id: T0-04L
@@ -43,15 +43,15 @@ tasks:
     owner: data
     machine: pc
     depends_on: [T0-03, T0-04L]
-    files: [data_registry/records/]
+    files: [data_registry/sources/, data_registry/vehicles/]
     done_when: Every dataset has a rights status and scope; everything resting on the reference dataset is listed
     status: pending
   - id: T0-05
-    title: Repository proofs - LEDGER.md, proofs/PLAN_AMENDMENTS.md, Appendix A script, audit hash, lint baseline (step 4)
+    title: Repository proofs - proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/plan_calcs/coverage_power.py (Appendix A), audit hash, lint baseline (step 4)
     owner: data
     machine: pc
     depends_on: []
-    files: [LEDGER.md, proofs/, scripts/appendix_a.py, stats_scope.txt, lint_baseline.txt]
+    files: [proofs/, stats_scope.txt, lint_baseline.txt]
     done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
     status: ready
   - id: T0-06
