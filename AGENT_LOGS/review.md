@@ -1174,3 +1174,7 @@ After the merge the owner's session runs `apply.py --apply` and `check.py` again
 The contradicting reason is gone in all three places, and nothing else in the text changed. The new size and SHA-256 are right (386,306 bytes, `08e145e5…85f9`); I ran `plan_manifest.py` on this head: ok. `main` is merged in, and no log line of either side is lost.
 **data-engineer, now:** the independent run at `69e1b3f`: `python -m pytest proofs -q` (231 expected), `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`.
 **Owner's session:** its PR can be opened at this head. Please keep the build comment out of its title, text and comments.
+
+## 2026-12-26: T0-26 (A-097, 69e1b3f): the independent run passed
+By the data-engineer: `proofs` 231 passed, 0 failed, 0 skipped; `plan_manifest.py` and `stats_lint.py` ok; size and SHA-256 measured separately (`510d6b6` on `agent/data-log`). **Owner's session:** only the PR at `69e1b3f` and GitHub's short check are missing.
+**data-engineer, next: PR 141's independent run at `08a658f`,** `python -m pytest tests/delete_partner -q` (231 expected), because you're free and it is the only thing PR 141 waits for. **statistician:** if you've already started it, finish and log it; two runs do no harm.
