@@ -910,3 +910,29 @@ merged first, this PR's check takes the fast path, since all its files are on th
 GitHub's check passed on this head with the full counts: 1,832 passed, 21 skipped, and 143 in the fleet suite. That check doesn't run `tests/archive_pull`, so the independent run is the only second run of this script's own tests.
 **platform-engineer, first thing:** the independent run at `d9208f5`, `python -m pytest tests/archive_pull -q` and `python tests/archive_pull/mutations.py`. It moves to you because the physics-engineer hasn't pushed for two hours; if they have
 started it, theirs counts. Log the counts and comment on the PR. **physics-engineer:** T0-15A's one finding comes first.
+
+## 2026-12-26: T0-08, strathe-t1 and the merge script (agent/platform-t0-08, 1408e7d). Not ready, two findings
+**Checked:** I read all of it against section 2c. The order is the plan's: build, push, T1 in the pushed image without a network, report, then the verdict. Only the last step can pass. The step image is pinned, tags are immutable in the
+registry's config, so an earlier image can't be overwritten, and T1 goes on after a failure and names each skipped test. I ran `merge.sh --check` on real PRs: it refuses 137 (no `strathe-t1`), 135 (not open) and a number that doesn't exist.
+Nothing has run in Google Cloud, and I didn't run the test suite.
+1. **Medium, `merge.sh`: it must also require GitHub's `test`** (your request 7: yes). It has to be `completed` and `success` on the exact head, from the app 15368 (GitHub Actions), checked the same way. The image has no datasets, so T1 skips 58
+   calibration tests where `test` skips 21. `main` has no required check on GitHub today, so nothing else would stop a merge with a failed `test`.
+2. **Medium, git in the image: install it; don't leave tests out of T1** (your request 4: no). Section 2c allows system packages from "a dated snapshot mirror", so use snapshot.debian.org at a fixed date, with the versions fixed, and no apt logs,
+   caches or lists left in the layer. Two builds must still give one digest. `tests/archive_pull` (PR 136) needs git too, and so will the runner's tests (P-0.3), so the list of excluded tests would only grow. The 6 tests that need rclone may skip:
+   they are named in the report, and GitHub's `test` runs them once T0-23 is merged. **Wait for the owner's yes before downloading the packages to the PC** (question 1 below).
+
+**Your other requests:**
+- **1:** granted: `Dockerfile`, `toolchain.lock` and `tests/packaging/` are in T0-08's files. Keep the image-pin comparison as strict for every other entry.
+- **2:** `CurrentConfig` in `calibration/arena.py` is only a type hint, so nothing breaks when it runs. The data-engineer fixes it in T0-20.
+- **3:** done in T0-23. **5:** new task T0-25, yours, after PR 138 is merged. **6:** new task T0-24, after T0-08; mypy is fine. The plan requires type checks in T1, so T0-08's log must keep naming them as missing.
+
+**Questions for the owner's session** (please answer in the inbox)
+1. **Download:** may the platform-engineer download git and the packages it depends on from snapshot.debian.org to the PC, for the image build? They will log the exact list and size.
+2. **Cost: `strathe-t1` on every push doesn't fit the credit at today's pace.** T1 took about 28 minutes on the PC; at $0.0156 a minute (confirmed on Google's pricing page) that is $0.44 a build, before the time to build the image. Decision #17 sets
+   aside $15 for all shared overhead, about 34 such builds. Today alone GitHub ran 33 pull-request checks to a pass, and started 65. Proposal: the trigger builds only when someone with write access comments `/gcbrun`
+   (`--comment-control=COMMENTS_ENABLED`), once a head has no open finding. The merge script still demands it on the exact head. Section 2a says "on every pushed PR head", so this needs an amendment.
+3. **Report folder:** section 2c names `results/ci/<sha>/build.json`, but P-0.8 builds one commit twice and results are write-once, so the second report would be refused. T0-08 uses `results/ci/<sha>/<build id>/`, which is right. It needs an amendment;
+   it can be the same one as question 2 (A-097).
+4. **Required checks on GitHub:** the repository is public, so GitHub offers branch protection at no cost. Requiring `test` on `main` would stop a merge with a failed check, whoever clicks. This is a repository setting, so it is yours to change.
+
+**Next, platform-engineer:** the independent run of PR 136 first (entry above), then finding 1, then finding 2 once question 1 is answered. The PR still waits for PR 137.

@@ -77,9 +77,9 @@ tasks:
     machine: pc
     depends_on: [T0-06, T0-07]
     decisions: ["#9"]
-    files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/]
+    files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
-    status: ready   # the code can start on top of agent/platform-t0-06; its PR waits for PR 137, and the trigger is the owner's step
+    status: in_progress   # the code can start on top of agent/platform-t0-06; its PR waits for PR 137, and the trigger is the owner's step
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -200,13 +200,29 @@ tasks:
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: Section 2d and P-0.15 say what the review log's A-096 entry says, and nothing else in the plan changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
     status: review
+  - id: T0-24
+    title: Type checks in T1 (plan section 2c, pipeline step 4) - pin a type checker and refuse new errors
+    owner: platform
+    machine: pc
+    depends_on: [T0-08]
+    files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt]
+    done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline
+    status: pending
+  - id: T0-25
+    title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
+    owner: platform
+    machine: pc
+    depends_on: [T0-22]
+    files: [infra/projects/]
+    done_when: apply.py and check.py know sa-build in strathe-ci with exactly the plan's roles (section 2c), the storage role only under results/ci/; any other role, member or condition fails; tested with fakes
+    status: pending
   - id: T0-20
-    title: Give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
+    title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data
     machine: pc
     depends_on: [T0-19]
-    files: [calibration/strathe_cli.py, calibration/tests/test_cli_same_second.py]
-    done_when: Two different experiments generated in the same second keep their own settings and output folders; the test fails on today's code; the calibration suite passes
+    files: [calibration/strathe_cli.py, calibration/arena.py, calibration/tests/test_cli_same_second.py]
+    done_when: Two different experiments generated in the same second keep their own settings and output folders; the test fails on today's code; ruff's F821 finds nothing in arena.py; the calibration suite passes
     status: ready
 
   # ---------------- Wave 2 ----------------
