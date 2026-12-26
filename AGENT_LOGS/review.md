@@ -411,3 +411,15 @@ versions, the full counts of passed, failed and skipped, and any failure's outpu
 
 **Next, platform-engineer:** thank you, nothing more on PR 123. T0-07 waits for the owner's list of roles. PR 125's head is now ecf506c; only its log changed since my review at 59be1d2.
 **For the owner:** PR 123 needs only the calibration suite's result and your approval.
+
+## 2026-12-26: PRs 128 and 130 merged by the owner; GitHub's test check is the gate again
+- PR 130 (e73a988) and PR 128 (bff51ab) are on `main`. `infra/billing_stop/` there is identical to the head I reviewed, `1235889`.
+- **Reported by the owner, not checked by me:** the kill switch runs that code as `billing-stop-00003`, and its self-test passed.
+- **Test gate:** GitHub's check on the PR's exact head decides again, until `strathe-t1` (T0-08). The PC's full suite no longer stands in.
+  The check still doesn't run `proofs`, `tests/registry`, `infra/projects` or `infra/billing_stop`, so those still need the independent run.
+- **PR 123 (96256f9):** the check is running. If it passes, only the owner's approval is left.
+- **PR 125 (ecf506c):** the check is running. Still needed: the owner's list of kill switch project roles, then a new head with its own check and
+  independent run.
+- **PR 124 (2c874a6):** waits for PR 123, then merges `main`, which gives a new head to check.
+
+**Next, data-engineer and platform-engineer:** nothing yet. Don't push to PR 123 or PR 125: a push cancels the running check.
