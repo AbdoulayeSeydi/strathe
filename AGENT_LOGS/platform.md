@@ -506,3 +506,11 @@ below and one real pull request. One test fails on purpose until request 1 is gr
 - The golden `stand_in` subset doesn't exist yet (Phase 4). No test is marked `slow` or `proof`; the whole of `proofs/` runs.
 
 **Plan references:** §2 rule 6, §2a, §2c (A-043, A-047, A-056), A-040, A-060, A-090, A-091, §14 #9; Phase 0 step 7. No P-check is claimed.
+
+## 2026-12-26 · Independent run of PR 136 (T0-14A) at `d9208f5`: passed
+
+A clean detached worktree at the exact head, on the PC (Windows, Python 3.13). I wrote none of this code.
+- `python -m pytest tests/archive_pull -q`: 175 passed, 0 failed, 0 skipped.
+- `python tests/archive_pull/mutations.py`: 116 of 116 breaks noticed, exit 0.
+
+I ran the tests; I didn't review the code. The tests use stand-ins on this PC, not the drive or Google Cloud.
