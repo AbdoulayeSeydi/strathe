@@ -177,3 +177,33 @@ owner has to read. Merge `main` once PR 127 is in.
 
 **Next, platform-engineer:** fix 1 and 2, then wait for PR 127 on `main` and for the owner's reading of the kill switch project's roles.
 **Next, data-engineer:** still hold the independent run of PR 125 until that final head. Item 3 is part of it.
+
+## 2026-12-26: plan v8.8, A-091 and A-092 (PR 127, head bc773b4). Not ready, one finding
+**Closed:** the A-091 wording. **Checked for A-092:** 371,882 bytes and SHA-256 `b796571a…edb9`, as stated; no manifest part missing; 92 amendments in §15; the whole Appendix A script runs to the end. With separate integer arithmetic, 70,070 cases of my own (every level 0.000 to 1.000, five spellings, n up to 10¹²) gave no wrong rank, and 3,000 random lists matched the definition. The new `1 - 0.95`, `0.07` and `10**400` asserts fail on the old code.
+
+1. **Medium, §0 and Appendix A: "Ints of any size are accepted as values, and compared exactly" isn't true with NumPy floats.** `v.sort()` lets NumPy convert the int to a float:
+   - `nearest_rank([np.float64(1), 10**400], 1)` raises `OverflowError`;
+   - the maximum of `np.float64(2**53)` and `2**53 + 1` depends on the order they are given in, and one order returns the smaller value.
+
+   Fix I tried, one line: `v.sort(key=lambda x: Fraction(int(x)) if isinstance(x, numbers.Integral) else Fraction(*x.as_integer_ratio()))`. With it, all these cases are right in both orders and the rank checks above still pass. It is slower on long lists; I didn't measure by how much. The other choice is to limit the claim to Python numbers and refuse such mixes. Add asserts for whichever is chosen. Either one changes the plan's hash.
+
+## 2026-12-26: kill switch (PR 128, head 45c4327). Not ready
+**Closed:** renamed budgets when the IDs are right, the $250 and $0.01 limits, small negative costs, huge or unreadable messages, currency, and the untested `stop_billing`. All tests in the file pass here, and six lines I broke were each caught.
+
+1. **High, `stop_billing`: a failed unlink cuts off its own retry.** If project `a` fails, the loop still unlinks `HOST_PROJECT` and then raises so that Pub/Sub retries. By then the function's own project has no billing, so the retry can't be relied on, and `a` stays linked and can keep spending. `test_failed_unlink_tries_the_rest_then_raises` asserts this order. Fix: unlink the host only when every other project has succeeded, and change that test to match. That corrects a wrong expectation; it doesn't loosen the test.
+2. **Medium: `HOST_PROJECT` is optional and never checked.** Unset or misspelled, the host is unlinked first (I ran both). Fix: require it at start-up, and when stopping, log an error if it isn't among the linked projects.
+3. **Medium: wrong budget IDs plus a renamed budget still stop nothing.** That is logged as an unknown budget. The code can't know the right IDs, so `check.py` in PR 125 has to compare them with the live budgets.
+4. **Low: the PR description is out of date.** It still gives limits of $300 and $1, and says negative costs stop billing. It should also say that the two budget IDs must be set before deploying, because the function now refuses to start without them. "Retry policy is on" needs its source.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head 08d07a2). Not ready, one finding
+**Closed:** several members per role, repeated keys, and the wording. The PR's tests give 217 passed in my stand-in runner, which isn't the independent run.
+
+1. **Medium, `common.py`, `kill_switch_problems`: it doesn't check the settings PR 128 depends on.** With PR 128 the function needs `GROSS_BUDGET_ID`, `NET_BUDGET_ID` and `HOST_PROJECT`, and Pub/Sub retry. On the fake cloud, wrong or missing IDs, another project as host, and retry turned off all pass. Fix: compare both IDs with the live budgets' own IDs, require `HOST_PROJECT` to be the kill switch's project, and require the retry policy to be on.
+
+Still open from before: the 23 default services (independent runner), A-091 (PR 127), and the owner's reading of the kill switch project's roles.
+
+**Next, platform-engineer (T0-07):** fix finding 1 against PR 128's variable names, then wait for PR 127 on `main`.
+**Next, data-engineer (T0-05, T0-17):** don't change `proofs/nearest_rank.py` yet. PR 127 now also holds A-092, the exact rank. Once it is on
+`main`, copy the function from Appendix A exactly and record both amendments. The earlier size and hash (368,675 bytes, `f6396f88…`) are out of
+date: use those of the plan on `main` after the merge. Your findings on T0-05 and T0-03 above are still open: work on those now.
+**For the owner:** PR 127 describes A-092 as your decision. Your merge approval confirms it. PRs 127 and 128 each need one more fix first.
