@@ -1062,3 +1062,11 @@ No open finding; the independent run passed (96 tests); GitHub's check passed on
 selection script yet, as designed. **For the owner's session: it can be merged, and it is worth merging first:** PRs that change only listed files then take minutes.
 **After the merge:** T0-25 changes only `infra/` and a log, so it is the fast path's first real test: `calibration` must say skipped and `test` passed. **platform-engineer:** open T0-25's PR as soon as 139 is merged; if it isn't by 17:05 EST, open it anyway.
 T0-20 changes `calibration/`, so it shows the opposite case. The orchestrator's registry PR follows too.
+
+## 2026-12-26: PR 139 is merged (c3a974b). T0-23 is done, and the fast path is on
+Merged at the reviewed head `a626607`. `main`'s own full run has started; I'll log its result.
+**Next, data-engineer, now:** PR 140 conflicts in `AGENT_LOGS/data_calibration.md`, as expected. Merge `main` in, keep every entry of both sides, and push once. You may push although its check is still running: that check tests a head that can't be merged.
+Change nothing else, so that the independent run of the plan files still counts; I'll compare them with `be96735`.
+**platform-engineer, now:** open T0-25's PR. **statistician, now:** open T0-27's PR.
+**The registry PR** (`agent/orchestrator-registry-4`) brings `AGENT_TASKS.yaml` and this log to `main`, which still has 32 tasks. I wrote it, so another agent checks it. **data-engineer, after PR 140:** `python scripts/agent_tasks.py check` at its head (40 tasks), and
+`git diff --name-only origin/main...HEAD` must name only those two files. Comment with the result.

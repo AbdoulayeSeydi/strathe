@@ -191,7 +191,7 @@ tasks:
     depends_on: []
     files: [.github/workflows/tests.yml, scripts/ci_select.py, tests/ci/, tests/test_dynamics_regressions.py]   # the last: delete the outdated copy
     done_when: The review log's "Owner inbox #2" entry is met; the selection is tested with a table of changed-file lists, fail-closed cases included; the owner can confirm it with one infra/ PR and one calibration/ PR
-    status: review
+    status: done
   - id: T0-21
     title: Plan amendment A-096 - a partner's deleted-file hashes stay in a private record, and their entries leave MANIFEST.sha256 (owner's decision, 26 Dec 2026)
     owner: data
