@@ -732,6 +732,24 @@ In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/pa
 
 **PR 138** at `b65d076`: I also ran `infra/projects` (274 passed) and `infra/billing_stop` (15 passed), 0 skipped. The statistician had already logged theirs.
 
+## 2026-12-26 · T0-21 · Plan v8.11: amendment A-096 (branch `agent/data-t0-21`)
+Written from the review log's entry "owner's decision for amendment A-096", which inbox #5 released.
+
+**Changed in the plan:** section 2d (the monthly check, the class D row, deletion steps 3 and 5, "must not come back", and part 4), P-0.15 (b), (c) and (d), the A-096 row in section 15, and the version lines (title, status, and the lines that say
+"A-001 to A-0xx"). Nothing else. P-0.15 only gets stricter. Recorded in `PLAN_AMENDMENTS.md`, `LEDGER.md` (v8.11, 383,378 bytes, `ae575106...e550`) and `test_p0_1.py` (96 amendments).
+
+**Tests on the PC (Windows, Python 3.13):** `proofs` 231 passed; `plan_manifest.py` ok; `stats_lint.py` ok (176 uses, 0 new). The hash and size are those of the committed file with LF line ends, checked with `sha256sum` and `wc -c` too.
+**Shown to fail in `test_p0_1.py`,** 8 breaks, all caught, with an unbroken control passing: the row lost from the list, lost from the plan, recorded twice or numbered 097; wording that differs between the two; the plan edited after hashing; a wrong size; a wrong hash.
+
+**For the reviewer:**
+1. **If hashes may not be kept,** the owner's decision says there is no private record. T0-15A keeps one while the request is pending and removes it at closing, and the review accepted that. I wrote "no private record is kept", which allows it, and
+   didn't add the pending period to the plan, because the owner's decision doesn't mention it.
+2. **Left alone, outside section 2d and P-0.15:** the folder tree still calls `data_registry/deletions/` "tombstones", and the `sa-deletion` row still says it creates the tombstone. Neither contradicts A-096.
+3. My other branches also add to this log, so whichever merges second needs `main` merged in, keeping every entry.
+
+**Review of `62fba79`, its one finding:** `CLAUDE.md` line 3 now says v8.11; only the version number changed. No other tracked file outside the logs, the plan and `proofs/` named v8.10. Run again: `proofs` 231 passed; `plan_manifest.py` and
+`stats_lint.py` ok; the plan's hash is unchanged.
+
 ## 2026-12-26 · T0-20 · Two `strathe fleet` runs in the same second; `CurrentConfig` in `arena.py` (branch `agent/data-t0-20`)
 **The fault.** `experiment_with_overrides` named the generated YAML file and the output folder with a time stamp in whole seconds, so a second experiment in the same second overwrote the first one's settings and shared its results folder.
 
