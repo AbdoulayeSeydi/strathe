@@ -1,7 +1,7 @@
 # Strathe agent task registry. The orchestrator keeps it; scripts/agent_tasks.py checks it.
 # status: pending | ready | in_progress | review | done | blocked
 # owner: admin (you, with your Claude session) | orchestrator | platform | data | physics | statistician
-# Nothing has started: Phase 0 waits for the owner's "go".
+# Phase 0 started: the owner said "go" on 25 Dec 2026.
 
 version: 1
 tasks:
@@ -13,7 +13,7 @@ tasks:
     depends_on: []
     files: [scripts/archive/]
     done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
-    status: pending
+    status: ready
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin
@@ -27,33 +27,33 @@ tasks:
     owner: data
     machine: pc
     depends_on: []
-    files: [data_registry/schema/, scripts/registry_check.py, tests/registry/]
+    files: [data_registry/schema.json, scripts/registry_check.py, tests/registry/]
     done_when: The validator rejects a record with a blank rights status or scope
-    status: pending
+    status: review
   - id: T0-04L
-    title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC
+    title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC; partner rows in the private record only (A-082)
     owner: admin
     machine: mac
     depends_on: []
     files: [data_registry/listings/]
-    done_when: Listings committed; no file contents of restricted data leave the drive
-    status: pending
+    done_when: Open listings committed; no partner names, counts or hashes in Git; no file contents of restricted data leave the drive
+    status: review
   - id: T0-04
     title: Registry records for data already held, then the external list (step 3)
     owner: data
     machine: pc
     depends_on: [T0-03, T0-04L]
-    files: [data_registry/records/]
+    files: [data_registry/sources/, data_registry/vehicles/]
     done_when: Every dataset has a rights status and scope; everything resting on the reference dataset is listed
     status: pending
   - id: T0-05
-    title: Repository proofs - LEDGER.md, proofs/PLAN_AMENDMENTS.md, Appendix A script, audit hash, lint baseline (step 4)
+    title: Repository proofs - proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/plan_calcs/coverage_power.py (Appendix A), audit hash, lint baseline (step 4)
     owner: data
     machine: pc
     depends_on: []
-    files: [LEDGER.md, proofs/, scripts/appendix_a.py, stats_scope.txt, lint_baseline.txt]
+    files: [proofs/, stats_scope.txt, lint_baseline.txt]
     done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
-    status: pending
+    status: review
   - id: T0-06
     title: Packaging and image - pyproject.toml, uv.lock, Dockerfile, toolchain.lock (step 5)
     owner: platform
@@ -69,8 +69,8 @@ tasks:
     depends_on: []
     decisions: ["#17", "#22"]
     files: [infra/projects/]
-    done_when: Settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
-    status: pending
+    done_when: A-091 on main (PR 127) and recorded (T0-17); settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
+    status: review
   - id: T0-08
     title: Cloud Build trigger, strathe-t1, merge script (step 7)
     owner: platform
@@ -144,6 +144,22 @@ tasks:
     files: [jobs/clean_reference.yaml]
     done_when: Re-runs from its manifest; on the drive and in the cloud copy; admin approved the job
     status: pending
+  - id: T0-17
+    title: Record A-091 and A-092 (plan v8.8, PR 127) in proofs/PLAN_AMENDMENTS.md and the ledger's plan entry; delivered in PR 123
+    owner: data
+    machine: pc
+    depends_on: []
+    files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/nearest_rank.py]
+    done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b; P-0.1 and P-0.2 pass
+    status: ready
+  - id: T0-18
+    title: Remove partner and vehicle names, and partner-derived numbers, from every tracked file (P-1.9); use partner_a and partner_b
+    owner: data
+    machine: pc
+    depends_on: [T0-05]
+    files: [LAB_GUIDE.md, LIMITS.md, PRODUCT_VISION.md, PROJECT_STATUS.md, README.md, STRESS_TEST_93_95.md, calibration/DESCRIBE_VEHICLE.md, calibration/FINS.md, calibration/LAB_USER_JOURNEY.md, calibration/LOG_FORMATS.md, calibration/ONE_SESSION.md, calibration/SENSORS.md, calibration/calibration_report.py, calibration/checkpoint_io.py, calibration/data_ingestion.py, calibration/measurements.py, calibration/objective.py, calibration/optimizer.py, calibration/simfit/adapters/gazebo.py, calibration/simulators/DOCKER.md, calibration/simulators/README.md, calibration/state_smoother.py, calibration/steering.py, calibration/stonefish/README.md, calibration/stonefish_describe.py, calibration/stonefish_export.py, calibration/strathe_cli.py, calibration/stress/fin_rows_97.py, calibration/stress/inventory.py, calibration/stress/matrix_100b.csv, calibration/stress/matrix_100e.csv, calibration/stress/matrix_94.csv, calibration/stress/matrix_98.csv, calibration/stress/page.py, calibration/stress/partitions_100.json, calibration/stress/report.py, calibration/stress/results_100a.csv, calibration/stress/results_100b.csv, calibration/stress/results_100e.csv, calibration/stress/results_93.csv, calibration/stress/results_94.csv, calibration/stress/results_95.csv, calibration/stress/results_96.csv, calibration/stress/results_97.csv, calibration/stress/results_98.csv, calibration/stress/results_e5budget.csv, calibration/stress/run_100a.py, calibration/stress/run_100b.py, calibration/stress/run_100e.py, calibration/stress/run_93.py, calibration/stress/run_94.py, calibration/stress/run_95.py, calibration/stress/run_96.py, calibration/stress/run_98.py, calibration/stress/run_e5budget.py, calibration/stress/tether_truth.py, calibration/templates/README.md, calibration/templates/vehicle_spec_fin_template.yaml, calibration/templates/vehicle_spec_template.yaml, calibration/tests/golden/export_stonefish_export.yaml, calibration/tests/golden/export_stonefish_export_report.md, calibration/tests/test_arena_stats.py, calibration/tests/test_checkpoint_io.py, calibration/tests/test_data_ingestion.py, calibration/tests/test_ingest_bags_and_thrusters.py, calibration/tests/test_multi_start.py, calibration/tests/test_noise_buoyancy_algorithms.py, calibration/tests/test_per_thruster.py, calibration/tests/test_rerun_fixes.py, calibration/tests/test_simfit_gazebo.py, calibration/tests/test_stonefish_describe.py, calibration/tests/test_stonefish_export.py, calibration/tests/test_strathe_cli.py, calibration/tests/test_task_geometry.py, calibration/tests/test_vehicle_describe.py, calibration/tests/test_vehicle_description.py, calibration/vehicle_describe.py]
+    done_when: A scan with the owner's private list of names finds none in any tracked file or file name; the list itself isn't in Git; no partner-derived number is left; every claim that rested on one is withdrawn or points to the private record; no test is weakened; the full suite passes on the exact head
+    status: pending   # waits for T0-05 (lint baseline) and the owner's answers in AGENT_LOGS/review.md. The plan's own line changes only by amendment
 
   # ---------------- Wave 2 ----------------
   - id: P1
@@ -178,6 +194,14 @@ tasks:
     files: [set when it starts; never the calibration modules data owns]
     done_when: Phase 3 exit gate
     status: pending
+  - id: P3-TETHER
+    title: Tether proof PRE-2 - solver accuracy, energy rise and step-size claim (hand-off in AGENT_LOGS/data_calibration.md, PR 123)
+    owner: physics
+    machine: pc
+    depends_on: [T0-05, T0-08]
+    files: [calibration/tether.py, calibration/stress/prove_tether.py, calibration/stress/results_tether.csv, calibration/TETHER.md, calibration/TETHER_MATH.md, calibration/tests/test_tether.py, PROJECT_STATUS.md]
+    done_when: The solver error and the energy rise each have a cause, and any fix has a regression test; prove_tether.py records its seed and fails outside agreed limits; the documents match the results; it passes in Cloud Build. Data updates PRE-2 in the ledger
+    status: pending
   - id: P4
     title: Phase 4 - packaging, cross-platform reproducibility, golden suite
     owner: platform
@@ -195,7 +219,7 @@ tasks:
     depends_on: []
     files: []
     done_when: Sessions recorded, registered and split before anyone looks at them
-    status: pending
+    status: ready
   - id: P5
     title: Phase 5 - reference BlueROV2 Heavy model, preregistration, conformal, sealed test
     owner: statistician

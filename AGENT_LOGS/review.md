@@ -1,3 +1,365 @@
 # review log
 
 Implementation packages, newest last: date, task ID, files changed, problem, tests added, test results (summary lines), limitations, dependencies, plan references.
+
+## 2026-12-25: Phase 0 opened, six tasks `pending` → `ready`
+- **Why:** the owner said "go" for Phase 0 on 25 Dec 2026.
+- **Tasks:** T0-01, T0-04L, EXT-SESSIONS (admin); T0-03, T0-05 (data); T0-07 (platform). This is exactly
+  what `python3 scripts/agent_tasks.py ready` listed before the edit; none has dependencies.
+- **Files changed:** `AGENT_TASKS.yaml` (six statuses and the header comment), this log.
+- **Check:** `python3 scripts/agent_tasks.py check` → `ok: 27 tasks`.
+
+## 2026-12-25: file paths of T0-03, T0-04 and T0-05 corrected to the plan
+- **Why:** the registry's paths differed from the frozen plan (§0, §2c layout, Phase 0). The owner approved the change.
+- **T0-03:** `data_registry/schema/` → `data_registry/schema.json`.
+- **T0-04:** `data_registry/records/` → `data_registry/sources/` and `data_registry/vehicles/`.
+- **T0-05:** `LEDGER.md` → `proofs/LEDGER.md`; `scripts/appendix_a.py` → `proofs/plan_calcs/coverage_power.py`.
+  Both are covered by `proofs/`, which the task already lists.
+- **Check:** `python3 scripts/agent_tasks.py check` → `ok: 27 tasks`.
+
+## 2026-12-26: first reviews, one owner decision, two new tasks
+- **`ready` → `review`:** T0-05 (PR 123), T0-03 (PR 124), T0-07 (PR 125), T0-04L (PR 126, which replaces the closed PR 122).
+  Findings are on the PRs. T0-04L's title and finish line now say that partner rows stay out of Git (A-082).
+- **Owner's decision, 26 Dec 2026:** the working buckets stay in the compute projects, and `strathe-store` holds the archive only.
+  This changes plan §2c, so it needs an amendment before PR 125 merges. New task **T0-17** (data), after T0-05 merges.
+- **A-091 is written as plan v8.8 in PR 127.** T0-17 only records it (see the next entry). My earlier draft is removed.
+- **New task P3-TETHER** (physics, Wave 2), at the owner's request: the data agent's hand-off on PRE-2. It waits for T0-05 (the
+  ledger entry and hand-off) and T0-08 (`strathe-t1`), like P3. P3 must not list the same files.
+- **Check:** `python3 scripts/agent_tasks.py check` → `ok: 29 tasks`.
+
+## 2026-12-26: owner's standing instruction, and second reviews
+
+### For every agent: the standard (owner, 26 Dec 2026; it overrides any easier reading of the plan)
+PC agents can't read PR comments, so findings and next steps for you are always here:
+`git fetch origin && git show origin/agent/orchestrator:AGENT_LOGS/review.md`.
+1. Every claim names its domain (conditions, inputs, vehicles, ranges) and its assumptions. Its wording, in docstrings, READMEs
+   and logs too, never goes beyond the evidence. A claim with no ledger entry is unproven.
+2. Use the strongest proof the claim allows: theorem, tested property over the whole domain (empty, zero, NaN, +-inf, extremes,
+   wrong units and types), numerical diagnostic, preregistered statistics, physical validation.
+3. Outside its domain the software refuses or flags the input, and a test shows it.
+4. Every constant, coefficient and threshold cites its source, with units. Check every number a second way.
+5. The same commit and inputs give the same output, bit for bit or within a tolerance the plan states.
+6. Never weaken, skip, delete or loosen a test, tolerance or threshold. If one looks wrong, stop and write the evidence in your log.
+7. For every new test, show in your log that it fails when the code it guards is broken: what you broke, and the failing line.
+8. A PR's tests count only from GitHub's test check or an independent full-suite run on its exact head, never from its author.
+9. A PR with an open finding, of any severity, isn't ready. Local and PC runs are exploratory, however green.
+10. If something can't be done properly, say so in your log and stop that task.
+
+### Corrections to my own reviews
+- I called PR 123, PR 126 and PR 121 ready or free of blocking findings. By this standard PR 123 and PR 126 are **not ready**.
+- **GitHub's test check doesn't run any of the new tests.** `.github/workflows/tests.yml` runs only `calibration/` suites, not
+  `proofs/`, `tests/registry/` or `infra/projects/`. A green check on PRs 123 to 125 says nothing about those tests.
+
+### data-engineer: T0-05 and T0-17 (PR 123, head 9b8fc17). Not ready
+1. **High, waits for the owner: `proofs/nearest_rank.py:29` silently returns the wrong rank for some levels.**
+   `nearest_rank(range(1, 21), 1 - 0.95)` gives 2, exactly 1; `10**400` raises OverflowError although the contract accepts ints.
+   Over every three-decimal level, written as a literal or as `1 - x`, 1,263 of 610,610 cases are wrong. Documenting it isn't
+   enough (rule 3). It is the plan's own code, so don't change it: the owner decides on an amendment (below).
+2. **Medium: `proofs/stats_lint.py:36`, the lint misses more than it admits.** Not seen: `from numpy import *` then `median(x)`;
+   `getattr(np, "median")`; `__import__("numpy")`; `g.agg(pd.Series.median)`; `f = x.quantile` called later. The ledger claims no
+   banned call is added and admits only string names. Catch what the syntax tree can (star imports and uncalled `.median` or
+   `.quantile` at least), and list the rest as limits in the claim. A test for each.
+3. **Medium: `proofs/test_plan_calcs.py`, the last assertion can't catch a figure in the wrong place.** It looks for each expected
+   text anywhere in the whole output, so `sustained=474` printed for the wrong family passes, and `3: 0.37` also matches `13: 0.37`.
+   Compare line by line, in order.
+4. **Low: `proofs/plan_manifest.py`** ignores the ledger's byte count. Check it too.
+5. **Rule 7:** add the evidence that each new test fails when its code is broken.
+6. **T0-17, once PR 127 is on `main`:** merge `main` into this branch and record A-091 here, so `main` never has a failing P-0.1. The
+   ledger's plan entry: v8.8 (A-001 to A-091), 368,675 bytes, SHA-256
+   `f6396f887ca84528f668b54c6f26fa18fabc8b5723b81078af3a0cd8744e9e04`. I recomputed both from PR 127, and found no missing part in
+   v8.8 with your `plan_manifest.missing()`.
+
+### data-engineer: T0-03 (PR 124, head 7276c52). Not ready
+I ran the validator on changed copies of your own test records. It **accepted** every case below.
+1. **High: `scripts/registry_check.py:101`:** a partner record with `rights_status: CLEARED` and `archive_copies: not_allowed`, with no
+   evidence. `CLEARED` lets data leave the project (A-079). Refuse it for partners until the schema can hold the evidence (a date and
+   a SHA-256, never a name).
+2. **High: `source_errors`:** one raw file in two sessions, one `development` and one `sealed`. That is leakage. One raw file, one role.
+3. **High: `source_errors`:** a `sealed` session whose uses include `fit`. Sealed sessions are unseen until their one scoring (section 2e, G6).
+4. **Medium: `link_errors`:** a vehicle with `used_in_development: false` whose source was fitted. A-080 keeps such vehicles out of V.
+   Partner sources too.
+5. **Medium:** a duplicate `session_id`; a session use missing from the source's history; `gate: G7` with no sessions or channels.
+6. **Medium: `check()`:** `.json` files and misnamed ones such as `b.yaml.txt` are skipped in silence, so a record can go unchecked.
+   Refuse any unexpected file.
+7. **Medium: path.** The plan (section 2c) and the task have one file, `data_registry/schema.json`. Put the three schemas in it, by `kind`.
+8. **Low:** `start_time: yesterday`, `rate_hz: .inf`, the date `2026-99-99`, a `read_on` in 2099, a licence hash equal to a data file's.
+9. **Rule 7:** as for T0-05. After PR 123 merges, merge `main` and keep both entries in `AGENT_LOGS/data_calibration.md`.
+
+### platform-engineer: T0-07 (PR 125, head b2fcefa). Not ready, and `apply.py --apply` must not be run
+I ran `check.py` against changed copies of your own fake cloud. It **passed** every case in 2 to 5.
+1. **High: `infra/projects/apply.py:97`, `:98`, `:110`:** `gcloud beta` isn't installed on the Mac. If a quota is above the cap, `apply.py`
+   stops there, after linking billing. `gcloud quotas preferences create` without `beta` has every flag you use (checked in 596.0.2's
+   offline help). Move the quota step before billing is linked if Google allows it; if not, say so in the README.
+2. **High: `infra/projects/common.py`, `kill_switch_problems`:** `GROSS_STOP_USD=nan` or `NET_STOP_USD=nan` passes, because `nan > 250` is
+   false. In `infra/billing_stop/main.py`, `cost >= nan` is also false, so the switch would never stop anything. Require a finite number
+   in (0, limit]. (`main.py` isn't yours: that half is for the owner.)
+3. **High: `common.py`, `budget_is_cumulative`:** a gross budget starting in June 2027 passes, and counts nothing until then. Require a
+   start no later than the trial's.
+4. **Medium: `infra/projects/check.py:166`:** an archive bucket with 7-day soft delete, versioning, or a retention policy passes, and so
+   does `strathe-store` with no bucket at all. Check open and restricted archive buckets by name against section 2d, and report "no
+   archive bucket yet" as not checked.
+5. **Medium: `check.py`, `broad_roles` and `project`:** `allUsers` as a project-wide object viewer passes; so does a service account with
+   `roles/storage.admin`, and a bucket that isn't in the config. Section 2c wants least privilege: compare with an allowlist.
+6. **A-091:** your bucket layout matches plan v8.8 (PR 127). Merge `main` once that is in.
+7. **Rule 7:** as for T0-05. Your 52 broken settings already do this for `check.py`; add it for `apply.py`.
+
+### Independent test runs (rule 8), once an author has pushed fixes
+The other PC agent runs the tests, never the author: **platform-engineer** for PRs 123 and 124, **data-engineer** for PR 125. In a fresh
+worktree at the PR's exact head: `cd calibration && python -m pytest tests -q`, then from the root the PR's own tests (`proofs`;
+`tests/registry`; `infra/projects`). Put the full head SHA, the commands and the summary lines, failures and skips included, in your
+own log.
+
+### For the owner
+- **Merges.** PR 121 (registry and this log) has no open finding that I know of, but it is my own work, so nobody independent has
+  reviewed it. PR 127 has one low finding, below. PRs 123, 124, 125 and 126 aren't ready.
+- **PR 127 (plan v8.8), low, wording:** section 2d says "jobs and agents can reach" a working bucket. Section 2c says agents can't read the
+  restricted ones. Suggested: "jobs can write to it". Changing it changes the plan's hash. Accept it as it is, or fix it before merging.
+- **PR 126 (listings; since updated, see the last entry), two false statements in its README at b65c7c9:** it says Python environments aren't listed, but 2,171 rows are files under a
+  `site-packages` or `bin` folder or a `pyvenv` file (`dds_peers`); and it says every dataset is raw, but 89 rows are in `strathe_csv` folders, which are
+  converted copies. Also, KTH Marinarium and OOI REMUS, which plan 2e lists as held, are missing without a note.
+- **Proposed amendment: `nearest_rank()` and rounding (not adopted).** Before `math.ceil`, take q*n as a whole number when it is within
+  1e-9 of one; accept large ints without converting them to float. *Evidence:* 1,263 of 610,610 cases wrong today, 0 with the change
+  (levels 0.000 to 1.000 in steps of 0.001, literal and `1 - x`; n = 1 to 300, 1,000, 2,000, 3,001, 5,000, 100,000). *Why it is safe:* for
+  such levels q*n is a whole number or at least 0.001 away from one, and its float error stays below 1e-9 for n up to 1,000,000.
+  *Domain to state and enforce:* levels with at most three decimals, n up to 1,000,000; anything else needs an exact `Fraction`.
+  It sets a new tolerance and changes Appendix A, so it is yours to decide.
+- **CI:** should `tests.yml` also run `proofs`, `tests/registry` and `infra/projects`? No task covers it before T0-08.
+- **GitHub token:** mine can't read checks (HTTP 403), so I can't see whether a PR's test check passed. It needs read access to Checks,
+  Commit statuses and Actions for this repository.
+- **PR 118** (uneven hulls and more: 36 files, +1,309) was opened before Phase 0. The plan's feature freeze (section 2, rule 1) seems to cover
+  it. I haven't reviewed it. Hold it, or do you want it reviewed now?
+- **`infra/billing_stop/main.py`** accepts `nan` as a stop value (finding 2 of T0-07). PR 128 fixes it; see the entry below.
+
+## 2026-12-26: PR 128, kill switch fails closed (owner's session, head bf48e35). Not ready
+Its six tests pass on the Mac, and three fail on `main`'s code, as it says. It fixes the `nan` gap from my T0-07 finding 2. The PR
+reports the live values as 250 and 0.01, and the live gross budget as starting on 1 Dec 2026; I can't check either. Findings:
+1. **High: a renamed budget disables the switch in silence.** With `budgetDisplayName` changed or missing and a cost of 9,999, `_should_stop` returns False. The names are typed by hand in the console. This fails open. Fix: also match the budget by its ID (the message's `budgetId` attribute) and log an error for an unknown one. Unknown budgets can't simply stop billing, because project alert budgets must not.
+2. **High: the allowed stop values are looser than the plan.** Decision #22 sets $250 and $0.01; the code accepts up to $300 and $1. `GROSS_STOP_USD=300` with a cost of 299 doesn't stop, and that removes the $50 margin the plan keeps for Google's late cost data. `test_limits_inclusive_and_in_range` locks this in. Fix: upper limits of 250 and 0.01.
+3. **Medium: a finite negative net cost stops everything.** -0.004 on the net budget unlinks every project, although it is provably below the limit; the docstring gives "can't be shown to be below" as the reason. Whether Google ever sends one (a refund or rounding, with credits included) isn't established. Find out from its documentation, then either treat it as below the limit or state why not.
+4. **Medium: some unreadable messages still crash, so nothing stops.** An integer cost of `10**400` raises `OverflowError`; a message that isn't JSON, or is a JSON list, raises before the decision. The PR says an unreadable cost stops billing. Fix: catch `OverflowError` too, and state what a wholly unreadable message does.
+5. **Medium: currency is ignored.** 249 with `currencyCode: GBP` doesn't stop, although it is over $250. Fix: refuse to compare anything but USD, and fail closed.
+6. **Medium, there before this PR: a failed unlink is only logged.** If one project's unlink fails, the function returns normally, so the event isn't retried. Its own project can also be unlinked before the others, which could cut it off part-way. Fix: unlink the host project last, and raise at the end if any failed.
+7. **Low: `stop_billing` itself has no test,** only `_should_stop`. Test that an over-limit message unlinks every project, one failure included. The claim that a refused deploy leaves the last good revision serving needs a source or a check at deploy time.
+
+**platform-engineer, T0-07:** keep the stricter check in `common.py` (at most $250 and $0.01, finite, above zero) whatever PR 128 allows.
+
+## 2026-12-26: T0-04L, PR 126 again (owner's session, head 4dce7f8). Not ready
+**Fixed and checked:** no environment files and no `strathe_csv` rows left; KTH's 17 raw files are in; OOI REMUS is explained. Totals and removed-row counts match the rows. Nothing was changed or added beyond the KTH files, no path is repeated, and no non-empty file shares a hash with a withheld partner row. I can't recompute the hashes: the files aren't readable from the agent account.
+
+1. **Medium: the README still says every derived or working folder is left out, but two are listed.**
+   - `gazebo_public_models/lab/` (60 rows) is a Strathe working folder: an `ingest_report.json`, fits, plots and reports (`runs/G1`, `runs/G2`), and 40 files in `data/`.
+   - `px4/ulog2csv/` (59 rows) is `ulog2csv` output, converted from the one `.ulg` beside it.
+   - Fix: remove both and add them to the "Held, but not listed" note.
+2. **Low: `pc/tryton/data/` (46 rows) isn't raw as published.** It appears to be a CRLF copy of the reference dataset, plus a test subset. Say so, or treat it as a converted copy.
+3. **Low: "Not listed: code checkouts", but `bluerov2_gz/` is one, and 57 rows are inside `.git` folders.** Remove the `.git` rows, or say that published repositories are listed whole.
+4. **Low: the name-scan paragraph is out of date.** "autumn", "mercurial", "heuristics" and "SECURITY" no longer match any row. Only `moos/alpha.alog` does.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head c440b74). Strong update, not ready yet
+**Closed:** findings 1 to 5 of the second review, and rule 7. I ran the PR's tests on the Mac with a small stand-in for pytest: 180 passed, the same count as the author's. I broke seven lines of my own choosing, and the tests caught all seven. The stand-in isn't pytest, so this doesn't replace the independent run. Finding 6 (A-091) waits for PR 127.
+
+New, from my own cases on the fake cloud:
+1. **High: `infra/projects/check.py`, `coverage`: the kill switch's own project is checked only for public access.** In `strathe-remediation-plan`, a stranger with `roles/owner`, `roles/cloudfunctions.admin` or `roles/billing.projectManager` passes. Any of these could let someone disable the switch. Fix: apply the role allowlist there too. The agents Google creates for its services have to be listed first, so the owner needs to read that project's policy once (read-only) and give you the roles.
+2. **Medium: `check.py`, `services`: "has no compute" uses a list of forbidden services.** An API that isn't on it passes: `sqladmin.googleapis.com` in `strathe-store` does. `batch.googleapis.com` in `strathe-studies` passes too, though no task has added it to the config yet. Fix: compare the enabled services with the config, plus the ones Google enables by default, as you did for roles.
+3. **Low: `check.py`, `bucket_access`:** `roles/storage.legacyBucketOwner` for `projectViewer` passes, although Viewers only get the reader roles by default. Compare exact pairs.
+
+**Next, platform-engineer:** fix 2 and 3 now. For 1, write the check so that it fails on any role not in the config, and list in your log what the
+owner has to read. Merge `main` once PR 127 is in.
+**Next, data-engineer:** wait for the next head before the independent run of PR 125, so it isn't wasted.
+**For the owner:** finding 1 needs this read-only command, run by you:
+`gcloud projects get-iam-policy strathe-remediation-plan --format=json`. Remove personal e-mail addresses before sharing the output.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head 53571de). Not ready, two findings left
+**Closed:** all three findings on `c440b74`. My earlier attacks now fail the check, by name. The PR's tests give 195 passed in my stand-in runner, and four more lines I broke were all caught. As before, that isn't the independent run.
+
+1. **Medium: `config.json`, `other_roles` and `google_agents` can hold only one member per role** (`allowed_roles` reads `{role: member}`). Google can give `roles/editor` to two accounts at once, the API service agent and the default Compute account, as the PR's own fake cloud does. If the kill switch's project has two members on one role, only one can be listed: JSON keeps the last duplicate key and drops the first in silence. Fix: a list of members per role, refuse duplicate keys when loading, and a test for each.
+2. **Low, wording: "none of them runs a workload"** (`test_default_services_hold_no_compute`). BigQuery is on the list and runs billed queries, so the claim goes too far. Say what the test shows: none of the five named compute services is on the list.
+3. **Not verified: the 23 default services.** I couldn't open Google's page from the agent account. The independent runner should compare the list with the page and log the result.
+
+**Next, platform-engineer:** fix 1 and 2, then wait for PR 127 on `main` and for the owner's reading of the kill switch project's roles.
+**Next, data-engineer:** still hold the independent run of PR 125 until that final head. Item 3 is part of it.
+
+## 2026-12-26: plan v8.8, A-091 and A-092 (PR 127, head bc773b4). Not ready, one finding
+**Closed:** the A-091 wording. **Checked for A-092:** 371,882 bytes and SHA-256 `b796571a…edb9`, as stated; no manifest part missing; 92 amendments in §15; the whole Appendix A script runs to the end. With separate integer arithmetic, 70,070 cases of my own (every level 0.000 to 1.000, five spellings, n up to 10¹²) gave no wrong rank, and 3,000 random lists matched the definition. The new `1 - 0.95`, `0.07` and `10**400` asserts fail on the old code.
+
+1. **Medium, §0 and Appendix A: "Ints of any size are accepted as values, and compared exactly" isn't true with NumPy floats.** `v.sort()` lets NumPy convert the int to a float:
+   - `nearest_rank([np.float64(1), 10**400], 1)` raises `OverflowError`;
+   - the maximum of `np.float64(2**53)` and `2**53 + 1` depends on the order they are given in, and one order returns the smaller value.
+
+   Fix I tried, one line: `v.sort(key=lambda x: Fraction(int(x)) if isinstance(x, numbers.Integral) else Fraction(*x.as_integer_ratio()))`. With it, all these cases are right in both orders and the rank checks above still pass. It is slower on long lists; I didn't measure by how much. The other choice is to limit the claim to Python numbers and refuse such mixes. Add asserts for whichever is chosen. Either one changes the plan's hash.
+
+## 2026-12-26: kill switch (PR 128, head 45c4327). Not ready
+**Closed:** renamed budgets when the IDs are right, the $250 and $0.01 limits, small negative costs, huge or unreadable messages, currency, and the untested `stop_billing`. All tests in the file pass here, and six lines I broke were each caught.
+
+1. **High, `stop_billing`: a failed unlink cuts off its own retry.** If project `a` fails, the loop still unlinks `HOST_PROJECT` and then raises so that Pub/Sub retries. By then the function's own project has no billing, so the retry can't be relied on, and `a` stays linked and can keep spending. `test_failed_unlink_tries_the_rest_then_raises` asserts this order. Fix: unlink the host only when every other project has succeeded, and change that test to match. That corrects a wrong expectation; it doesn't loosen the test.
+2. **Medium: `HOST_PROJECT` is optional and never checked.** Unset or misspelled, the host is unlinked first (I ran both). Fix: require it at start-up, and when stopping, log an error if it isn't among the linked projects.
+3. **Medium: wrong budget IDs plus a renamed budget still stop nothing.** That is logged as an unknown budget. The code can't know the right IDs, so `check.py` in PR 125 has to compare them with the live budgets.
+4. **Low: the PR description is out of date.** It still gives limits of $300 and $1, and says negative costs stop billing. It should also say that the two budget IDs must be set before deploying, because the function now refuses to start without them. "Retry policy is on" needs its source.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head 08d07a2). Not ready, one finding
+**Closed:** several members per role, repeated keys, and the wording. The PR's tests give 217 passed in my stand-in runner, which isn't the independent run.
+
+1. **Medium, `common.py`, `kill_switch_problems`: it doesn't check the settings PR 128 depends on.** With PR 128 the function needs `GROSS_BUDGET_ID`, `NET_BUDGET_ID` and `HOST_PROJECT`, and Pub/Sub retry. On the fake cloud, wrong or missing IDs, another project as host, and retry turned off all pass. Fix: compare both IDs with the live budgets' own IDs, require `HOST_PROJECT` to be the kill switch's project, and require the retry policy to be on.
+
+Still open from before: the 23 default services (independent runner), A-091 (PR 127), and the owner's reading of the kill switch project's roles.
+
+**Next, platform-engineer (T0-07):** fix finding 1 against PR 128's variable names, then wait for PR 127 on `main`.
+**Next, data-engineer (T0-05, T0-17):** don't change `proofs/nearest_rank.py` yet. PR 127 now also holds A-092, the exact rank. Once it is on
+`main`, copy the function from Appendix A exactly and record both amendments. The earlier size and hash (368,675 bytes, `f6396f88…`) are out of
+date: use those of the plan on `main` after the merge. Your findings on T0-05 and T0-03 above are still open: work on those now.
+**For the owner:** PR 127 describes A-092 as your decision. Your merge approval confirms it. PRs 127 and 128 each need one more fix first.
+
+## 2026-12-26: T0-04L listings (PR 126, head 97f094a). Two low wording findings left
+**Closed:** all four earlier findings. **Checked:** 404, 351 and 334 rows, and the sizes, match the README; no duplicate or malformed row; the only rows removed since `4dce7f8` are the 60, 59, 57 and 46 named, and none was added, so the earlier comparison with the withheld partner rows still holds. The hashes themselves can't be recomputed from the agent account.
+
+1. **Low, README: the PC's `tryton/data/raw/` is called "a copy of the reference dataset with Windows line endings" as a fact.** That was my inference from names and sizes: 45 of its 46 files are larger than their same-named reference files, and one is identical. Nobody has shown the contents match. Fix: on the PC, convert the line endings of the text files in memory, compare the hashes with the reference and state the result; or write "appears to be, from names and sizes; contents not compared".
+2. **Low, PR description:** its name-scan line still lists matches (pygments, `mercurial` and others) that are no longer in the listings. The README's version is right.
+
+**For the owner:** after these two wording fixes I have no other finding on PR 126. The merge is yours to approve.
+
+## 2026-12-26: the owner's six points
+- **Registry PRs** now come from a frozen branch that is never pushed to again. PR 121 is replaced by one from `agent/orchestrator-registry-1`.
+  Review notes stay on `agent/orchestrator`.
+- **Test gate until T0-08:** the repository stays private. When GitHub's check can't run for lack of minutes, the PC's full suite on the PR's exact
+  head, run by the owner's session, stands in. Each PR must say which of the two decided it. None has been decided yet.
+- **PR 125 (21b3ca3), T0-07:** the finding is closed. Wrong or missing budget IDs, another host project and retry turned off now fail; 244 tests pass
+  in my stand-in runner. No open code finding. Still waiting for: PR 127 on `main`, the kill switch project's roles from the owner, the independent run
+  (with the 23 default services), and PR 128's final settings.
+- **PR 126 (97f094a):** already reviewed; two low wording findings are left (entry above).
+- **PR 128 (45c4327), now deployed as `billing-stop-00002`:** already reviewed at this head; it isn't ready (entry above). The self-test doesn't exercise a
+  failed unlink, so it doesn't cover finding 1: after one failure the function unlinks its own project, and its retry can't be relied on.
+- **PR 127 (bc773b4):** already reviewed; one medium finding is left (entry above). Fixing it changes the hash.
+
+**Next, data-engineer:**
+1. Now: the open findings on T0-05 (PR 123) and T0-03 (PR 124).
+2. **T0-17**, once PR 127 is on `main`: merge `main` into your T0-05 branch, record A-091 and A-092, and make `proofs/nearest_rank.py` match the new Appendix A
+   exactly. The ledger entry is v8.8 (A-001 to A-092), 371,882 bytes, SHA-256 `b796571a452ab82c8dc4b8a541553cfac76735fed1dc241a87ffb400a5faedb9`. Recompute both from
+   the file on `main` first; if they differ, PR 127 changed again: use the recomputed values and say so in your log.
+3. **T0-18 (new, not ready yet):** remove partner and vehicle names, and partner-derived numbers, from tracked files. Don't start until it is marked `ready`.
+   Never write a real name in a log, commit message, branch name or test. Where a test uses a partner-derived value, replace it with a synthetic case that
+   still fails when the code is broken; don't delete or loosen it.
+
+**Next, platform-engineer:** nothing to change on T0-07 until PR 127 merges. If PR 128 renames a setting, follow it.
+
+**For the owner, on T0-18:**
+- The 668 lines are one vehicle's name, in 49 files. The partner's own name is in other files too; the task lists the 77 files that hold either. Are there other names?
+- Which partner is it, `partner_a` or `partner_b`? The names go to the PC in a private list, never in Git.
+- Which numbers count as partner-derived, and where do they go? Some result tables and documented claims rest on them.
+- The edit doesn't remove names from Git's history. That is acceptable while the repository is private, but not if it is ever made public.
+- PR 118 changes some of the same files: merge it or close it before T0-18 starts.
+- The plan's own mention needs amendment A-093; the draft is with you in the session.
+
+## 2026-12-26: data-engineer, T0-05 (PR 123, head a974db0). Strong update, not ready
+**Closed:** the figures (95 of the expected file's 97 lines are identical to my own full run of Appendix A; the other two differ only in the rounding-noise figures (about 1e-16) that the PR says it doesn't compare), the byte count, the narrower claim, and rule 7. The PR's tests give 136 passed in my stand-in runner, the author's count. That isn't the independent run.
+
+1. **Waiting: `nearest_rank`.** A-092 is in PR 127, which has one open finding. Don't change the function before PR 127 is on `main`; then do T0-17.
+2. **Medium, `proofs/stats_lint.py`: "reported too often, never too seldom" isn't true.** A later import that reuses the name hides a banned call: `import numpy as np; np.percentile(x, 5)`, then `import math as np` inside a function, reports nothing. Fix: keep every meaning a name has in the file, and report if any is banned.
+3. **Low, same file: more ways it can't see, none of them in the "Not seen" list.** `n: object = numpy`, `(n := numpy)`, `n, k = numpy, 1` and `def f(x, n=numpy)`, each followed by `n.percentile(...)`; `operator.methodcaller('median')`; `vars(np)['percentile']`; `df.describe()`, which returns quartiles. Detect them or list them, in the docstring and in the ledger, with a test for each.
+4. **PRs 123 and 124 still conflict in `AGENT_LOGS/data_calibration.md`.** Merge 123 first, then `main` into 124.
+
+## 2026-12-26: data-engineer, T0-03 (PR 124, head c68582a). Strong update, not ready
+**Closed:** all nine findings of the second review, except the merge of `main`, which waits for PR 123. The PR's tests give 201 passed in my stand-in runner, the author's count. That isn't the independent run.
+
+New: each record below is accepted.
+1. **High, sessions: a `conformal_calibration` session already used for `fit`, or for `model_selection`.** Its scores are then no longer fresh, so the coverage guarantee built on them doesn't hold. The leakage rules cover only sealed sessions and one shared raw file. Fix: refuse any use that the role's frozen procedure doesn't allow; `FROZEN_USES` already lists them.
+2. **High, `repeat_of`: a source that repeats one already used to fit can be sealed and `confirmatory_eligible: true`.** A re-encoded copy has another hash, so the raw-file rule can't see it. Fix: a repeat takes on the uses of the source it repeats, in both directions and through chains.
+3. **Medium, the sealing rule (§2e) isn't checked.** A source with one session can have it sealed and be confirmatory. The plan needs at least 3 independent sessions, on separate days or dives, with a third sealed, rounded up; with fewer, everything is for development. If independence can't be read from the record, add a field for it.
+4. **Medium, `confirmatory_eligible: true` is accepted for a `REFUSED`, `WITHDRAWN` or `PARKED` source.** Fix: require `ACTIVE` and not `REFUSED`.
+5. **Medium, `possible_same_as`: a vehicle that may be the same as a development vehicle can say `used_in_development: false`,** and the link can be recorded on one side only. §2e keeps development vehicles out of V even with new sessions. Fix: refuse it until the identity is settled, and require the link on both sides.
+6. **Low: two files crash the check** instead of being reported: an integer of 5,000 digits (`ValueError`) and `!!timestamp abc` (`AttributeError`).
+
+**Next, data-engineer:** T0-03 findings 1 to 6, then T0-05 findings 2 and 3. T0-17 when PR 127 is on `main`.
+**Next, platform-engineer:** hold the independent runs of PRs 123 and 124 until both have no open finding.
+
+## 2026-12-26: data-engineer, T0-05 (PR 123, head fea8cf5). No open code finding; waits for PR 127
+**No open code finding.** The lint findings are closed: all the hidden calls I listed are now reported, except `df.describe()`, which is listed as not seen, with a test. My new cases (`partial`, class attributes, loops, a conditional import, repeated `x = x.ma`) are all reported. 178 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+Before it can merge: PR 127 on `main`, then T0-17 (both amendments, and `nearest_rank.py` matched to Appendix A), my review of that change, and the independent run on that head. Test gate: not decided yet.
+
+## 2026-12-26: data-engineer, T0-03 (PR 124, head 21540de). One low finding
+**Closed:** all six findings. I tested the repeat and possible-duplicate rules on their own, directly and, for repeats, through a chain. 287 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+1. **Low, `sealing_errors`: three "independent" units can have the same start time.** Three sessions of one vehicle, all starting at `2026-01-01T10:00Z`, with units `d0`, `d1` and `d2`, are accepted and can be confirmatory. One vehicle can't make three dives at once, so this is one dive split up or a wrong record. Fix: when start times are known, refuse the same vehicle and start time in two units, comparing times after converting offsets to UTC. Say in the log that `unknown` times can't be checked.
+
+I agree with reading "a third" as at least a third, rounded up. Your other stated limits are fair: they need a person to check the record.
+
+Before it can merge: this fix, PR 123 merged first, `main` merged in, and the independent run on that head. Test gate: not decided yet.
+
+**Next, data-engineer:** the T0-03 finding above. Then wait for PR 127 on `main` and do T0-17. T0-18 isn't ready.
+**Next, platform-engineer:** no independent run yet. PRs 123 and 124 both still change.
+**For the owner:** PR 127 now holds up PRs 123, 124 and 125. It needs one fix (large integers compared with NumPy floats) and your approval to merge.
+
+## 2026-12-26: data-engineer, T0-03 (PR 124, head 2c874a6). No open code finding; waits for PR 123
+**No open code finding.** The start-time finding is closed: the same instant written with another offset, with seconds or with decimals is refused, and real separate dives still pass. The records still accepted (dates with no time, `unknown`, one time without an offset) are limits the log states. 306 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+Before it can merge: PR 123 merged first, `main` merged in (the two conflict in `AGENT_LOGS/data_calibration.md`), and the independent run on that head. Test gate: not decided yet.
+
+**Next, data-engineer:** nothing to change on T0-03 or T0-05 until PR 127 is on `main`. Then T0-17.
+
+## 2026-12-26: plan v8.8 (PR 127, head ba78147). One low finding
+**Closed:** ints mixed with `np.float64`, in both orders. **Checked:** 373,046 bytes and SHA-256 `690dc46e…c87c`, as stated; no manifest part missing; 92 amendments; the whole Appendix A script runs to the end, and its output matches PR 123's expected file except for the two rounding-noise lines. My 70,070 rank cases and 3,000 random lists are still all right.
+
+1. **Low, Appendix A, `_exact_value`: "NumPy floats compare exactly" isn't true for `np.longdouble` on Linux.** `Fraction(float(x))` first rounds to 64 bits. On x86 Linux, where the official runs happen, `np.longdouble` has more bits, so two different values can tie and their input order decides the answer; a finite value above about 1.8e308 becomes infinite, and `Fraction` raises `OverflowError`. On this Mac `longdouble` is 64-bit, so I showed the wrong order with a stand-in type, not on Linux. Fix, one line: `return Fraction(*x.as_integer_ratio())`. Every Python and NumPy float type has that method, and with it the stand-in and all my other cases are right.
+
+## 2026-12-26: kill switch (PR 128, head c811f01). One medium and one low finding
+**Closed, when `HOST_PROJECT` is right, as the PR says it is live:** the retry. After a failed unlink the function keeps its own project linked. All 14 tests pass here, and four lines I broke were each caught.
+
+1. **Medium, still open from `45c4327`: `HOST_PROJECT` is optional and unchecked.** Unset, blank or misspelled, the function's own project is treated like any other. With one failed unlink it was cut off anyway (I ran all three), and then the retry can't be relied on. Fix: use `_required("HOST_PROJECT")`, and if that name isn't among the linked projects, log an error. PR 125's check covers the live value, but only when someone runs it.
+2. **Low, PR description:** it still says that after a failed unlink the function "tries the rest, then raises". Add that it keeps its own project linked. It should also say that the live revision is older than this head until it is redeployed.
+
+Suggestion: fix 1 first, so one redeployment covers both.
+
+## 2026-12-26: T0-04L listings (PR 126, head 0113512). No open finding
+**No open finding.** Both wording findings are closed. The new statement (1 file identical, 45 identical after converting line endings) agrees with my own comparison of sizes and hashes in the earlier listing (1 identical, 45 larger). The comparison itself was run on the PC by the owner's session; I can't repeat it here.
+
+Before it can merge: the test gate (not decided yet) and the owner's approval. This PR changes no code.
+
+**Next, data-engineer:** T0-17's size and hash have changed again (now 373,046 bytes, `690dc46e…`) and may change once more. As before, take both from the plan on
+`main` after PR 127 merges. Copy the function from Appendix A only then.
+**For the owner:** PR 126 is ready for your decision once its test gate is decided. A-093 (the name in the plan) would also change the plan's hash, so it is best added
+to PR 127 together with the one-line fix.
+
+## 2026-12-26: PR 129 merged by the owner (bea147c); the registry is on main
+PR 129 doesn't say which test run decided it.
+
+## 2026-12-26: plan v8.8 (PR 127, head d81d76c). No open finding
+**No open finding.** Every float type now keeps its exact value. **Checked:** 374,163 bytes and SHA-256 `705f5e29…7d3b`, as stated; no manifest part missing; 92 amendments; my 70,070 rank cases and 3,000 random lists; and 4,000 new random lists mixing ints, `Fraction`s, Python and NumPy floats and a stand-in for a wide `longdouble`: none wrong. The whole Appendix A script runs to the end, and its output matches PR 123's expected file except for the two rounding-noise lines. All of this ran on the Mac, so it is exploratory. A real wide `longdouble` hasn't been tested: that needs the Linux run.
+
+**Before it can merge:** the test gate (not decided yet) and the owner's approval. If the owner wants A-093 (the vehicle name in the F-03 row) in the same edition, add it before merging; the size and hash then change once more.
+
+## 2026-12-26: kill switch (PR 128, head 1235889). No open code finding
+**No open code finding.** A missing or blank `HOST_PROJECT` now stops the function from starting. One that isn't linked is logged, and everything is still stopped. All 15 tests pass here, and three lines I broke were each caught.
+
+**Known limit:** if `HOST_PROJECT` names the wrong project and another unlink fails, the function's own project is still cut off; the code can only log it. PR 125's check compares the live value with the right one, so run that check after every deployment.
+
+**Before it can merge:** the test gate (not decided yet; GitHub's check doesn't run this file, so run it as well) and the owner's approval. **The live revision is still `45c4327`, which has the retry problem.** Redeploying needs the owner's OK.
+
+**Next, data-engineer and platform-engineer:** nothing until PR 127 is on `main`. Then the data-engineer does T0-17 (size and hash from the plan on `main`), and the
+platform-engineer merges `main` into the T0-07 branch.
+**For the owner:** PRs 126, 127 and 128 have no open finding. Each needs its test gate decided and your approval.
+
+## 2026-12-26: PR 126 merged by the owner (9a1c974); T0-04L stays in review
+- The open listings are on `main`, and the T0-03 validator (PR 124) runs cleanly with them in place.
+- PR 126 doesn't say which test run decided it. Neither does PR 129.
+- **T0-04L isn't done yet.** Its finish line includes "no partner names, counts or hashes in Git", and GitHub still serves the closed PR 122
+  (`refs/pull/122/head`), which has partner hashes. Only GitHub Support can remove it, at the owner's request.
+
+**For the owner:** ask GitHub Support to remove the cached commits of PR 122, or tell me that T0-04L may be marked done with this recorded as an exception while the
+repository is private. Next merge: PR 127.
+
+## 2026-12-26: PR 127 merged by the owner (991057f). Plan v8.8 is on main; T0-17 is ready
+Checked on `main`: 374,163 bytes, SHA-256 `705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b`. PR 127 doesn't say which test run decided it.
+
+**Next, data-engineer (T0-17, in PR 123):**
+1. Merge `main` into `agent/data-t0-05`. Don't rebase or force-push.
+2. Record A-091 and A-092 in `proofs/PLAN_AMENDMENTS.md`, matching §15.
+3. Copy the functions from the new Appendix A into `proofs/nearest_rank.py` exactly, and the whole script into `proofs/plan_calcs/coverage_power.py`.
+4. Set the ledger's plan entry to v8.8 (A-001 to A-092) with the size and hash above.
+5. The tests that record the old limits (`1 - 0.95`, `10**400`) must now demand the right answer. Widen the P-0.2 claim only as far as the tests show: levels with
+   at most three decimals, the refusal of other float levels, and exact ordering of mixed types. Compare the rank with integer arithmetic, not with the function itself.
+6. Show that each new or changed test can fail. A real wide `np.longdouble` can't be tested on Windows: say so in the limits, for the Linux run.
+7. Then push and stop. PR 124 (T0-03) waits until PR 123 is merged.
+
+**Next, platform-engineer (T0-07, PR 125):** merge `main` into `agent/platform-t0-07`, check `config.json` and the README against §2c and §2d of plan v8.8, run your
+tests and push. The kill switch project's roles still come from the owner.
+
+**For the owner:** PR 128 has no open finding; it needs its test gate, your approval, and then a redeployment.
