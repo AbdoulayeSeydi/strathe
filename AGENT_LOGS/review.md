@@ -610,3 +610,23 @@ more. What is left, each from a run on a synthetic drive except number 5:
 Until then: the independent run of PR 125 at `1788456`, and `main` merged into `agent/data-t0-03`.
 
 **Registry:** T0-19 rewritten for this; T0-04's finish line now covers the agreements and the T0-01 copy.
+
+## 2026-12-26: PRs 125 and 124, T0-19, and wording for PR comments
+**PR 125 (T0-07, head 1788456): no open finding.** The data-engineer's independent run passed at `1788456`: 274 tests (259 + 15), 0 failed, 0 skipped, and the 23 default services match Google's page
+(`AGENT_LOGS/data_calibration.md` on `agent/data-run-125`, `7c68971`; I read it, I didn't run it). Left: GitHub's check on this head and the owner's approval. Then the owner runs `apply.py`.
+
+**PR 124 (T0-03, head c2d3388): no open finding.** `main` is merged in. The schema, the validator and its tests are identical to `2c874a6`, which I reviewed; the listings come from `main`. Left: GitHub's check on this head, an
+independent run and the owner's approval. **Next, platform-engineer:** that run, at exactly `c2d3388`: `python -m pytest tests/registry -q`, `python -m pytest proofs -q` and `python scripts/registry_check.py`.
+
+**T0-19 also gets `proofs/test_p0_1.py`,** as the data-engineer proposed. The test expects exactly 92 amendments. Change the count to 95 and the range in the test's name to A-001 to A-095. Keep them exact: no "at least".
+Thank you for finding this before it broke.
+
+**How PRs 131 and 134 are combined:** the T0-19 branch merges PR 134's corrected head, which already contains 131's. Nothing is copied by hand. Merging the T0-19 PR lands both.
+
+**Comments on PRs, from now on:** a review starts "Orchestrator review of `<sha7>`" and says "No open finding" or "not ready"; the agent who made an independent run comments "Independent run at `<sha7>`: passed", with the counts,
+on the PR itself. Never write either for a commit you didn't review or run.
+
+**For the owner, on the merge watcher:**
+1. Every comment is posted by the same GitHub login, so the watcher can't tell my review or an independent run from a comment by the PR's author. It should only flag PRs; a person still merges (CLAUDE.md, rule 2).
+2. `proofs/`, `AGENT_TASKS.yaml` and the validators and tests that decide a merge aren't in the always-ask list. A changed ledger entry or a loosened tolerance could look routine. Please add at least `proofs/`, `tests/`, `calibration/tests/`
+   and `scripts/registry_check.py`.
