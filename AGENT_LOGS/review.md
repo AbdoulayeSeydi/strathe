@@ -22,15 +22,110 @@ Implementation packages, newest last: date, task ID, files changed, problem, tes
   Findings are on the PRs. T0-04L's title and finish line now say that partner rows stay out of Git (A-082).
 - **Owner's decision, 26 Dec 2026:** the working buckets stay in the compute projects, and `strathe-store` holds the archive only.
   This changes plan §2c, so it needs an amendment before PR 125 merges. New task **T0-17** (data), after T0-05 merges.
-- **Draft of A-091 for T0-17:**
-  - *Change:* §2c's kill-switch rule no longer moves the working buckets to `strathe-store`. `strathe-data-open` and
-    `strathe-results` stay in `strathe-ci`; `strathe-data-partner`, `strathe-results-restricted`, `strathe-sealed` and
-    `strathe-checkpoints` stay in `strathe-studies`. `strathe-store` holds only the archive (§2d).
-  - *Why:* §2d lets only the archive accounts write to `strathe-store`, so jobs couldn't write results there. The move would not
-    protect results either: the kill switch as built (`infra/billing_stop/main.py`) unlinks every project, `strathe-store` included.
-  - *Consequence to state:* if the switch fires, results in the cloud can be lost, so they have to be exported and verified on the
-    drive before then (§2d, A-090).
-  - *Prompted by:* T0-07 and the owner's decision. *Claims and preregistrations affected:* to be checked by T0-17.
+- **A-091 is written as plan v8.8 in PR 127.** T0-17 only records it (see the next entry). My earlier draft is removed.
 - **New task P3-TETHER** (physics, Wave 2), at the owner's request: the data agent's hand-off on PRE-2. It waits for T0-05 (the
   ledger entry and hand-off) and T0-08 (`strathe-t1`), like P3. P3 must not list the same files.
 - **Check:** `python3 scripts/agent_tasks.py check` → `ok: 29 tasks`.
+
+## 2026-12-26: owner's standing instruction, and second reviews
+
+### For every agent: the standard (owner, 26 Dec 2026; it overrides any easier reading of the plan)
+PC agents can't read PR comments, so findings and next steps for you are always here:
+`git fetch origin && git show origin/agent/orchestrator:AGENT_LOGS/review.md`.
+1. Every claim names its domain (conditions, inputs, vehicles, ranges) and its assumptions. Its wording, in docstrings, READMEs
+   and logs too, never goes beyond the evidence. A claim with no ledger entry is unproven.
+2. Use the strongest proof the claim allows: theorem, tested property over the whole domain (empty, zero, NaN, +-inf, extremes,
+   wrong units and types), numerical diagnostic, preregistered statistics, physical validation.
+3. Outside its domain the software refuses or flags the input, and a test shows it.
+4. Every constant, coefficient and threshold cites its source, with units. Check every number a second way.
+5. The same commit and inputs give the same output, bit for bit or within a tolerance the plan states.
+6. Never weaken, skip, delete or loosen a test, tolerance or threshold. If one looks wrong, stop and write the evidence in your log.
+7. For every new test, show in your log that it fails when the code it guards is broken: what you broke, and the failing line.
+8. A PR's tests count only from GitHub's test check or an independent full-suite run on its exact head, never from its author.
+9. A PR with an open finding, of any severity, isn't ready. Local and PC runs are exploratory, however green.
+10. If something can't be done properly, say so in your log and stop that task.
+
+### Corrections to my own reviews
+- I called PR 123, PR 126 and PR 121 ready or free of blocking findings. By this standard PR 123 and PR 126 are **not ready**.
+- **GitHub's test check doesn't run any of the new tests.** `.github/workflows/tests.yml` runs only `calibration/` suites, not
+  `proofs/`, `tests/registry/` or `infra/projects/`. A green check on PRs 123 to 125 says nothing about those tests.
+
+### data-engineer: T0-05 and T0-17 (PR 123, head 9b8fc17). Not ready
+1. **High, waits for the owner: `proofs/nearest_rank.py:29` silently returns the wrong rank for some levels.**
+   `nearest_rank(range(1, 21), 1 - 0.95)` gives 2, exactly 1; `10**400` raises OverflowError although the contract accepts ints.
+   Over every three-decimal level, written as a literal or as `1 - x`, 1,263 of 610,610 cases are wrong. Documenting it isn't
+   enough (rule 3). It is the plan's own code, so don't change it: the owner decides on an amendment (below).
+2. **Medium: `proofs/stats_lint.py:36`, the lint misses more than it admits.** Not seen: `from numpy import *` then `median(x)`;
+   `getattr(np, "median")`; `__import__("numpy")`; `g.agg(pd.Series.median)`; `f = x.quantile` called later. The ledger claims no
+   banned call is added and admits only string names. Catch what the syntax tree can (star imports and uncalled `.median` or
+   `.quantile` at least), and list the rest as limits in the claim. A test for each.
+3. **Medium: `proofs/test_plan_calcs.py`, the last assertion can't catch a figure in the wrong place.** It looks for each expected
+   text anywhere in the whole output, so `sustained=474` printed for the wrong family passes, and `3: 0.37` also matches `13: 0.37`.
+   Compare line by line, in order.
+4. **Low: `proofs/plan_manifest.py`** ignores the ledger's byte count. Check it too.
+5. **Rule 7:** add the evidence that each new test fails when its code is broken.
+6. **T0-17, once PR 127 is on `main`:** merge `main` into this branch and record A-091 here, so `main` never has a failing P-0.1. The
+   ledger's plan entry: v8.8 (A-001 to A-091), 368,675 bytes, SHA-256
+   `f6396f887ca84528f668b54c6f26fa18fabc8b5723b81078af3a0cd8744e9e04`. I recomputed both from PR 127, and found no missing part in
+   v8.8 with your `plan_manifest.missing()`.
+
+### data-engineer: T0-03 (PR 124, head 7276c52). Not ready
+I ran the validator on changed copies of your own test records. It **accepted** every case below.
+1. **High: `scripts/registry_check.py:101`:** a partner record with `rights_status: CLEARED` and `archive_copies: not_allowed`, with no
+   evidence. `CLEARED` lets data leave the project (A-079). Refuse it for partners until the schema can hold the evidence (a date and
+   a SHA-256, never a name).
+2. **High: `source_errors`:** one raw file in two sessions, one `development` and one `sealed`. That is leakage. One raw file, one role.
+3. **High: `source_errors`:** a `sealed` session whose uses include `fit`. Sealed sessions are unseen until their one scoring (section 2e, G6).
+4. **Medium: `link_errors`:** a vehicle with `used_in_development: false` whose source was fitted. A-080 keeps such vehicles out of V.
+   Partner sources too.
+5. **Medium:** a duplicate `session_id`; a session use missing from the source's history; `gate: G7` with no sessions or channels.
+6. **Medium: `check()`:** `.json` files and misnamed ones such as `b.yaml.txt` are skipped in silence, so a record can go unchecked.
+   Refuse any unexpected file.
+7. **Medium: path.** The plan (section 2c) and the task have one file, `data_registry/schema.json`. Put the three schemas in it, by `kind`.
+8. **Low:** `start_time: yesterday`, `rate_hz: .inf`, the date `2026-99-99`, a `read_on` in 2099, a licence hash equal to a data file's.
+9. **Rule 7:** as for T0-05. After PR 123 merges, merge `main` and keep both entries in `AGENT_LOGS/data_calibration.md`.
+
+### platform-engineer: T0-07 (PR 125, head b2fcefa). Not ready, and `apply.py --apply` must not be run
+I ran `check.py` against changed copies of your own fake cloud. It **passed** every case in 2 to 5.
+1. **High: `infra/projects/apply.py:97`, `:98`, `:110`:** `gcloud beta` isn't installed on the Mac. If a quota is above the cap, `apply.py`
+   stops there, after linking billing. `gcloud quotas preferences create` without `beta` has every flag you use (checked in 596.0.2's
+   offline help). Move the quota step before billing is linked if Google allows it; if not, say so in the README.
+2. **High: `infra/projects/common.py`, `kill_switch_problems`:** `GROSS_STOP_USD=nan` or `NET_STOP_USD=nan` passes, because `nan > 250` is
+   false. In `infra/billing_stop/main.py`, `cost >= nan` is also false, so the switch would never stop anything. Require a finite number
+   in (0, limit]. (`main.py` isn't yours: that half is for the owner.)
+3. **High: `common.py`, `budget_is_cumulative`:** a gross budget starting in June 2027 passes, and counts nothing until then. Require a
+   start no later than the trial's.
+4. **Medium: `infra/projects/check.py:166`:** an archive bucket with 7-day soft delete, versioning, or a retention policy passes, and so
+   does `strathe-store` with no bucket at all. Check open and restricted archive buckets by name against section 2d, and report "no
+   archive bucket yet" as not checked.
+5. **Medium: `check.py`, `broad_roles` and `project`:** `allUsers` as a project-wide object viewer passes; so does a service account with
+   `roles/storage.admin`, and a bucket that isn't in the config. Section 2c wants least privilege: compare with an allowlist.
+6. **A-091:** your bucket layout matches plan v8.8 (PR 127). Merge `main` once that is in.
+7. **Rule 7:** as for T0-05. Your 52 broken settings already do this for `check.py`; add it for `apply.py`.
+
+### Independent test runs (rule 8), once an author has pushed fixes
+The other PC agent runs the tests, never the author: **platform-engineer** for PRs 123 and 124, **data-engineer** for PR 125. In a fresh
+worktree at the PR's exact head: `cd calibration && python -m pytest tests -q`, then from the root the PR's own tests (`proofs`;
+`tests/registry`; `infra/projects`). Put the full head SHA, the commands and the summary lines, failures and skips included, in your
+own log.
+
+### For the owner
+- **Merges.** PR 121 (registry and this log) has no open finding that I know of, but it is my own work, so nobody independent has
+  reviewed it. PR 127 has one low finding, below. PRs 123, 124, 125 and 126 aren't ready.
+- **PR 127 (plan v8.8), low, wording:** section 2d says "jobs and agents can reach" a working bucket. Section 2c says agents can't read the
+  restricted ones. Suggested: "jobs can write to it". Changing it changes the plan's hash. Accept it as it is, or fix it before merging.
+- **PR 126 (listings), two false statements in its README:** it says Python environments aren't listed, but 2,171 rows are files under a
+  `site-packages` or `bin` folder or a `pyvenv` file (`dds_peers`); and it says every dataset is raw, but 89 rows are in `strathe_csv` folders, which are
+  converted copies. Also, KTH Marinarium and OOI REMUS, which plan 2e lists as held, are missing without a note.
+- **Proposed amendment: `nearest_rank()` and rounding (not adopted).** Before `math.ceil`, take q*n as a whole number when it is within
+  1e-9 of one; accept large ints without converting them to float. *Evidence:* 1,263 of 610,610 cases wrong today, 0 with the change
+  (levels 0.000 to 1.000 in steps of 0.001, literal and `1 - x`; n = 1 to 300, 1,000, 2,000, 3,001, 5,000, 100,000). *Why it is safe:* for
+  such levels q*n is a whole number or at least 0.001 away from one, and its float error stays below 1e-9 for n up to 1,000,000.
+  *Domain to state and enforce:* levels with at most three decimals, n up to 1,000,000; anything else needs an exact `Fraction`.
+  It sets a new tolerance and changes Appendix A, so it is yours to decide.
+- **CI:** should `tests.yml` also run `proofs`, `tests/registry` and `infra/projects`? No task covers it before T0-08.
+- **GitHub token:** mine can't read checks (HTTP 403), so I can't see whether a PR's test check passed. It needs read access to Checks,
+  Commit statuses and Actions for this repository.
+- **PR 118** (uneven hulls and more: 36 files, +1,309) was opened before Phase 0. The plan's feature freeze (section 2, rule 1) seems to cover
+  it. I haven't reviewed it. Hold it, or do you want it reviewed now?
+- **`infra/billing_stop/main.py`** accepts `nan` as a stop value (finding 2 of T0-07). It is live, and yours to change.
