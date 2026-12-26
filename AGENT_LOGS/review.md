@@ -128,4 +128,17 @@ own log.
   Commit statuses and Actions for this repository.
 - **PR 118** (uneven hulls and more: 36 files, +1,309) was opened before Phase 0. The plan's feature freeze (section 2, rule 1) seems to cover
   it. I haven't reviewed it. Hold it, or do you want it reviewed now?
-- **`infra/billing_stop/main.py`** accepts `nan` as a stop value (finding 2 of T0-07). It is live, and yours to change.
+- **`infra/billing_stop/main.py`** accepts `nan` as a stop value (finding 2 of T0-07). PR 128 fixes it; see the entry below.
+
+## 2026-12-26: PR 128, kill switch fails closed (owner's session, head bf48e35). Not ready
+Its six tests pass on the Mac, and three fail on `main`'s code, as it says. It fixes the `nan` gap from my T0-07 finding 2. The PR
+reports the live values as 250 and 0.01, and the live gross budget as starting on 1 Dec 2026; I can't check either. Findings:
+1. **High: a renamed budget disables the switch in silence.** With `budgetDisplayName` changed or missing and a cost of 9,999, `_should_stop` returns False. The names are typed by hand in the console. This fails open. Fix: also match the budget by its ID (the message's `budgetId` attribute) and log an error for an unknown one. Unknown budgets can't simply stop billing, because project alert budgets must not.
+2. **High: the allowed stop values are looser than the plan.** Decision #22 sets $250 and $0.01; the code accepts up to $300 and $1. `GROSS_STOP_USD=300` with a cost of 299 doesn't stop, and that removes the $50 margin the plan keeps for Google's late cost data. `test_limits_inclusive_and_in_range` locks this in. Fix: upper limits of 250 and 0.01.
+3. **Medium: a finite negative net cost stops everything.** -0.004 on the net budget unlinks every project, although it is provably below the limit; the docstring gives "can't be shown to be below" as the reason. Whether Google ever sends one (a refund or rounding, with credits included) isn't established. Find out from its documentation, then either treat it as below the limit or state why not.
+4. **Medium: some unreadable messages still crash, so nothing stops.** An integer cost of `10**400` raises `OverflowError`; a message that isn't JSON, or is a JSON list, raises before the decision. The PR says an unreadable cost stops billing. Fix: catch `OverflowError` too, and state what a wholly unreadable message does.
+5. **Medium: currency is ignored.** 249 with `currencyCode: GBP` doesn't stop, although it is over $250. Fix: refuse to compare anything but USD, and fail closed.
+6. **Medium, there before this PR: a failed unlink is only logged.** If one project's unlink fails, the function returns normally, so the event isn't retried. Its own project can also be unlinked before the others, which could cut it off part-way. Fix: unlink the host project last, and raise at the end if any failed.
+7. **Low: `stop_billing` itself has no test,** only `_should_stop`. Test that an over-limit message unlinks every project, one failure included. The claim that a refused deploy leaves the last good revision serving needs a source or a check at deploy time.
+
+**platform-engineer, T0-07:** keep the stricter check in `common.py` (at most $250 and $0.01, finite, above zero) whatever PR 128 allows.
