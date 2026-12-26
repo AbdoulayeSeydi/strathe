@@ -85,6 +85,10 @@ def main(argv, tests=TESTS, commands=COMMANDS):
         code = Path(tmp) / "strathe"
         shutil.copytree(ROOT, code)
         subprocess.run(["chmod", "-R", "u+w", str(code)], check=True)
+        # Some tests ask git which files the repository has. The image has no .git, so the copy gets an index of
+        # exactly its own files. It has no commit: the image's label says which commit this is.
+        subprocess.run(["git", "init", "-q", str(code)], check=True)
+        subprocess.run(["git", "-C", str(code), "-c", "core.autocrlf=false", "add", "--all", "--force"], check=True)
         parts = {n: run(n, folder, command, code) for n, (folder, command) in commands.items()}
         for n, (folder, paths) in tests.items():
             junit = out / "junit" / f"{n}.xml"

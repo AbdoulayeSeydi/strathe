@@ -245,10 +245,12 @@ def test_the_report_is_written_once_into_the_builds_own_folder(tmp_path):
 
 # ---- T1 itself ----
 
-def small_t1(tmp_path, monkeypatch, body="def test_a():\n    pass\n", command="pass", sha=SHA):
+def small_t1(tmp_path, monkeypatch, body="def test_a():\n    pass\n", command="pass", sha=SHA, extra=()):
     code = tmp_path / "code"
     code.mkdir()
     (code / "test_x.py").write_text(body)
+    for name, text in dict(extra).items():
+        (code / name).write_text(text)
     monkeypatch.setattr(t1, "ROOT", code)
     monkeypatch.setenv("STRATHE_GIT_SHA", SHA)
     monkeypatch.setattr(t1.tempfile, "tempdir", str(tmp_path))
@@ -274,6 +276,19 @@ def test_t1_passes_and_says_what_was_skipped(tmp_path, monkeypatch):
 def test_t1_fails_on_any_part_and_still_reports(tmp_path, monkeypatch, body, command):
     code, report = small_t1(tmp_path, monkeypatch, body, command)
     assert code == 1 and not report["passed"] and set(report["parts"]) == {"unit", "tool"}
+
+
+def test_t1_gives_its_copy_a_git_list_of_exactly_the_images_files_and_no_commit(tmp_path, monkeypatch):
+    body = """import subprocess
+def git(*a):
+    return subprocess.run(["git", *a], capture_output=True, text=True)
+def test_list():
+    listed = git("ls-files", "-z", "--full-name", ":/").stdout.split("\\0")[:-1]
+    assert "ignored.log" in listed and "test_x.py" in listed and ".gitignore" in listed
+    assert git("rev-parse", "--verify", "HEAD").returncode != 0
+"""
+    code, report = small_t1(tmp_path, monkeypatch, body, extra={".gitignore": "*.log\n", "ignored.log": "x"})
+    assert code == 0 and report["parts"]["unit"]["tests"] == 1
 
 
 def test_t1_refuses_another_commits_image(tmp_path, monkeypatch):
