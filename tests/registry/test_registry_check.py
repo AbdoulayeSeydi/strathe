@@ -1,5 +1,8 @@
 """The data registry's validator, on made-up records. Run: python -m pytest tests/registry"""
 import copy
+import datetime
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -18,6 +21,7 @@ SOURCE = dict(
     permissions=dict(commercial_use="allowed", derived_models="allowed", cloud_storage="allowed", archive_copies="allowed"),
     internal_testing=dict(permitted=True, basis="licence"),
     use_history=[dict(date="2026-10-01", use="fit")], use_history_complete=True, confirmatory_eligible=False, use_class=["D"],
+    channels=[dict(name="depth", type="pressure", unit="Pa")],
     files=[dict(sha256=B, bytes=9, form="raw", places=["drive"]),
            dict(sha256=C, bytes=1, form="converted", raw_sha256=B, places=["drive", "mac"])],
     sessions=[dict(session_id="s1", raw_sha256=B, start_time="unknown", vehicle_id="rov_one", configuration_id="plain",
@@ -30,7 +34,14 @@ PARTNER = dict(
 VEHICLE = dict(
     kind="vehicle", vehicle_id="rov_one", design_id="small_rov", identity="serial number 1", used_in_development=True,
     source_ids=["lake_rov"], configurations=[dict(configuration_id="plain", description="as sold")], possible_same_as=[], evidence=[])
-GONE = object()
+
+
+class Gone:
+    def __repr__(self):
+        return "GONE"                       # so that a test's name is the same every time
+
+
+GONE = Gone()
 
 
 def edited(record, changes):
@@ -50,14 +61,17 @@ def edited(record, changes):
 def write(folder, *records):
     for r in records:
         name = r.get("vehicle_id") if r["kind"] == "vehicle" else r["source_id"]
-        path = folder / "records" / f"{name}.yaml"
+        path = folder / ("vehicles" if r["kind"] == "vehicle" else "sources") / f"{name}.yaml"
         path.parent.mkdir(exist_ok=True)
         path.write_text(yaml.safe_dump(r, sort_keys=False), encoding="utf-8")
 
 
+TODAY = datetime.date(2026, 12, 31)         # fixed, so that these tests don't depend on the clock
+
+
 def problems(folder, *records):
     write(folder, *records)
-    return rc.check(folder)[1]
+    return rc.check(folder, today=TODAY)[1]
 
 
 def test_good_records_pass(tmp_path):
@@ -71,7 +85,7 @@ def test_good_records_pass(tmp_path):
 @pytest.mark.parametrize("value", [GONE, None, "", "   ", "TBD", "cleared", [], True], ids=repr)
 def test_blank_rights_status_or_scope_is_rejected(tmp_path, record, field, value):
     found = problems(tmp_path, VEHICLE, SOURCE, edited(record, {field: value}))
-    assert any(x.startswith(f"records/{record['source_id']}.yaml: {field}: ") for x in found)
+    assert any(x.startswith(f"sources/{record['source_id']}.yaml: {field}: ") for x in found)
 
 
 @pytest.mark.parametrize("record", [SOURCE, PARTNER, VEHICLE], ids=lambda r: r["kind"])
@@ -114,10 +128,55 @@ OPEN = {"rights_status": "UNRESOLVED"}
     ({"size_bytes": -1}, "size_bytes: -1 is below 0"),
     ({"size_bytes": True}, "size_bytes: True should be integer"),
     ({"licnce": "MIT"}, "licnce: not a field"),
+    # values outside a field's domain
+    ({"licence.read_on": "2026-13-45"}, "licence.read_on: '2026-13-45' isn't a real date"),
+    ({"licence.read_on": "2026-02-29"}, "licence.read_on: '2026-02-29' isn't a real date"),
+    ({"licence.read_on": "\u0662\u0660\u0662\u0666-12-25"}, "licence.read_on: '\u0662\u0660\u0662\u0666-12-25' doesn't match"),
+    ({"sessions.0.start_time": "2026-10-01T10:30:59.\u0663Z"}, "sessions[0].start_time: "),
+    ({"licence.owner_confirmation": dict(date="2026-04-31", sha256=A)}, "licence.owner_confirmation.date: '2026-04-31'"),
+    ({"use_history.0.date": "2026-02-30"}, "use_history[0].date: '2026-02-30' isn't a real date"),
+    ({"sessions.0.start_time": "lunch"}, "sessions[0].start_time: 'lunch' isn't a real date"),
+    ({"sessions.0.start_time": "2026-10-01T24:30Z"}, "sessions[0].start_time: "),
+    ({"sessions.0.start_time": "2026-10-01T10:30+25:00"}, "sessions[0].start_time: "),
+    ({"sessions.0.start_time": "2026-10-01T10:30Z\n"}, "sessions[0].start_time: "),
+    ({"licence.text_sha256": A + "\n"}, "licence.text_sha256: "),
+    ({"channels": [dict(name="u", type="speed", rate_hz=float("inf"))]}, "channels[0].rate_hz: inf isn't a finite number"),
+    ({"channels": [dict(name="u", type="speed", rate_hz=float("nan"))]}, "channels[0].rate_hz: nan isn't a finite number"),
+    ({"size_bytes": "ten"}, "size_bytes: 'ten' should be integer"),
+    ({"title": "  "}, "title: blank"),
+    ({"use_class": []}, "use_class: needs at least 1"),
+    ({"rights_status": "REFUSED", "internal_testing.permitted": False}, "rights_status: REFUSED, but"),            # still active
+    ({"rights_status": "REFUSED", "state": "PARKED", "state_reason": "refused"}, "rights_status: REFUSED, but"),   # still tested on
+    ({"sessions.0.vehicle_id": "rov_two"}, "sessions[0].vehicle_id: rov_two isn't in vehicle_ids"),
+    ({"repeat_of": "lake_rov"}, "repeat_of: no other source lake_rov"),
+    # gates
+    ({"channels": GONE}, "gate: G5 needs its channels"),
+    ({"channels": []}, "gate: G5 needs its channels"),
+    ({"gate": "G6", "sessions": GONE}, "gate: G6 needs its sessions"),
+    ({"gate": "G6", "sessions.0.role": "unassigned"}, "gate: G6 needs its sessions"),
+    ({"gate": "G7", "files": SOURCE["files"][:1]}, "gate: G7 needs a converted file"),
+    # leakage and history
+    ({"sessions": [SOURCE["sessions"][0], {**SOURCE["sessions"][0], "session_id": "s2", "role": "sealed", "uses": []}]},
+     f"sessions: raw file {B[:12]}... has sessions in more than one role (development, sealed)"),
+    *[({"sessions.0.role": "sealed", "sessions.0.uses": uses, "use_history": [dict(date="unknown", use=u) for u in sorted(set(uses))]},
+       "sessions[0].uses: a sealed session may only be scored")
+      for uses in (["fit"], ["ingestion"], ["score", "score"], ["score", "human_inspection"], ["ingestion", "score", "fit"])],
+    ({"sessions.0.uses": ["fit", "score"]}, "sessions[0].uses: score isn't in the source's use_history"),
+    # evidence that is really a data file
+    ({"licence.text_sha256": B}, "licence.text_sha256: this is the hash of a data file in sources/lake_rov.yaml"),
+    ({"licence.owner_confirmation": dict(date="2026-12-25", sha256=C)}, "licence.owner_confirmation.sha256: this is the hash of a data"),
+    # the future
+    ({"licence.read_on": "2099-01-01"}, "licence.read_on: '2099-01-01' is in the future"),
+    ({"use_history.0.date": "2099-01-01"}, "use_history[0].date: '2099-01-01' is in the future"),
+    ({"sessions.0.start_time": "2099-01-01T00:00Z"}, "sessions[0].start_time: '2099-01-01T00:00Z' is in the future"),
+    # the same thing listed twice
+    ({"vehicle_ids": ["rov_one"] * 2}, "vehicle_ids: rov_one is listed twice"),
+    ({"files": SOURCE["files"] + SOURCE["files"][1:]}, f"files: {C} is listed twice"),
+    ({"sessions": SOURCE["sessions"] * 2}, "sessions: s1 is listed twice"),
 ])
 def test_one_wrong_thing(tmp_path, changes, problem):
-    found = [x for x in problems(tmp_path, VEHICLE, edited(SOURCE, changes)) if x.startswith("records/lake_rov.yaml")]
-    assert len(found) == 1 and found[0].startswith("records/lake_rov.yaml: " + problem)
+    found = [x for x in problems(tmp_path, VEHICLE, edited(SOURCE, changes)) if x.startswith("sources/lake_rov.yaml")]
+    assert len(found) == 1 and found[0].startswith("sources/lake_rov.yaml: " + problem)
 
 
 @pytest.mark.parametrize("changes", [
@@ -125,18 +184,120 @@ def test_one_wrong_thing(tmp_path, changes, problem):
     {"licence_scope": "declared_on_dataset", **OPEN},                                    # testing only, until the owner confirms
     {"licence_scope": "none", "gate": "G1", **OPEN, "licence.name": "none"},             # like the reference dataset today
     {"use_history": [], "sessions.0.uses": [], "confirmatory_eligible": True},
+    {"licence_scope": "none", "gate": "G1", **OPEN, "held": False, "internal_testing.permitted": False},   # found, not used
+    {"held": False},                                                                     # licensed, not downloaded yet
+    {**OPEN, "gate": "G1", "state": "BLOCKED_RIGHTS", "state_reason": "no reply"},
+    {"gate": "G1", "files": GONE, "sessions": GONE, "channels": GONE, "use_class": GONE},
+    {"licence.text_sha256": GONE, "licence.owner_confirmation": dict(date="2026-12-25", sha256=A)},
+    {"channels": [dict(name="u", type="speed", rate_hz=12.5)]},
+    {"files": SOURCE["files"] + [dict(sha256=D, bytes=1, form="raw", places=["pc"])],
+     "sessions": SOURCE["sessions"] + [{**SOURCE["sessions"][0], "session_id": "s2", "raw_sha256": D, "role": "sealed", "uses": []}]},
+    {"gate": "G7", "sessions.0.role": "sealed", "sessions.0.uses": []},                  # still sealed
+    {"sessions.0.role": "sealed", "sessions.0.uses": ["score"], "use_history.0.use": "score"},
     {"rights_status": "REFUSED", "state": "WITHDRAWN", "state_reason": "asked", "internal_testing.permitted": False},
 ])
 def test_states_the_plan_allows(tmp_path, changes):
     assert problems(tmp_path, VEHICLE, edited(SOURCE, changes)) == []
 
 
+@pytest.mark.parametrize("when", ["2024-02-29", "2026-10-01T10:30", "2026-10-01T10:30:59.123456789Z", "2026-10-01T23:59:59-03:30"])
+def test_real_dates_and_times_are_accepted(tmp_path, when):
+    assert problems(tmp_path, VEHICLE, edited(SOURCE, {"sessions.0.start_time": when})) == []
+
+
+@pytest.mark.parametrize("changes, problem", [
+    ({"source_ids": ["lake_rov"] * 2}, "source_ids: lake_rov is listed twice"),
+    ({"configurations": VEHICLE["configurations"] * 2}, "configurations: plain is listed twice"),
+    ({"possible_same_as": ["rov_two"] * 2}, "possible_same_as: rov_two is listed twice"),
+])
+def test_a_vehicle_lists_a_thing_once(tmp_path, changes, problem):
+    two = edited(VEHICLE, {"vehicle_id": "rov_two"})
+    found = problems(tmp_path, edited(SOURCE, {"vehicle_ids": ["rov_one", "rov_two"]}), two, edited(VEHICLE, changes))
+    assert found == ["vehicles/rov_one.yaml: " + problem]
+
+
+def test_today_is_the_last_day_a_date_may_name(tmp_path):
+    write(tmp_path, VEHICLE, edited(SOURCE, {"licence.read_on": "2026-12-26"}))
+    assert rc.check(tmp_path, today=datetime.date(2026, 12, 26))[1] == []
+    assert rc.check(tmp_path, today=datetime.date(2026, 12, 25))[1] == ["sources/lake_rov.yaml: licence.read_on: '2026-12-26' is in the future"]
+
+
+def test_the_default_today_is_the_date_furthest_ahead(tmp_path, monkeypatch):
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 25, 10, 0, tzinfo=tz)                  # 26 December in UTC+14 only
+    monkeypatch.setattr(rc.datetime, "datetime", Clock)
+    write(tmp_path, VEHICLE, edited(SOURCE, {"licence.read_on": "2026-12-26"}))
+    assert rc.check(tmp_path)[1] == []
+    write(tmp_path, edited(SOURCE, {"licence.read_on": "2026-12-27"}))
+    assert len(rc.check(tmp_path)[1]) == 1
+
+
+# --- partners and rights ---
+@pytest.mark.parametrize("scope", ["explicit_data", "declared_on_dataset"])
+@pytest.mark.parametrize("copies", ["allowed", "not_allowed", "unknown"])
+def test_a_partner_cant_be_cleared_without_evidence(tmp_path, scope, copies):
+    found = problems(tmp_path, edited(PARTNER, {"rights_status": "CLEARED", "licence_scope": scope, "archive_copies": copies}))
+    assert len(found) == 1 and found[0].startswith("sources/partner_x_pool.yaml: rights_status: a partner can't be CLEARED")
+
+
+def test_a_private_record_isnt_a_data_file(tmp_path):
+    found = problems(tmp_path, SOURCE, VEHICLE, edited(PARTNER, {"private_record_sha256": B}))
+    assert found == ["sources/partner_x_pool.yaml: private_record_sha256: this is the hash of a data file in sources/lake_rov.yaml"]
+
+
+# --- vehicles kept out of V (A-080) ---
+FRESH = edited(VEHICLE, {"used_in_development": False})
+
+
+@pytest.mark.parametrize("changes, why", [
+    ({}, "session s1 (development) was used for fit"),
+    ({"sessions": GONE}, "its history has fit, which no session explains"),
+    ({"sessions.0.uses": []}, "its history has fit, which no session explains"),
+    ({"sessions.0.role": "proper_training", "use_history_complete": False}, "its use history may be incomplete"),
+    ({"sessions.0.role": "unassigned"}, "session s1 (unassigned) was used for fit"),
+    ({"sessions.0.role": "conformal_calibration"}, "session s1 (conformal_calibration) was used for fit"),
+    ({"sessions.0.role": "proper_training", "sessions.0.uses": ["threshold_choice"], "use_history.0.use": "threshold_choice"},
+     "session s1 (proper_training) was used for threshold_choice"),
+])
+def test_a_development_vehicle_cant_be_called_fresh(tmp_path, changes, why):
+    assert problems(tmp_path, FRESH, edited(SOURCE, changes)) == [
+        f"vehicles/rov_one.yaml: used_in_development: can't be false, because of lake_rov: {why}"]
+
+
+@pytest.mark.parametrize("changes", [
+    {"use_history": [], "sessions.0.uses": []},                                          # never used
+    {"sessions.0.role": "proper_training"},                                              # calibrated with the frozen procedure
+    {"sessions.0.role": "sealed", "sessions.0.uses": ["ingestion", "score"],
+     "use_history": [dict(date="2026-10-01", use="ingestion"), dict(date="2026-10-01", use="score")]},
+])
+def test_a_fresh_vehicle_may_be_tested_with_the_frozen_procedure(tmp_path, changes):
+    assert problems(tmp_path, FRESH, edited(SOURCE, changes)) == []
+
+
+def test_another_vehicles_development_session_doesnt_count(tmp_path):
+    two = {**SOURCE["sessions"][0], "session_id": "s2", "vehicle_id": "rov_two"}
+    both = edited(SOURCE, {"vehicle_ids": ["rov_one", "rov_two"], "sessions": [{**SOURCE["sessions"][0], "uses": []}, two]})
+    assert problems(tmp_path, FRESH, both, edited(VEHICLE, {"vehicle_id": "rov_two"})) == []
+
+
+def test_a_vehicle_of_a_used_partner_source_cant_be_called_fresh(tmp_path):
+    found = problems(tmp_path, PARTNER, edited(FRESH, {"source_ids": ["partner_x_pool"]}))
+    assert [x.split("partner_x_pool: ")[1] for x in found] == ["its use history may be incomplete", "its history has score, which no session explains"]
+
+
+def test_partner_dates_are_checked_too(tmp_path):
+    found = problems(tmp_path, edited(PARTNER, {"use_history.0.date": "2026-00-01"}))
+    assert found == ["sources/partner_x_pool.yaml: use_history[0].date: '2026-00-01' isn't a real date or time"]
+
+
 # --- partner records hold no details ---
 @pytest.mark.parametrize("field", ["title", "owner", "sessions", "files", "vehicle_ids", "size_bytes", "note"])
 def test_partner_record_has_no_place_for_details(tmp_path, field):
-    assert problems(tmp_path, edited(PARTNER, {field: "x"})) == [f"records/partner_x_pool.yaml: {field}: not a field of this record"]
+    assert problems(tmp_path, edited(PARTNER, {field: "x"})) == [f"sources/partner_x_pool.yaml: {field}: not a field of this record"]
     found = problems(tmp_path, edited(PARTNER, {"use_history": [dict(date="unknown", use="fit", note="x")]}))
-    assert found == ["records/partner_x_pool.yaml: use_history[0].note: not a field of this record"]
+    assert found == ["sources/partner_x_pool.yaml: use_history[0].note: not a field of this record"]
 
 
 def test_a_partner_id_needs_the_partner_schema(tmp_path):
@@ -147,22 +308,63 @@ def test_a_partner_id_needs_the_partner_schema(tmp_path):
 def test_links_between_records(tmp_path):
     second = edited(SOURCE, {"source_id": "sea_rov", "sessions": GONE})
     found = problems(tmp_path, SOURCE, VEHICLE, second)
-    assert found == [f"records/sea_rov.yaml: files: raw file {B[:12]}... already belongs to records/lake_rov.yaml",
-                     "records/sea_rov.yaml: vehicle_ids: vehicle rov_one doesn't list source sea_rov"]
+    assert found == [f"sources/sea_rov.yaml: files: raw file {B[:12]}... already belongs to sources/lake_rov.yaml",
+                     "sources/sea_rov.yaml: vehicle_ids: vehicle rov_one doesn't list source sea_rov"]
 
 
 def test_missing_vehicle_and_source(tmp_path):
-    assert problems(tmp_path, SOURCE) == ["records/lake_rov.yaml: vehicle_ids: no record for rov_one"]
+    assert problems(tmp_path, SOURCE) == ["sources/lake_rov.yaml: vehicle_ids: no record for rov_one"]
     found = problems(tmp_path, SOURCE, edited(VEHICLE, {"source_ids": ["lake_rov", "nowhere"], "possible_same_as": ["rov_one"]}))
-    assert found == ["records/rov_one.yaml: source_ids: no record for nowhere", "records/rov_one.yaml: possible_same_as: no other vehicle rov_one"]
+    assert found == ["vehicles/rov_one.yaml: source_ids: no record for nowhere", "vehicles/rov_one.yaml: possible_same_as: no other vehicle rov_one"]
+
+
+def test_links_hold_both_ways(tmp_path):
+    two = edited(VEHICLE, {"vehicle_id": "rov_two", "possible_same_as": ["rov_nine"]})
+    assert problems(tmp_path, SOURCE, VEHICLE, two) == ["vehicles/rov_two.yaml: source_ids: lake_rov doesn't list vehicle rov_two",
+                                                        "vehicles/rov_two.yaml: possible_same_as: no other vehicle rov_nine"]
+
+
+def test_a_missing_source_is_reported_for_a_fresh_vehicle(tmp_path):
+    assert problems(tmp_path, edited(FRESH, {"source_ids": ["nowhere"]})) == ["vehicles/rov_one.yaml: source_ids: no record for nowhere"]
+
+
+def test_a_source_may_repeat_another(tmp_path):
+    again = edited(SOURCE, {"source_id": "sea_rov", "repeat_of": "lake_rov", "gate": "G2", "files": GONE, "sessions": GONE})
+    assert problems(tmp_path, SOURCE, again, edited(VEHICLE, {"source_ids": ["lake_rov", "sea_rov"]})) == []
 
 
 def test_an_id_is_used_once_and_names_the_file(tmp_path):
     write(tmp_path, SOURCE, VEHICLE)
-    (tmp_path / "copy.yaml").write_text((tmp_path / "records" / "rov_one.yaml").read_text())
+    (tmp_path / "copy.yaml").write_text((tmp_path / "vehicles" / "rov_one.yaml").read_text())
     found = rc.check(tmp_path)[1]
     assert "copy.yaml: the file must be named after the record's ID" in found
     assert any("vehicle_id: rov_one is already used by copy.yaml" in x for x in found)
+
+
+@pytest.mark.parametrize("record, right", [(SOURCE, "sources"), (PARTNER, "sources"), (VEHICLE, "vehicles")], ids=["source", "partner", "vehicle"])
+@pytest.mark.parametrize("wrong", ["", "records", "sources", "vehicles", "sources/deeper", "schema"])
+def test_a_record_belongs_in_its_folder(tmp_path, record, right, wrong):
+    write(tmp_path, *[r for r in (SOURCE, PARTNER, VEHICLE) if r is not record])
+    name = f"{record.get('source_id') or record['vehicle_id']}.yaml"
+    (tmp_path / wrong).mkdir(parents=True, exist_ok=True)
+    (tmp_path / wrong / name).write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
+    where = f"{wrong}/{name}" if wrong else name
+    expected = [] if wrong == right else [f"{where}: a {record['kind']} record belongs in {right}/"]
+    assert rc.check(tmp_path)[1] == expected
+
+
+@pytest.mark.parametrize("folder", ["listings", "deletions"])
+def test_listings_and_deletions_are_not_records(tmp_path, folder):
+    (tmp_path / folder).mkdir()
+    (tmp_path / folder / "x.yaml").write_text("a: 1\n")
+    assert rc.check(tmp_path) == (0, [])
+
+
+@pytest.mark.parametrize("name", ["sources/b.json", "sources/b.yaml.txt", "sources/b", "b.md", "vehicles/.yaml.swp", "sources/schema.json", "listings"])
+def test_an_unexpected_file_is_refused(tmp_path, name):
+    write(tmp_path, SOURCE, VEHICLE)
+    (tmp_path / name).write_text("x")
+    assert rc.check(tmp_path, today=TODAY) == (2, [f"{name}: unexpected file: a record is a .yaml file"])
 
 
 # --- files that aren't good YAML, and the command ---
@@ -179,7 +381,7 @@ def test_unusable_files_are_reported(tmp_path, text, problem):
 
 def test_unquoted_dates_are_accepted(tmp_path):
     write(tmp_path, SOURCE, VEHICLE)
-    path = tmp_path / "records" / "lake_rov.yaml"
+    path = tmp_path / "sources" / "lake_rov.yaml"
     path.write_text(path.read_text().replace("'2026-12-25'", "2026-12-25"))
     assert "read_on: 2026-12-25" in path.read_text() and rc.check(tmp_path)[1] == []
 
@@ -192,10 +394,24 @@ def test_command(tmp_path, capsys):
     assert rc.main(["", str(tmp_path / "missing")]) == 1
 
 
+@pytest.mark.parametrize("record, code, says", [(VEHICLE, 1, "no record for lake_rov"), (PARTNER, 0, "ok: 1 records")], ids=["bad", "good"])
+def test_the_script_itself(tmp_path, record, code, says):
+    write(tmp_path, record)
+    run = subprocess.run([sys.executable, rc.__file__, str(tmp_path)], capture_output=True, text=True)
+    assert run.returncode == code and says in run.stdout
+
+
 def test_schema_with_a_keyword_the_checker_ignores_is_refused(tmp_path):
-    (tmp_path / "x.schema.json").write_text('{"type": "string", "maxLength": 3}')
-    with pytest.raises(ValueError):
-        rc.load_schemas(tmp_path)
+    top = json.loads(rc.SCHEMA.read_text(encoding="utf-8"))
+    path = tmp_path / "schema.json"
+    path.write_text(json.dumps(top))
+    assert set(rc.load_schemas(path)) == {"source", "partner_source", "vehicle"}
+    for changes in ({"$defs.source.properties.title.maxLength": 3}, {"$defs.source.properties.files.items.maxLength": 3},
+                    {"oneOf": top["oneOf"][:2]},
+                    {"oneOf": top["oneOf"] + [{"$ref": "#/$defs/other"}], "$defs.other": top["$defs"]["vehicle"]}, {"$defs.vehicle": GONE}, {"anyOf": []}):
+        path.write_text(json.dumps(edited(top, changes)))
+        with pytest.raises(ValueError):
+            rc.load_schemas(path)
 
 
 def test_the_real_registry_is_valid():
