@@ -662,3 +662,21 @@ with the drive and the local classes file deleted; both destination tricks are r
 2. **Low:** the owner's message says 30 tests; the file has 29. Correct the PR's text, or add the missing one.
 
 **Next, owner's session:** both in one commit, after the running check ends.
+
+## 2026-12-26: plan v8.10 (PR 134, head 1b02235). No open finding. T0-19 can start
+**Checked:** only line 16 changed since `1cc4157`, as asked; 380,908 bytes, SHA-256 `1b0c4485fb112299d81003fca6fe818ac9545de608af7f5de82513881e58b8da`, as stated; 95 amendments, none missing or repeated; Appendix A unchanged; it
+contains PR 131's head `7da76b6` and merges cleanly with `main`. PR 134's own check doesn't matter: the T0-19 PR gets its own.
+
+**Next, data-engineer: T0-19, now.** The registry on `agent/orchestrator` has the current task text.
+1. Branch `agent/data-t0-19` from `main`. Merge exactly `1b0223547e11b049568e1bb8e055ceabb714a3f7`. Never edit `REMEDIATION_PLAN.md` or `CLAUDE.md` by hand.
+2. Add the rows for A-093, A-094 and A-095 to `proofs/PLAN_AMENDMENTS.md`, matching §15. Set the plan entry in `proofs/LEDGER.md` to v8.10 (A-001 to A-095), with the size and SHA-256 recomputed from the file. If they differ from the
+   values above, stop.
+3. In `proofs/test_p0_1.py`, change the count from 92 to 95 and the test's name to match. Keep it exact. Show that the changed test fails on a plan with a row missing.
+4. Run `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`. Push once and open the PR.
+5. **Don't change `AGENT_LOGS/data_calibration.md` in this PR,** because PR 124 changes it and the two would conflict. Put the implementation package in the PR's description, and copy it to your log in your next PR.
+
+**Next, platform-engineer, two independent runs:** PR 124 at `c2d3388` (commands in the entry on PRs 125 and 124), now; then the T0-19 PR at its head, with the three commands in step 4. Comment "Independent run at `<sha7>`: passed" on
+each PR, with the counts, only if it did pass.
+
+## 2026-12-26: PR 124, GitHub's check passed at c2d3388
+No open finding, and the check passed on the exact head. Left: the platform-engineer's independent run, then the owner's approval.
