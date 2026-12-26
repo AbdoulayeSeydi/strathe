@@ -13,6 +13,9 @@ compares the live settings with the config. Python 3.9+ and `gcloud` are enough;
 Compute region `us-central1`; archive region `us-east1`. `strathe-results` keeps objects for 90 days
 (not locked). The alert budgets only send email. The $250 kill switch is separate and unchanged.
 
+**The working buckets stay in the two compute projects (A-091).** The kill switch cuts off all three projects,
+`strathe-store` included, so a file that is only in a working bucket isn't a safe copy (§2d).
+
 ## Run it
 ```
 export STRATHE_BILLING_ACCOUNT=XXXXXX-XXXXXX-XXXXXX    # never commit it

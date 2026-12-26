@@ -228,3 +228,51 @@ renames one, this check has to follow.
 | budget IDs ignored | 15 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>3]` |
 | any live budget ID accepted | 3 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>3]` |
 | ID compared without the account | 2 | `test_check_catches[budget without a full name]` |
+
+## 2026-12-26 · T0-07 · Plan v8.8 merged into PR 125
+
+**Status:** `main` at 991057f (plan v8.8, A-091 and A-092) is merged, without conflicts. The plan in this branch has the SHA-256 the
+orchestrator recorded (`705f5e29…7d3b`).
+**Files changed:** `infra/projects/README.md` (cites A-091, and says a working bucket isn't a safe copy); this log. No script, config or
+test changed.
+
+**`config.json` and README read against §2c and §2d of v8.8. No difference found:**
+
+| Plan | Config |
+|---|---|
+| §2c, A-091: `strathe-data-open`, `strathe-results` in `strathe-ci` | the same |
+| §2c, A-091: `strathe-data-partner`, `strathe-results-restricted`, `strathe-sealed`, `strathe-checkpoints` in `strathe-studies` | the same |
+| §2c, A-091: no working bucket in `strathe-store` | `buckets` is empty; only the two archive buckets are named |
+| §2c: versioning on, except for checkpoints (A-068) and the three restricted buckets (A-072) | the same |
+| §2c, A-072: retention only on `strathe-results`, not locked | 90 days, not locked (the owner's choice) |
+| §2c, A-068: checkpoints deleted after 30 days, no soft delete | the same |
+| §2d: 30 days of soft delete for open archive data, none for restricted; another region than compute | the same; `us-east1` and `us-central1` |
+
+**PR 128 at 1235889,** read, not run by me: the setting names and limits are the ones this check uses. `HOST_PROJECT` is now required there
+too. The check still matters after each deployment, because the function can only log a wrong `HOST_PROJECT`.
+
+**Test results** (PC, offline fake cloud, the author's own run, on the merged tree): `244 passed`. The 78 broken copies: 77 caught by tests,
+and one refused when the config is loaded.
+
+**Rule 7, a gap closed.** Seven tests had not been shown to fail (the first review entry named six; the seventh is the default services
+test). Each now has been, in copies:
+
+| Broken | Fail | Test |
+|---|---|---|
+| account format not checked | 5 | `test_a_malformed_billing_account_is_refused`, all five values |
+| account checked by its start only | 2 | the same, `"…; rm"` and the trailing newline |
+| lifecycle file says 31 days | 1 | `test_lifecycle_file_matches_the_config` |
+| `compute` among the default services / one service dropped | 1 / 1 | `test_default_services_name_none_of_five_compute_services` |
+| retention on `strathe-sealed` / none on `strathe-results` | 1 / 1 | `test_config_keeps_the_plans_rules` |
+| a working bucket in `strathe-store` / alert budgets of $260 | 1 / 1 | the same test |
+
+**Full calibration suite** (PC, the author's run, in parallel by file, on 53571de; `calibration/` hasn't changed since): **it didn't pass.**
+1,797 passed, 7 failed, 49 skipped, of 1,853. All 7 failures are `WinError 1314`: this Windows account may not create symbolic links
+(6 in `test_stonefish_export.py`, 1 in `test_golden_stonefish.py`). `calibration/` is the same as on `main`, so this PR didn't cause them. 38 of the
+skips are for the BlueROV2 and DFKI datasets, which aren't in this checkout. So the PC can't yet stand in for GitHub's check.
+
+**Early runs of the data-engineer's PRs, not the independent runs:** PR 123 at a974db0, `pytest proofs`: 136 passed. PR 124 at c68582a,
+`pytest tests/registry`: 201 passed. Both have changed since. The full suite wasn't run on either.
+
+**Still waiting:** the kill switch project's roles (the owner), the independent run with the 23 default services (data-engineer), PR 128
+merged and deployed. Nothing here has run against Google Cloud.
