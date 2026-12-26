@@ -215,7 +215,7 @@ tasks:
     depends_on: [T0-22]
     files: [infra/projects/]
     done_when: apply.py and check.py know sa-build in strathe-ci with exactly the plan's roles (section 2c), the storage role only under results/ci/; any other role, member or condition fails; tested with fakes
-    status: ready
+    status: review
   - id: T0-26
     title: Plan amendment A-097 - strathe-t1 is built only on the owner's session's /gcbrun comment, its cost is tracked against $15, and each build has its own report folder (owner inbox #7)
     owner: platform

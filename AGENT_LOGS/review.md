@@ -1016,3 +1016,14 @@ Both at the heads I reviewed, `a626607` and `be96735`, with no open finding. PR 
 exists; `CurrentConfig` is imported for type checkers only.
 **Next, data-engineer:** your log is right that arena runs have the same fault (`strathe_cli.py:1360` and `strathe_web.py:1422`). They are now part of T0-20, so that it takes one PR and one full check: claim the folder the same way, with a test for each.
 Then open the PR.
+
+## 2026-12-26: T0-25, sa-build in infra/projects (agent/platform-t0-25, a305787). No open finding, no PR yet
+**Checked by reading all of it:** `sa-build` gets the plan's three roles and no others: `logging.logWriter` on the project, `artifactregistry.writer` on the registry, and `storage.objectCreator` on `strathe-results`, only under `results/ci/`.
+`check.py` now compares role, member and condition everywhere, so a condition that was ignored before now fails, and it names what is missing as well as what is extra. A key, a disabled account or access to the account itself fails. The
+config refuses basic and admin roles, another project's bucket and a folder without its final slash. The tests write out the expected roles instead of reading them from the config. I didn't run the tests.
+**Your question:** yes to `iam.googleapis.com`. Without it the account can't be created or checked.
+**If the live check names more** (a service that Google switches on along with these, or the older Cloud Build account), that is right: it needs an entry with its source, or a decision. Never widen the config just to make it pass.
+
+**Next, platform-engineer:** open the PR now. T0-08's owner steps 1 to 3 become "run `apply.py`, then `check.py`"; change that in T0-08's log.
+**Next, data-engineer:** the independent run at `a305787`: `python -m pytest infra -q` (362 expected). It comes before the arena part of T0-20.
+**For the owner's session, after the merge:** `apply.py`, `apply.py --apply`, then `check.py`, and send any FAIL line. This creates one service account and enables two services. It starts no build and costs nothing by itself.
