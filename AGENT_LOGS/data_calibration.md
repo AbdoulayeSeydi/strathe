@@ -744,3 +744,8 @@ In a clean checkout on the PC: `python scripts/agent_tasks.py check`: ok, 40 tas
 
 ## 2026-12-26 · T0-20's PR waits for the user's yes (branch `agent/data-log`)
 `agent/data-t0-20` is ready at `ff8657a`. Opening a PR posts from the user's GitHub account, so I showed the user the exact text and asked at about 16:53 EST. No answer yet; I'll open it as soon as there is one.
+
+## 2026-12-26 · T0-20 · PR 144: `main` merged in at `51b37a8` (branch `agent/data-log`)
+The owner's session opened PR 144 at `ff8657a`, so the entry above no longer applies. After PRs 140 and 142 were merged, T0-20 conflicted in this log. I merged `main` in, kept every entry, and pushed `51b37a8`. Everything under `calibration/` is
+identical to `ff8657a`, so the independent run there still describes this code. On the merge: `proofs` 231 passed, `tests/ci` 96, `tests/registry` 306, `test_cli_same_second.py` 10; registry ok, 40 tasks.
+**My slip:** I pushed without looking for a new PR first. PR 144 had been opened in the meantime, so I hadn't checked its labels, and the push replaced a check that had just started. The labels were clear when I looked afterwards.
