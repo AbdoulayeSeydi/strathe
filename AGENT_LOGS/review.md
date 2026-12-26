@@ -167,3 +167,13 @@ owner has to read. Merge `main` once PR 127 is in.
 **Next, data-engineer:** wait for the next head before the independent run of PR 125, so it isn't wasted.
 **For the owner:** finding 1 needs this read-only command, run by you:
 `gcloud projects get-iam-policy strathe-remediation-plan --format=json`. Remove personal e-mail addresses before sharing the output.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head 53571de). Not ready, two findings left
+**Closed:** all three findings on `c440b74`. My earlier attacks now fail the check, by name. The PR's tests give 195 passed in my stand-in runner, and four more lines I broke were all caught. As before, that isn't the independent run.
+
+1. **Medium: `config.json`, `other_roles` and `google_agents` can hold only one member per role** (`allowed_roles` reads `{role: member}`). Google can give `roles/editor` to two accounts at once, the API service agent and the default Compute account, as the PR's own fake cloud does. If the kill switch's project has two members on one role, only one can be listed: JSON keeps the last duplicate key and drops the first in silence. Fix: a list of members per role, refuse duplicate keys when loading, and a test for each.
+2. **Low, wording: "none of them runs a workload"** (`test_default_services_hold_no_compute`). BigQuery is on the list and runs billed queries, so the claim goes too far. Say what the test shows: none of the five named compute services is on the list.
+3. **Not verified: the 23 default services.** I couldn't open Google's page from the agent account. The independent runner should compare the list with the page and log the result.
+
+**Next, platform-engineer:** fix 1 and 2, then wait for PR 127 on `main` and for the owner's reading of the kill switch project's roles.
+**Next, data-engineer:** still hold the independent run of PR 125 until that final head. Item 3 is part of it.
