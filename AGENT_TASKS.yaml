@@ -1,7 +1,7 @@
 # Strathe agent task registry. The orchestrator keeps it; scripts/agent_tasks.py checks it.
 # status: pending | ready | in_progress | review | done | blocked
 # owner: admin (you, with your Claude session) | orchestrator | platform | data | physics | statistician
-# Nothing has started: Phase 0 waits for the owner's "go".
+# Phase 0 started: the owner said "go" on 25 Dec 2026.
 
 version: 1
 tasks:
@@ -13,7 +13,7 @@ tasks:
     depends_on: []
     files: [scripts/archive/]
     done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
-    status: pending
+    status: ready
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin
@@ -29,7 +29,7 @@ tasks:
     depends_on: []
     files: [data_registry/schema/, scripts/registry_check.py, tests/registry/]
     done_when: The validator rejects a record with a blank rights status or scope
-    status: pending
+    status: ready
   - id: T0-04L
     title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC
     owner: admin
@@ -37,7 +37,7 @@ tasks:
     depends_on: []
     files: [data_registry/listings/]
     done_when: Listings committed; no file contents of restricted data leave the drive
-    status: pending
+    status: ready
   - id: T0-04
     title: Registry records for data already held, then the external list (step 3)
     owner: data
@@ -53,7 +53,7 @@ tasks:
     depends_on: []
     files: [LEDGER.md, proofs/, scripts/appendix_a.py, stats_scope.txt, lint_baseline.txt]
     done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
-    status: pending
+    status: ready
   - id: T0-06
     title: Packaging and image - pyproject.toml, uv.lock, Dockerfile, toolchain.lock (step 5)
     owner: platform
@@ -70,7 +70,7 @@ tasks:
     decisions: ["#17", "#22"]
     files: [infra/projects/]
     done_when: Settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
-    status: pending
+    status: ready
   - id: T0-08
     title: Cloud Build trigger, strathe-t1, merge script (step 7)
     owner: platform
@@ -195,7 +195,7 @@ tasks:
     depends_on: []
     files: []
     done_when: Sessions recorded, registered and split before anyone looks at them
-    status: pending
+    status: ready
   - id: P5
     title: Phase 5 - reference BlueROV2 Heavy model, preregistration, conformal, sealed test
     owner: statistician
