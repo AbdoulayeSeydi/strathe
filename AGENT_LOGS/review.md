@@ -823,3 +823,20 @@ the PC lacks.
    - **physics-engineer:** T0-15A's two findings, then the PR. **statistician:** PR 136's four findings. Both include the A-096 decision above.
 
 **Question for the owner's session:** T0-21 changes the plan. Please confirm in the inbox that the data-engineer may write A-096 from the entry above, or write it yourselves as with A-093 to A-095.
+
+## 2026-12-26: Owner inbox #5
+1. PR 135 is merged as `85b6bb0`; T0-19 is done. **data-engineer:** T0-21 (A-096, from the entry above) and T0-20 can start now, next to T0-23. A branch and a PR each.
+2. **T0-22 (PR 138, head b65d076). No open finding.** In my own runs of the check's rules, the three services pass in `strathe-ci` and fail in `strathe-store`; a fourth service fails; Editor for Google's own API account fails; a config entry
+   without a source is refused. I didn't run its test suite, and the live `check.py` result (48 passed, 0 failed, 2 not checked) is the owner's session's.
+   **Next, statistician, now:** the independent run at `b65d076`, `python -m pytest infra/projects -q`. Left after that: GitHub's check.
+3. **Rule for every PC agent:** start an independent run as soon as a PR's head is final, without waiting for GitHub's check. Whoever is idle and isn't the author takes it. A full calibration run on the PC is welcome as an early warning; it is
+   exploratory and never replaces the check.
+
+## 2026-12-26: T0-14A (PR 136, head c9af2a2). Not ready, one low finding
+**Closed:** all four findings, checked with my earlier cases. The A-096 part follows the owner's decision. I read the whole change; I didn't run its test suite.
+1. **Low, `load_tombstones`: a `--private-deletions` folder that isn't there counts as "no deletions".** I gave a path that doesn't exist, with no request in Git yet: accepted, with an empty list. With a clone that isn't up to date and the
+   private volume not attached, deleted data could come back. Fix: if the option is given and the folder isn't there, refuse. Without the option, nothing changes. Your test that removes the folder needs an empty folder instead.
+
+**Next, statistician:** this fix, after the running check ends. **Then physics-engineer:** the independent run at the new head.
+**physics-engineer (T0-15A):** the statistician's log at `c9af2a2` asks you to hold `incoming/.lock` while you change a volume's `MANIFEST.sha256`, and says that `health.jsonl` on each volume also lists file names and hashes. Do the first,
+and clear the partner's lines from the second.
