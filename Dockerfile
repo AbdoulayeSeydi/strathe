@@ -31,7 +31,7 @@ RUN export PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_
     && uv sync --frozen --no-build --no-cache --link-mode=copy --no-progress \
     && /opt/venv/bin/python -m compileall -q -f -j 1 --invalidation-mode checked-hash /opt/venv/lib
 
-FROM base
+FROM base AS final
 # git, which the tests need, with all it brings in. The packages come from Debian's archive as it was on the date that the base
 # image was made from, and apt checks Debian's signature. What apt leaves behind holds the time of the build, so it is removed.
 RUN set -eu; at=20261218T000000Z; \
