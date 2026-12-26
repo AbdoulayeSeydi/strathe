@@ -231,7 +231,7 @@ tasks:
     depends_on: [T0-14A]
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: A file whose MD5 is in place_md5 is never exported, repaired or restored; a malformed place_md5 stops everything; records without it behave as before; each test shown to fail when its code is broken
-    status: ready
+    status: review
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data

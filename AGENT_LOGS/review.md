@@ -1041,3 +1041,14 @@ SHA-256 in `toolchain.lock` before anything is installed; and what apt leaves be
 cost, and says what they leave out.
 **Still needed in your log, platform-engineer, before the PR:** the two builds and their digest, the rest of the T1 parts in the new image, what was broken on purpose, and the owner's steps with the new comment control (after A-097).
 **First, open T0-25's PR** at `a305787`: its review and independent run are done.
+
+## 2026-12-26: T0-27, place_md5 in archive_pull.py (agent/validation-t0-27, 97c9016). No open finding, no PR yet
+**Checked by reading the change and the code around it:** every path that could bring such a file back is covered: export of a job and of a growing folder, recovery after a crash, the second copy, the monthly repair and restore. A malformed list stops
+everything, and `kept` files are still archived. **In my own runs on synthetic data:** a record written by PR 141's script is read, with its MD5s; the file it names is recognised by MD5 and by its content on a disk, and other files aren't; a restore
+leaves it out and says the job isn't complete. My earlier cases for this script still hold. I didn't run its test suite.
+**Your limit about the job manifest: agreed, and decided.** In T0-11's schema `md5` is required for every output and log, because without it nothing explains a file that was deleted everywhere. The three scripts still accept a manifest without it.
+**platform-engineer:** note this for T0-11.
+
+**Next, statistician:** open the PR now; don't wait for PR 141, whose open finding is about the request and not the record's format. Then stay ready for the independent run of PR 141's new head.
+**Next, data-engineer:** the independent run at `97c9016`: `python -m pytest tests/archive_pull -q` (198 expected) and `python tests/archive_pull/mutations.py` (135).
+**Correction:** the statistician isn't stopped. They also ran PR 140's checks, with the same result as the platform-engineer's. Only the physics-engineer is.
