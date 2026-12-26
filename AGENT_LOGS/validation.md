@@ -143,3 +143,7 @@ In a clean checkout of `ff8657a` on the PC (Windows 10, Python 3.13.5 with MuJoC
 **First try, not counted:** with Python 3.14.6, which has no MuJoCo here, 8 tests of `test_strathe_cli.py` failed, and the same 8 fail on `main`.
 
 This log is on its own branch, `agent/validation-log`, because PR 143's check is running.
+
+## 2026-12-26: independent run of T0-15A (PR 141) at 08a658f: passed
+In a clean checkout of `08a658f` on the PC (Windows 10, Python 3.14.6): `python -m pytest tests/delete_partner -q`: 231 passed, 0 failed, 0 skipped. Nothing in the checkout changed. Synthetic partner and fakes only. Also posted on the PR, as the
+owner asked.
