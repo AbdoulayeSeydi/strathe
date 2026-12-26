@@ -338,6 +338,7 @@ def load_request(request_path, approval_path, today):
     other, prefixes = r.get("not_partner_data", []), r["manifest_prefixes"]
     _need(isinstance(other, list) and all(_is(SHA, h) or _is(MD5, h) for h in other),
           "not_partner_data must list SHA-256 values, or MD5 values for files that only a bucket holds")
+    _need(not {m for m in objects.values() if m} & set(other), "not_partner_data names by MD5 a file that objects lists")
     _need(not set(objects) & set(other), "a file of the partner is also listed as something else")
     _need(isinstance(prefixes, list) and prefixes and all(isinstance(x, str) and _plain(x.removesuffix("/")) for x in prefixes),
           "manifest_prefixes must list relative paths; a folder ends in /")
@@ -433,6 +434,8 @@ def _sort(request, manifests, jobs):
         if h in found.delete:
             found.delete[h][1] = found.delete[h][1] or md5
         elif h in request.not_partner_data:
+            if md5:                                 # so the file's copies that a bucket lists by MD5 alone aren't hunted either
+                found.not_theirs_md5.add(md5)
             continue
         elif cls != "C" or request.class_c == "delete":
             found.delete[h] = [cls, md5]
@@ -490,6 +493,7 @@ class Selection:
     shared: list = field(default_factory=list)          # the same bytes as a file known only by its place: whose is it?
     lines: int = 0                                      # the partner's lines in archive manifests
     not_theirs_md5: set = field(default_factory=set)    # MD5s of local_md5 that a file in not_partner_data has
+    clash: list = field(default_factory=list)           # named by SHA-256 as the partner's, while not_partner_data has its MD5
 
 
 def _in_job_folder(key, jobs, cloud):
@@ -507,7 +511,9 @@ def select(items, request, found, cloud):
         h = it.sha256 or by_md5.get(it.md5)
         if it.md5 and (it.sha256 in request.not_partner_data or it.md5 in request.not_partner_data):
             out.not_theirs_md5.add(it.md5)
-        if h in found.delete:
+        if h in found.delete and it.md5 in request.not_partner_data:
+            out.clash.append(it)                    # a folder can supply the MD5 of a file known only by SHA-256
+        elif h in found.delete:
             out.targets.append(it)
         elif it.owner == partner:
             maybe_kept = h in found.keep or (h is None and it.md5 and keep_blind)
@@ -747,6 +753,9 @@ def find(request, world):
         for t in tombstones.values():           # kept by an earlier request of the same partner, if there was one
             for o in t["kept"] if set(t["datasets"]) & request.source_ids else []:
                 found.keep.setdefault(o["sha256"], o.get("md5"))
+    clash = sorted({m for _, m in found.delete.values() if m} & request.not_partner_data)
+    _need(not clash, f"not_partner_data names by MD5 {len(clash)} files that the request or a job manifest names by SHA-256 as the "
+          "partner's. List their SHA-256 instead, after checking whose they are. Nothing was changed")
     found.local = {h: v for h, v in found.local.items() if h not in found.delete}
     found.local_md5 = {m: c for m, c in found.local_md5.items() if m not in known_md5s(found) and m not in request.not_partner_data}
     found.keep = {h: m for h, m in found.keep.items() if h not in found.delete and h not in request.not_partner_data}
@@ -779,7 +788,7 @@ def state_of(place, request, found):
         return "kept_class_c_inside"
     if place.has_key(request.partner):
         return "key_remains"
-    return ("remains" if s.targets else "shared" if s.shared else "unidentified" if s.unidentified else
+    return ("remains" if s.targets else "shared" if s.shared or s.clash else "unidentified" if s.unidentified else
             "manifest_lines" if s.lines else None)
 
 
@@ -789,7 +798,7 @@ def clear(place, request, found, record):
     s = look(place, request, found)
     if s.kept_inside:                           # destroying the volume would take these too: the owner has to move them first
         return "kept_class_c_inside"
-    if s.shared:                                # possible only if a place couldn't be read when the run started
+    if s.shared or s.clash:                     # possible only if a place couldn't be read when the run started
         return "shared"
     record()                                    # the record first, then the deletion
     if place.has_key(request.partner):
@@ -838,7 +847,11 @@ def execute(request, world, today):
         found, running = find(request, world)
         _need(not found.unexplained, f"{len(found.unexplained)} inputs of jobs that used the partner's records are neither in objects nor "
               "in not_partner_data")
-        n = sum(len(s.shared) for s in survey(request, world, found).values() if s)
+        surveyed = [s for s in survey(request, world, found).values() if s]
+        c = sum(len(s.clash) for s in surveyed)
+        _need(not c, f"not_partner_data names by MD5 {c} files that the request or a job manifest names by SHA-256 as the partner's. "
+              "List their SHA-256 instead, after checking whose they are. Nothing was changed")
+        n = sum(len(s.shared) for s in surveyed)
         _need(not n, f"{n} files elsewhere are the same as files in the partner's storage or job folders that nothing names. List each hash in "
               "objects if it is the partner's, or in not_partner_data; the dry run with --list shows them. Nothing was changed")
         ledger = Path(world.ledger).read_bytes().decode("utf-8")

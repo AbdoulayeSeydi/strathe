@@ -483,6 +483,60 @@ def test_a_file_only_buckets_hold_can_be_settled_by_its_md5(lab):
     assert md5("unlisted dive") not in lab.path.read_text()
 
 
+# Review of f736b94: an MD5 in not_partner_data must never let a file named by SHA-256 as the partner's be deleted, nor protect it by guess.
+def test_an_md5_of_a_listed_object_in_not_partner_data_is_refused(lab):
+    lab.request["not_partner_data"] = [md5(RAW)]
+    with pytest.raises(dp.Refused, match="names by MD5 a file that objects lists"):
+        lab.load()
+
+
+def _config_output(lab, with_md5):
+    out = {"path": "config.yaml", "sha256": sha("config"), "class": "B"} | ({"md5": md5("config")} if with_md5 else {})
+    lab.manifests[0]["outputs"].append(out)
+    lab.at["strathe-results-restricted"].put("results/job-fit-1/config.yaml", "config")
+    lab.request["not_partner_data"] = [md5("config")]
+
+
+def test_an_md5_in_not_partner_data_of_a_file_a_manifest_names_stops_everything(lab):
+    _config_output(lab, with_md5=True)
+    lab.at["strathe-data-open"].put("open/config.yaml", "config")
+    lab.initial = lab.everything()
+    with pytest.raises(dp.Refused, match="names by MD5 1 files"):
+        lab.run()
+    assert lab.unchanged()
+    lab.request["not_partner_data"] = [sha("config")]                           # by SHA-256 it is settled, as before
+    assert lab.run()["status"] == "CLOSED" and ("strathe-data-open", "open/config.yaml") in left(lab)
+
+
+def test_a_folder_that_supplies_the_md5_of_a_named_file_stops_everything(lab):
+    _config_output(lab, with_md5=False)                                         # the manifest has no MD5; the Mac's copy gives it
+    lab.at["mac"].put("strathe/config.yaml", "config")
+    lab.initial = lab.everything()
+    with pytest.raises(dp.Refused, match="names by MD5 1 files"):
+        lab.run()
+    assert lab.unchanged()
+
+
+def test_a_clash_that_turns_up_during_the_run_stops_at_that_place(lab):
+    """Only possible where every earlier place gives SHA-256: with a named file's MD5 unknown, a bucket's unnamed files block first.
+    No copy exists when the run starts, so the survey can't see the clash; the Mac's copy appears later."""
+    lab.manifests[0]["outputs"].append({"path": "config.yaml", "sha256": sha("config"), "class": "B"})
+    lab.request["not_partner_data"] = [md5("config")]
+    for p in lab.at.values():
+        if p.hashes == "md5":                                                   # the buckets and the open archive
+            p.hashes = "both"
+
+    def plant(place):
+        if ("destroy_key", "archive-drive", P) in lab.log and not planted:
+            planted.append(place.put("strathe/config.yaml", "config"))
+    planted = []
+    lab.at["mac"].on_scan = plant
+    t = lab.run()
+    assert planted and t["status"] == "DELETION_PENDING"
+    assert {x["place"]: x for x in t["locations"]}["mac"]["reason"] == "shared" and ("mac", "strathe/config.yaml") in left(lab)
+    assert not [x for x in lab.log if x[1] == "mac"]
+
+
 def test_an_empty_file_known_only_by_its_md5_is_nobodys(lab):
     lab.at["strathe-data-partner"].put("partner_x/empty", "", P)
     lab.at["mac"].put("strathe/empty", "")
