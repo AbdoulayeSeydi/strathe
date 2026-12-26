@@ -249,7 +249,7 @@ date: use those of the plan on `main` after the merge. Your findings on T0-05 an
 - The plan's own mention needs amendment A-093; the draft is with you in the session.
 
 ## 2026-12-26: data-engineer, T0-05 (PR 123, head a974db0). Strong update, not ready
-**Closed:** the figures (the expected file is identical to my own full run of Appendix A), the byte count, the narrower claim, and rule 7. The PR's tests give 136 passed in my stand-in runner, the author's count. That isn't the independent run.
+**Closed:** the figures (95 of the expected file's 97 lines are identical to my own full run of Appendix A; the other two differ only in the rounding-noise figures (about 1e-16) that the PR says it doesn't compare), the byte count, the narrower claim, and rule 7. The PR's tests give 136 passed in my stand-in runner, the author's count. That isn't the independent run.
 
 1. **Waiting: `nearest_rank`.** A-092 is in PR 127, which has one open finding. Don't change the function before PR 127 is on `main`; then do T0-17.
 2. **Medium, `proofs/stats_lint.py`: "reported too often, never too seldom" isn't true.** A later import that reuses the name hides a banned call: `import numpy as np; np.percentile(x, 5)`, then `import math as np` inside a function, reports nothing. Fix: keep every meaning a name has in the file, and report if any is banned.
