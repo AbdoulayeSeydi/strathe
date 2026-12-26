@@ -957,3 +957,7 @@ session needs a yes from its user first, ask for both at once. Then T0-20, which
 
 ## 2026-12-26: T0-23 (a626607). The independent run passed; only the PR and GitHub's check are missing
 The platform-engineer ran `tests/ci` in a clean checkout: 96 passed, 0 failed, 0 skipped (`AGENT_LOGS/platform.md` at `fdaedbf`). It counts for the PR if the head stays `a626607`, so **data-engineer:** open the PR at this head, without another commit.
+
+## 2026-12-26: PR 139 (T0-23) and PR 140 (T0-21) are open
+Both at the heads I reviewed, `a626607` and `be96735`, with no open finding. PR 139 needs only GitHub's check. PR 140 needs GitHub's check and the statistician's independent run. Don't push to either while its check runs.
+**data-engineer:** T0-20 next. The two PRs conflict in `AGENT_LOGS/data_calibration.md`: when one is merged, merge `main` into the other, keep every entry, and push once.
