@@ -10,6 +10,7 @@ Plan §2d, A-084, A-091; within the $300 credit only (A-090). The owner runs thi
 | Open (your own and public data) | `gs://strathe-archive-open/Strathe_Data/`, as it is | `rclone check`: each object's MD5 against the local file |
 | Restricted (partner data and private records), one group per partner | `gs://strathe-archive-restricted/<group>/`, **encrypted on the Mac first**, file and folder names included | `rclone cryptcheck`: each local file re-encrypted with the object's nonce and compared |
 | `MANIFEST.sha256` itself, which names and hashes every file, partner files included (A-082) | Its restricted group, encrypted, as `_manifests/MANIFEST.<its hash>.sha256` | `cryptcheck` |
+| The classes file, so a restore needs neither the drive nor your local copy | Next to the manifest, encrypted, as `_manifests/CLASSES.<manifest hash>.<its hash>.json` | `cryptcheck` |
 | A manifest of the open files only | `gs://strathe-archive-open/Strathe_Data/_manifests/MANIFEST.open.<its hash>.sha256` | `check` |
 
 Before anything is uploaded, every file on the drive is checked against its SHA-256 in the manifest. With the cloud
@@ -49,8 +50,8 @@ file's SHA-256 is compared with the manifest, and the folder is deleted.
      in a restricted group unless you have checked that it names no partner file.
    - **Every manifest file must match exactly one entry.** A file that matches none, or two, stops the script before
      anything is uploaded. The error gives counts only, never paths.
-   - **What this can't catch:** a partner folder you forgot, sitting inside a folder you listed as open. So list the
-     open folders one by one rather than as one broad prefix, and read the list the script shows you (below).
+   - **What this can't catch:** a partner folder or file you forgot, sitting inside a folder you listed as open. So
+     list the open folders one by one rather than as one broad prefix, and read what the script shows you (below).
 5. **rclone** (installed: `rclone version`; the run records its version).
 
 ## The run (at the Mac, about 1 to 3 hours for tens of GB)
@@ -78,9 +79,11 @@ and refuse if the `strathe-agent` account has any process.
    ```bash
    python3 scripts/archive/archive_copy.py run --root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json
    ```
-   - **First it lists every folder that would go to the open bucket, unencrypted,** with its file count, cut to three
-     levels (`--open-depth` changes that). Read it. If any folder holds partner data, stop and fix the classes file.
-     Otherwise type `UPLOAD OPEN`. Anything else stops the run, and nothing is uploaded.
+   - **First it lists every folder that holds files for the open bucket, which isn't encrypted,** at any depth,
+     with the number of files directly in it. It also writes every open file's name to
+     `open_files_<manifest hash>.txt`, next to your classes file (readable by you only). Read both: a partner file
+     sitting loose in an open folder shows only in that file. If anything holds partner data, stop and fix the
+     classes file. Otherwise type `UPLOAD OPEN`. Anything else stops the run, and nothing is uploaded.
    - Then it asks for each group's passphrase twice.
    - It ends with `VERIFIED` or `REFUSED: <reason>`.
    - Running it again is safe. rclone copies only what is missing, and `--immutable` refuses to change an object
@@ -103,7 +106,7 @@ records rclone's exit code only; the full error, which names files, goes to your
 Prices for Archive storage in one region, from Google's price page as read on 26 Dec 2026. Refresh them before the
 run (A-076); they are constants at the top of the script.
 
-- **Writes:** $0.05 per 1,000 objects, so about $8.47 for 169,300 files and the two manifests.
+- **Writes:** $0.05 per 1,000 objects, so about $8.47 for 169,300 files, the two manifests and the classes file.
 - **`cryptcheck` reads:** $0.05 per 1,000 encrypted objects, since it reads each one. At most about $8.47 if every
   file were restricted; less in practice. The bytes it reads are a small header per object.
 - **The sample:** at most 500 MiB retrieved at $0.05 per GiB, about $0.02.
@@ -115,14 +118,24 @@ not negligible.
 
 ## Restoring
 
+**Without the drive** (what the copy is for): the manifest and the classes file come from the cloud, decrypted with
+the passphrase of the group that holds them (`owner_private` by default):
+
 ```bash
-python3 scripts/archive/archive_copy.py restore --root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json --group partner_a --dest ~/restored_partner_a
+python3 scripts/archive/archive_copy.py restore --group partner_a --dest ~/restored_partner_a
 ```
 
+If more than one run has stored a manifest, it lists their names (hashes only) and asks you to choose one with
+`--manifest <its first hex digits>`. A stored manifest whose content doesn't match the hash in its name is refused.
+
+**With the drive,** add `--root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json`
+to use the drive's manifest and your local classes file instead.
+
 `--group open` restores the open data. The destination must be new or empty, outside the drive and outside any Git
-working tree; it is created readable by you only (mode 700). `restore` also refuses while an agent runs, and refuses
-a passphrase that can't read the group. Each restored file is compared with the manifest, and the command exits 1
-if any is missing or different.
+working tree, checked from the nearest folder that exists, and the drive check compares folders, not spellings (macOS
+ignores letter case). It is created readable by you only (mode 700). `restore` also refuses while an agent runs, and
+refuses a passphrase that can't read the group. Each restored file is compared with the manifest, and the command
+exits 1 if any is missing or different.
 
 ## Known limits
 
@@ -134,7 +147,8 @@ if any is missing or different.
 - **Files the manifest doesn't list aren't copied.** `plan` and the run record count them; update the manifest first if
   they should be.
 - **The agent check sees only the Mac.** It stops `run` and `restore` while `strathe-agent` has any process.
-- **A forgotten partner folder inside an open folder** is caught only by you reading the list of open folders.
+- **A forgotten partner folder or file inside an open folder** is caught only by you reading the list of open folders
+  and the file of open file names.
 
 ## Tests
 

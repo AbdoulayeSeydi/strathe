@@ -17,13 +17,16 @@ the open files only. Then it proves the copy, in three steps:
 Which file belongs to which group comes from a private classes file that never goes into Git (A-082):
 it may contain partner path names. Every manifest file must match exactly one entry, or nothing runs. That
 catches a partner folder listed twice, but not one that sits, unlisted, inside a folder listed as open. So
-before any passphrase is asked, `run` shows every folder that would go to the open bucket, with its file
-count, and uploads nothing until you type the confirmation.
+before any passphrase is asked, `run` shows every folder that holds open files, at any depth, with its file
+count, writes every open file's name to a private file next to the classes file, and uploads nothing until
+you type the confirmation. The classes file is stored encrypted next to the manifest, so a restore needs
+neither the drive nor a local classes file.
 
 Usage (the runbook is README.md, next to this file):
   python3 scripts/archive/archive_copy.py plan --root /Volumes/Expansion/Strathe_Data --classes PRIVATE.json
   python3 scripts/archive/archive_copy.py run  --root ... --classes ... [--sample 40]
-  python3 scripts/archive/archive_copy.py restore --root ... --classes ... --group <id|open> --dest DIR
+  python3 scripts/archive/archive_copy.py restore --group <id|open> --dest DIR --manifest-group owner_private
+      (from the cloud alone; add --root and --classes to use the drive's manifest instead)
 
 `plan` reads only file sizes and uploads nothing. `run` and `restore` ask for each needed passphrase twice;
 it is never printed, never passed on a command line and never written to disk. Each group needs its own
@@ -56,6 +59,7 @@ MIN_PASSPHRASE = 20
 SAMPLE_BYTES_CAP = 500 * 2**20         # the Mac has little free space: restored samples stay under 500 MiB
 MANIFESTS_DIR = "_manifests"           # where the hash-named manifests go, in each bucket or group
 CONFIRM_OPEN = "UPLOAD OPEN"           # typed by the owner after reading the list of open folders
+HASH16 = re.compile(r"^MANIFEST\.([0-9a-f]{16})\.sha256$")
 # Archive storage, one region, from Google's price page as read on 26 Dec 2026; refresh before a run (A-076).
 USD_PER_1000_CLASS_A = 0.05            # writes (insert) and listings
 USD_PER_1000_CLASS_B = 0.05            # reads (get), one per encrypted object in cryptcheck
@@ -133,8 +137,8 @@ def _matches(path: str, prefix: str) -> bool:
 
 
 def classify(paths, classes: Classes) -> dict[str, list[str]]:
-    """{'open': [...], group: [...]}. Fails closed: each path must match exactly one class (not two, not none),
-    so a missed partner folder can't fall into a broad open prefix."""
+    """{'open': [...], group: [...]}. Fails closed: each path must match exactly one class (not two, not none).
+    It can't see a partner folder that sits, unlisted, inside an open prefix: confirm_open is for that."""
     out: dict[str, list[str]] = {"open": [], **{g: [] for g in classes.groups()}}
     unmatched = overlapping = 0
     for path in sorted(paths):
@@ -152,12 +156,11 @@ def classify(paths, classes: Classes) -> dict[str, list[str]]:
     return out
 
 
-def open_folders(paths, depth: int) -> dict[str, int]:
-    """{folder, cut to `depth` levels: number of files} for the files that go to the open bucket."""
+def open_folders(paths) -> dict[str, int]:
+    """{every folder that directly holds open files, at any depth: number of files directly in it}."""
     out: dict[str, int] = {}
     for p in paths:
-        parts = p.split("/")[:-1][:depth]
-        key = "/".join(parts) + "/" if parts else "(top level)"
+        key = p.rsplit("/", 1)[0] + "/" if "/" in p else "(top level)"
         out[key] = out.get(key, 0) + 1
     return dict(sorted(out.items()))
 
@@ -290,6 +293,8 @@ class Context:
     manifest_sha256: str
     manifest_raw: bytes
     manifest_group: str                          # the restricted group that holds the full manifest
+    classes_raw: bytes                           # the classes file, stored encrypted next to the manifest
+    classes_path: str | None                     # where it was read from (None: restored from the cloud)
     classes: dict[str, list[str]]
     rclone: Rclone
     work: str                                    # private temporary folder (mode 700)
@@ -408,18 +413,23 @@ def sample_restore(ctx: Context, crypt_names: dict[str, str], per_group: int, se
 
 
 def upload_manifests(ctx: Context, crypt_names: dict[str, str], log=print) -> None:
-    """The full manifest, encrypted, in its restricted group; a manifest of the open files only in the open
-    bucket. Each is named with its own hash, so a later run with a newer manifest adds a file instead of
+    """The full manifest and the classes file, encrypted, in the manifest's restricted group; a manifest of the
+    open files only in the open bucket. Each is named with its own hash, so a later run with a newer manifest adds a file instead of
     colliding with the old one (rclone's --immutable)."""
     open_lines = "".join(f"{ctx.manifest[p]}  ./{p}\n" for p in sorted(ctx.classes["open"])).encode()
-    staged = {ctx.manifest_group: (f"MANIFEST.{ctx.manifest_sha256[:16]}.sha256", ctx.manifest_raw),
-              "open": (f"MANIFEST.open.{hashlib.sha256(open_lines).hexdigest()[:16]}.sha256", open_lines)}
+    m16 = ctx.manifest_sha256[:16]
+    staged = {ctx.manifest_group: [(f"MANIFEST.{m16}.sha256", ctx.manifest_raw),
+                                   (f"CLASSES.{m16}.{hashlib.sha256(ctx.classes_raw).hexdigest()[:16]}.json",
+                                    ctx.classes_raw)],
+              "open": [(f"MANIFEST.open.{hashlib.sha256(open_lines).hexdigest()[:16]}.sha256", open_lines)]}
     ctx.record["manifests"] = {}
-    for group, (name, data) in staged.items():
+    for group, files in staged.items():
         d = os.path.join(ctx.work, f"stage_{group}")
         os.makedirs(d, mode=0o700)
-        with open(os.path.join(d, name), "wb") as f:
-            f.write(data)
+        for name, data in files:
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+        name = files[0][0]
         dst = remote_for(group, crypt_names) + ("/" if group == "open" else "") + MANIFESTS_DIR
         # same name, same hash, same content: skip one already stored (a fresh encryption would differ, so
         # --immutable would refuse it); the check below proves the stored one matches
@@ -447,6 +457,24 @@ def unlisted_files(root: str, manifest: dict[str, str]) -> int:
 # ---------------------------------------------------------------- commands
 
 
+def _context(root, raw: bytes, classes_raw: bytes, classes_path, args, work=None) -> Context:
+    manifest = parse_manifest(raw.decode("utf-8"))
+    if MANIFEST_NAME in manifest or any(p.split("/")[0] == MANIFESTS_DIR for p in manifest):
+        raise Refused(f"the manifest lists {MANIFEST_NAME} or a {MANIFESTS_DIR}/ folder; both names are reserved")
+    classes = classify([*manifest, MANIFEST_NAME], load_classes(classes_raw.decode("utf-8")))
+    group = next(g for g, ps in classes.items() if MANIFEST_NAME in ps)
+    if group == "open":
+        raise Refused(f"{MANIFEST_NAME} is in the open group, but it names and hashes every partner file "
+                      "(A-082): put it in a restricted group, such as owner_private")
+    classes[group].remove(MANIFEST_NAME)
+    if work is None:
+        work = tempfile.mkdtemp(prefix="strathe_archive_")
+        os.chmod(work, 0o700)
+    return Context(root=root, manifest=manifest, manifest_sha256=hashlib.sha256(raw).hexdigest(),
+                   manifest_raw=raw, manifest_group=group, classes_raw=classes_raw, classes_path=classes_path,
+                   classes=classes, rclone=Rclone(args.rclone, getattr(args, "local_store", None)), work=work)
+
+
 def _prepare(args, log=print) -> Context:
     root = os.path.abspath(args.root)
     man_path = os.path.join(root, MANIFEST_NAME)
@@ -456,21 +484,55 @@ def _prepare(args, log=print) -> Context:
         raise Refused("the classes file is inside a Git working tree; keep it outside Git (A-082)")
     with open(man_path, "rb") as f:
         raw = f.read()
-    manifest = parse_manifest(raw.decode("utf-8"))
-    if MANIFEST_NAME in manifest or any(p.split("/")[0] == MANIFESTS_DIR for p in manifest):
-        raise Refused(f"the manifest lists {MANIFEST_NAME} or a {MANIFESTS_DIR}/ folder; both names are reserved")
-    with open(args.classes, encoding="utf-8") as f:
-        classes = classify([*manifest, MANIFEST_NAME], load_classes(f.read()))
-    group = next(g for g, ps in classes.items() if MANIFEST_NAME in ps)
-    if group == "open":
-        raise Refused(f"{MANIFEST_NAME} is in the open group, but it names and hashes every partner file "
-                      "(A-082): put it in a restricted group, such as owner_private")
-    classes[group].remove(MANIFEST_NAME)
+    with open(args.classes, "rb") as f:
+        classes_raw = f.read()
+    return _context(root, raw, classes_raw, os.path.abspath(args.classes), args)
+
+
+def _prepare_from_cloud(args, log=print, prompt=getpass.getpass) -> tuple[Context, dict[str, str]]:
+    """For a restore without the drive: the manifest and classes file come from the manifest group's encrypted
+    _manifests/ folder. The manifest's SHA-256 must start with the 16 hex digits in its name."""
+    group = args.manifest_group
+    if not GROUP_RE.match(group or ""):
+        raise Refused("--manifest-group must name the restricted group that holds the manifest, such as owner_private")
     work = tempfile.mkdtemp(prefix="strathe_archive_")
     os.chmod(work, 0o700)
-    return Context(root=root, manifest=manifest, manifest_sha256=hashlib.sha256(raw).hexdigest(),
-                   manifest_raw=raw, manifest_group=group, classes=classes,
-                   rclone=Rclone(args.rclone, getattr(args, "local_store", None)), work=work)
+    try:
+        rclone = Rclone(args.rclone, getattr(args, "local_store", None))
+        name = rclone.add_crypt(group, ask_passphrase(group, prompt))
+        check_key(rclone, group, name)
+        r = rclone.run(["lsf", "--files-only", f"{name}:{MANIFESTS_DIR}"])
+        stored = sorted(x for x in r.stdout.splitlines() if HASH16.match(x))
+        want = getattr(args, "manifest", None)
+        pick = [x for x in stored if want and HASH16.match(x).group(1).startswith(want)] if want else stored
+        if len(pick) != 1:
+            raise Refused(f"{len(pick)} manifests match; stored: {', '.join(stored) or 'none'}. "
+                          "Choose one with --manifest <its first hex digits>")
+        m16 = HASH16.match(pick[0]).group(1)
+        classes_names = sorted(x for x in rclone.run(["lsf", "--files-only", f"{name}:{MANIFESTS_DIR}"]).stdout.split()
+                               if x.startswith(f"CLASSES.{m16}."))
+        if len(classes_names) != 1:
+            raise Refused(f"{len(classes_names)} classes files are stored for manifest {m16}; expected exactly 1")
+        lst = os.path.join(work, "fetch.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            f.write(f"{pick[0]}\n{classes_names[0]}\n")
+        fetched = os.path.join(work, "fetched")
+        rclone.run(["copy", f"{name}:{MANIFESTS_DIR}", fetched, "--files-from-raw", lst])
+        with open(os.path.join(fetched, pick[0]), "rb") as f:
+            raw = f.read()
+        with open(os.path.join(fetched, classes_names[0]), "rb") as f:
+            classes_raw = f.read()
+        if not hashlib.sha256(raw).hexdigest().startswith(m16):
+            raise Refused(f"the stored manifest {pick[0]} doesn't match the hash in its name")
+        ctx = _context(None, raw, classes_raw, None, args, work=work)
+        ctx.rclone = rclone
+        if ctx.manifest_group != group:
+            raise Refused(f"the stored classes file puts the manifest in {ctx.manifest_group}, not {group}")
+        log(f"Manifest {m16} and its classes file restored from {group}")
+        return ctx, {group: name}
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
 
 
 def _guard_agents():
@@ -501,8 +563,8 @@ def cmd_plan(args, log=print) -> int:
 
 def cost_estimate(ctx: Context) -> dict:
     """What one run costs from the credit, in USD, at the prices above (A-076: refresh them before a run)."""
-    objects = sum(len(v) for v in ctx.classes.values()) + 2                 # + the two manifests
-    encrypted = sum(len(v) for g, v in ctx.classes.items() if g != "open") + 1
+    objects = sum(len(v) for v in ctx.classes.values()) + 3                 # + two manifests and the classes file
+    encrypted = sum(len(v) for g, v in ctx.classes.items() if g != "open") + 2
     est = {"objects": objects, "encrypted": encrypted,
            "writes": objects / 1000 * USD_PER_1000_CLASS_A,
            "reads": encrypted / 1000 * USD_PER_1000_CLASS_B,                  # cryptcheck reads each object
@@ -519,17 +581,33 @@ def cost_lines(ctx: Context) -> list[str]:
             "Prices as read on 26 Dec 2026"]
 
 
-def confirm_open(ctx: Context, depth: int, log=print, ask=input) -> None:
-    """Show every folder that would go to the open bucket, unencrypted, and require the typed confirmation."""
-    folders = open_folders(ctx.classes["open"], depth)
-    log(f"These folders (cut to {depth} levels) go to the OPEN bucket, NOT encrypted. Check that none holds "
-        "partner data:")
+def write_open_list(ctx: Context) -> str:
+    """Every open file's name, one per line, in a private file (mode 600) next to the classes file, which is
+    outside Git. The owner reads it before confirming: a loose partner file in an open folder shows only here."""
+    d = os.path.dirname(ctx.classes_path)
+    p = os.path.join(d, f"open_files_{ctx.manifest_sha256[:16]}.txt")
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("".join(x + "\n" for x in sorted(ctx.classes["open"])))
+    os.chmod(p, 0o600)
+    return p
+
+
+def confirm_open(ctx: Context, log=print, ask=input) -> None:
+    """Show every folder that holds open files, at any depth, write every open file's name to a private file,
+    and require the typed confirmation before anything is uploaded unencrypted."""
+    folders = open_folders(ctx.classes["open"])
+    listing = write_open_list(ctx)
+    log(f"These {len(folders):,} folders hold files for the OPEN bucket, which is NOT encrypted. Check that none "
+        "holds partner data (file counts are for files directly in each folder):")
     for folder, n in folders.items():
         log(f"  {n:>8,}  {folder}")
-    answer = ask(f'Type "{CONFIRM_OPEN}" if none of them holds partner data: ')
+    log(f"Every one of the {len(ctx.classes['open']):,} open files is named in {listing} (readable by you only). "
+        "Read it too: a partner file sitting loose in an open folder shows only there.")
+    answer = ask(f'Type "{CONFIRM_OPEN}" if none of these folders or files holds partner data: ')
     if answer.strip() != CONFIRM_OPEN:
         raise Refused("the open folders weren't confirmed; nothing was uploaded")
-    ctx.record["open_confirmed"] = {"folders_shown": len(folders), "depth": depth}
+    ctx.record["open_confirmed"] = {"folders_shown": len(folders), "files_listed": len(ctx.classes["open"])}
 
 
 def cmd_run(args, log=print, prompt=getpass.getpass, ask=input) -> int:
@@ -541,7 +619,7 @@ def cmd_run(args, log=print, prompt=getpass.getpass, ask=input) -> int:
                        "buckets": [OPEN_BUCKET, RESTRICTED_BUCKET], "result": "REFUSED"})
     try:
         ctx.record["rclone"] = ctx.rclone.version()
-        confirm_open(ctx, args.open_depth, log, ask)
+        confirm_open(ctx, log, ask)
         groups = [g for g in ctx.classes if g != "open" and (ctx.classes[g] or g == ctx.manifest_group)]
         crypt_names = {g: ctx.rclone.add_crypt(g, p) for g, p in ask_passphrases(groups, prompt).items()}
         ctx.record["already_stored"] = {g: check_key(ctx.rclone, g, n) > 0 for g, n in crypt_names.items()}
@@ -564,15 +642,29 @@ def cmd_run(args, log=print, prompt=getpass.getpass, ask=input) -> int:
         shutil.rmtree(ctx.work, ignore_errors=True)
 
 
-def _check_dest(dest: str, root: str) -> str:
-    """A restore goes only into a new or empty folder, outside the drive and outside Git, readable by you only."""
+def _nearest_existing(path: str) -> str:
+    while not os.path.exists(path):
+        path = os.path.dirname(path)
+    return path
+
+
+def _check_dest(dest: str, root: str | None) -> str:
+    """A restore goes only into a new or empty folder, outside the drive and outside Git, readable by you only.
+    Both tests start from the nearest folder that exists, and the drive test compares folders, not spellings
+    (macOS ignores letter case)."""
     dest = os.path.realpath(dest)
-    if os.path.commonpath([dest, os.path.realpath(root)]) == os.path.realpath(root):
-        raise Refused("the restore folder is inside the drive; choose a folder elsewhere")
+    near = _nearest_existing(dest)
+    if root and os.path.exists(root):
+        d = near
+        while True:
+            if os.path.samefile(d, root):
+                raise Refused("the restore folder is inside the drive; choose a folder elsewhere")
+            if os.path.dirname(d) == d:
+                break
+            d = os.path.dirname(d)
     if os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
         raise Refused("the restore folder isn't empty; choose a new or empty folder")
-    probe = dest if os.path.isdir(dest) else os.path.dirname(dest)
-    if inside_git(os.path.join(probe, "x")):
+    if inside_git(os.path.join(near, "x")):
         raise Refused("the restore folder is inside a Git working tree; choose a folder elsewhere")
     os.makedirs(dest, mode=0o700, exist_ok=True)
     os.chmod(dest, 0o700)
@@ -581,16 +673,22 @@ def _check_dest(dest: str, root: str) -> str:
 
 def cmd_restore(args, log=print, prompt=getpass.getpass) -> int:
     _guard_agents()
-    ctx = _prepare(args, log)
+    if getattr(args, "root", None):
+        if not getattr(args, "classes", None):
+            raise Refused("--root needs --classes; leave both out to restore from the cloud alone")
+        ctx, crypt_names = _prepare(args, log), {}
+    else:
+        ctx, crypt_names = _prepare_from_cloud(args, log, prompt)
     try:
         group = args.group
         if group not in ctx.classes:
             raise Refused(f"unknown group {group!r}; choose one of {sorted(ctx.classes)}")
-        crypt_names = {} if group == "open" else {group: ctx.rclone.add_crypt(group, ask_passphrase(group, prompt))}
-        if group != "open":
+        if group != "open" and group not in crypt_names:
+            crypt_names[group] = ctx.rclone.add_crypt(group, ask_passphrase(group, prompt))
             check_key(ctx.rclone, group, crypt_names[group])
         args.dest = _check_dest(args.dest, ctx.root)
-        ctx.rclone.run(["copy", remote_for(group, crypt_names), args.dest, *COPY_FLAGS[1:]])
+        ctx.rclone.run(["copy", remote_for(group, crypt_names), args.dest, *COPY_FLAGS[1:],
+                        *(["--exclude", f"/{MANIFESTS_DIR}/**"] if group == ctx.manifest_group else [])])
         wrong = sum(1 for p in ctx.classes[group] if not os.path.isfile(os.path.join(args.dest, p))
                     or sha256_file(os.path.join(args.dest, p)) != ctx.manifest[p])
         log(f"Restored {group}: {len(ctx.classes[group]) - wrong} of {len(ctx.classes[group])} files match")
@@ -615,17 +713,19 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("plan", "run", "restore"):
         s = sub.add_parser(name)
-        s.add_argument("--root", required=True, help="the drive's Strathe_Data folder")
-        s.add_argument("--classes", required=True, help="the private classes file, outside Git")
+        s.add_argument("--root", required=name != "restore", help="the drive's Strathe_Data folder")
+        s.add_argument("--classes", required=name != "restore", help="the private classes file, outside Git")
         s.add_argument("--rclone", default="rclone")
         if name == "run":
             s.add_argument("--sample", type=int, default=40, help="files restored per group, at least 1 (default 40)")
-            s.add_argument("--open-depth", type=int, default=3, help="folder levels shown for the open bucket (default 3)")
             s.add_argument("--seed", type=int, default=None, help="sample seed (default: from the clock, recorded)")
             s.add_argument("--record-dir", default=None, help="default: <root>/04_cloud/archive_runs")
         if name == "restore":
             s.add_argument("--group", required=True, help="'open' or a restricted group id")
             s.add_argument("--dest", required=True)
+            s.add_argument("--manifest-group", default="owner_private",
+                           help="without --root: the group whose _manifests/ holds the manifest (default owner_private)")
+            s.add_argument("--manifest", default=None, help="without --root: the first hex digits of the manifest to use")
     args = ap.parse_args(argv)
     if getattr(args, "seed", 0) is None:
         args.seed = int(dt.datetime.now(dt.timezone.utc).timestamp())
