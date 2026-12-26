@@ -198,3 +198,33 @@ access are checked.
 
 At first nothing failed when the "must be a list" condition was removed. The tests had a gap (an object in place of a list); the
 last two values of that test were added to close it.
+
+## 2026-12-26 · T0-07 · Fix for the fifth review of PR 125 (head 08d07a2)
+
+**Status:** the finding is fixed. **Domain:** the offline fake, as above, and PR 128's variable names at its head 45c4327. If PR 128
+renames one, this check has to follow.
+**Files changed:** `common.py`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+`kill_switch_problems` (used by both `check.py` and `apply.py`) now also requires:
+- `GROSS_BUDGET_ID` and `NET_BUDGET_ID` to be the IDs of the live budgets of those names, on this billing account. The ID is the end of
+  the budget's resource name (Budget API, `Budget.name`); swapped, wrong, empty and unset IDs fail;
+- `HOST_PROJECT` to be `strathe-remediation-plan`;
+- the trigger's `retryPolicy` to be `RETRY_POLICY_RETRY` (Cloud Functions v2 API, `EventTrigger`: unset means failures are ignored).
+
+**New order for the owner:** `apply.py` now refuses to start until PR 128 is deployed with these settings.
+
+**Still waiting:** PR 127 on `main` (A-091), and the owner's reading of the kill switch project's roles (third entry).
+
+**Test results** (PC, offline, the author's own run): `244 passed`. All 27 new tests failed before the fix.
+
+**Rule 7:** 78 broken copies, all caught. The new ones:
+
+| Broken | Fail | A test that fails |
+|---|---|---|
+| retry ignored | 6 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>6]` |
+| unset retry accepted | 2 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>6]` |
+| host variable ignored | 6 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>5]` |
+| unset host accepted | 1 | `test_check_catches[HOST_PROJECT unset]` |
+| budget IDs ignored | 15 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>3]` |
+| any live budget ID accepted | 3 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>3]` |
+| ID compared without the account | 2 | `test_check_catches[budget without a full name]` |

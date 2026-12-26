@@ -41,14 +41,16 @@ class FakeCloud:
         self.linked = {host}
         self.buckets, self.repos = {}, {}
         topic = f"projects/{host}/topics/{KILL['topic']}"
-        self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic}, "serviceConfig": {
+        self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic, "retryPolicy": "RETRY_POLICY_RETRY"},
+                         "serviceConfig": {
             "serviceAccountEmail": KILL["service_account"],
-            "environmentVariables": {"BILLING_ACCOUNT": f"billingAccounts/{ACCOUNT}"}}}
+            "environmentVariables": {"BILLING_ACCOUNT": f"billingAccounts/{ACCOUNT}", "GROSS_BUDGET_ID": "g-1",
+                                     "NET_BUDGET_ID": "n-1", "HOST_PROJECT": host}}}
         period = {"startDate": {"year": 2026, "month": 12, "day": 1}}
         self.budgets = [
-            {"displayName": KILL["gross_budget"], "amount": usd(300), "notificationsRule": {"pubsubTopic": topic},
+            {"name": f"billingAccounts/{ACCOUNT}/budgets/g-1", "displayName": KILL["gross_budget"], "amount": usd(300), "notificationsRule": {"pubsubTopic": topic},
              "budgetFilter": {"creditTypesTreatment": "EXCLUDE_ALL_CREDITS", "customPeriod": period}},
-            {"displayName": KILL["net_budget"], "amount": usd(1), "notificationsRule": {"pubsubTopic": topic},
+            {"name": f"billingAccounts/{ACCOUNT}/budgets/n-1", "displayName": KILL["net_budget"], "amount": usd(1), "notificationsRule": {"pubsubTopic": topic},
              "budgetFilter": {"creditTypesTreatment": "INCLUDE_ALL_CREDITS", "calendarPeriod": "MONTH"}}]
 
     @staticmethod
@@ -484,6 +486,18 @@ BREAKS = {
     **{f"{var} = {v!r}": (_env(**{var: v}), msg) for var, msg in
        (("GROSS_STOP_USD", "gross stop"), ("NET_STOP_USD", "net stop"))
        for v in ("nan", "-nan", "inf", "-inf", "0", "-1", "", "250 USD", "1e999")},
+    # Fifth review, 26 Dec 2026: the settings PR 128's function needs.
+    **{f"{var} = {v!r}": (_env(**{var: v}), f"{var} is {v!r}") for var, other in
+       (("GROSS_BUDGET_ID", "n-1"), ("NET_BUDGET_ID", "g-1"), ("HOST_PROJECT", "strathe-ci"))
+       for v in ("", "wrong", other, None)},
+    **{f"{var} unset": (lambda cl, var=var: cl.function["serviceConfig"]["environmentVariables"].pop(var), f"{var} is None")
+       for var in ("GROSS_BUDGET_ID", "NET_BUDGET_ID", "HOST_PROJECT")},
+    **{f"budget without a {what} name": (lambda cl, change=change: change(_budget(cl, KILL["gross_budget"])), "GROSS_BUDGET_ID is")
+       for what, change in (("resource", lambda b: b.pop("name")), ("full", lambda b: b.update(name="g-1")),
+                            ("matching", lambda b: b.update(name="billingAccounts/000000-000000-000000/budgets/g-1")))},
+    **{f"retry policy {v}": (lambda cl, v=v: cl.function["eventTrigger"].update(retryPolicy=v), "retry")
+       for v in ("RETRY_POLICY_DO_NOT_RETRY", "RETRY_POLICY_UNSPECIFIED", "", None)},
+    "retry policy unset": (lambda cl: cl.function["eventTrigger"].pop("retryPolicy"), "retry"),
     # Finding 3: a budget that starts counting after the trial did, or stops counting.
     "gross starts in 2027": (_starts(KILL["gross_budget"], 2027, 6, 1), "starts counting on 2027-06-01"),
     "gross starts a day late": (_starts(KILL["gross_budget"], 2026, 12, 26), "starts counting on 2026-12-26"),
@@ -637,7 +651,9 @@ def test_quotas_are_capped_before_anything_else_is_created():
 
 @pytest.mark.parametrize("change", [
     _env(GROSS_STOP_USD="nan"), _env(NET_STOP_USD="nan"), _env(GROSS_STOP_USD="x"),
-    _starts(KILL["gross_budget"], 2027, 6, 1), _starts(KILL["net_budget"], 2027, 6, 1)])
+    _starts(KILL["gross_budget"], 2027, 6, 1), _starts(KILL["net_budget"], 2027, 6, 1),
+    _env(GROSS_BUDGET_ID="n-1"), _env(NET_BUDGET_ID=""), _env(HOST_PROJECT="strathe-ci"),
+    lambda cl: cl.function["eventTrigger"].pop("retryPolicy")])
 def test_apply_refuses_a_kill_switch_that_would_not_stop(change):
     cloud = FakeCloud()
     change(cloud)

@@ -196,6 +196,15 @@ def kill_switch_problems(g, cfg, account, budgets):
         bad.append(f"it isn't triggered by topic {k['topic']}")
     if env.get("BILLING_ACCOUNT") != f"billingAccounts/{account}":
         bad.append("it watches a different billing account")
+    retry = fn.get("eventTrigger", {}).get("retryPolicy")
+    if retry != "RETRY_POLICY_RETRY":                      # unset means a failure is ignored
+        bad.append(f"its retry policy is {retry!r}, so after one failed unlink a project could keep spending")
+    if env.get("HOST_PROJECT") != k["project"]:
+        bad.append(f"HOST_PROJECT is {env.get('HOST_PROJECT')!r}, not {k['project']}, so it may cut itself off first")
+    for var, key in (("GROSS_BUDGET_ID", "gross_budget"), ("NET_BUDGET_ID", "net_budget")):
+        live = (only_budget(budgets, k[key]) or {}).get("name", "")            # billingAccounts/<id>/budgets/<id>
+        if not env.get(var) or live != f"billingAccounts/{account}/budgets/{env[var]}":
+            bad.append(f"{var} is {env.get(var)!r}, which isn't the ID of the budget '{k[key]}'")
     # Defaults are those of infra/billing_stop/main.py.
     for label, var, default in (("gross", "GROSS_STOP_USD", "250"), ("net", "NET_STOP_USD", "0.01")):
         top = k[f"{label}_stop_usd"]

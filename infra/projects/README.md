@@ -51,6 +51,9 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **The kill switch's stop amounts:** above $0, at most $250 before credits and $0.01 after them (A-090).
   Its budgets must be in US dollars and count from the trial's first day, 25 Dec 2026 (`trial_start_date`,
   given by the owner on 26 Dec 2026).
+- **The kill switch's settings (PR 128):** `GROSS_BUDGET_ID` and `NET_BUDGET_ID` are the live budgets' own IDs,
+  `HOST_PROJECT` is `strathe-remediation-plan`, and the trigger retries failed runs. **Deploy PR 128 with these
+  before `apply.py`:** without them `apply.py` refuses to start.
 - **Archive buckets (§2d):** `us-east1`, the ARCHIVE class, no lifecycle rule, never locked. Open: 30 days of
   soft delete. Restricted: no soft delete, versioning, retention or holds. §2d doesn't say whether the open one
   has versioning or an unlocked retention period, so the check doesn't look at either.
