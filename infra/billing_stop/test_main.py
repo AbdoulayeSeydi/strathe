@@ -1,15 +1,19 @@
-"""Tests for the kill switch's decisions. No Google Cloud: the two client libraries are stubbed.
+"""Tests for the kill switch. No Google Cloud: the two client libraries and the services are faked.
 
 Run from the repository root: python -m pytest infra/billing_stop -q  (or: python infra/billing_stop/test_main.py)
 """
+import base64
 import importlib
-import math
+import json
 import os
 import sys
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GROSS, NET = "strathe hard cap 300 USD", "strathe net charge stop"
+GID, NID = "gross-id", "net-id"
+BASE_ENV = {"BILLING_ACCOUNT": "billingAccounts/TEST", "GROSS_BUDGET_ID": GID, "NET_BUDGET_ID": NID,
+            "HOST_PROJECT": "host"}
 
 
 def _load(**env):
@@ -18,10 +22,11 @@ def _load(**env):
     gac = types.ModuleType("googleapiclient")
     gac.discovery = types.SimpleNamespace(build=None)
     sys.modules.update({"functions_framework": ff, "googleapiclient": gac})
-    for k in ("GROSS_STOP_USD", "NET_STOP_USD"):
+    for k in list(BASE_ENV) + ["GROSS_STOP_USD", "NET_STOP_USD"]:
         os.environ.pop(k, None)
-    os.environ["BILLING_ACCOUNT"] = "billingAccounts/TEST"
-    os.environ.update(env)
+    for k, v in {**BASE_ENV, **env}.items():
+        if v is not None:                                 # None: leave the variable unset
+            os.environ[k] = v
     sys.path.insert(0, HERE)
     try:
         sys.modules.pop("main", None)
@@ -30,16 +35,22 @@ def _load(**env):
         sys.path.remove(HERE)
 
 
+def _msg(name, cost, currency="USD"):
+    return {"budgetDisplayName": name, "costAmount": cost, "currencyCode": currency}
+
+
+# ---- start-up ----
 def test_defaults_are_the_plan_values():
     m = _load()
     assert (m.GROSS_STOP, m.NET_STOP) == (250.0, 0.01)
 
 
-def test_bad_stop_values_refuse_to_start():
+def test_bad_or_missing_settings_refuse_to_start():
     for env in ({"GROSS_STOP_USD": "nan"}, {"GROSS_STOP_USD": "inf"}, {"GROSS_STOP_USD": "-inf"},
-                {"GROSS_STOP_USD": "0"}, {"GROSS_STOP_USD": "-5"}, {"GROSS_STOP_USD": "300.01"},
-                {"GROSS_STOP_USD": "abc"}, {"GROSS_STOP_USD": ""}, {"NET_STOP_USD": "nan"},
-                {"NET_STOP_USD": "0"}, {"NET_STOP_USD": "1.5"}):
+                {"GROSS_STOP_USD": "0"}, {"GROSS_STOP_USD": "-5"}, {"GROSS_STOP_USD": "250.01"},
+                {"GROSS_STOP_USD": "300"}, {"GROSS_STOP_USD": "abc"}, {"GROSS_STOP_USD": ""},
+                {"NET_STOP_USD": "nan"}, {"NET_STOP_USD": "0"}, {"NET_STOP_USD": "0.02"}, {"NET_STOP_USD": "1"},
+                {"GROSS_BUDGET_ID": None}, {"NET_BUDGET_ID": ""}, {"BILLING_ACCOUNT": None}):
         try:
             _load(**env)
         except RuntimeError:
@@ -47,36 +58,149 @@ def test_bad_stop_values_refuse_to_start():
         raise AssertionError(f"{env} was accepted")
 
 
-def test_limits_inclusive_and_in_range():
-    m = _load(GROSS_STOP_USD="300", NET_STOP_USD="1")
-    assert (m.GROSS_STOP, m.NET_STOP) == (300.0, 1.0)
+def test_lower_stop_values_are_allowed():
+    m = _load(GROSS_STOP_USD="100", NET_STOP_USD="0.005")
+    assert (m.GROSS_STOP, m.NET_STOP) == (100.0, 0.005)
 
 
-def test_gross_and_net_thresholds():
+# ---- decisions ----
+def test_thresholds():
     m = _load()
-    stop = m._should_stop
-    assert not stop({"budgetDisplayName": GROSS, "costAmount": 249.99})
-    assert stop({"budgetDisplayName": GROSS, "costAmount": 250})
-    assert stop({"budgetDisplayName": GROSS, "costAmount": "251.5"})
-    assert not stop({"budgetDisplayName": NET, "costAmount": 0})
-    assert not stop({"budgetDisplayName": NET, "costAmount": 0.009})
-    assert stop({"budgetDisplayName": NET, "costAmount": 0.01})
+    s = m._should_stop
+    assert s(GID, _msg(GROSS, 249.99)) is False and s(GID, _msg(GROSS, 250)) is True
+    assert s(GID, _msg(GROSS, "251.5")) is True and s(GID, _msg(GROSS, 10**400)) is True
+    assert s(NID, _msg(NET, 0)) is False and s(NID, _msg(NET, 0.009)) is False
+    assert s(NID, _msg(NET, 0.01)) is True
+    assert s(NID, _msg(NET, -0.004)) is False             # provably below the limit
+
+
+def test_renamed_or_unnamed_budget_still_recognised_by_id():
+    m = _load()
+    assert m._should_stop(GID, _msg("renamed in the console", 9999)) is True
+    assert m._should_stop(NID, {"costAmount": 5, "currencyCode": "USD"}) is True
+
+
+def test_id_and_name_disagree_uses_the_lower_limit():
+    m = _load()
+    assert m._should_stop(GID, _msg(NET, 1.0)) is True      # 1.0 < 250 but >= 0.01
 
 
 def test_unreadable_cost_fails_closed():
     m = _load()
-    for name in (GROSS, NET):
-        for bad in (float("nan"), "nan", float("inf"), "-inf", -1, "", "1,234.50", None, True, [1], {}):
-            msg = {"budgetDisplayName": name, "costAmount": bad}
-            assert m._should_stop(msg), (name, bad)
-        assert m._should_stop({"budgetDisplayName": name}), (name, "missing")
+    for bid, name in ((GID, GROSS), (NID, NET)):
+        for bad in (float("nan"), "nan", float("inf"), "-inf", "1e400", "", "1,234.50", None, True, [1], {}):
+            assert m._should_stop(bid, _msg(name, bad)) is True, (name, bad)
+        assert m._should_stop(bid, {"budgetDisplayName": name, "currencyCode": "USD"}) is True
+
+
+def test_currency_other_than_usd_fails_closed():
+    m = _load()
+    for cur in ("GBP", "EUR", "usd", None):
+        assert m._should_stop(GID, _msg(GROSS, 1, cur)) is True, cur
+
+
+def test_unreadable_message_from_our_budget_fails_closed():
+    m = _load()
+    for msg in (None, [1, 2], "text", 7):
+        assert m._should_stop(GID, msg) is True, msg
 
 
 def test_unknown_budget_never_stops():
     m = _load()
     for cost in (10**6, float("nan"), None):
-        assert not m._should_stop({"budgetDisplayName": "strathe-ci alerts", "costAmount": cost})
-    assert not m._should_stop({"costAmount": 10**6})
+        assert m._should_stop("other-id", _msg("strathe-ci alerts", cost)) is None
+    assert m._should_stop(None, {"costAmount": 10**6}) is None
+    assert m._should_stop(None, None) is None
+
+
+# ---- the whole function, with fake services ----
+class _Req:
+    def __init__(self, fn):
+        self.fn = fn
+
+    def execute(self):
+        return self.fn()
+
+
+class _Billing:
+    def __init__(self, linked, fail=()):
+        self.linked, self.fail, self.unlinked = list(linked), set(fail), []
+
+    def billingAccounts(self):
+        outer = self
+
+        class _BA:
+            def projects(self):
+                class _P:
+                    def list(self, name):
+                        return _Req(lambda: {"projectBillingInfo": [{"projectId": p, "billingEnabled": True}
+                                                                    for p in outer.linked]})
+
+                    def list_next(self, req, resp):
+                        return None
+                return _P()
+        return _BA()
+
+    def projects(self):
+        outer = self
+
+        class _P:
+            def updateBillingInfo(self, name, body):
+                p = name.split("/")[1]
+
+                def run():
+                    if p in outer.fail:
+                        raise OSError("denied")
+                    outer.unlinked.append(p)
+                    return {}
+                return _Req(run)
+        return _P()
+
+
+def _event(budget_id, payload):
+    data = base64.b64encode(json.dumps(payload).encode()).decode()
+    return types.SimpleNamespace(data={"message": {"data": data, "attributes": {"budgetId": budget_id}}})
+
+
+def _run(m, event, billing):
+    m._svc = lambda name, version: billing if name == "cloudbilling" else None
+    return m.stop_billing(event)
+
+
+def test_over_limit_unlinks_every_project_host_last():
+    m = _load()
+    b = _Billing(["host", "strathe-ci", "strathe-studies", "strathe-store"])
+    _run(m, _event(GID, _msg(GROSS, 260)), b)
+    assert sorted(b.unlinked) == ["host", "strathe-ci", "strathe-store", "strathe-studies"]
+    assert b.unlinked[-1] == "host"
+
+
+def test_below_limit_unlinks_nothing():
+    m = _load()
+    b = _Billing(["host", "strathe-ci"])
+    _run(m, _event(GID, _msg(GROSS, 10)), b)
+    _run(m, _event("other-id", _msg("alerts", 10**6)), b)
+    assert b.unlinked == []
+
+
+def test_failed_unlink_tries_the_rest_then_raises():
+    m = _load()
+    b = _Billing(["host", "a", "b"], fail={"a"})
+    try:
+        _run(m, _event(NID, _msg(NET, 0.5)), b)
+    except RuntimeError as e:
+        assert "'a'" in str(e)
+    else:
+        raise AssertionError("a failed unlink must raise, so Pub/Sub retries")
+    assert b.unlinked == ["b", "host"]
+
+
+def test_garbled_message_from_our_budget_unlinks_everything():
+    m = _load()
+    b = _Billing(["host", "a"])
+    event = types.SimpleNamespace(data={"message": {"data": "%%not base64%%", "attributes": {"budgetId": NID}}})
+    _run(m, event, b)
+    assert b.unlinked == ["a", "host"]
 
 
 if __name__ == "__main__":

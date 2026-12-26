@@ -2,32 +2,35 @@
 
 Two budgets on the whole billing account publish to one Pub/Sub topic:
 - GROSS ("strathe hard cap 300 USD"): usage counted BEFORE credits. Stop at GROSS_STOP_USD
-  (250 by default), leaving headroom for Google's billing-data delay.
+  (250, the plan's value), leaving headroom for Google's billing-data delay.
 - NET ("strathe net charge stop"): usage AFTER credits, i.e. what would reach your card.
   Stop at NET_STOP_USD (0.01): this fires if the credit runs out or expires.
 
-Stopping = unlinking the billing account from EVERY project on it. That stops all paid
-services at once. A message with {"selfTest": true} changes nothing: it only reports which
-projects are linked and whether this function is allowed to unlink each one.
+Stopping = unlinking the billing account from EVERY project on it, this function's own project
+(HOST_PROJECT) last. That stops all paid services at once. A message with {"selfTest": true}
+changes nothing: it only reports which projects are linked and whether this function may unlink each.
 
-Fail closed (owner, 26 Dec 2026): a stop value that isn't a finite number in its range stops the
-function from starting, so a bad deploy is refused and the last good revision keeps serving. A
-message from one of the two budgets whose cost can't be read as a finite, non-negative number
-stops billing, because the cost can't be shown to be below the limit.
+Fail closed (owner, 26 Dec 2026):
+- A stop value that isn't a finite number in (0, plan value] stops the function from starting.
+- A message is one of our two budgets when its budgetId attribute matches GROSS_BUDGET_ID or
+  NET_BUDGET_ID, or its budgetDisplayName matches a name; a renamed budget is still recognised by
+  ID. If both match, the lower stop value applies.
+- For our budgets, billing stops when the cost can't be shown to be below the stop value: the
+  message can't be read, the cost isn't a finite number, or the currency isn't USD.
+- A message from any other budget never stops anything; it is logged as an error.
+- If any unlink fails, the function raises after trying every project, so Pub/Sub retries it.
 """
 import base64
 import json
 import math
+import numbers
 import os
 
 import functions_framework
 from googleapiclient import discovery
 
-ACCOUNT = os.environ["BILLING_ACCOUNT"]                 # billingAccounts/XXXXXX-XXXXXX-XXXXXX
-GROSS_NAME = os.environ.get("GROSS_BUDGET_NAME", "strathe hard cap 300 USD")
-NET_NAME = os.environ.get("NET_BUDGET_NAME", "strathe net charge stop")
-GROSS_MAX_USD = 300.0                                   # the Free Trial credit (A-090)
-NET_MAX_USD = 1.0                                       # the net budget's own amount
+GROSS_PLAN_USD = 250.0                                  # decision #22: the $50 below $300 is the margin
+NET_PLAN_USD = 0.01                                     # decision #22: any real charge
 
 
 def _stop_value(name, default, upper):
@@ -42,8 +45,21 @@ def _stop_value(name, default, upper):
     return value
 
 
-GROSS_STOP = _stop_value("GROSS_STOP_USD", "250", GROSS_MAX_USD)
-NET_STOP = _stop_value("NET_STOP_USD", "0.01", NET_MAX_USD)
+def _required(name):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} must be set")
+    return value
+
+
+ACCOUNT = _required("BILLING_ACCOUNT")                  # billingAccounts/XXXXXX-XXXXXX-XXXXXX
+GROSS_ID = _required("GROSS_BUDGET_ID")
+NET_ID = _required("NET_BUDGET_ID")
+GROSS_NAME = os.environ.get("GROSS_BUDGET_NAME", "strathe hard cap 300 USD")
+NET_NAME = os.environ.get("NET_BUDGET_NAME", "strathe net charge stop")
+GROSS_STOP = _stop_value("GROSS_STOP_USD", "250", GROSS_PLAN_USD)
+NET_STOP = _stop_value("NET_STOP_USD", "0.01", NET_PLAN_USD)
+HOST_PROJECT = os.environ.get("HOST_PROJECT", "")
 NEEDED = "resourcemanager.projects.deleteBillingAssignment"
 
 
@@ -65,47 +81,83 @@ def _can_unlink(crm, project):
     return NEEDED in got.get("permissions", [])
 
 
+def _limit(budget_id, msg):
+    """The stop value for one of our budgets (the lower one if ID and name disagree), or None."""
+    name = msg.get("budgetDisplayName") if isinstance(msg, dict) else None
+    limits = [stop for bid, nm, stop in ((GROSS_ID, GROSS_NAME, GROSS_STOP), (NET_ID, NET_NAME, NET_STOP))
+              if budget_id == bid or name == nm]
+    return min(limits) if limits else None
+
+
 def _cost(msg):
-    """costAmount as a finite, non-negative float, or None when it can't be read as one."""
+    """costAmount as an exact int or a finite float, or None when it can't be read as one."""
     raw = msg.get("costAmount")
-    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+    if isinstance(raw, bool):
         return None
-    try:
-        cost = float(raw)
-    except ValueError:
-        return None
-    return cost if math.isfinite(cost) and cost >= 0.0 else None
+    if isinstance(raw, numbers.Integral):
+        return int(raw)                                   # compared exactly, any size
+    if isinstance(raw, float):
+        return raw if math.isfinite(raw) else None
+    if isinstance(raw, str):
+        try:
+            value = float(raw)
+        except ValueError:
+            return None
+        return value if math.isfinite(value) else None
+    return None
 
 
-def _should_stop(msg):
-    name = msg.get("budgetDisplayName")
-    if name == GROSS_NAME:
-        limit = GROSS_STOP
-    elif name == NET_NAME:
-        limit = NET_STOP
-    else:
-        return False                                      # an unknown budget never stops anything
+def _should_stop(budget_id, msg):
+    """True: stop billing. False: below the limit. None: not one of our budgets."""
+    limit = _limit(budget_id, msg)
+    if limit is None:
+        return None
+    if not isinstance(msg, dict) or msg.get("currencyCode") != "USD":
+        return True                                       # can't be shown to be below a USD limit
     cost = _cost(msg)
-    return True if cost is None else cost >= limit         # unreadable cost: fail closed
+    return True if cost is None else cost >= limit
+
+
+def _decode(event):
+    """(budgetId attribute, decoded message or None when unreadable)."""
+    message = (event.data or {}).get("message", {}) if isinstance(event.data, dict) else {}
+    budget_id = (message.get("attributes") or {}).get("budgetId")
+    try:
+        msg = json.loads(base64.b64decode(message["data"]).decode())
+    except Exception:
+        msg = None
+    return budget_id, msg
 
 
 @functions_framework.cloud_event
 def stop_billing(event):
-    msg = json.loads(base64.b64decode(event.data["message"]["data"]).decode())
+    budget_id, msg = _decode(event)
     billing, crm = _svc("cloudbilling", "v1"), _svc("cloudresourcemanager", "v1")
-    projects = _linked_projects(billing)
-    if msg.get("selfTest"):
+    if isinstance(msg, dict) and msg.get("selfTest"):
+        projects = _linked_projects(billing)
         print(json.dumps({"selfTest": True, "gross_stop": GROSS_STOP, "net_stop": NET_STOP,
+                          "gross_id": GROSS_ID, "net_id": NET_ID, "host": HOST_PROJECT,
                           "linked": {p: _can_unlink(crm, p) for p in projects}}))
         return
-    stop = _should_stop(msg)
-    print(json.dumps({"budget": msg.get("budgetDisplayName"), "costAmount": msg.get("costAmount"),
-                      "budgetAmount": msg.get("budgetAmount"), "stop": stop}))
+    stop = _should_stop(budget_id, msg)
+    summary = {"budgetId": budget_id, "stop": stop}
+    if isinstance(msg, dict):
+        summary.update({k: msg.get(k) for k in ("budgetDisplayName", "costAmount", "budgetAmount", "currencyCode")})
+    if stop is None:
+        print(json.dumps({"severity": "ERROR", "message": "message from an unknown budget; nothing stopped", **summary}))
+        return
+    print(json.dumps(summary))
     if not stop:
         return
+    projects = _linked_projects(billing)
+    projects.sort(key=lambda p: p == HOST_PROJECT)        # this function's own project last
+    failed = []
     for p in projects:
         try:
             billing.projects().updateBillingInfo(name=f"projects/{p}", body={"billingAccountName": ""}).execute()
             print(json.dumps({"action": "BILLING_DISABLED", "project": p}))
         except Exception as e:                            # keep going: stop every project it can
-            print(json.dumps({"action": "FAILED", "project": p, "error": str(e)[:300]}))
+            failed.append(p)
+            print(json.dumps({"severity": "ERROR", "action": "FAILED", "project": p, "error": str(e)[:300]}))
+    if failed:
+        raise RuntimeError(f"could not unlink billing from {failed}; Pub/Sub retries this event")
