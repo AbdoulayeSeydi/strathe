@@ -71,9 +71,73 @@ def validate(cfg):
         for role in roles:
             if f"google_agents {service} {role}" not in cfg.get("sources", {}):
                 bad.append(f"google_agents {service} {role} has no entry in sources")
+    for name, spec in cfg["projects"].items():
+        for sa, access in spec.get("service_accounts", {}).items():
+            bad += [f"{name}: {sa} {p}" for p in account_problems(sa, access, spec)]
     if bad:
         raise SystemExit("config.json is refused:\n- " + "\n- ".join(bad))
     return cfg
+
+
+def account_problems(sa, access, spec):
+    """What is wrong with one of our own service accounts in config.json. It gets named roles, never a broad one,
+    and in a bucket only under one folder."""
+    if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", sa):       # Google's rule for the ID, 6 to 30 characters
+        return ["isn't a service account ID"]
+    if type(access) is not dict or set(access) != {"project_roles", "registry_roles", "bucket_roles"}:
+        return ["needs exactly project_roles, registry_roles and bucket_roles"]
+    if type(access["bucket_roles"]) is not dict or not all(
+            type(b) is dict and set(b) == {"role", "under"} for b in access["bucket_roles"].values()):
+        return ["bucket_roles needs a role and a folder (under) for each bucket"]
+    bad, listed = [], [access["project_roles"], access["registry_roles"]]
+    if not all(type(x) is list and len(set(map(str, x))) == len(x) for x in listed):
+        return ["needs lists of different roles"]
+    for role in [*listed[0], *listed[1], *[b["role"] for b in access["bucket_roles"].values()]]:
+        if type(role) is not str or not re.fullmatch(r"roles/[a-z]+\.[A-Za-z.]+", role) or "admin" in role.lower():
+            bad.append(f"may not have {role}")          # roles/owner, editor and viewer have no dot
+    for bucket, b in access["bucket_roles"].items():
+        if bucket not in spec["buckets"]:
+            bad.append(f"names {bucket}, which isn't a bucket of this project")
+        if type(b["under"]) is not str or not re.fullmatch(r"([a-z0-9][a-z0-9_-]*/)+", b["under"]):
+            bad.append(f"needs a folder that ends with / in {bucket}")
+    if access["registry_roles"] and not spec.get("registry"):
+        bad.append("has a registry role, but the project has no registry")
+    return bad
+
+
+def account_email(project, sa):
+    return f"{sa}@{project}.iam.gserviceaccount.com"
+
+
+def folder_condition(bucket, under):
+    return f'resource.name.startsWith("projects/_/buckets/{bucket}/objects/{under}")'
+
+
+def our_access(project, spec):
+    """What our own service accounts must have, exactly: {where: {(role, member, condition or None)}}, where
+    `where` is "project", "registry" or a bucket's name."""
+    want = {"project": set(), "registry": set(), **{b: set() for b in spec["buckets"]}}
+    for sa, access in spec.get("service_accounts", {}).items():
+        member = "serviceAccount:" + account_email(project, sa)
+        want["project"] |= {(role, member, None) for role in access["project_roles"]}
+        want["registry"] |= {(role, member, None) for role in access["registry_roles"]}
+        for bucket, b in access["bucket_roles"].items():
+            want[bucket].add((b["role"], member, folder_condition(bucket, b["under"])))
+    return want
+
+
+def bindings(policy):
+    """Every (role, member, condition or None) in a policy. A condition that can't be read is never None."""
+    return {(b["role"], m, b["condition"].get("expression", "unreadable") if b.get("condition") else None)
+            for b in policy.get("bindings", []) for m in b.get("members", [])}
+
+
+def differences(have, allowed, needed, extra="access granted to "):
+    """What is there and not allowed, then what is needed and not there."""
+    def show(x):
+        return f"{x[0]}: {x[1]}" + (f" if {x[2]}" if x[2] else "")
+    return [extra + "; ".join(map(show, sorted(have - allowed, key=str)))] * bool(have - allowed) + \
+           ["missing " + "; ".join(map(show, sorted(needed - have, key=str)))] * bool(needed - have)
 
 
 def billing_account(value):

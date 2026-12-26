@@ -46,6 +46,9 @@
     },
     "artifactregistry.googleapis.com": {
       "roles/artifactregistry.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]
+    },
+    "cloudbuild.googleapis.com": {
+      "roles/cloudbuild.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"]
     }
   },
   "services_enabled_with": {
@@ -55,18 +58,26 @@
     "google_agents compute.googleapis.com roles/compute.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Compute Engine Service Agent)",
     "google_agents compute.googleapis.com roles/compute.instanceGroupManagerServiceAgent": "https://cloud.google.com/compute/docs/access/iam (Google APIs Service Agent, {number}@cloudservices); seen on strathe-ci and strathe-studies, 26 Dec 2026",
     "google_agents artifactregistry.googleapis.com roles/artifactregistry.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Artifact Registry Service Agent)",
+    "google_agents cloudbuild.googleapis.com roles/cloudbuild.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Cloud Build Service Agent), read 26 Dec 2026",
     "services_enabled_with compute.googleapis.com": "No Google page found. The owner's observation on 26 Dec 2026: enabling compute.googleapis.com in strathe-ci and strathe-studies also enabled these three; strathe-store, without Compute Engine, has none of them"
   },
   "projects": {
     "strathe-ci": {
       "compute": true,
-      "services": ["artifactregistry.googleapis.com", "cloudquotas.googleapis.com", "compute.googleapis.com", "storage.googleapis.com"],
+      "services": ["artifactregistry.googleapis.com", "cloudbuild.googleapis.com", "cloudquotas.googleapis.com", "compute.googleapis.com", "iam.googleapis.com", "storage.googleapis.com"],
       "cpu_quota": 32,
       "alert_budget_usd": 40,
       "registry": "strathe",
       "buckets": {
         "strathe-data-open": {"versioning": true},
         "strathe-results": {"versioning": true, "retention_days": 90}
+      },
+      "service_accounts": {
+        "sa-build": {
+          "project_roles": ["roles/logging.logWriter"],
+          "registry_roles": ["roles/artifactregistry.writer"],
+          "bucket_roles": {"strathe-results": {"role": "roles/storage.objectCreator", "under": "results/ci/"}}
+        }
       }
     },
     "strathe-studies": {
