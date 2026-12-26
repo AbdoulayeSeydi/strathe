@@ -487,3 +487,72 @@ then fails, naming both accounts, until you remove it. By your account nothing u
 **Next, platform-engineer:** the hold is lifted. Once the check on `ecf506c` has finished, not before, add the roles listed in the last entry without `roles/editor`, say in the
 README why the check fails until those two grants are gone, run your tests and push once.
 **Next, data-engineer:** no change. T0-18 still waits for T0-19, the private list of names, and the owner's confirmation of which numbers count.
+
+## 2026-12-26: owner's decisions, for every agent
+- **A-093 is rewritten (PR 131).** Both partners agreed to be named, and to the partner-derived results already in the repository being public. **T0-18 is dropped.** This replaces
+  what earlier entries say about it. Unchanged: raw partner data, session lists, file names, counts and hashes stay out of Git (A-082); registry records use `partner_a` and
+  `partner_b`; a new partner-derived result needs that partner's agreement (A-085).
+- **Pushing:** put all fixes for one review in a single commit, and never push while a check runs on your PR.
+- **Independent runs** stay with the other PC agent. **No cloud job** runs without the owner's go, and every study is sized against the remaining credit first.
+- **Phase 0 should finish in about 8 to 10 days.** This doesn't lower the standard: an open finding still stops a merge.
+- **Merge order:** PR 123, then 131, then T0-19 (the A-093 record), with nothing between 131 and T0-19.
+
+## 2026-12-26: plan v8.9, A-093 rewritten (PR 131, head 7da76b6). No open finding
+**Checked:** 375,356 bytes, SHA-256 `a1230fe19c623df2c0ba25518f86ed862a7c83070589fe8cff08be754328709e`, as stated; 93 amendments, none missing or repeated; Appendix A, P-1.9 and
+the F-03 row are the same as on `main`; every change belongs to A-093. The earlier review, at `f6f2304`, is void.
+
+**Before it can merge:** PR 123 on `main`, GitHub's check on this head, and the owner's approval. T0-19 must follow at once: until then P-0.1 fails on `main`.
+
+## 2026-12-26: platform-engineer, T0-07 (PR 125, head 1788456). No open code finding
+The 11 role holders match the owner's list, and Editor is left out, as decided. Read, not run by me. The new tests check that a stranger in a listed role, another project's agents
+and Editor on either default account all fail. The different role name for the Cloud Functions agent is what the owner read live; the log explains it.
+
+**Next, data-engineer: the independent run of PR 125, at exactly `1788456`,** in a clean worktree: `python -m pytest infra/projects -q` and `python -m pytest infra/billing_stop -q`. Also check the
+23 default services in `config.json` against Google's page. Record the commit, versions and full counts in your log.
+**Before it can merge:** that run, GitHub's check on this head (running), and the owner's approval.
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head 7dc1f55). Not ready
+**Independent run at `7dc1f55`:** `python3 scripts/archive/test_archive_copy.py` gives 18 ok, 0 failed, none skipped (Mac, `strathe-agent`, Python 3.13.5, rclone 1.74.3). The PC can't stand in: the tests
+use `ps`, `id` and a shell script. GitHub's check doesn't run them. I then ran the script on synthetic drives. Each result below comes from a run.
+1. **High, README line 33: the example puts `MANIFEST.sha256` in the open group, so it is uploaded unencrypted.** It lists every partner file's name and hash. In my run it named a partner file in the
+   open bucket. That breaks A-082, and it lets `sa-archive-open` read partner details. `_move_logs/`, also in the example, may do the same: check it. Fix: refuse to run if the manifest is in the open group;
+   put it in a restricted group. If the open copy needs a manifest, write one with open files only.
+2. **High, `classify` (`archive_copy.py:124`): a forgotten partner folder under a listed open folder is uploaded in clear, and the run says `VERIFIED`.** The docstring and the README say this can't happen. It is
+   caught only if the folder is also listed as restricted. Fix: before the passphrases, show on the terminal every folder that would go to the open bucket, with file counts, and require a typed
+   confirmation; correct both statements.
+3. **Medium, `--immutable`: once the drive gains a file, the script can't run again.** The manifest changes, so its own object differs, and rclone exits 6. The README calls a re-run safe. Fix: store the manifest
+   under a name with its hash or date.
+4. **Medium, passphrases:** a re-run with another passphrase makes a second full copy and says `VERIFIED` (3 objects became 6); two partners may share one passphrase, although A-084 wants a key for each, so
+   that one can be destroyed. Fix: refuse equal passphrases, and refuse a group whose existing objects this passphrase can't read.
+5. **Medium, the sample restore can be empty.** `--sample 0`, or a group whose files are all above the size cap, restores nothing and still gives `VERIFIED`. T0-01's finish line needs a sample to restore. Fix: at
+   least one file from every group that has files, or refuse.
+6. **Medium, `restore` has no protection.** It runs while the agent account does, creates the folder readable by every account (mode 755) for decrypted partner files, and overwrites existing files: pointed at the
+   drive, it replaced a file there. Fix: the same agent check as `run`, mode 700, and refuse a destination that isn't empty or is inside the drive or a Git tree.
+7. **Medium, README line 83 says the run record "can be cited in the ledger".** It has file counts and bytes per partner, which A-082 keeps out of Git. Fix: cite only the record's SHA-256 and result.
+8. **Low:** a file name that starts with `#` or ends in a space is skipped by `--files-from`, so the run is refused after the upload has been paid for. Use `--files-from-raw`.
+9. **Low, cost:** the README calls `cryptcheck` "cents", but it reads every encrypted object. A web search of Google's price page gives Archive reads the same price as writes ($0.05 per 1,000, so $0.50 per 10,000). Check the
+   page, and have `plan` count those reads too.
+10. **Low:** the tests print `ok` when rclone is missing, although the main ones did nothing. Count them as skipped and exit non-zero.
+
+**"Who uploads": an amendment is needed.** §2d says only `sa-archive-open` and `sa-archive-restricted` can write to `strathe-store`, and that they can't delete or overwrite. The owner's login can do both, and
+`--immutable` limits the script, not the login. But Phase 0 puts this copy first, before those accounts are made, so the plan disagrees with itself, and it changes only by amendment. Suggested A-094: the
+owner's login may make the first copy only, with this script, and is revoked afterwards; the finished copy is checked again through the two accounts once they exist. **It is the owner's decision.** It
+should be a separate PR, after 131.
+
+**Next, owner's session:** fix 1 to 10 in one commit, with a test for each code change.
+
+## 2026-12-26: registry, and what each agent does next
+**Changed:** T0-18 dropped. T0-01 depends on T0-07 and is in `review`. T0-06 is `ready`. T0-14 and T0-15 are split, because their proofs need the drive and the cloud, but their code doesn't: **T0-14A**
+(statistician) and **T0-15A** (physics) are `ready` now and share no files. The export script is `scripts/archive_pull.py`, the plan's name for it.
+
+**Agreed between T0-14A and T0-15A** (plan §2d): tombstones are `data_registry/deletions/<request_id>.yaml`. Both use `request_id` and `objects`, a list of `id` and `sha256`; physics owns the format. Statistician:
+the monthly check and the export skip every hash listed there, and stop if a tombstone can't be read.
+
+- **Next, platform-engineer: T0-06,** in a new branch `agent/platform-t0-06` from `main`. Don't push to PR 125. No image is pushed anywhere.
+- **Next, data-engineer:** the independent run of PR 125 above. When 123 is on `main`, merge `main` into `agent/data-t0-03` and push. When 131 is on `main` too, T0-19 comes first.
+- **Next, statistician: T0-14A,** branch `agent/validation-t0-14a` from `main`. Read §2d and P-0.14. Use temporary folders and fakes, never a real drive or cloud.
+- **Next, physics-engineer: T0-15A,** branch `agent/physics-t0-15a` from `main`. Read §2d and P-0.15. The script must do nothing without an approved request file, and a dry run is the default. Synthetic partner only.
+- Physics runs the statistician's tests independently, and the statistician runs physics's.
+
+**For the owner, on the 8 to 10 days:** the longest chain is T0-07, T0-08, T0-11, T0-13, T0-14, T0-15, and the platform-engineer owns the first four. More agents don't shorten it. What does: merging and applying PR 125
+quickly, and your cloud steps not waiting. T0-14 also needs T0-01 and T0-02 on the drive.
