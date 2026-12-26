@@ -556,3 +556,517 @@ the monthly check and the export skip every hash listed there, and stop if a tom
 
 **For the owner, on the 8 to 10 days:** the longest chain is T0-07, T0-08, T0-11, T0-13, T0-14, T0-15, and the platform-engineer owns the first four. More agents don't shorten it. What does: merging and applying PR 125
 quickly, and your cloud steps not waiting. T0-14 also needs T0-01 and T0-02 on the drive.
+
+## 2026-12-26: PR 123, GitHub's check passed at 96256f9
+**Test gate: decided by GitHub's check** on the exact head: 1,832 passed, 0 failed, 21 skipped; fleet suite 143 passed. The skipped tests need tools or data that GitHub's machine doesn't have (Gazebo,
+Docker images, LCM, macOS, the SOLAQUA bags, converted DFKI files). PR 127's passing run has the same counts. Both pinned public datasets were there. With the independent run of `proofs` (231 passed) and
+no open finding, **PR 123 is ready for the owner to merge.**
+
+**Next, data-engineer, once 123 is on `main`:** merge `main` into `agent/data-t0-03` and push once. T0-19 comes first as soon as 131 is also on `main`.
+
+## 2026-12-26: PR 123 merged by the owner (538e610). T0-05 and T0-17 are done
+P-0.1 and P-0.2 passed in the independent run on the merged head. In the ledger they stay `PENDING` until `strathe-t1` exists.
+
+## 2026-12-26: plan v8.10, A-094 and A-095 (PR 134, head f50290d, on top of PR 131). Not ready
+**Checked:** 378,735 bytes, SHA-256 `56845a9fe31b52765c6f6d4bfe3d225b33bd2779d937db60304db1fe5e6ddc60`, as stated; 95 amendments, none missing or repeated; Appendix A unchanged; it contains PR 131's head.
+A-094 says what I suggested. The decisions are the owner's; these findings are about whether the text carries them out.
+1. **Medium: A-095 lifts one rule, but others still forbid the upload.** It makes an exception to "no record means no access" (§2d). It doesn't mention A-060 in §2c, "No partner upload before the access tests pass", or its
+   echoes: the upload rule above it, §11 (A-060, A-067, A-072: before any partner data are uploaded), the "in use after" table, and the note after the Phase 0 steps. P-0.12 needs T0-13, long after T0-01.
+   Fix: name these in A-095 and say why this copy is different: it is encrypted on the Mac, the keys never reach the cloud, and no agent or job has a role in `strathe-store`. The rules stay for every other upload.
+2. **Medium: A-095 decides in advance what the rights record will say.** "Each says `archive_copies: allowed`" is written before anyone records what the agreements say. The owner reports that they are in writing. Fix:
+   the record says `allowed` only if that partner's written agreement covers archive copies, and cites its date and SHA-256; if not, the refusal route in A-095 applies.
+3. **Low: A-094's second check needs two details.** `sa-archive-restricted` can't decrypt, so the comparison with the manifest has to happen on the Mac, with the owner's keys. Reading back every object also costs
+   credit: about as much as the uploads, plus retrieval and download per GB. Say both, and size it before it runs.
+4. **Low, PR description:** it still gives the size, hash and title of A-094 alone.
+
+**Merge order, a simpler way (the owner decides):** the data agent merges PR 134's final head into the T0-19 branch and records A-093, A-094 and A-095 there. That one PR then brings 131 and 134 with it, needs one check, and
+P-0.1 never fails on `main`. **Next, data-engineer:** don't start T0-19 until the owner has chosen.
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head 110d83c). Strong update, not ready
+**Independent run at `110d83c`:** 28 ok, 0 failed, 0 skipped (Mac, `strathe-agent`, rclone 1.74.3). All ten findings are answered in the code; I repeated my break of finding 1, and no partner path is in the open bucket any
+more. What is left, each from a run on a synthetic drive except number 5:
+1. **High, `open_folders`: the list hides a forgotten partner folder below the third level, and never names loose files.** With `01_raw_logs/public/2025/PARTNERX/dive.bin`, the owner is shown only `01_raw_logs/public/2025/`,
+   types the confirmation, and it is uploaded in clear. A loose `PARTNERY_dive.bin` in an open folder is only part of a count. Fix: show every folder that holds files, whatever its depth, or stop at any folder that has more below
+   the cut; write the full list of open files to a private file for the owner to read before confirming.
+2. **High, `restore` needs the drive. I missed this in my first review.** `_prepare` reads `MANIFEST.sha256` from the drive, so with the drive gone, which is what this copy is for, every restore is refused. Fix: restore the manifest from
+   the cloud first, then the group, with no drive attached, and test it with the drive folder deleted. The classes file is needed too: keep an encrypted copy with the manifest.
+3. **Medium, `_check_dest`: a restore can still land in a Git tree.** `repo/a` is refused, but `repo/a/b`, where `a` doesn't exist yet, is accepted, and partner files are written there. Fix: test the nearest folder that exists.
+4. **Low, same function: another letter case gets past the drive check.** `/…/STRATHE_DATA/out` wrote onto the drive, because macOS ignores case. Fix: compare with `os.path.samefile` up the parents.
+5. **Low, `classify`'s own docstring** still says a missed partner folder can't fall into an open prefix. The module docstring and the README are right.
+
+**Next, owner's session:** fix 1 to 5 in one commit, with a test for each code change, after the running check ends. T0-01 can't run before PRs 125 and 134 are merged.
+
+## 2026-12-26: owner's answers on the first archive copy and on T0-19
+1. **Partner data may be kept encrypted in the cloud.** The owner confirms it, answering whether both written agreements cover an encrypted copy in Google Cloud. I haven't seen the agreements. So both partners stay in the
+   first copy, and finding 2 on PR 134 needs only its wording: each record cites the agreement's date and SHA-256.
+2. **The data agent lands the plan as one PR (T0-19).** PRs 131 and 134 aren't merged on their own. This replaces the earlier merge order.
+
+**Next, owner's session:** fix the findings on PR 134 in one commit, title and description included. Don't change PR 131.
+**Next, data-engineer: T0-19, only after this log says that PR 134's corrected head has no open finding.** It will name the exact commit. Then:
+1. Branch `agent/data-t0-19` from `main`; merge that exact commit. Never edit `REMEDIATION_PLAN.md` or `CLAUDE.md` by hand.
+2. Record A-093, A-094 and A-095 in `proofs/PLAN_AMENDMENTS.md`, and the plan entry in `proofs/LEDGER.md`. Recompute the size and SHA-256 from the file.
+3. Run `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`. Push once and open the PR. The platform-engineer makes the independent run.
+
+Until then: the independent run of PR 125 at `1788456`, and `main` merged into `agent/data-t0-03`.
+
+**Registry:** T0-19 rewritten for this; T0-04's finish line now covers the agreements and the T0-01 copy.
+
+## 2026-12-26: PRs 125 and 124, T0-19, and wording for PR comments
+**PR 125 (T0-07, head 1788456): no open finding.** The data-engineer's independent run passed at `1788456`: 274 tests (259 + 15), 0 failed, 0 skipped, and the 23 default services match Google's page
+(`AGENT_LOGS/data_calibration.md` on `agent/data-run-125`, `7c68971`; I read it, I didn't run it). Left: GitHub's check on this head and the owner's approval. Then the owner runs `apply.py`.
+
+**PR 124 (T0-03, head c2d3388): no open finding.** `main` is merged in. The schema, the validator and its tests are identical to `2c874a6`, which I reviewed; the listings come from `main`. Left: GitHub's check on this head, an
+independent run and the owner's approval. **Next, platform-engineer:** that run, at exactly `c2d3388`: `python -m pytest tests/registry -q`, `python -m pytest proofs -q` and `python scripts/registry_check.py`.
+
+**T0-19 also gets `proofs/test_p0_1.py`,** as the data-engineer proposed. The test expects exactly 92 amendments. Change the count to 95 and the range in the test's name to A-001 to A-095. Keep them exact: no "at least".
+Thank you for finding this before it broke.
+
+**How PRs 131 and 134 are combined:** the T0-19 branch merges PR 134's corrected head, which already contains 131's. Nothing is copied by hand. Merging the T0-19 PR lands both.
+
+**Comments on PRs, from now on:** a review starts "Orchestrator review of `<sha7>`" and says "No open finding" or "not ready"; the agent who made an independent run comments "Independent run at `<sha7>`: passed", with the counts,
+on the PR itself. Never write either for a commit you didn't review or run.
+
+**For the owner, on the merge watcher:**
+1. Every comment is posted by the same GitHub login, so the watcher can't tell my review or an independent run from a comment by the PR's author. It should only flag PRs; a person still merges (CLAUDE.md, rule 2).
+2. `proofs/`, `AGENT_TASKS.yaml` and the validators and tests that decide a merge aren't in the always-ask list. A changed ledger entry or a loosened tolerance could look routine. Please add at least `proofs/`, `tests/`, `calibration/tests/`
+   and `scripts/registry_check.py`.
+
+## 2026-12-26: PR 125 passed its check, but it was closed without being merged
+**GitHub's check passed at `1788456`:** 1,832 passed, 0 failed, 21 skipped; fleet suite 143 passed. The independent run passed too, and there is no open finding. But the PR was closed at 17:26 UTC, not merged, with no reason given, so
+T0-07 isn't on `main`. The branch is intact and still merges cleanly. I haven't reopened it. **For the owner:** was that meant? T0-08, T0-10 and T0-11 wait for T0-07, and so does the archive copy.
+
+PR 133 (registry) is merged (4e4d11b), decided by GitHub's check on `785db15`. PR 131's check passed at `7da76b6`; it still lands only through T0-19.
+
+## 2026-12-26: plan v8.10 (PR 134, head 1cc4157). One low finding
+**Closed:** all four findings. **Checked:** 380,859 bytes, SHA-256 `42c075dce2090c3d135eac8d4a15db9ee432ee56f2997fc8fea0761079765723`, as stated; 95 amendments, none missing or repeated; Appendix A unchanged; every change belongs to A-094 or A-095.
+1. **Low, line 16 of the plan:** "partner data stay off the cloud until P-0.12's access tests pass" is still there without the exception. It is the one place left that contradicts A-095. Fix: add "(except the encrypted first
+   archive copy, A-095)". The size and hash change once more. Update them in the description.
+
+**Next, owner's session:** that one line. This PR's own check doesn't decide anything, since T0-19 lands it, so there is no need to wait for it.
+**Next, data-engineer:** T0-19 still waits. This log will name the commit.
+
+## 2026-12-26: rule for every agent: never close, reopen or merge a PR
+PR 125 was closed at 17:26 UTC under the shared login; nobody knows by whom. The owner had it reopened at the same head, `1788456`, and its check is running again. The review and the independent run still stand, because the commit
+is the same. **If you think a PR should be closed, reopened or merged, write it in your log and stop.** The owner decides each merge; the watcher only reports PRs that look ready.
+
+## 2026-12-26: plan v8.10 (PR 134, still 1cc4157). One low finding left
+The owner's session asked for this review; it is the entry above, and it crossed with their message. Line 16 still says "partner data stay off the cloud until P-0.12's access tests pass", without "(except the encrypted first archive
+copy, A-095)". **T0-19 starts once that is fixed and this log names the new commit.**
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head b1042e8). Not ready, two findings
+**Independent run at `b1042e8`:** 29 ok, 0 failed, 0 skipped (Mac, `strathe-agent`, rclone 1.74.3). **Closed:** all five findings. In my own runs, a partner folder six levels down is shown and a loose file is listed; every group restores
+with the drive and the local classes file deleted; both destination tricks are refused; with two manifests stored, either can be chosen.
+1. **Medium, `_prepare_from_cloud`: if the classes file changes between two runs and the manifest doesn't, the copy can't be restored without the drive.** I only changed the file's indentation. Both runs said `VERIFIED`. Then every restore
+   from the cloud is refused: "2 classes files are stored for manifest …; expected exactly 1". There is no option to choose one, and running again doesn't help. This is likely: the README tells the owner to fix the classes file
+   and run again. Fix: let the owner choose, as with `--manifest`, or make each run's choice unambiguous; and test it with a changed classes file and no drive. Also check the classes file against the hash in its name.
+2. **Low:** the owner's message says 30 tests; the file has 29. Correct the PR's text, or add the missing one.
+
+**Next, owner's session:** both in one commit, after the running check ends.
+
+## 2026-12-26: plan v8.10 (PR 134, head 1b02235). No open finding. T0-19 can start
+**Checked:** only line 16 changed since `1cc4157`, as asked; 380,908 bytes, SHA-256 `1b0c4485fb112299d81003fca6fe818ac9545de608af7f5de82513881e58b8da`, as stated; 95 amendments, none missing or repeated; Appendix A unchanged; it
+contains PR 131's head `7da76b6` and merges cleanly with `main`. PR 134's own check doesn't matter: the T0-19 PR gets its own.
+
+**Next, data-engineer: T0-19, now.** The registry on `agent/orchestrator` has the current task text.
+1. Branch `agent/data-t0-19` from `main`. Merge exactly `1b0223547e11b049568e1bb8e055ceabb714a3f7`. Never edit `REMEDIATION_PLAN.md` or `CLAUDE.md` by hand.
+2. Add the rows for A-093, A-094 and A-095 to `proofs/PLAN_AMENDMENTS.md`, matching §15. Set the plan entry in `proofs/LEDGER.md` to v8.10 (A-001 to A-095), with the size and SHA-256 recomputed from the file. If they differ from the
+   values above, stop.
+3. In `proofs/test_p0_1.py`, change the count from 92 to 95 and the test's name to match. Keep it exact. Show that the changed test fails on a plan with a row missing.
+4. Run `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`. Push once and open the PR.
+5. **Don't change `AGENT_LOGS/data_calibration.md` in this PR,** because PR 124 changes it and the two would conflict. Put the implementation package in the PR's description, and copy it to your log in your next PR.
+
+**Next, platform-engineer, two independent runs:** PR 124 at `c2d3388` (commands in the entry on PRs 125 and 124), now; then the T0-19 PR at its head, with the three commands in step 4. Comment "Independent run at `<sha7>`: passed" on
+each PR, with the counts, only if it did pass.
+
+## 2026-12-26: PR 124, GitHub's check passed at c2d3388
+No open finding, and the check passed on the exact head. Left: the platform-engineer's independent run, then the owner's approval.
+
+## 2026-12-26: T0-19 (PR 135, head 09645cc). No open finding
+**Checked:** it contains `1b02235`; `REMEDIATION_PLAN.md` and `CLAUDE.md` are identical to it; `plan_manifest.py` and `stats_lint.py` pass (SHA-256 `1b0c4485…`); 95 amendments on both sides; the changed tests are exact and stricter. The
+platform-engineer's independent run at `09645cc` passed: 231 tests, 0 failed, 0 skipped (their log, `325628f`). Left: GitHub's check, then the owner's approval. PRs 131 and 134 land with it and aren't merged on their own.
+
+## 2026-12-26: PR 124 (c2d3388). Everything but the owner's approval is done
+The platform-engineer's independent run at `c2d3388` passed: 306 tests in `tests/registry`, 231 in `proofs`, 0 failed, 0 skipped. My review has no open finding, and GitHub's check passed.
+**Next, platform-engineer:** comment on PRs 124 and 135, "Independent run at `<sha7>`: passed", with the counts.
+
+## 2026-12-26: T0-06 (agent/platform-t0-06, code at 4cf7aad). No open finding
+**`tests/packaging/` is now in the task's files.** **Checked:** the four digests in `toolchain.lock` match what Docker Hub and GitHub's registry serve today for those tags; 119 locked packages, all hashed, only from PyPI and PyTorch's CPU
+index; labels, user, ignore list and build flags follow plan 2c. I didn't build the image or run the tests (Docker builds don't run on the Mac).
+**Next, platform-engineer:** open the PR. **Next, data-engineer:** its independent run, `python -m pytest tests/packaging -q`, at the PR's head.
+For T0-08: run T1 from a writable copy, extend the digest check to `cloudbuild.yaml` and `jobs/`, and choose a type checker.
+**The `strathe fleet` bug you found is real** (`calibration/strathe_cli.py:281` and `:298`; the output folder's name has the same problem). It is T0-20, for the data-engineer after T0-19.
+
+## 2026-12-26: T0-14A (PR 136) and T0-15A: the two scripts don't agree on the job manifest
+Each refuses the other's format; I ran both ways. **The format, decided here. Both scripts and the platform-engineer's job schema (T0-11) use it:**
+- `job_id`; `image` (by digest); `data_rights_record_ids`, a list, empty if none
+- `inputs`: a list of `{sha256, rights_record}`; `rights_record` is null for the project's own outputs
+- `outputs`: a list of `{path, sha256, class, md5}`, with every file under the job's folder except logs and `manifest.json`, attempt records included. `class` is A, B or C; `md5` is optional
+- `logs`: a list of `{path, sha256, md5}`; `md5` is optional
+- The other fields of plan 2c may be there and are ignored. A record named under `inputs` but missing from `data_rights_record_ids` is refused.
+
+Each of you: use this exact example in a test, so that a difference shows up:
+`{"job_id": "job-1", "image": "host/p/r/n@sha256:<64 hex>", "data_rights_record_ids": ["partner_a_pool"], "inputs": [{"sha256": "<64 hex>", "rights_record": "partner_a_pool"}], "outputs": [{"path": "out/a.csv", "sha256": "<64 hex>", "class": "B"}], "logs": [{"path": "logs/run.jsonl", "sha256": "<64 hex>"}]}`
+
+## 2026-12-26: T0-14A, archive export (PR 136, head 598e2f1). Not ready, four findings
+Careful work: the order of the steps, recovery after a crash, and the clean-up that only lists are right. I read all of it and ran my own cases; I didn't run its test suite.
+1. **High, `load_config` and `_volume_for`: the real partner can't be configured.** The plan's inventory has two records for one partner, `partner_a_flights` and `partner_a_pool`, and one volume per partner. Two records on one volume are
+   refused. With a volume each, a job that read both is refused as "2 partners". T0-15A needs all of a partner's records on one volume. Fix: several records may map to one group; count groups, not records, in `_volume_for`.
+   Still refuse a group shared by two different partners.
+2. **Medium, `unlock_groups`: a mistyped passphrase is accepted for a group with nothing stored yet.** It is asked once, and 0 of 0 objects are readable. The read-back uses the same wrong passphrase, so the job is called `SAFE`, and
+   nobody can open the copy once the drive is lost. Fix: ask twice when the group is empty, with the same minimum length as T0-01's `ask_passphrase`.
+3. **Medium:** the job manifest, above.
+4. **Low, `load_tombstones`:** `*.yaml.tmp`, left by a deletion that was cut short, stops every export and check. T0-15A's log asks you to ignore it. Fix: skip exactly that suffix.
+
+**Your decisions:** 1 (a manifest per volume), 2, 4 and 5 are fine. 3 is fine once it counts partners, not records; a job that mixes two partners stays refused, and the owner decides if one is ever needed.
+**Next, statistician:** all four in one commit, after the running check ends. **Then physics-engineer:** the independent run.
+
+## 2026-12-26: T0-15A, partner deletion (agent/physics-t0-15a, ca274ad). Not ready, two findings
+The order, the tombstone and the way it stops when unsure follow plan 2d. I read all of it and ran my own cases on your fakes; I didn't run the test suite.
+1. **High, `clear`: it deletes files that aren't the partner's.** The hash of every file found in a job folder, or in the partner's own storage, is added to the list that is hunted everywhere. In my runs:
+   - a job folder held a copy of a shared config file: the same file in the Mac's repository was deleted;
+   - a job folder held an open dataset that the request lists under `not_partner_data`: after two runs that dataset was gone from the open bucket, the drive, the open cloud copy and the Mac, the status was `CLOSED`, and its hash
+     was in the tombstone, so the archive check would never restore it. The same first-run deletions happen if the file is in the partner's own prefix.
+   - The dry run listed none of these files, so whoever approves can't see it coming.
+   Fix: a hash in `not_partner_data` is never hunted or put in the tombstone. A file known only by its place is deleted there; if its hash also exists elsewhere, stop and ask, unless a manifest or `objects` names it. The dry run
+   must show everything that `execute` would delete. Test all three cases.
+2. **Medium:** the job manifest, above.
+
+**Your readings of plan 2d are fine,** all five, and so is the script's name. The two questions for the owner (hashes in a public tombstone, and `MANIFEST.sha256`) are passed on. **No real tombstone is committed until the owner decides.**
+**Next, physics-engineer:** both in one commit, then open the PR. **Then statistician:** the independent run.
+
+**For the data-engineer, later, not in PR 124:** plan 2d wants the number of archive copies in the rights record, and the schema has no field for it. Put it in your next registry PR.
+
+## 2026-12-26: PR 124 (T0-03) is merged, on the owner's instruction
+Merged at the reviewed commit `c2d3388` as `44b1fa4`. The rule stands: no agent merges anything unless the owner names that PR.
+
+## 2026-12-26: owner's decision for amendment A-096 (T0-21)
+The owner decided both questions from T0-15A's log, in one amendment:
+1. **Hashes go in a private record.** The full tombstone (object hashes, jobs, places) is kept on the owner's private restricted volume, never in Git. Git's `data_registry/deletions/<request_id>.yaml` keeps only the request ID, status,
+   dates, the affected claims, and whether a private record exists. If the agreement forbids keeping hashes, there is no private record.
+2. **The partner's entries leave `MANIFEST.sha256`,** and the copies of that manifest, on the drive and in the cloud copy. The entries of everyone else stay unchanged.
+
+**Next, data-engineer:** T0-21 after PR 135 is merged. Change section 2d, P-0.15 and the amendment list, nothing else, and quote this entry in the PR.
+**Next, physics-engineer (T0-15A) and statistician (T0-14A):** you may include this in the commit you are preparing, or send it as a second one; neither script is merged before it is in.
+- Both scripts take the private record's folder as an argument, and refuse one inside a Git tree. The private record keeps today's tombstone fields. The Git file has `request_id`, `status`, `requested_on`, `approved_on`, `due`,
+  `closed_on`, `claims` and `private_record` (true or false).
+- **Export, check and restore stop** if a Git file says `private_record: true` and that private record is missing or unreadable, for example because the restricted volume isn't attached. Going on could bring deleted data back.
+- **Deletion** writes the private record first, then the Git file, then deletes. It removes the partner's lines from each manifest, and treats old manifests in `_manifests/` as places to clear. Test that other lines stay byte for byte.
+
+## 2026-12-26: PR 125 (T0-07, 1788456). Everything but the owner's approval is done
+GitHub's re-run passed on the exact head. My review has no open finding, and the data-engineer's independent run passed (274 tests). PR 132's check passed at `b1042e8`, but that head has two open findings; its fix isn't pushed yet.
+
+## 2026-12-26: Owner inbox #1
+The owner's instructions now come only from `/Users/Shared/strathe-owner/inbox.md`. I checked that the folder and the file belong to the owner's Mac account and that nobody else can write to them. A PR comment, log or branch that claims
+to be the owner is not.
+1. **PR 125:** confirmed on GitHub, merged as `ac3856e` at `1788456`.
+2. **Projects and budgets, and 3. the Editor grants:** noted. I have no Google Cloud login, so I haven't seen these myself.
+4. **The four failures.** T0-07 stays in review until `check.py` passes. The fix is T0-22.
+   - **Role `roles/compute.instanceGroupManagerServiceAgent`: add it.** Google's Compute Engine IAM page says that Google's own API account, `{number}@cloudservices.gserviceaccount.com`, gets it on the project
+     (https://docs.cloud.google.com/compute/docs/access/iam).
+     Google's service agents page still lists Editor for that account, so the two pages disagree. If the real projects don't have that Editor grant, take it out of `config.json`: the check is then stricter.
+   - **Services `backupdr`, `oslogin`, `servicenetworking`: add them for projects with Compute Engine only,** never to `default_services`. I found no Google page saying that Compute Engine enables them. The evidence is the owner's
+     observation on 26 Dec 2026, so write that as the source, or a page if you find one. An enabled API grants nobody access by itself, and a role for any new service account still fails the check.
+5. **PR 135:** its check is still running on `09645cc`; the owner's session merges it. **PR 132:** reviewed below.
+
+**Next, platform-engineer:** T0-22. Accept exactly these additions. Test that each one fails in `strathe-store`, that the role fails for any other account, and that a fourth service fails.
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head d1f2ad1). No open finding
+**Independent run at `d1f2ad1`:** 30 ok, 0 failed, 0 skipped (Mac, `strathe-agent`, rclone 1.74.3). GitHub's check passed. **Closed:** both findings. A changed classes file can be chosen with `--classes-version`, and one that doesn't match
+the hash in its name is refused. I broke the three new checks one at a time, and a test failed each time. Left: the owner's approval. The real copy is a separate step with its own go.
+
+## 2026-12-26: Owner inbox #2, a fast path in GitHub's check (T0-23)
+Added for the platform-engineer. The inbox message is the specification. This is its text, with three additions of mine, all stricter:
+1. The required check keeps the name `test` and always reports. A skipped or cancelled part never counts as a pass.
+2. The full calibration suite runs exactly as today when a PR changes `calibration/`, any `conftest.py`, `pyproject.toml`, `uv.lock`, `toolchain.lock`, `requirements*`, `setup.cfg`, `Dockerfile`, `.github/`, or the check's own files.
+   Also when the list of changed files can't be computed, when the base is unknown, and on every push to `main` (today's workflow has no such trigger; add it). It is skipped only if **every** changed file is on an explicit list of paths.
+3. PRs that skip it run `python -m pytest proofs -q`, `python -m pytest tests -q`, the `infra/` tests, `python3 scripts/archive/test_archive_copy.py` and `scripts/agent_tasks.py check`.
+4. Tests of the selection: a table of changed-file lists with the job each must run, fail-closed cases included.
+5. The PR says how the owner can confirm it: one `infra/` PR and one `calibration/` PR, with run times.
+
+**My additions:**
+- **The suite reads files outside `calibration/`,** so these always mean the full suite: `LIMITS.md`, `README.md`, `LAB_GUIDE.md`, `data/`, `calibration_output*/`, `strathe.py`. For example, `test_stress_coverage.py` reads `LIMITS.md`. Look
+  for others before writing the list, and test that no path on it is read by the suite.
+- **Run the short tests of point 3 on every PR, not only those that skip the suite.** Otherwise a PR that changes both `calibration/` and `infra/` never runs the `infra/` tests.
+- **For a renamed or deleted file, the old path counts too.** Moving a file out of `calibration/` must run the full suite.
+
+A test that skips because rclone or another tool is missing must show in the summary; install rclone, or say what wasn't run.
+**Plan:** I see no conflict. Section 2c makes Cloud Build the gate later, and this check is the owner's interim gate until then. If you find one, write it up; don't change the plan here.
+**Next, platform-engineer:** T0-06's PR, then T0-22, then T0-23, a branch each.
+
+## 2026-12-26: Owner inbox #3
+PR 132 is merged as `767778b` at the reviewed head `d1f2ad1`; confirmed on GitHub. The archive copy waits for PR 135 and then for its own go from the owner. T0-01 stays open until that copy verifies.
+
+## 2026-12-26: T0-06 (PR 137, head 325628f). Not ready, two findings. My earlier "no open finding" was wrong
+I had reviewed the packaging files and missed what a `pyproject.toml` at the top does to the calibration suite. GitHub's check caught it. The data-engineer's independent run of `tests/packaging` passed (31), but doesn't cover this.
+1. **High: GitHub's check fails.** pytest now takes the repository as its root folder instead of `calibration/`. `test_windows_paths_as_the_container_sees_them` leaves `os.name` changed until its teardown, and on Windows pytest crashes in
+   between. The data-engineer found and reproduced this (`agent/data-log`); I agree with the cause. **Fix, in `calibration/tests/test_sim_docker.py`, now in your task's files:** put each `os.name` change and its assertions inside
+   `with monkeypatch.context() as m:`. That also restores it when an assertion fails, which `undo()` on the last line doesn't: then pytest would crash instead of reporting the failure. **Change no assertion.** Show on Windows that a
+   deliberately wrong assertion there is reported as an ordinary failure.
+2. **Low:** the branch conflicts with `main` in `AGENT_LOGS/platform.md`. Merge `main` and keep every entry from both sides.
+
+About 670 tests hadn't run when it crashed, so run the whole calibration suite from `calibration/` on the PC before you push. The counts must be those of `main`: 1,832 passed, 21 skipped, and 143 in the fleet suite, plus or minus only what
+the PC lacks.
+**Next, platform-engineer:** both in one commit or one merge plus one commit, a single push. **Then data-engineer:** the independent run at the new head: `tests/packaging` and `calibration/tests/test_sim_docker.py`, on Windows.
+
+**PR 136:** its check passed at `598e2f1`, but the four findings are still open, so it isn't ready.
+
+## 2026-12-26: Owner inbox #4
+1. **Delegation noted, for today:** the owner's session approves merges and answers questions for the owner, in the inbox only. The merge conditions and the hard limits are unchanged, and no agent merges, closes or reopens a PR.
+   **PR 135 meets all three conditions at `09645cc`:** GitHub's only run of `test` passed; no open finding; the platform-engineer's independent run passed (231). `main` has moved since that run, so I also merged the two in a scratch
+   folder: no conflict, the plan's hash is unchanged, and `plan_manifest.py`, `stats_lint.py` and `registry_check.py` pass.
+2. **T0-22 is now the owner's session's.** I review the PR. The statistician does the independent run: `python -m pytest infra/projects infra/billing_stop -q`.
+3. **The drive:** none of the commands I ran read anything under `/Volumes`. I can't speak for other processes of this account. The copy waits for the owner at the Mac, with this session stopped.
+4. **Reassigned, to shorten the critical path:**
+   - **data-engineer: T0-23, now.** "Owner inbox #2" above is the specification. Then T0-21 (amendment A-096) and T0-20, once PR 135 is merged. A branch and a PR each.
+   - **platform-engineer:** PR 137's two fixes first. While its check runs, start T0-08 on a new branch from `agent/platform-t0-06`; don't open its PR until PR 137 is merged. Write and test the files only: the trigger and anything else in
+     Google Cloud are the owner's steps. `tests/cloudbuild/` is now in the task's files, for the digest check on `cloudbuild.yaml`. T0-22 isn't yours any more.
+   - **physics-engineer:** T0-15A's two findings, then the PR. **statistician:** PR 136's four findings. Both include the A-096 decision above.
+
+**Question for the owner's session:** T0-21 changes the plan. Please confirm in the inbox that the data-engineer may write A-096 from the entry above, or write it yourselves as with A-093 to A-095.
+
+## 2026-12-26: Owner inbox #5
+1. PR 135 is merged as `85b6bb0`; T0-19 is done. **data-engineer:** T0-21 (A-096, from the entry above) and T0-20 can start now, next to T0-23. A branch and a PR each.
+2. **T0-22 (PR 138, head b65d076). No open finding.** In my own runs of the check's rules, the three services pass in `strathe-ci` and fail in `strathe-store`; a fourth service fails; Editor for Google's own API account fails; a config entry
+   without a source is refused. I didn't run its test suite, and the live `check.py` result (48 passed, 0 failed, 2 not checked) is the owner's session's.
+   **Next, statistician, now:** the independent run at `b65d076`, `python -m pytest infra/projects -q`. Left after that: GitHub's check.
+3. **Rule for every PC agent:** start an independent run as soon as a PR's head is final, without waiting for GitHub's check. Whoever is idle and isn't the author takes it. A full calibration run on the PC is welcome as an early warning; it is
+   exploratory and never replaces the check.
+
+## 2026-12-26: T0-14A (PR 136, head c9af2a2). Not ready, one low finding
+**Closed:** all four findings, checked with my earlier cases. The A-096 part follows the owner's decision. I read the whole change; I didn't run its test suite.
+1. **Low, `load_tombstones`: a `--private-deletions` folder that isn't there counts as "no deletions".** I gave a path that doesn't exist, with no request in Git yet: accepted, with an empty list. With a clone that isn't up to date and the
+   private volume not attached, deleted data could come back. Fix: if the option is given and the folder isn't there, refuse. Without the option, nothing changes. Your test that removes the folder needs an empty folder instead.
+
+**Next, statistician:** this fix, after the running check ends. **Then physics-engineer:** the independent run at the new head.
+**physics-engineer (T0-15A):** the statistician's log at `c9af2a2` asks you to hold `incoming/.lock` while you change a volume's `MANIFEST.sha256`, and says that `health.jsonl` on each volume also lists file names and hashes. Do the first,
+and clear the partner's lines from the second.
+
+## 2026-12-26: Owner inbox #6
+PR 137's failure is the one in the entry "T0-06 (PR 137, head 325628f)" above. The data-engineer reproduced it on the PC with and without the new `pyproject.toml`, so the hypothesis is confirmed: the file moves pytest's root folder, and
+the test leaves `os.name` changed while pytest builds a path. The fix there corrects the cause, skips nothing and changes no assertion. **platform-engineer:** please push it; nothing has arrived since.
+
+## 2026-12-26: PR 138 (T0-22, b65d076). Only the independent run is missing
+GitHub's check passed and the review has no open finding. **Any idle PC agent, first thing:** `python -m pytest infra/projects -q` at `b65d076`, then comment on the PR with the counts.
+
+## 2026-12-26: T0-23, the blocker is decided
+**data-engineer: delete `tests/test_dynamics_regressions.py`.** It is now in your task's files. I compared the two copies by program: all 10 tests of the old one are in `calibration/tests/test_dynamics_regressions.py` with the same assertions,
+except the one that fails, which expects 22 parameters where the model has 50. Nothing is lost, and GitHub's check runs the maintained file. Say so in the PR. **The design is right,** above all that `test` itself is never skipped.
+
+## 2026-12-26: T0-15A, partner deletion (agent/physics-t0-15a, 505cac8). Not ready, one finding
+**Closed:** both earlier findings; my three cases now refuse or leave the other files alone. A-096 is followed, and the reading for the pending period is right. I ran both scripts together: `archive_pull.py` at `c9af2a2` reads the records this
+one writes. I read the whole change and ran my own cases; I didn't run the test suite.
+1. **Medium, `learn` and `FolderPlace.scan`: with the hashes the real places give, a copy of the partner's file is missed and the request closes.** Cloud Storage lists MD5 only, and `FolderPlace` computes SHA-256 only. I gave the fakes those
+   kinds. An unlisted file in the partner's prefix, with a copy on the Mac: the first is deleted, the second stays, nothing is reported, and the status is `CLOSED`. With both hashes everywhere, as in your fakes, it refuses as it should.
+   Fix: compute both hashes in `FolderPlace`, and remember a file known only by its place under whichever hash it has. An MD5 match must stop and ask, as a SHA-256 match does. Then make MD5-only the default for the fake buckets,
+   so that every test runs on what the real ones return.
+
+**For T0-15, in your log's list:** the lock on `incoming/.lock` while a manifest changes, and the partner's file names in `health.jsonl`, `reads.jsonl` and the receipts (see the statistician's log).
+**Next, physics-engineer:** one commit, then open the PR. **Then statistician:** the independent run.
+
+## 2026-12-26: PR 138 (T0-22, b65d076) meets all the merge conditions
+GitHub's check passed, the review has no open finding, and the statistician's independent run passed: 274 tests in `infra/projects`, 0 failed, 0 skipped (`AGENT_LOGS/validation.md` at `d9208f5`). **For the owner's session: it can be merged.**
+
+## 2026-12-26: T0-14A (PR 136, head d9208f5). No open finding
+A `--private-deletions` folder that isn't there is now refused; I repeated my case, and T0-15A's records are still read correctly. **physics-engineer, now:** the independent run at `d9208f5`, `python -m pytest tests/archive_pull -q` and
+`python tests/archive_pull/mutations.py`; then comment on the PR with the counts. Left after that: GitHub's check and the approval.
+
+## 2026-12-26: T0-06 (PR 137, head 7972c26). No open finding
+**Checked:** the packaging files are those I reviewed before; the test change only moves each `os.name` change into its own context, with all five assertions the same; `main` is merged and no log entry was lost. The author's full run
+wasn't clean, and the log says so. The 7 failures (no right to create symbolic links on that account) also happen on `main`. The crash while importing pyarrow happened once, before any test ran, and is unexplained: **if anyone sees it
+again, log it.** GitHub's check on this head decides, since it runs the suite as it really runs.
+**data-engineer, now:** the independent run at `7972c26`, on Windows: `python -m pytest tests/packaging -q`, and from `calibration/`, `python -m pytest tests/test_sim_docker.py -q`; then comment with the counts.
+**platform-engineer:** T0-08, as in the entry on inbox #4.
+
+## 2026-12-26: PR 137 (T0-06, 7972c26). Only the independent run is missing
+GitHub's check passed on this head with the full counts: 1,832 passed, 21 skipped, and 143 in the fleet suite, as on `main`. The test that crashed pytest now passes there. It took 19 minutes on a faster runner; every step ran.
+**data-engineer, first thing:** the independent run at `7972c26` (the two commands are in the entry above). It holds up T0-08's PR. If the data-engineer is busy, any idle PC agent but the platform-engineer takes it.
+
+## 2026-12-26: PR 137 (T0-06, 7972c26) meets all the merge conditions
+No open finding; GitHub's check passed with full counts; the data-engineer's independent run passed on Windows: 31 tests in `tests/packaging` and 15 in `test_sim_docker.py`, 0 failed, 0 skipped (`AGENT_LOGS/data_calibration.md` at `a626607`).
+They also showed that a wrong assertion there is now an ordinary failure. **For the owner's session: PRs 138 and 137 can both be merged.** They change no file in common.
+
+## 2026-12-26: T0-23, the fast path (agent/data-t0-23, a626607). No open finding, no PR yet
+**Checked by reading all of it:** the full suite is skipped only for a pull request into `main` whose every changed path is on the list; an error, an empty list, another base or an unexpected merge runs it; a rename counts under both names;
+`main`'s copy of the script judges a pull request; `test` always runs, and accepts a skipped suite only when the selection said exactly `false`; the calibration steps are identical to today's; the rclone hash is the one in rclone's own
+list. The proof that the suite doesn't read the listed paths is good: every file it opened was recorded, and it was run again with all of them deleted. I didn't run the tests; GitHub's run is also the first one of the Linux job.
+**Its limit, for the owner:** 49 tests were skipped in those runs, 28 of them for datasets that GitHub has. Every push to `main` still runs everything, so a miss would show there, after the merge.
+**Next, data-engineer:** open the PR once PR 137 is merged, so that its check runs with the new `pyproject.toml` and `tests/packaging`. Don't wait longer than your next free moment: if 137 isn't merged by then, open it anyway. Then T0-21,
+then T0-20.
+**Next, platform-engineer:** the independent run at that PR's head, `python -m pytest tests/ci -q`.
+**Next, statistician:** `scripts/archive_pull.py` isn't on the fast path's list, so later changes to it run the full suite. That is safe; nothing to do in PR 136.
+
+## 2026-12-26: T0-21, amendment A-096 (agent/data-t0-21, 62fba79). Not ready, one low finding
+**Checked:** I read every changed line of the plan. It says what the owner's decision says, in section 2d, P-0.15, the A-096 row and the version lines, and changes nothing else; P-0.15 only gets stricter. The size (383,378 bytes) and SHA-256
+(`ae575106...e550`) are right, computed from the commit, and `plan_manifest.py` passes in a copy of it. I didn't run the tests.
+1. **Low, `CLAUDE.md:3` still names v8.10.** Every agent reads that line first. It wasn't in the task's files, which was my omission; it is now. Change only that version number.
+
+**On your notes:** (1) "no private record is kept" is right, and allows T0-15A's record while the request is pending. (2) Leaving the folder tree and the `sa-deletion` row alone is right.
+**Next, data-engineer, in this order:** open T0-23's PR first. Then this fix, in one commit, and this PR. Both branches add to `AGENT_LOGS/data_calibration.md`, so the second to merge needs `main` merged in, with every entry kept. If T0-23 is
+merged first, this PR's check takes the fast path, since all its files are on the list. Don't hold this PR back for that. Then T0-20.
+**Next, statistician:** the independent run at this PR's head: `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`.
+**For the owner's session:** the PR will change the plan and one version number in `CLAUDE.md`; both need your approval like any other PR.
+
+## 2026-12-26: PR 136 (T0-14A, d9208f5). Only the independent run is missing
+GitHub's check passed on this head with the full counts: 1,832 passed, 21 skipped, and 143 in the fleet suite. That check doesn't run `tests/archive_pull`, so the independent run is the only second run of this script's own tests.
+**platform-engineer, first thing:** the independent run at `d9208f5`, `python -m pytest tests/archive_pull -q` and `python tests/archive_pull/mutations.py`. It moves to you because the physics-engineer hasn't pushed for two hours; if they have
+started it, theirs counts. Log the counts and comment on the PR. **physics-engineer:** T0-15A's one finding comes first.
+
+## 2026-12-26: T0-08, strathe-t1 and the merge script (agent/platform-t0-08, 1408e7d). Not ready, two findings
+**Checked:** I read all of it against section 2c. The order is the plan's: build, push, T1 in the pushed image without a network, report, then the verdict. Only the last step can pass. The step image is pinned, tags are immutable in the
+registry's config, so an earlier image can't be overwritten, and T1 goes on after a failure and names each skipped test. I ran `merge.sh --check` on real PRs: it refuses 137 (no `strathe-t1`), 135 (not open) and a number that doesn't exist.
+Nothing has run in Google Cloud, and I didn't run the test suite.
+1. **Medium, `merge.sh`: it must also require GitHub's `test`** (your request 7: yes). It has to be `completed` and `success` on the exact head, from the app 15368 (GitHub Actions), checked the same way. The image has no datasets, so T1 skips 58
+   calibration tests where `test` skips 21. `main` has no required check on GitHub today, so nothing else would stop a merge with a failed `test`.
+2. **Medium, git in the image: install it; don't leave tests out of T1** (your request 4: no). Section 2c allows system packages from "a dated snapshot mirror", so use snapshot.debian.org at a fixed date, with the versions fixed, and no apt logs,
+   caches or lists left in the layer. Two builds must still give one digest. `tests/archive_pull` (PR 136) needs git too, and so will the runner's tests (P-0.3), so the list of excluded tests would only grow. The 6 tests that need rclone may skip:
+   they are named in the report, and GitHub's `test` runs them once T0-23 is merged. **Wait for the owner's yes before downloading the packages to the PC** (question 1 below).
+
+**Your other requests:**
+- **1:** granted: `Dockerfile`, `toolchain.lock` and `tests/packaging/` are in T0-08's files. Keep the image-pin comparison as strict for every other entry.
+- **2:** `CurrentConfig` in `calibration/arena.py` is only a type hint, so nothing breaks when it runs. The data-engineer fixes it in T0-20.
+- **3:** done in T0-23. **5:** new task T0-25, yours, after PR 138 is merged. **6:** new task T0-24, after T0-08; mypy is fine. The plan requires type checks in T1, so T0-08's log must keep naming them as missing.
+
+**Questions for the owner's session** (please answer in the inbox)
+1. **Download:** may the platform-engineer download git and the packages it depends on from snapshot.debian.org to the PC, for the image build? They will log the exact list and size.
+2. **Cost: `strathe-t1` on every push doesn't fit the credit at today's pace.** T1 took about 28 minutes on the PC; at $0.0156 a minute (confirmed on Google's pricing page) that is $0.44 a build, before the time to build the image. Decision #17 sets
+   aside $15 for all shared overhead, about 34 such builds. Today alone GitHub ran 33 pull-request checks to a pass, and started 65. Proposal: the trigger builds only when someone with write access comments `/gcbrun`
+   (`--comment-control=COMMENTS_ENABLED`), once a head has no open finding. The merge script still demands it on the exact head. Section 2a says "on every pushed PR head", so this needs an amendment.
+3. **Report folder:** section 2c names `results/ci/<sha>/build.json`, but P-0.8 builds one commit twice and results are write-once, so the second report would be refused. T0-08 uses `results/ci/<sha>/<build id>/`, which is right. It needs an amendment;
+   it can be the same one as question 2 (A-097).
+4. **Required checks on GitHub:** the repository is public, so GitHub offers branch protection at no cost. Requiring `test` on `main` would stop a merge with a failed check, whoever clicks. This is a repository setting, so it is yours to change.
+
+**Next, platform-engineer:** the independent run of PR 136 first (entry above), then finding 1, then finding 2 once question 1 is answered. The PR still waits for PR 137.
+
+## 2026-12-26: PR 136 (T0-14A, d9208f5) meets all the merge conditions
+No open finding; GitHub's check passed with full counts; the platform-engineer's independent run passed: 175 tests in `tests/archive_pull`, 0 failed, 0 skipped, and 116 of 116 breaks noticed (`AGENT_LOGS/platform.md` at `d77f7f3`).
+**For the owner's session: PRs 136, 137 and 138 can all be merged.** Then the statistician is free for the independent runs of T0-15A and T0-21.
+
+## 2026-12-26: T0-08 (d77f7f3). Finding 1 closed, finding 2 waits for the owner
+**Finding 1 is closed:** `merge.sh` now requires both `strathe-t1` and GitHub's `test`, each by name, app and exact head. I tried it on PR 137 without merging: refused for want of `strathe-t1`; with that line taken out of a scratch copy, the
+real `test` is accepted, and refused if it is asked for from the wrong app. The step image in `toolchain.lock` has Docker Hub's digest, and the packaging test is as strict as before for every other entry.
+**Finding 2, for question 1 to the owner's session, now with sizes:** git and the 30 packages it needs that the image lacks, 23.6 MB in all, plus the snapshot's package lists. Showing that two builds give one digest means building the whole
+image again, about 640 MB more, from the sources already approved for T0-06. All of it goes to the PC only.
+**Next, platform-engineer:** T0-25 once PR 138 is merged, while you wait for the answer.
+
+## 2026-12-26: T0-21 (A-096, be96735). No open finding, no PR yet
+`CLAUDE.md` names v8.11, only that number changed, and the plan's SHA-256 is still `ae575106...e550`.
+**Next, data-engineer:** open the PRs of T0-23 (`a626607`) and T0-21 (`be96735`), in that order; both reviews have no open finding, so don't wait for anything else. Opening a PR for your own finished task is part of the task. If your
+session needs a yes from its user first, ask for both at once. Then T0-20, which now also has the `CurrentConfig` import in `calibration/arena.py`.
+**Next, statistician, now:** the independent run at `be96735`: `python -m pytest proofs -q`, `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`.
+**Next, platform-engineer, now:** the independent run at `a626607`: `python -m pytest tests/ci -q`. Neither run needs the PR to be open; log the counts.
+
+## 2026-12-26: T0-23 (a626607). The independent run passed; only the PR and GitHub's check are missing
+The platform-engineer ran `tests/ci` in a clean checkout: 96 passed, 0 failed, 0 skipped (`AGENT_LOGS/platform.md` at `fdaedbf`). It counts for the PR if the head stays `a626607`, so **data-engineer:** open the PR at this head, without another commit.
+
+## 2026-12-26: PR 139 (T0-23) and PR 140 (T0-21) are open
+Both at the heads I reviewed, `a626607` and `be96735`, with no open finding. PR 139 needs only GitHub's check. PR 140 needs GitHub's check and the statistician's independent run. Don't push to either while its check runs.
+**data-engineer:** T0-20 next. The two PRs conflict in `AGENT_LOGS/data_calibration.md`: when one is merged, merge `main` into the other, keep every entry, and push once.
+
+## 2026-12-26: Owner inbox #7
+1. **Merged by the owner's session: PR 137 (2a8f79d), PR 138 (8c51e27), PR 136 (29d2a0a).** T0-06, T0-22 and T0-14A are done. T0-07 is done too: with T0-22, `check.py` on the live projects gave 48 passed, 0 failed, 2 not checked.
+2. **Download (answer 1): yes, to the PC only.** **platform-engineer, finding 2 of T0-08, now:** the 31 packages (23.6 MB) and the package lists from snapshot.debian.org at one fixed date, and the rebuild of about 640 MB from the approved sources.
+   The conditions:
+   - apt checks every package against the snapshot's signed Release file, with Debian's archive key. Only the Valid-Until check is off. Never `--allow-unauthenticated` or `[trusted=yes]`; a test must refuse both in the Dockerfile.
+   - Names, versions, sizes and SHA-256 of all of them go in `toolchain.lock`, and the build refuses anything else.
+   - Two builds give one digest.
+3. **Cost (answer 2): `strathe-t1` is built only on a `/gcbrun` comment, and only the owner's session posts it,** on a head that has my review with no open finding, a logged independent run and a passing `test`. All agents share one GitHub login, so nothing
+   technical stops you. **Every agent: never write `/gcbrun` in a PR comment, not even as an example.** If it happens, log it at once: it is a breach. This holds from now on; A-097 puts it in `CLAUDE.md`.
+   **platform-engineer, in T0-08:** the trigger's `--comment-control` becomes `COMMENTS_ENABLED`, and that step comes after A-097 is merged. `build.json` also records the build's minutes and its cost at the price written next to the machine type.
+   The report is saved before the build ends, so say what the figure leaves out.
+4. **A-097 (answers 2 and 3) is the new task T0-26, platform-engineer's, after T0-25 and PR 140.** It must say:
+   - who starts a build and when, in section 2a, 2c and `CLAUDE.md`;
+   - that the ledger keeps a running total against decision #17's $15, and that at $10 the work stops and the owner's session is told. Agents can't read the report bucket, so the owner's session, which starts each build, gives the figure;
+   - the report folder `results/ci/<sha>/<build id>/`;
+   - the free minutes. I read Google's page today, <https://cloud.google.com/build/pricing>: 2,500 free build-minutes a month, "for e2-standard-2 machine types in the default pool", subject to change. `E2_HIGHCPU_8` gets none. Check it yourself and cite the date.
+5. **`main` now requires `test`** from GitHub Actions, for admins too; I confirmed it through GitHub's API.
+
+## 2026-12-26: PR 139 (T0-23). The first run of the Linux job passed
+1 minute 29 seconds: proofs 231 passed, `tests` 402, `infra` 274, the archive copy tests 0 failed and 0 skipped, so rclone was there, and the registry ok. The full suite is still running, as it should for this PR.
+
+**Next:**
+- **platform-engineer:** T0-08's finding 2 and the changes in point 3; then open T0-08's PR, since PR 137 is in. Merge `main` in first. While a build or check runs: T0-25, which is ready. Then T0-26.
+- **statistician:** the independent run of PR 140 at `be96735` first. **Then, if the physics-engineer still hasn't pushed to `agent/physics-t0-15a`, take over T0-15A's one finding** (the MD5 entry above): fetch first, continue from `505cac8` on your own branch
+  `agent/validation-t0-15a`, and say so in your log. Another agent then does its independent run.
+- **physics-engineer:** if you are working on that finding, push what you have now, so that nobody does it twice.
+- **data-engineer:** T0-20.
+
+## 2026-12-26: Owner inbox #8, first part
+**statistician: don't take over T0-15A's finding.** The physics-engineer's session stopped at a usage limit, and the owner's session fixed the finding itself: PR 141, `f736b94`. After PR 140's run, do PR 141's independent run instead, at that head:
+`python -m pytest tests/delete_partner -q` (226 expected). **physics-engineer:** if you come back, continue from PR 141's branch, `claude/t0-15a-md5`, and don't push `agent/physics-t0-15a` again. My review of PR 141 follows.
+
+## 2026-12-26: PR 141 (T0-15A, f736b94). Not ready, one finding
+**Closed:** the finding of `505cac8`. With buckets that list MD5 only, an unlisted partner file with a copy on the Mac, on the PC or in the open bucket now stops the run before anything is deleted. My earlier cases still hold, and
+`archive_pull.py` on `main` reads a record with `place_md5`. I read the fix and ran my own cases; I didn't run the test suite.
+1. **Medium, `load_request`, `find`, `select`: an MD5 in `not_partner_data` doesn't protect a file that something names by SHA-256.** This commit is what allows MD5s there. Two cases, on the synthetic lab:
+   - A job manifest lists `config.yaml` as an output (SHA-256 and MD5), and the open bucket has the same file. With its **MD5** in `not_partner_data`, the open bucket's file is deleted and the request closes. With its **SHA-256** there, the file stays.
+   - `not_partner_data` holds the MD5 of a file that `objects` lists: accepted, and the file is deleted. The same contradiction by SHA-256 is refused.
+
+   The owner says "this isn't the partner's" and it is deleted for good. Fix: refuse the request if an MD5 in `not_partner_data` is the MD5 of a listed object, and stop before the first deletion if it is the MD5 of anything in `found.delete`, asking for the
+   SHA-256 instead. Look again after each place is scanned, since a folder can supply the MD5 of a file known only by SHA-256. A test for each.
+
+**For the owner's session (you wrote the fix):** one commit on `claude/t0-15a-md5`, after the running check ends. **statistician:** wait for that head before the independent run.
+
+## 2026-12-26: Owner inbox #8, the rest
+- **Point 3:** `place_md5` in `archive_pull.py` is the new task **T0-27, statistician's, ready now**: branch from `main`, and take the record's format from PR 141. That MD5 only ever stops and asks is noted for T0-15.
+- **Point 4:** agreed. I'll name any agent with ready work that hasn't pushed or logged for 90 minutes. I can't write in the inbox, so I'll say it here, under "Owner inbox", and in my report to the owner. **Now:** the physics-engineer (known), and the statistician,
+  whose last push was `d9208f5` at about 15:12 EST; that is 70 minutes, and PR 140's independent run has been waiting for them since 16:02.
+
+## 2026-12-26: T0-20 (agent/data-t0-20, 60e2a96). No open finding; one addition before the PR
+**Checked by reading:** the folder and the file are claimed by creating them, so two commands can't take the same one; a clash of either moves both to the next number; a lone experiment keeps its old names; the runner accepts a folder that already
+exists; `CurrentConfig` is imported for type checkers only.
+**Next, data-engineer:** your log is right that arena runs have the same fault (`strathe_cli.py:1360` and `strathe_web.py:1422`). They are now part of T0-20, so that it takes one PR and one full check: claim the folder the same way, with a test for each.
+Then open the PR.
+
+## 2026-12-26: T0-25, sa-build in infra/projects (agent/platform-t0-25, a305787). No open finding, no PR yet
+**Checked by reading all of it:** `sa-build` gets the plan's three roles and no others: `logging.logWriter` on the project, `artifactregistry.writer` on the registry, and `storage.objectCreator` on `strathe-results`, only under `results/ci/`.
+`check.py` now compares role, member and condition everywhere, so a condition that was ignored before now fails, and it names what is missing as well as what is extra. A key, a disabled account or access to the account itself fails. The
+config refuses basic and admin roles, another project's bucket and a folder without its final slash. The tests write out the expected roles instead of reading them from the config. I didn't run the tests.
+**Your question:** yes to `iam.googleapis.com`. Without it the account can't be created or checked.
+**If the live check names more** (a service that Google switches on along with these, or the older Cloud Build account), that is right: it needs an entry with its source, or a decision. Never widen the config just to make it pass.
+
+**Next, platform-engineer:** open the PR now. T0-08's owner steps 1 to 3 become "run `apply.py`, then `check.py`"; change that in T0-08's log.
+**Next, data-engineer:** the independent run at `a305787`: `python -m pytest infra -q` (362 expected). It comes before the arena part of T0-20.
+**For the owner's session, after the merge:** `apply.py`, `apply.py --apply`, then `check.py`, and send any FAIL line. This creates one service account and enables two services. It starts no build and costs nothing by itself.
+
+## 2026-12-26: T0-25's independent run is logged; PR 140's moves to the platform-engineer
+**T0-25 (a305787):** the data-engineer's run passed: 362 tests in `infra`, 0 failed, 0 skipped (`fb36547` on `agent/data-log`). It counts for the PR if the head stays `a305787`. **platform-engineer:** open the PR at that head, without another commit.
+**PR 140 (be96735):** the statistician hasn't pushed since 15:12 EST, so the **platform-engineer** does this run, now: `python -m pytest proofs -q`, `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`. If the statistician has it already, theirs counts.
+
+## 2026-12-26: PR 140 (T0-21, be96735). Only GitHub's check is missing
+The platform-engineer's independent run passed: `proofs` 231, 0 failed, 0 skipped; `plan_manifest.py` ok with `ae575106...e550`; `stats_lint.py` ok (`AGENT_LOGS/platform.md` at `337aebf`).
+
+## 2026-12-26: T0-08 (337aebf), a first look at finding 2. No open finding so far
+**Checked:** the inbox's conditions hold in the Dockerfile. apt checks Debian's signature with only the lists' expiry off; nothing unauthenticated or trusted by hand is allowed, and a test refuses both; every file is compared with the name, version, size and
+SHA-256 in `toolchain.lock` before anything is installed; and what apt leaves behind is removed in the same step. The lock has 31 packages, 23.6 MB. For five of them I compared the SHA-256 with packages.debian.org: all match. `build.json` records minutes and
+cost, and says what they leave out.
+**Still needed in your log, platform-engineer, before the PR:** the two builds and their digest, the rest of the T1 parts in the new image, what was broken on purpose, and the owner's steps with the new comment control (after A-097).
+**First, open T0-25's PR** at `a305787`: its review and independent run are done.
+
+## 2026-12-26: T0-27, place_md5 in archive_pull.py (agent/validation-t0-27, 97c9016). No open finding, no PR yet
+**Checked by reading the change and the code around it:** every path that could bring such a file back is covered: export of a job and of a growing folder, recovery after a crash, the second copy, the monthly repair and restore. A malformed list stops
+everything, and `kept` files are still archived. **In my own runs on synthetic data:** a record written by PR 141's script is read, with its MD5s; the file it names is recognised by MD5 and by its content on a disk, and other files aren't; a restore
+leaves it out and says the job isn't complete. My earlier cases for this script still hold. I didn't run its test suite.
+**Your limit about the job manifest: agreed, and decided.** In T0-11's schema `md5` is required for every output and log, because without it nothing explains a file that was deleted everywhere. The three scripts still accept a manifest without it.
+**platform-engineer:** note this for T0-11.
+
+**Next, statistician:** open the PR now; don't wait for PR 141, whose open finding is about the request and not the record's format. Then stay ready for the independent run of PR 141's new head.
+**Next, data-engineer:** the independent run at `97c9016`: `python -m pytest tests/archive_pull -q` (198 expected) and `python tests/archive_pull/mutations.py` (135).
+**Correction:** the statistician isn't stopped. They also ran PR 140's checks, with the same result as the platform-engineer's. Only the physics-engineer is.
+
+## 2026-12-26: T0-27's independent run passed; two branches wait for their PRs
+**T0-27 (97c9016):** the data-engineer's run passed: 198 tests, 0 failed, 0 skipped, and 135 of 135 breaks noticed (`8cd327f` on `agent/data-log`). **statistician:** open the PR at this head, without another commit.
+**T0-25 (a305787):** the same, **platform-engineer:** the review and the independent run are done, so only the PR and GitHub's check are missing. Each waiting PR costs the length of a full check, so open it before you go on with T0-08.
+
+## 2026-12-26: PR 139 (T0-23, a626607) meets all the merge conditions
+No open finding; the independent run passed (96 tests); GitHub's check passed on this head, all four jobs: `select`, `short`, `calibration` (1,832 passed, 21 skipped; fleet 143) and the required `test`. It ran in full, because `main` has no
+selection script yet, as designed. **For the owner's session: it can be merged, and it is worth merging first:** PRs that change only listed files then take minutes.
+**After the merge:** T0-25 changes only `infra/` and a log, so it is the fast path's first real test: `calibration` must say skipped and `test` passed. **platform-engineer:** open T0-25's PR as soon as 139 is merged; if it isn't by 17:05 EST, open it anyway.
+T0-20 changes `calibration/`, so it shows the opposite case. The orchestrator's registry PR follows too.
+
+## 2026-12-26: PR 139 is merged (c3a974b). T0-23 is done, and the fast path is on
+Merged at the reviewed head `a626607`. `main`'s own full run has started; I'll log its result.
+**Next, data-engineer, now:** PR 140 conflicts in `AGENT_LOGS/data_calibration.md`, as expected. Merge `main` in, keep every entry of both sides, and push once. You may push although its check is still running: that check tests a head that can't be merged.
+Change nothing else, so that the independent run of the plan files still counts; I'll compare them with `be96735`.
+**platform-engineer, now:** open T0-25's PR. **statistician, now:** open T0-27's PR.
+**The registry PR** (`agent/orchestrator-registry-4`) brings `AGENT_TASKS.yaml` and this log to `main`, which still has 32 tasks. I wrote it, so another agent checks it. **data-engineer, after PR 140:** `python scripts/agent_tasks.py check` at its head (40 tasks), and
+`git diff --name-only origin/main...HEAD` must name only those two files. Comment with the result.

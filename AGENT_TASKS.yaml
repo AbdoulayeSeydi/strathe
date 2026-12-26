@@ -13,7 +13,7 @@ tasks:
     depends_on: [T0-07]
     files: [scripts/archive/README.md, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py]
     done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
-    status: review   # scripts in PR 132; the copy itself needs PR 125 merged and applied
+    status: review   # scripts merged (PR 132); the copy itself needs PR 135 merged, then the owner's go
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin
@@ -29,7 +29,7 @@ tasks:
     depends_on: []
     files: [data_registry/schema.json, scripts/registry_check.py, tests/registry/]
     done_when: The validator rejects a record with a blank rights status or scope
-    status: review
+    status: done
   - id: T0-04L
     title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC; partner rows in the private record only (A-082)
     owner: admin
@@ -44,7 +44,7 @@ tasks:
     machine: pc
     depends_on: [T0-03, T0-04L]
     files: [data_registry/sources/, data_registry/vehicles/]
-    done_when: Every dataset has a rights status and scope; everything resting on the reference dataset is listed
+    done_when: Every dataset has a rights status and scope; everything resting on the reference dataset is listed; each partner's record gives its written agreement's date and SHA-256 and what it says on archive copies, counting the T0-01 copy (A-095)
     status: pending
   - id: T0-05
     title: Repository proofs - proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/plan_calcs/coverage_power.py (Appendix A), audit hash, lint baseline (step 4)
@@ -53,15 +53,15 @@ tasks:
     depends_on: []
     files: [proofs/, stats_scope.txt, lint_baseline.txt]
     done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
-    status: review
+    status: done   # PR 123 merged 26 Dec 2026; the ledger entries stay PENDING until strathe-t1 (T0-08)
   - id: T0-06
     title: Packaging and image - pyproject.toml, uv.lock, Dockerfile, toolchain.lock (step 5)
     owner: platform
     machine: pc
     depends_on: [T0-05]
-    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore]
+    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore, tests/packaging/, calibration/tests/test_sim_docker.py]   # the last: one test's cleanup only
     done_when: The image builds from a clean checkout
-    status: ready   # started before T0-05 is merged, by the owner (26 Dec 2026)
+    status: done
   - id: T0-07
     title: Cloud projects, budgets, quotas, buckets, registry as scripts; admin applies (step 6)
     owner: platform
@@ -70,16 +70,16 @@ tasks:
     decisions: ["#17", "#22"]
     files: [infra/projects/]
     done_when: A-091 on main (PR 127) and recorded (T0-17); settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
-    status: review
+    status: done   # check.py on the live projects: 48 passed, 0 failed, 2 not checked (owner's session, with T0-22)
   - id: T0-08
     title: Cloud Build trigger, strathe-t1, merge script (step 7)
     owner: platform
     machine: pc
     depends_on: [T0-06, T0-07]
     decisions: ["#9"]
-    files: [cloudbuild.yaml, scripts/merge.sh]
+    files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
-    status: pending
+    status: in_progress   # the trigger is the owner's step, after A-097 (T0-26)
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -127,7 +127,7 @@ tasks:
     depends_on: []
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: Export, monthly check and restore follow plan 2d; the parts of P-0.14 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-14
-    status: ready
+    status: done
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
@@ -143,7 +143,7 @@ tasks:
     depends_on: []
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: Finding, deletion order and tombstones follow plan 2d; the parts of P-0.15 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-15
-    status: ready
+    status: review
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics
@@ -167,15 +167,79 @@ tasks:
     depends_on: []
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/nearest_rank.py]
     done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b; P-0.1 and P-0.2 pass
-    status: review
+    status: done   # PR 123 merged 26 Dec 2026; the ledger entries stay PENDING until strathe-t1 (T0-08)
   - id: T0-19
-    title: Record A-093 (plan v8.9, PR 131) in proofs/PLAN_AMENDMENTS.md and the ledger's plan entry
+    title: Land plan v8.10 and record A-093, A-094 and A-095 in proofs/, as one PR that brings PRs 131 and 134 with it
     owner: data
     machine: pc
     depends_on: [T0-05, T0-17]
-    files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md]
-    done_when: PR 131 is on main; the A-093 row matches plan v8.9; the ledger entry is v8.9 (A-001 to A-093), 375,356 bytes, SHA-256 a1230fe19c623df2c0ba25518f86ed862a7c83070589fe8cff08be754328709e, recomputed from main; P-0.1 and P-0.2 pass
-    status: pending   # starts when PRs 123 and 131 are both on main
+    files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]   # REMEDIATION_PLAN.md and CLAUDE.md change only by merging PR 134, never by hand
+    done_when: The plan and CLAUDE.md are identical to PR 134's reviewed head; the three rows match its section 15; the ledger entry is v8.10 (A-001 to A-095) with the size and SHA-256 recomputed from the file; P-0.1 and P-0.2 pass
+    status: done   # PR 135
+  - id: T0-22
+    title: List what Google added when Compute Engine was enabled (three services, one service-agent role) in the cloud check
+    owner: admin   # the owner's session: only it can run check.py on the live projects
+    machine: mac
+    depends_on: []
+    files: [infra/projects/config.json, infra/projects/check.py, infra/projects/test_projects.py, infra/projects/README.md]
+    done_when: The additions are accepted only in projects with Compute Engine and only for the exact account and role; anything else still fails; the source of each is written down; the owner's next check.py run has no failure outside T0-01
+    status: done
+  - id: T0-23
+    title: Fast path in GitHub's check for PRs that can't affect calibration (owner's request, 26 Dec 2026)
+    owner: data
+    machine: pc
+    depends_on: []
+    files: [.github/workflows/tests.yml, scripts/ci_select.py, tests/ci/, tests/test_dynamics_regressions.py]   # the last: delete the outdated copy
+    done_when: The review log's "Owner inbox #2" entry is met; the selection is tested with a table of changed-file lists, fail-closed cases included; the owner can confirm it with one infra/ PR and one calibration/ PR
+    status: done
+  - id: T0-21
+    title: Plan amendment A-096 - a partner's deleted-file hashes stay in a private record, and their entries leave MANIFEST.sha256 (owner's decision, 26 Dec 2026)
+    owner: data
+    machine: pc
+    depends_on: [T0-19]
+    files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
+    done_when: Section 2d and P-0.15 say what the review log's A-096 entry says, and nothing else in the plan changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
+    status: review
+  - id: T0-24
+    title: Type checks in T1 (plan section 2c, pipeline step 4) - pin a type checker and refuse new errors
+    owner: platform
+    machine: pc
+    depends_on: [T0-08]
+    files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt]
+    done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline
+    status: pending
+  - id: T0-25
+    title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
+    owner: platform
+    machine: pc
+    depends_on: [T0-22]
+    files: [infra/projects/]
+    done_when: apply.py and check.py know sa-build in strathe-ci with exactly the plan's roles (section 2c), the storage role only under results/ci/; any other role, member or condition fails; tested with fakes
+    status: review
+  - id: T0-26
+    title: Plan amendment A-097 - strathe-t1 is built only on the owner's session's /gcbrun comment, its cost is tracked against $15, and each build has its own report folder (owner inbox #7)
+    owner: platform
+    machine: pc
+    depends_on: [T0-21, T0-25]
+    files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
+    done_when: The plan and CLAUDE.md say what owner inbox #7 answers 2 and 3 say, and nothing else changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
+    status: pending
+  - id: T0-27
+    title: archive_pull.py also skips the MD5s in place_md5 of a private deletion record when it exports, repairs or restores (owner inbox #8)
+    owner: statistician
+    machine: pc
+    depends_on: [T0-14A]
+    files: [scripts/archive_pull.py, tests/archive_pull/]
+    done_when: A file whose MD5 is in place_md5 is never exported, repaired or restored; a malformed place_md5 stops everything; records without it behave as before; each test shown to fail when its code is broken
+    status: review
+  - id: T0-20
+    title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
+    owner: data
+    machine: pc
+    depends_on: [T0-19]
+    files: [calibration/strathe_cli.py, calibration/strathe_web.py, calibration/arena.py, calibration/tests/test_cli_same_second.py]
+    done_when: Two different experiments, or two arena runs, generated in the same second keep their own settings and output folders; the test fails on today's code; ruff's F821 finds nothing in arena.py; the calibration suite passes
+    status: in_progress
 
   # ---------------- Wave 2 ----------------
   - id: P1

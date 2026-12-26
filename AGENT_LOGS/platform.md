@@ -430,6 +430,43 @@ in the Linux image, where this can't show. Each change of `os.name` is now insid
 - Together: 1,797 passed, 49 skipped, 7 failed. The PC skips 28 more than GitHub: it lacks the datasets that the check downloads.
 - One file per process doesn't repeat how GitHub runs the suite (`-n auto`), so only its check settles that.
 
+## 2026-12-26 · T0-25: `infra/projects` knows `sa-build` and Cloud Build
+
+**Branch:** `agent/platform-t0-25`, from `main` at `29d2a0a`. **Files:** `infra/projects/`, this log. Nothing ran on Google Cloud.
+
+**What changed**
+- `config.json`: `strathe-ci` gets the services `cloudbuild` and `iam`, Google's Cloud Build agent with its source, and `sa-build` with its access.
+- `apply.py` creates the account and gives it the roles it lacks. It stops at the first error; running it again finishes, without repeating a role.
+- `check.py` compares role, member **and condition** everywhere. Before, a condition was ignored except on the kill switch's role. It reports
+  what shouldn't be there and what is missing. It also fails on a disabled account, a key, or anyone given access to the account itself.
+- `common.py` refuses a config that gives one of our accounts a basic or admin role, a bucket of another project, or a folder that isn't a plain path.
+
+**Domain:** the bindings on the three projects, their buckets, the registry and `sa-build` itself, as `gcloud` returns them. **Not seen:** what an
+Owner or Google's own agents can do through their own roles, roles given in an organisation or folder above the projects, and organisation policies.
+
+**Sources (Google's pages, read 26 Dec 2026)**
+- The Cloud Build agent and its role: <https://cloud.google.com/iam/docs/service-agents>.
+- `iam.googleapis.com`: "Enable the IAM API" is a step in <https://cloud.google.com/iam/docs/service-accounts-create>. **It isn't in the task's title,**
+  so please check that you agree with it.
+- The three roles and the folder: T0-08's entry and plan section 2c.
+
+**Tests:** `python -m pytest infra/projects -q`: 347 passed; `infra` with `billing_stop`: 362 passed. No existing test was changed. The expected roles are
+written out in the tests, not read from the config. The Google Cloud in the tests is a stand-in.
+**Rule 7:** 35 broken copies of `check.py`, `apply.py`, `common.py` and `config.json`; the tests notice all 35. At first a condition that can't be read
+passed unnoticed on a project role; I added a test for it.
+
+**What only the live project can show**
+1. **The older Cloud Build account.** Google's page lists `{number}@cloudbuild.gserviceaccount.com` with `roles/cloudbuild.builds.builder`, "Granted on the
+   project", but says that whether a new project gets it depends on policy. The plan doesn't allow it, so the check fails and names it. Google also advises
+   not to remove its role. If it appears, that is a decision for you.
+2. **Services that Google switches on together with `cloudbuild` or `iam`.** I found no page that lists them, so I added none. `only known services` will name
+   them, as happened with Compute Engine (T0-22), and each then needs an entry with its source.
+
+**The owner's steps, after the merge:** `apply.py` (read what it would do), `apply.py --apply`, `check.py`. These replace steps 1 to 3 in T0-08's entry.
+**A fail for one of the two reasons above is expected at first:** send me the lines.
+
+**Plan references:** section 2c, A-060, A-091. No P-check is claimed.
+
 ## 2026-12-26 · T0-08 · The build `strathe-t1`, T1 inside the image, and the merge script (branch `agent/platform-t0-08`)
 
 **Status:** the code is ready for review. **Nothing has run in Google Cloud,** so `done_when` isn't met: that needs the owner's steps

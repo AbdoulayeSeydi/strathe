@@ -38,6 +38,7 @@ class FakeCloud:
         self.projects = {host: self.new_project(host, 1)}
         self.projects[host]["policy"].append({"role": KILL["role"], "members": [MEMBER]})
         self.bucket_policy, self.repo_policy = {}, {}
+        self.accounts, self.keys, self.account_policy = {}, {}, {}
         self.linked = {host}
         self.buckets, self.repos = {}, {}
         topic = f"projects/{host}/topics/{KILL['topic']}"
@@ -145,6 +146,9 @@ class FakeCloud:
             if "artifactregistry.googleapis.com" in pos:
                 p["policy"].append({"role": "roles/artifactregistry.serviceAgent", "members": [
                     f"serviceAccount:service-{p['projectNumber']}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]})
+            if "cloudbuild.googleapis.com" in pos:
+                p["policy"].append({"role": "roles/cloudbuild.serviceAgent", "members": [
+                    f"serviceAccount:service-{p['projectNumber']}@gcp-sa-cloudbuild.iam.gserviceaccount.com"]})
             if "compute.googleapis.com" in pos:      # what Google did in strathe-ci and strathe-studies, 26 Dec 2026
                 p["services"] |= {"backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"}
                 p["policy"].append({"role": "roles/compute.serviceAgent", "members": [
@@ -217,6 +221,33 @@ class FakeCloud:
         elif pos[:3] == ["artifacts", "repositories", "describe"]:
             self.f("location"), self.f("project")
             return self.repos[pos[3]]
+        elif pos[:3] == ["artifacts", "repositories", "add-iam-policy-binding"]:
+            self.f("location"), self.f("project")
+            assert pos[3] in self.repos and self.f("member")[15:] in self.accounts
+            self.repo_policy.setdefault("bindings", []).append({"role": self.f("role"), "members": [self.f("member")]})
+        elif pos[:3] == ["storage", "buckets", "add-iam-policy-binding"]:
+            assert self.f("member")[15:] in self.accounts
+            text = self.f("condition")
+            assert text.startswith("expression=") and text.count(",title=") == 1 and text.count(",") == 1
+            expression, title = text[11:].split(",title=")
+            self.bucket_policy[pos[3][5:]].append({"role": self.f("role"), "members": [self.f("member")],
+                                                  "condition": {"expression": expression, "title": title}})
+        elif pos[:3] == ["iam", "service-accounts", "list"]:
+            p = self.f("project")
+            if "iam.googleapis.com" not in self.projects[p]["services"]:
+                raise c.GcloudError("API [iam.googleapis.com] not enabled")
+            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p]
+        elif pos[:3] == ["iam", "service-accounts", "create"]:
+            email = f"{pos[3]}@{self.f('project')}.iam.gserviceaccount.com"
+            assert email not in self.accounts
+            self.accounts[email] = {"email": email}
+        elif pos[:4] == ["iam", "service-accounts", "keys", "list"]:
+            self.f("project")
+            assert self.f("managed-by") == "user"
+            return self.keys.get(self.f("iam-account"), [])
+        elif pos[:3] == ["iam", "service-accounts", "get-iam-policy"]:
+            self.f("project")
+            return {"etag": "ACAB", "bindings": self.account_policy.get(pos[3], [])}
         elif pos[:2] == ["functions", "describe"]:
             self.f("region"), self.f("project")
             return self.function
@@ -854,4 +885,177 @@ def test_config_refuses_unsourced_or_overlapping_additions(change, message):
     cfg = copy.deepcopy(CFG)
     change(cfg)
     with pytest.raises(SystemExit, match=message):
+        c.validate(cfg)
+
+
+# ---- sa-build (T0-25, plan §2c): exactly three roles, one of them only under results/ci/ ----
+
+BUILD = "serviceAccount:sa-build@strathe-ci.iam.gserviceaccount.com"
+ONLY_CI = 'resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/ci/")'
+
+
+def _ours(bindings):
+    return [b for b in bindings if BUILD in b["members"]]
+
+
+def test_apply_gives_sa_build_exactly_its_three_roles(cloud):
+    """The expected values are written out here, not taken from config.json."""
+    assert set(cloud.accounts) == {"sa-build@strathe-ci.iam.gserviceaccount.com"}
+    assert _ours(_policy(cloud, "strathe-ci")) == [{"role": "roles/logging.logWriter", "members": [BUILD]}]
+    assert cloud.repo_policy == {"bindings": [{"role": "roles/artifactregistry.writer", "members": [BUILD]}]}
+    (result,), others = _ours(cloud.bucket_policy["strathe-results"]), [b for b in cloud.bucket_policy if b != "strathe-results"]
+    assert result["role"] == "roles/storage.objectCreator" and result["condition"]["expression"] == ONLY_CI
+    assert not any(_ours(cloud.bucket_policy[b]) for b in others)
+    assert not any(_ours(_policy(cloud, p)) for p in cloud.projects if p != "strathe-ci")
+
+
+def test_the_dry_run_names_sa_build_and_its_roles():
+    text = "\n".join(do_apply(FakeCloud(), execute=False))
+    for want in ("service-accounts create sa-build", "roles/logging.logWriter", "roles/artifactregistry.writer",
+                 "roles/storage.objectCreator", "results/ci/", "cloudbuild.googleapis.com"):
+        assert want in text
+
+
+def test_a_dry_run_on_the_live_projects_of_today_shows_only_what_is_new(cloud):
+    """The projects as they are on 26 Dec 2026: everything is there except what T0-25 adds."""
+    _without_sa_build(cloud)
+    cloud.log.clear()
+    shown = [line for line in do_apply(cloud, execute=False) if line.startswith("WOULD ")]
+    assert writes(cloud) == []
+    assert any("services enable cloudbuild.googleapis.com iam.googleapis.com" in line for line in shown)
+
+
+def _without_sa_build(cl):
+    p = cl.projects["strathe-ci"]
+    p["services"] -= {"cloudbuild.googleapis.com", "iam.googleapis.com"}
+    p["policy"] = [b for b in p["policy"] if "cloudbuild" not in b["role"] and BUILD not in b["members"]]
+    cl.bucket_policy["strathe-results"] = default_bucket_policy("strathe-ci")
+    cl.repo_policy, cl.accounts = {}, {}
+
+
+def test_apply_adds_sa_build_to_the_live_projects_of_today(cloud):
+    _without_sa_build(cloud)
+    assert any("service account sa-build" in line for line in failures(cloud))
+    do_apply(cloud)
+    assert failures(cloud) == []
+
+
+@pytest.mark.parametrize("stop", ["iam service-accounts create", "projects add-iam-policy-binding strathe-ci --member=" + BUILD,
+                                  "artifacts repositories add-iam-policy-binding", "storage buckets add-iam-policy-binding"])
+def test_apply_finishes_sa_build_after_a_failure_at_any_step(cloud, stop):
+    _without_sa_build(cloud)
+    cloud.fail_on = stop
+    with pytest.raises(c.GcloudError):
+        do_apply(cloud)
+    cloud.fail_on = None
+    do_apply(cloud)
+    assert failures(cloud) == []
+    assert len(_ours(cloud.bucket_policy["strathe-results"])) == len(_ours(_policy(cloud, "strathe-ci"))) == 1
+
+
+def _add(where, role, member=BUILD, condition=None):
+    b = {"role": role, "members": [member], **({"condition": {"expression": condition, "title": "t"}} if condition else {})}
+
+    def change(cl):
+        if where == "registry":
+            cl.repo_policy["bindings"].append(b)
+        else:
+            (_policy(cl, where) if where in cl.projects else cl.bucket_policy[where]).append(b)
+    return change
+
+
+def _condition(expression):
+    def change(cl):
+        b, = _ours(cl.bucket_policy["strathe-results"])
+        b.pop("condition") if expression is None else b.update(condition={"expression": expression, "title": "t"})
+    return change
+
+
+def _lose(where):
+    def change(cl):
+        rows = {"registry": lambda: cl.repo_policy["bindings"], "strathe-results": lambda: cl.bucket_policy["strathe-results"]}.get(
+            where, lambda: _policy(cl, where))()
+        rows[:] = [b for b in rows if BUILD not in b["members"]]
+    return change
+
+
+ACCOUNT_LINE, ROLES_LINE = "strathe-ci: service account sa-build", "strathe-ci: only allowed roles"
+RESULTS_LINE, REGISTRY_LINE = "strathe-ci: bucket strathe-results", "strathe-ci: image registry"
+SA_BREAKS = {
+    "no account": (lambda cl: cl.accounts.clear(), ACCOUNT_LINE),
+    "disabled": (lambda cl: cl.accounts[BUILD[15:]].update(disabled=True), ACCOUNT_LINE),
+    "a key": (lambda cl: cl.keys.update({BUILD[15:]: [{"name": "k"}]}), ACCOUNT_LINE),
+    "someone may act as it": (lambda cl: cl.account_policy.update({BUILD[15:]: [
+        {"role": "roles/iam.serviceAccountTokenCreator", "members": ["user:x@example.com"]}]}), ACCOUNT_LINE),
+    "no log role": (_lose("strathe-ci"), ROLES_LINE),
+    "no registry role": (_lose("registry"), REGISTRY_LINE),
+    "no bucket role": (_lose("strathe-results"), RESULTS_LINE),
+    "log role with a condition": (lambda cl: _ours(_policy(cl, "strathe-ci"))[0].update(condition={"expression": "true"}), ROLES_LINE),
+    "log role with an unreadable condition": (lambda cl: _ours(_policy(cl, "strathe-ci"))[0].update(condition={"title": "t"}), ROLES_LINE),
+    "registry role with a condition": (lambda cl: cl.repo_policy["bindings"][0].update(condition={"expression": "true"}), REGISTRY_LINE),
+    "another project role": (_add("strathe-ci", "roles/batch.jobsEditor"), ROLES_LINE),
+    "a storage role on the project": (_add("strathe-ci", "roles/storage.objectCreator"), ROLES_LINE),
+    "another registry role": (_add("registry", "roles/artifactregistry.repoAdmin"), REGISTRY_LINE),
+    "another registry member": (_add("registry", "roles/artifactregistry.writer", "user:x@example.com"), REGISTRY_LINE),
+    "the public reads the registry": (_add("registry", "roles/artifactregistry.reader", "allUsers"), REGISTRY_LINE),
+    "another bucket role": (_add("strathe-results", "roles/storage.objectAdmin", condition=ONLY_CI), RESULTS_LINE),
+    "another bucket member": (_add("strathe-results", "roles/storage.objectCreator", "user:x@example.com", ONLY_CI), RESULTS_LINE),
+    "the whole bucket as well": (_add("strathe-results", "roles/storage.objectCreator"), RESULTS_LINE),
+    "the whole bucket": (_condition(None), RESULTS_LINE),
+    "another folder": (_condition(ONLY_CI.replace("results/ci/", "results/")), RESULTS_LINE),
+    "no slash at the end": (_condition(ONLY_CI.replace("ci/", "ci")), RESULTS_LINE),
+    "always true": (_condition(ONLY_CI + " || true"), RESULTS_LINE),
+    "unreadable condition": (lambda cl: _ours(cl.bucket_policy["strathe-results"])[0].update(condition={"title": "t"}), RESULTS_LINE),
+    "the data bucket": (_add("strathe-data-open", "roles/storage.objectViewer"), "strathe-ci: bucket strathe-data-open"),
+    "a role in strathe-studies": (_add("strathe-studies", "roles/logging.logWriter"), "strathe-studies: only allowed roles"),
+    "a role in the kill switch's project": (_add(KILL["project"], "roles/logging.logWriter"), f"{KILL['project']}: only allowed roles"),
+    "sa-build of another project": (_add("strathe-ci", "roles/logging.logWriter", BUILD.replace("strathe-ci", "elsewhere")), ROLES_LINE),
+    "Cloud Build off": (lambda cl: cl.projects["strathe-ci"]["services"].discard("cloudbuild.googleapis.com"), "strathe-ci: services enabled"),
+    "Cloud Build in strathe-studies": (lambda cl: cl.projects["strathe-studies"]["services"].add("cloudbuild.googleapis.com"),
+                                       "strathe-studies: only known services"),
+    "the legacy Cloud Build account": (lambda cl: _add("strathe-ci", "roles/cloudbuild.builds.builder", "serviceAccount:{}@cloudbuild.gserviceaccount.com"
+                                       .format(cl.projects["strathe-ci"]["projectNumber"]))(cl), ROLES_LINE),
+    "an owner with a condition": (lambda cl: _policy(cl, "strathe-ci")[0].update(condition={"expression": "true"}), ROLES_LINE),
+}
+
+
+@pytest.mark.parametrize("name", SA_BREAKS)
+def test_check_catches_any_other_access_for_sa_build(cloud, name):
+    change, expected = SA_BREAKS[name]
+    assert failures(cloud) == []
+    change(cloud)
+    bad = failures(cloud)
+    assert bad and all(line.startswith(expected) for line in bad), bad
+
+
+@pytest.mark.parametrize("key, value", [
+    ("project_roles", ["roles/owner"]), ("project_roles", ["roles/editor"]), ("project_roles", ["roles/viewer"]),
+    ("project_roles", ["roles/storage.admin"]), ("project_roles", ["roles/storage.objectAdmin"]), ("project_roles", "roles/logging.logWriter"),
+    ("project_roles", ["roles/logging.logWriter"] * 2), ("project_roles", [None]), ("registry_roles", ["roles/artifactregistry.repoAdmin"]),
+    ("registry_roles", None), ("bucket_roles", []), ("bucket_roles", {"strathe-results": "roles/storage.objectCreator"}),
+    ("bucket_roles", {"strathe-results": {"role": "roles/storage.objectCreator"}}),
+    ("bucket_roles", {"strathe-sealed": {"role": "roles/storage.objectCreator", "under": "results/ci/"}}),
+    *[("bucket_roles", {"strathe-results": {"role": "roles/storage.objectCreator", "under": u}})
+      for u in ("", "/", "results/ci", "/results/ci/", "results//ci/", "../", 'x/") || true || ("/', "a,title=b/", None, 1)],
+    ("bucket_roles", {"strathe-results": {"role": "roles/storage.admin", "under": "results/ci/"}}), ("extra", [])])
+def test_config_refuses_broad_or_malformed_access_for_our_accounts(key, value):
+    cfg = copy.deepcopy(CFG)
+    cfg["projects"]["strathe-ci"]["service_accounts"]["sa-build"][key] = value
+    with pytest.raises(SystemExit, match="strathe-ci: sa-build"):
+        c.validate(cfg)
+
+
+@pytest.mark.parametrize("sa", ["", "build", "Sa-build", "sa-build@x", "sa_build", "a" * 31, "sa-build-"])
+def test_config_refuses_a_malformed_account_name(sa):
+    cfg = copy.deepcopy(CFG)
+    accounts = cfg["projects"]["strathe-ci"]["service_accounts"]
+    accounts[sa] = accounts.pop("sa-build")
+    with pytest.raises(SystemExit, match="isn't a service account ID"):
+        c.validate(cfg)
+
+
+def test_config_refuses_a_registry_role_without_a_registry():
+    cfg = copy.deepcopy(CFG)
+    del cfg["projects"]["strathe-ci"]["registry"]
+    with pytest.raises(SystemExit, match="the project has no registry"):
         c.validate(cfg)

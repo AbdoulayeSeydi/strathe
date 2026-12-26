@@ -8,6 +8,8 @@
   spend money the kill switch can't stop.
 - Quotas can only be lowered after billing is linked, because Compute Engine can't be enabled without
   it. They come straight after that, before any bucket or registry exists.
+- Our own service accounts get exactly the roles in config.json. A new account can take a minute to be known
+  everywhere; if a role is refused because of that, run this again.
 - It never deletes anything, never locks a bucket, and never changes an existing budget, retention
   or soft-delete setting: check.py reports those differences for you to decide.
 """
@@ -73,6 +75,7 @@ class Applier:
         self.buckets(name, spec["buckets"], live)
         if spec.get("registry"):
             self.registry(name, spec["registry"], live)
+        self.accounts(name, spec, live)
         if not any(b.get("displayName") == budget_name(name) for b in budgets):
             self.do(*budget_args(self.cfg, name, spec, self.account))
 
@@ -140,6 +143,35 @@ class Applier:
         if not any(r["name"].endswith(f"/repositories/{repo}") for r in have):
             self.do("artifacts", "repositories", "create", repo, *where, "--repository-format=docker",
                     "--immutable-tags")
+
+
+    def accounts(self, name, spec, live):
+        """Our own service accounts, then the roles they lack. A role that shouldn't be there is check.py's to report."""
+        if not spec.get("service_accounts"):
+            return
+        repo, project = spec.get("registry"), f"--project={name}"
+        place = f"--location={self.cfg['compute_region']}"
+        have = {a["email"] for a in (self.g.read(["iam", "service-accounts", "list", project]) if live else [])}
+        for sa in spec["service_accounts"]:
+            if c.account_email(name, sa) not in have:
+                self.do("iam", "service-accounts", "create", sa, project)
+        # Without --apply, a bucket or registry that is still to be made can't be read.
+        buckets = {b["name"] for b in self.g.read(["storage", "buckets", "list", project, "--raw"])} if live else set()
+        repos = self.g.read(["artifacts", "repositories", "list", project, place]) if live and repo else []
+        for where, wanted in c.our_access(name, spec).items():
+            if not wanted:
+                continue
+            if where == "project":
+                target, there = ["projects", "add-iam-policy-binding", name], live
+            elif where == "registry":
+                target, there = ["artifacts", "repositories", "add-iam-policy-binding", repo, project, place], bool(repos)
+            else:
+                target, there = ["storage", "buckets", "add-iam-policy-binding", f"gs://{where}"], where in buckets
+            read = [a.replace("add-iam-policy-binding", "get-iam-policy") for a in target]
+            for role, member, condition in sorted(wanted - (c.bindings(self.g.read(read)) if there else set()), key=str):
+                extra = {"project": ["--condition=None"], "registry": []}.get(
+                    where, [f"--condition=expression={condition},title=only-one-folder"])
+                self.do(*target, f"--member={member}", f"--role={role}", *extra)
 
 
 def budget_name(project):
