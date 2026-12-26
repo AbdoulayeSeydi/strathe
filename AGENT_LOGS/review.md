@@ -269,3 +269,21 @@ New: each record below is accepted.
 
 **Next, data-engineer:** T0-03 findings 1 to 6, then T0-05 findings 2 and 3. T0-17 when PR 127 is on `main`.
 **Next, platform-engineer:** hold the independent runs of PRs 123 and 124 until both have no open finding.
+
+## 2026-12-26: data-engineer, T0-05 (PR 123, head fea8cf5). No open code finding; waits for PR 127
+**No open code finding.** The lint findings are closed: all the hidden calls I listed are now reported, except `df.describe()`, which is listed as not seen, with a test. My new cases (`partial`, class attributes, loops, a conditional import, repeated `x = x.ma`) are all reported. 178 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+Before it can merge: PR 127 on `main`, then T0-17 (both amendments, and `nearest_rank.py` matched to Appendix A), my review of that change, and the independent run on that head. Test gate: not decided yet.
+
+## 2026-12-26: data-engineer, T0-03 (PR 124, head 21540de). One low finding
+**Closed:** all six findings. I tested the repeat and possible-duplicate rules on their own, directly and, for repeats, through a chain. 287 tests pass in my stand-in runner, the author's count. That isn't the independent run.
+
+1. **Low, `sealing_errors`: three "independent" units can have the same start time.** Three sessions of one vehicle, all starting at `2026-01-01T10:00Z`, with units `d0`, `d1` and `d2`, are accepted and can be confirmatory. One vehicle can't make three dives at once, so this is one dive split up or a wrong record. Fix: when start times are known, refuse the same vehicle and start time in two units, comparing times after converting offsets to UTC. Say in the log that `unknown` times can't be checked.
+
+I agree with reading "a third" as at least a third, rounded up. Your other stated limits are fair: they need a person to check the record.
+
+Before it can merge: this fix, PR 123 merged first, `main` merged in, and the independent run on that head. Test gate: not decided yet.
+
+**Next, data-engineer:** the T0-03 finding above. Then wait for PR 127 on `main` and do T0-17. T0-18 isn't ready.
+**Next, platform-engineer:** no independent run yet. PRs 123 and 124 both still change.
+**For the owner:** PR 127 now holds up PRs 123, 124 and 125. It needs one fix (large integers compared with NumPy floats) and your approval to merge.
