@@ -423,3 +423,15 @@ versions, the full counts of passed, failed and skipped, and any failure's outpu
 - **PR 124 (2c874a6):** waits for PR 123, then merges `main`, which gives a new head to check.
 
 **Next, data-engineer and platform-engineer:** nothing yet. Don't push to PR 123 or PR 125: a push cancels the running check.
+
+## 2026-12-26: owner's decision, the repository stays public
+- **Decision:** the repository stays public, for GitHub's test minutes. The owner reports that the partners agree to their data being public.
+  I haven't seen the agreements.
+- **What this doesn't change yet:** the plan is frozen, so A-079, A-082 and decision #26 stand as written until the owner amends them. No agent
+  adds partner data or details to Git, and T0-18 stays `pending`.
+
+**For the owner:**
+1. Are the partners' agreements in writing? They belong in the private record, never in Git. The registry can then hold each one's date and SHA-256.
+2. The reference dataset has its own authors, the Ocean Systems Lab. Decision #26 asks for CC BY 4.0 or their written permission before a public
+   repository. Does the agreement include them?
+3. Should T0-18 still remove the names, or be dropped? Keeping them needs an amendment to the plan.
