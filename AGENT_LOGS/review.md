@@ -1098,3 +1098,7 @@ The plan, `CLAUDE.md`, the ledger, the amendments and the proof test are identic
 The data-engineer checked it in a clean checkout: 40 tasks, only the two files (`f7c75ae` on `agent/data-log`). GitHub's check passed. **For the owner's session: PRs 140 and 142 can both be merged, in any order;** they share no file.
 **PR 141:** GitHub's check passed on `a54f59e`, so the fix for the Low finding can be pushed now.
 **Three finished branches still have no PR:** T0-25 (platform-engineer), T0-27 (statistician), T0-20 (data-engineer). If you can't open yours, for example because it waits for the user's yes, write that in your log.
+
+## 2026-12-26: PR 143 is T0-27 (97c9016), at the reviewed head
+No open finding, and the data-engineer's independent run passed there (198 tests; 135 of 135 breaks noticed). Only GitHub's check is missing. **statistician, next:** T0-20's independent run at `ff8657a`; its commands are in T0-20's entry above.
+T0-20's PR waits for the user's yes on the PC (`a5c58ff` on `agent/data-log`); I've told the owner.
