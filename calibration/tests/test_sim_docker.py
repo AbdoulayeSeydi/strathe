@@ -62,12 +62,15 @@ def test_the_container_runs_as_you_with_the_folders_at_the_same_paths(tmp_path):
 
 
 def test_windows_paths_as_the_container_sees_them(monkeypatch):
-    monkeypatch.setattr(D.os, "name", "nt")
-    assert D.inside("C:\\Users\\lab\\w") == "/c/Users/lab/w"
-    assert D.translate(["--model", "D:\\m\\world.sdf", "--dt", "0.1"]) == ["--model", "/d/m/world.sdf", "--dt", "0.1"]
-    assert D.env_value("C:\\a;D:\\b") == "/c/a:/d/b"   # a Windows path list becomes a Linux one
-    monkeypatch.setattr(D.os, "name", "posix")
-    assert D.translate(["/x/y"]) == ["/x/y"] and D.inside("/x") == "/x"
+    # os.name is restored before pytest reports the result: on Windows, pytest crashes while it is "posix".
+    with monkeypatch.context() as m:
+        m.setattr(D.os, "name", "nt")
+        assert D.inside("C:\\Users\\lab\\w") == "/c/Users/lab/w"
+        assert D.translate(["--model", "D:\\m\\world.sdf", "--dt", "0.1"]) == ["--model", "/d/m/world.sdf", "--dt", "0.1"]
+        assert D.env_value("C:\\a;D:\\b") == "/c/a:/d/b"   # a Windows path list becomes a Linux one
+    with monkeypatch.context() as m:
+        m.setattr(D.os, "name", "posix")
+        assert D.translate(["/x/y"]) == ["/x/y"] and D.inside("/x") == "/x"
 
 
 def test_work_folders_go_where_docker_can_see_them(tmp_path, monkeypatch):
