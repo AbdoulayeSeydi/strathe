@@ -1,7 +1,7 @@
 # Strathe remediation plan (v8.10): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d). **v8.10 adds A-094 (26 Dec 2026): the first cloud copy of the drive is made with your own login,** because the two archive accounts don't exist yet; the login is revoked afterwards, and the copy is checked again through those accounts once they exist (§2d).
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d). **v8.10 adds A-094 (26 Dec 2026): the first cloud copy of the drive is made with your own login,** because the two archive accounts don't exist yet; the login is revoked afterwards, and the copy is checked again through those accounts once they exist (§2d). **It also adds A-095: that first copy includes both partners' data, encrypted,** before their data-rights records exist, under the permission you already gave (A-085, A-093).
 
 v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
@@ -580,7 +580,7 @@ A result is citable only when the manifest is complete (P-4.7).
 
 - **Two accounts, not one,** so the routine weekly export never holds permission to read partner data.
 - **Partner recordings usually start on the drive** and are uploaded from it. For those, the export only confirms that the cloud copy's SHA-256 matches the archived original.
-- **Permission is per dataset.** A partner prefix becomes readable to `sa-archive-restricted` only when its data-rights record says `archive_copies: allowed`, with the number of copies. No record means no access.
+- **Permission is per dataset.** A partner prefix becomes readable to `sa-archive-restricted` only when its data-rights record says `archive_copies: allowed`, with the number of copies. No record means no access. **The one exception is the first copy (A-095):** both partners' data go into it, encrypted with that partner's own key, before their records exist. When T0-04 writes the records, each says `archive_copies: allowed` and counts this copy; if a partner later refuses archive copies, its key is destroyed (§2d), which makes its cloud copy unreadable.
 - **Every archive read is recorded** in the data-use ledger as `archived`, and compared with Cloud Storage's own data-access log each month. A read in one but not the other is an incident. Archiving doesn't count as using the data, because no value is shown to anyone.
 
 **How an export works** (`scripts/archive_pull.py`, run from your account):
@@ -928,7 +928,7 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-094; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1, and the exact rank of A-092) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-095; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1, and the exact rank of A-092) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
@@ -940,7 +940,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
   - **The pinned toolchain:** `toolchain.lock`, and the lint that refuses unpinned images.
   - **The credential boundary:** the `strathe-agent` macOS user (or the no-human-credentials rule), the agent identity, and the approval-required studies trigger.
   - **Storage:** Artifact Registry, the buckets with their settings, and the BigQuery billing export.
-  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a cloud copy of what is on the external drive today (A-084), with your own login, which is revoked afterwards (A-094). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test. **Once the two accounts exist, the first copy is checked again through them** (A-094): every object read back by the account that will own it, and compared with the manifest.
+  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a cloud copy of what is on the external drive today (A-084), with your own login, which is revoked afterwards (A-094). It includes both partners' data, encrypted, before their data-rights records exist (A-095). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test. **Once the two accounts exist, the first copy is checked again through them** (A-094): every object read back by the account that will own it, and compared with the manifest.
   - **Identity:** the service accounts and IAM bindings in the §2c table.
   - **Build:** a Cloud Build GitHub trigger reporting `strathe-t1`.
   - **Repo files:** `Dockerfile`, `cloudbuild.yaml`, `jobs/schema/`, `scripts/cloud_batch_runner.py`.
@@ -2233,6 +2233,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-092: now, with P-0.2 (T0-05).
   - A-093: now; T0-18 is dropped.
   - A-094: with T0-01 (the first copy); the second check once `sa-archive-open` and `sa-archive-restricted` exist.
+  - A-095: with T0-01; each partner's record says `archive_copies: allowed` and counts this copy when T0-04 writes it.
 
 **What may start when (A-070):**
 
@@ -2337,10 +2338,11 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 
 ## 15. Changes by version
 
-### v8.9 → v8.10 (your decision of 26 Dec 2026): amendment A-094
+### v8.9 → v8.10 (your decisions of 26 Dec 2026): amendments A-094 and A-095
 | Amendment | Your words | Change | Where |
 |---|---|---|---|
 | A-094 | "Approve A-094", on the orchestrator's terms. The plan contradicted itself: §2d lets only `sa-archive-open` and `sa-archive-restricted` write to `strathe-store`, but Phase 0 makes the first cloud copy before those accounts exist | **The first copy only** is made with your own login (`gcloud auth application-default login`), using only `scripts/archive/archive_copy.py` (T0-01), and the login is revoked straight afterwards (`gcloud auth application-default revoke`). Nothing else is written to `strathe-store` with your login. Once the two accounts exist, the whole first copy is checked again through them: each object read back by the account that will own it and compared with the manifest. | §2d, Phase 0 (step 1), §11, T0-01 |
+| A-095 | "Option 1": what you already have is enough for the first copy. §2d lets partner data into the archive only once its data-rights record says `archive_copies: allowed`, but those records come with T0-04, after the first copy | The first copy (T0-01) includes both partners' data, **encrypted on the Mac with that partner's own key**, before their records exist. The permission is A-085 (internal testing on both partners' data, in the cloud too) and A-093 (both partners agreed to be named). When T0-04 writes each partner's record, it says `archive_copies: allowed` and counts this copy. If a partner later refuses archive copies, its key is destroyed (§2d), which makes its cloud copy unreadable. Nothing else changes: raw partner data stay out of Git (A-082), and new partner-derived results still leave the project only with that partner's agreement (A-085) | §2d, Phase 0 (step 1), §11, T0-01, T0-04 |
 
 ### v8.8 → v8.9 (your decision of 26 Dec 2026): amendment A-093
 | Amendment | Your words | Change | Where |
@@ -2646,7 +2648,7 @@ An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was wi
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-094 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-095 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2654,7 +2656,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, v8.8 adds A-091 and A-092, v8.9 adds A-093, and v8.10 adds A-094), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7, v8.8, v8.9 and v8.10. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, v8.8 adds A-091 and A-092, v8.9 adds A-093, and v8.10 adds A-094 and A-095), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7, v8.8, v8.9 and v8.10. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
