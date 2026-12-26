@@ -60,6 +60,7 @@ SAMPLE_BYTES_CAP = 500 * 2**20         # the Mac has little free space: restored
 MANIFESTS_DIR = "_manifests"           # where the hash-named manifests go, in each bucket or group
 CONFIRM_OPEN = "UPLOAD OPEN"           # typed by the owner after reading the list of open folders
 HASH16 = re.compile(r"^MANIFEST\.([0-9a-f]{16})\.sha256$")
+CLASSES16 = re.compile(r"^CLASSES\.([0-9a-f]{16})\.([0-9a-f]{16})\.json$")
 # Archive storage, one region, from Google's price page as read on 26 Dec 2026; refresh before a run (A-076).
 USD_PER_1000_CLASS_A = 0.05            # writes (insert) and listings
 USD_PER_1000_CLASS_B = 0.05            # reads (get), one per encrypted object in cryptcheck
@@ -436,7 +437,8 @@ def upload_manifests(ctx: Context, crypt_names: dict[str, str], log=print) -> No
         ctx.rclone.run(["copy", d, dst, "--ignore-existing", *COPY_FLAGS[1:]])
         cmd = "check" if group == "open" else "cryptcheck"
         r = ctx.rclone.run([cmd, d, dst, "--one-way"], check=False)
-        ctx.record["manifests"][group] = {"name": name, "check": cmd, "exit": r.returncode}
+        ctx.record["manifests"][group] = {"name": name, "check": cmd, "exit": r.returncode,
+                                          **({"classes": files[1][0]} if len(files) > 1 else {})}
         if r.returncode != 0:
             raise Refused(f"{cmd} of the {group} manifest failed (exit {r.returncode})")
         log(f"Manifest for {group} stored and checked")
@@ -509,10 +511,13 @@ def _prepare_from_cloud(args, log=print, prompt=getpass.getpass) -> tuple[Contex
             raise Refused(f"{len(pick)} manifests match; stored: {', '.join(stored) or 'none'}. "
                           "Choose one with --manifest <its first hex digits>")
         m16 = HASH16.match(pick[0]).group(1)
-        classes_names = sorted(x for x in rclone.run(["lsf", "--files-only", f"{name}:{MANIFESTS_DIR}"]).stdout.split()
-                               if x.startswith(f"CLASSES.{m16}."))
+        all_classes = sorted(x for x in r.stdout.splitlines() if CLASSES16.match(x) and CLASSES16.match(x).group(1) == m16)
+        want_c = getattr(args, "classes_version", None)
+        classes_names = [x for x in all_classes if CLASSES16.match(x).group(2).startswith(want_c)] if want_c else all_classes
         if len(classes_names) != 1:
-            raise Refused(f"{len(classes_names)} classes files are stored for manifest {m16}; expected exactly 1")
+            raise Refused(f"{len(classes_names)} classes files match for manifest {m16}; stored: "
+                          f"{', '.join(all_classes) or 'none'}. Choose one with --classes-version <the first hex digits of the "
+                          "second hash in its name>; the run record on the drive names the one each run used")
         lst = os.path.join(work, "fetch.txt")
         with open(lst, "w", encoding="utf-8") as f:
             f.write(f"{pick[0]}\n{classes_names[0]}\n")
@@ -524,6 +529,8 @@ def _prepare_from_cloud(args, log=print, prompt=getpass.getpass) -> tuple[Contex
             classes_raw = f.read()
         if not hashlib.sha256(raw).hexdigest().startswith(m16):
             raise Refused(f"the stored manifest {pick[0]} doesn't match the hash in its name")
+        if not hashlib.sha256(classes_raw).hexdigest().startswith(CLASSES16.match(classes_names[0]).group(2)):
+            raise Refused(f"the stored classes file {classes_names[0]} doesn't match the hash in its name")
         ctx = _context(None, raw, classes_raw, None, args, work=work)
         ctx.rclone = rclone
         if ctx.manifest_group != group:
@@ -726,6 +733,9 @@ def main(argv=None) -> int:
             s.add_argument("--manifest-group", default="owner_private",
                            help="without --root: the group whose _manifests/ holds the manifest (default owner_private)")
             s.add_argument("--manifest", default=None, help="without --root: the first hex digits of the manifest to use")
+            s.add_argument("--classes-version", default=None,
+                           help="without --root: the first hex digits of the classes file's own hash (the second one in "
+                                "CLASSES.<manifest>.<classes>.json), when a run changed the classes file")
     args = ap.parse_args(argv)
     if getattr(args, "seed", 0) is None:
         args.seed = int(dt.datetime.now(dt.timezone.utc).timestamp())

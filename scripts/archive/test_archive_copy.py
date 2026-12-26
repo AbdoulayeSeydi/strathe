@@ -327,7 +327,7 @@ def test_end_to_end_copy_encrypts_checks_and_restores():
         shutil.rmtree(root)
         os.remove(classes)
         cloud = dict(rclone="rclone", local_store=gcs, group="partner_b", manifest_group="owner_private",
-                     manifest=None, root=None, classes=None)
+                     manifest=None, root=None, classes=None, classes_version=None)
         _raises(ac.cmd_restore, types.SimpleNamespace(**cloud, dest=os.path.join(tmp, "c0")), _no_log, _prompt(),
                 match="2 manifests match")                              # two runs, two manifests: choose one
         dest3 = os.path.join(tmp, "c1")
@@ -619,11 +619,11 @@ def test_damaged_stored_manifest_is_caught_on_the_next_run():
         fake = os.path.join(tmp, "fake")
         os.makedirs(fake)
         shutil.copy(os.path.join(root, ac.MANIFEST_NAME), os.path.join(fake, "MANIFEST." + "0" * 16 + ".sha256"))
-        shutil.copy(classes, os.path.join(fake, "CLASSES." + "0" * 16 + ".x.json"))
+        shutil.copy(classes, os.path.join(fake, "CLASSES." + "0" * 16 + "." + "0" * 16 + ".json"))
         r.run(["copy", fake, f"{name}:{ac.MANIFESTS_DIR}"])
         _raises(ac.cmd_restore, types.SimpleNamespace(rclone="rclone", local_store=os.path.join(tmp, "gcs"), group="open",
                                                       manifest_group="owner_private", manifest="0000", root=None,
-                                                      classes=None, dest=os.path.join(tmp, "x")),
+                                                      classes=None, classes_version=None, dest=os.path.join(tmp, "x")),
                 _no_log, _prompt(), match="doesn't match the hash in its name")
     finally:
         shutil.rmtree(tmp)
@@ -633,6 +633,46 @@ def test_damaged_stored_manifest_is_caught_on_the_next_run():
 def test_restore_with_root_needs_classes():
     _raises(ac.cmd_restore, types.SimpleNamespace(root="/x", classes=None, group="open", dest="/tmp/x"),
             _no_log, _prompt(), match="needs --classes")
+
+
+@_no_agents
+def test_changed_classes_file_can_still_be_restored_without_the_drive():
+    _need_rclone()
+    tmp = tempfile.mkdtemp()
+    try:
+        root, classes = _drive(tmp)
+        assert ac.cmd_run(_args(root, classes, tmp), _no_log, _prompt(), _yes) == 0
+        old = open(classes, "rb").read()
+        json.dump(json.loads(old), open(classes, "w"), indent=2)               # same classes, new bytes
+        new = open(classes, "rb").read()
+        lines = []
+        assert ac.cmd_run(_args(root, classes, tmp, record_dir=os.path.join(tmp, "r2")), lines.append, _prompt(), _yes) == 0
+        assert json.load(open(os.path.join(tmp, "r2", os.listdir(os.path.join(tmp, "r2"))[0])))["manifests"]["owner_private"][
+            "classes"].endswith(hashlib.sha256(new).hexdigest()[:16] + ".json")   # the record names the one it used
+        gcs = os.path.join(tmp, "gcs")
+        shutil.rmtree(root)
+        os.remove(classes)
+        cloud = dict(rclone="rclone", local_store=gcs, group="partner_b", manifest_group="owner_private",
+                     manifest=None, root=None, classes=None, classes_version=None)
+        _raises(ac.cmd_restore, types.SimpleNamespace(**cloud, dest=os.path.join(tmp, "a")), _no_log, _prompt(),
+                match="2 classes files match")
+        for version in (hashlib.sha256(old).hexdigest()[:5], hashlib.sha256(new).hexdigest()[:5]):
+            dest = os.path.join(tmp, "d" + version)
+            assert ac.cmd_restore(types.SimpleNamespace(**{**cloud, "classes_version": version}, dest=dest),
+                                  _no_log, _prompt()) == 0
+            assert open(os.path.join(dest, "01_raw_logs/pb/y.log"), "rb").read() == b"partner b\n" * 50
+        # a validly encrypted classes file whose content doesn't match the hash in its name is refused
+        r = ac.Rclone("rclone", gcs)
+        name = r.add_crypt("owner_private", PASS["owner_private"])
+        m16 = [x for x in r.run(["lsf", f"{name}:{ac.MANIFESTS_DIR}"]).stdout.split() if x.startswith("MANIFEST.")][0][9:25]
+        fake = os.path.join(tmp, "fake")
+        os.makedirs(fake)
+        open(os.path.join(fake, f"CLASSES.{m16}.{'f' * 16}.json"), "wb").write(old)
+        r.run(["copy", fake, f"{name}:{ac.MANIFESTS_DIR}"])
+        _raises(ac.cmd_restore, types.SimpleNamespace(**{**cloud, "classes_version": "ffff"}, dest=os.path.join(tmp, "b")),
+                _no_log, _prompt(), match="classes file")
+    finally:
+        shutil.rmtree(tmp)
 
 
 if __name__ == "__main__":

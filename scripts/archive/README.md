@@ -126,7 +126,10 @@ python3 scripts/archive/archive_copy.py restore --group partner_a --dest ~/resto
 ```
 
 If more than one run has stored a manifest, it lists their names (hashes only) and asks you to choose one with
-`--manifest <its first hex digits>`. A stored manifest whose content doesn't match the hash in its name is refused.
+`--manifest <its first hex digits>`. Likewise, if you changed the classes file between runs, choose its version with
+`--classes-version <the first hex digits of the second hash in CLASSES.<manifest>.<classes>.json>`; each run record
+names the one that run used. A stored manifest or classes file whose content doesn't match the hash in its name is
+refused.
 
 **With the drive,** add `--root /Volumes/Expansion/Strathe_Data --classes ~/strathe_private_pending/archive_classes.json`
 to use the drive's manifest and your local classes file instead.
