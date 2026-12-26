@@ -268,6 +268,26 @@ def experiment_with_current(config: Optional[str], block: dict, jobs_dir: Option
     return experiment_with_overrides(config, {"current": block}, jobs_dir)
 
 
+def _claim_names(jobs_dir: str, folder: str, file: str, stamp: str) -> tuple:
+    """A new output folder and a new, empty YAML file for one experiment, both created here. A second experiment in the same second gets
+    _2, and so on. Creating them is what claims them, so `strathe fleet` commands running at once can't take each other's."""
+    n = 1
+    while True:
+        tag = stamp if n == 1 else f"{stamp}_{n}"
+        n += 1
+        out_dir, path = os.path.join(jobs_dir, f"{folder}_{tag}"), os.path.join(jobs_dir, f"{file}_{tag}.yaml")
+        try:
+            os.mkdir(out_dir)
+        except FileExistsError:
+            continue
+        try:
+            open(path, "x").close()
+        except FileExistsError:
+            os.rmdir(out_dir)
+            continue
+        return out_dir, path
+
+
 def experiment_with_overrides(config: Optional[str], overrides: dict, jobs_dir: Optional[str] = None) -> str:
     """Copy an experiment YAML with some top-level fields replaced (current, thrusters,
     vehicle_spec, truth_params) and its output redirected into jobs_dir (so shipped
@@ -294,8 +314,7 @@ def experiment_with_overrides(config: Optional[str], overrides: dict, jobs_dir: 
                     exp[k][sub] = {**before[sub], **v[sub]}
         else:
             exp[k] = v
-    exp["output_dir"] = os.path.join(jobs_dir, f"{safe_name(exp['name'])}_{stamp}")
-    out = os.path.join(jobs_dir, f"{name}_{stamp}.yaml")
+    exp["output_dir"], out = _claim_names(jobs_dir, safe_name(exp["name"]), name, stamp)
     what = ", ".join({"current": "a water current", "thrusters": "thruster limits", "vehicle_spec": "your vehicle "
                       "description", "truth_params": "your calibration"}.get(k, k) for k in overrides) or "no changes"
     with open(out, "w", encoding="utf-8") as f:
