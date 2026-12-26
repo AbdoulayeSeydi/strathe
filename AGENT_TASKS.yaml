@@ -1,0 +1,232 @@
+# Strathe agent task registry. The orchestrator keeps it; scripts/agent_tasks.py checks it.
+# status: pending | ready | in_progress | review | done | blocked
+# owner: admin (you, with your Claude session) | orchestrator | platform | data | physics | statistician
+# Nothing has started: Phase 0 waits for the owner's "go".
+
+version: 1
+tasks:
+  # ---------------- Wave 1: Phase 0 (plan Phase 0 work list, steps 1-15) ----------------
+  - id: T0-01
+    title: Encrypted cloud copy of today's drive (step 1, A-084, within the credit A-090)
+    owner: admin
+    machine: mac
+    depends_on: []
+    files: [scripts/archive/]
+    done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
+    status: pending
+  - id: T0-02
+    title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
+    owner: admin
+    machine: mac
+    depends_on: [T0-01]
+    files: [docs/runbooks/drive.md]
+    done_when: strathe-agent can't read the restricted volume, and every file still verifies
+    status: pending
+  - id: T0-03
+    title: Data registry schema and validator (step 3, A-077, A-079 to A-082)
+    owner: data
+    machine: pc
+    depends_on: []
+    files: [data_registry/schema/, scripts/registry_check.py, tests/registry/]
+    done_when: The validator rejects a record with a blank rights status or scope
+    status: pending
+  - id: T0-04L
+    title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC
+    owner: admin
+    machine: mac
+    depends_on: []
+    files: [data_registry/listings/]
+    done_when: Listings committed; no file contents of restricted data leave the drive
+    status: pending
+  - id: T0-04
+    title: Registry records for data already held, then the external list (step 3)
+    owner: data
+    machine: pc
+    depends_on: [T0-03, T0-04L]
+    files: [data_registry/records/]
+    done_when: Every dataset has a rights status and scope; everything resting on the reference dataset is listed
+    status: pending
+  - id: T0-05
+    title: Repository proofs - LEDGER.md, proofs/PLAN_AMENDMENTS.md, Appendix A script, audit hash, lint baseline (step 4)
+    owner: data
+    machine: pc
+    depends_on: []
+    files: [LEDGER.md, proofs/, scripts/appendix_a.py, stats_scope.txt, lint_baseline.txt]
+    done_when: P-0.1 and P-0.2 pass, lint in baseline mode (A-087)
+    status: pending
+  - id: T0-06
+    title: Packaging and image - pyproject.toml, uv.lock, Dockerfile, toolchain.lock (step 5)
+    owner: platform
+    machine: pc
+    depends_on: [T0-05]
+    files: [pyproject.toml, uv.lock, Dockerfile, toolchain.lock, .dockerignore]
+    done_when: The image builds from a clean checkout
+    status: pending
+  - id: T0-07
+    title: Cloud projects, budgets, quotas, buckets, registry as scripts; admin applies (step 6)
+    owner: platform
+    machine: pc
+    depends_on: []
+    decisions: ["#17", "#22"]
+    files: [infra/projects/]
+    done_when: Settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
+    status: pending
+  - id: T0-08
+    title: Cloud Build trigger, strathe-t1, merge script (step 7)
+    owner: platform
+    machine: pc
+    depends_on: [T0-06, T0-07]
+    decisions: ["#9"]
+    files: [cloudbuild.yaml, scripts/merge.sh]
+    done_when: A PR without a passing strathe-t1 on its exact head is refused
+    status: pending
+  - id: T0-09
+    title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
+    owner: platform
+    machine: pc
+    depends_on: [T0-08]
+    files: [tests/proofs/test_p0_8.py]
+    done_when: The digests are equal
+    status: pending
+  - id: T0-10
+    title: Agent account and credential boundary (step 9)
+    owner: orchestrator
+    machine: mac
+    depends_on: [T0-07]
+    files: [security/]
+    done_when: P-0.5 and P-0.9 pass, run as strathe-agent
+    status: pending
+  - id: T0-11
+    title: Coordinator, reservations and price table (step 10)
+    owner: platform
+    machine: pc
+    depends_on: [T0-07, T0-08]
+    files: [coordinator/, jobs/schema/, scripts/cloud_batch_runner.py]
+    done_when: P-0.3, P-0.4, P-0.6 and P-0.11 pass
+    status: pending
+  - id: T0-12
+    title: Watchdog, deadline guard and resource sweep (step 11)
+    owner: platform
+    machine: pc
+    depends_on: [T0-11]
+    files: [watchdog/]
+    done_when: P-0.10 and P-0.13 pass, and L_watch is measured
+    status: pending
+  - id: T0-13
+    title: Per-job runner accounts and tokens (step 12)
+    owner: platform
+    machine: pc
+    depends_on: [T0-11]
+    files: [infra/runner_accounts/]
+    done_when: P-0.7 and P-0.12 pass
+    status: pending
+  - id: T0-14
+    title: Archive export and restore test (step 13); data writes the scripts, admin runs them
+    owner: data
+    machine: pc
+    depends_on: [T0-02, T0-11]
+    files: [scripts/archive/export.py, tests/archive/]
+    done_when: P-0.14 passes
+    status: pending
+  - id: T0-15
+    title: Deletion rehearsal with a synthetic partner (step 14)
+    owner: data
+    machine: pc
+    depends_on: [T0-13, T0-14]
+    files: [scripts/archive/delete_partner.py, tests/archive/]
+    done_when: P-0.15 passes
+    status: pending
+  - id: T0-16
+    title: CLEAN_REFERENCE as a cloud job; baselines hashed and archived (step 15)
+    owner: data
+    machine: pc
+    depends_on: [T0-09, T0-12, T0-13, T0-14]
+    files: [jobs/clean_reference.yaml]
+    done_when: Re-runs from its manifest; on the drive and in the cloud copy; admin approved the job
+    status: pending
+
+  # ---------------- Wave 2 ----------------
+  - id: P1
+    title: Phase 1 - recording identity, deduplication, sessions, split manifests, preflight, leakage tests
+    owner: data
+    machine: pc
+    depends_on: [T0-08]
+    files: [set when it starts]
+    done_when: Phase 1 exit gate
+    status: pending
+  - id: P2A
+    title: Phase 2a - training-only preprocessing and adversarial leakage tests
+    owner: data
+    machine: pc
+    depends_on: [P1]
+    files: [set when it starts]
+    done_when: Phase 2a checks pass
+    status: pending
+  - id: P2B-E
+    title: Phases 2b-2e - optimizer selection, noise model and identifiability, uncertainty, fit status
+    owner: data
+    machine: pc
+    depends_on: [P2A]
+    files: [set when it starts]
+    done_when: Phase 2 exit gate; T2 studies sized by their pilot within the credit (A-090)
+    status: pending
+  - id: P3
+    title: Phase 3 - physics equations, frames, damping, restoring forces, energy and passivity proofs
+    owner: physics
+    machine: pc
+    depends_on: [T0-08]
+    files: [set when it starts; never the calibration modules data owns]
+    done_when: Phase 3 exit gate
+    status: pending
+  - id: P4
+    title: Phase 4 - packaging, cross-platform reproducibility, golden suite
+    owner: platform
+    machine: pc
+    depends_on: [T0-09, P3]
+    files: [set when it starts]
+    done_when: Phase 4 exit gate
+    status: pending
+
+  # ---------------- Wave 3 ----------------
+  - id: EXT-SESSIONS
+    title: At least 29 fresh independent sessions from one vehicle for Phase 5 (A-089)
+    owner: admin
+    machine: none
+    depends_on: []
+    files: []
+    done_when: Sessions recorded, registered and split before anyone looks at them
+    status: pending
+  - id: P5
+    title: Phase 5 - reference BlueROV2 Heavy model, preregistration, conformal, sealed test
+    owner: statistician
+    machine: pc
+    depends_on: [P2B-E, P3, P4, EXT-SESSIONS]
+    files: [set when it starts]
+    done_when: Phase 5 exit gate (exploratory only without EXT-SESSIONS)
+    status: pending
+
+  # ---------------- Wave 4 ----------------
+  - id: P6AB
+    title: Phases 6A and 6B - actuation and thrust inversion; acoustic packet interface, FleetEnv (P-6.15)
+    owner: physics
+    machine: pc
+    depends_on: [P5]
+    files: [set when it starts]
+    done_when: 6A and 6B gates
+    status: pending
+  - id: P6CD
+    title: Phases 6C and 6D - beliefs and randomness, pilot, power, confirmatory fleet study
+    owner: statistician
+    machine: pc
+    depends_on: [P6AB]
+    files: [set when it starts]
+    done_when: 6D gate, sized to the remaining credit
+    status: pending
+  - id: P7
+    title: Phase 7 - every public claim traces to a passing ledger entry
+    owner: statistician
+    machine: pc
+    depends_on: [P6CD]
+    files: [set when it starts]
+    done_when: Phase 7 gate
+    status: pending
