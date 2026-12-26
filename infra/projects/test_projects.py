@@ -145,12 +145,14 @@ class FakeCloud:
             if "artifactregistry.googleapis.com" in pos:
                 p["policy"].append({"role": "roles/artifactregistry.serviceAgent", "members": [
                     f"serviceAccount:service-{p['projectNumber']}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]})
-            if "compute.googleapis.com" in pos:      # what Google does in a project without an organisation
+            if "compute.googleapis.com" in pos:      # what Google did in strathe-ci and strathe-studies, 26 Dec 2026
+                p["services"] |= {"backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"}
                 p["policy"].append({"role": "roles/compute.serviceAgent", "members": [
                     f"serviceAccount:service-{p['projectNumber']}@compute-system.iam.gserviceaccount.com"]})
-                p["policy"].append({"role": "roles/editor", "members": [
-                    f"serviceAccount:{p['projectNumber']}-compute@developer.gserviceaccount.com",
+                p["policy"].append({"role": "roles/compute.instanceGroupManagerServiceAgent", "members": [
                     f"serviceAccount:{p['projectNumber']}@cloudservices.gserviceaccount.com"]})
+                p["policy"].append({"role": "roles/editor", "members": [
+                    f"serviceAccount:{p['projectNumber']}-compute@developer.gserviceaccount.com"]})
         elif pos[:3] == ["compute", "regions", "describe"]:
             assert pos[3] == "us-central1"
             return {"quotas": [{"metric": m, "limit": v} for m, v in self.proj()["quota"].items()
@@ -569,6 +571,26 @@ BREAKS = {
     "unlimited quota": (lambda cl: cl.projects["strathe-ci"]["quota"].update(CPUS=-1), "vCPU quotas at most 32"),
     "quota nan": (lambda cl: cl.projects["strathe-ci"]["quota"].update(CPUS=float("nan")), "vCPU quotas at most 32"),
     "unreadable": (lambda cl: setattr(cl, "fail_on", "projects get-iam-policy strathe-ci"), "couldn't be checked"),
+    # T0-22: what Google adds with Compute Engine is accepted only with Compute Engine, and only exactly.
+    **{f"T0-22: {s} in strathe-store": (lambda cl, s=s: cl.projects["strathe-store"]["services"].add(s),
+                                       "strathe-store: only known services")
+       for s in ("backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com")},
+    "T0-22: the instance-group role in strathe-store": (
+        lambda cl: _grant("strathe-store", "roles/compute.instanceGroupManagerServiceAgent",
+                          f"serviceAccount:{cl.projects['strathe-store']['projectNumber']}@cloudservices.gserviceaccount.com")(cl),
+        "strathe-store: only allowed roles"),
+    "T0-22: the instance-group role for a stranger": (
+        _grant("strathe-ci", "roles/compute.instanceGroupManagerServiceAgent", "serviceAccount:x@y"),
+        "roles/compute.instanceGroupManagerServiceAgent: serviceAccount:x@y"),
+    "T0-22: the instance-group role for another project's Google agent": (
+        _grant("strathe-studies", "roles/compute.instanceGroupManagerServiceAgent",
+               "serviceAccount:7@cloudservices.gserviceaccount.com"), "serviceAccount:7@cloudservices"),
+    "T0-22: a fourth service with Compute Engine": (lambda cl: cl.projects["strathe-ci"]["services"].add(
+        "networkmanagement.googleapis.com"), "strathe-ci: only known services (not in config.json: networkmanagement"),
+    "T0-22: Editor for this project's own Google agent": (
+        lambda cl: _grant("strathe-ci", "roles/editor",
+                          f"serviceAccount:{cl.projects['strathe-ci']['projectNumber']}@cloudservices.gserviceaccount.com")(cl),
+        "strathe-ci: no broad roles for service accounts"),
 }
 
 
@@ -807,3 +829,29 @@ def test_a_malformed_billing_account_is_refused(bad, monkeypatch):
     monkeypatch.delenv("STRATHE_BILLING_ACCOUNT", raising=False)
     with pytest.raises(SystemExit):
         c.billing_account(bad)
+
+
+# ---- T0-22: what Google adds with Compute Engine ----
+
+
+def test_compute_projects_pass_with_what_google_added(cloud):
+    """apply.py's Compute Engine projects get the three services and the role, as on 26 Dec 2026, and pass."""
+    for p in ("strathe-ci", "strathe-studies"):
+        assert {"backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"} <= cloud.projects[p]["services"]
+    assert failures(cloud) == []
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda cfg: cfg["services_enabled_with"]["compute.googleapis.com"].append("logging.googleapis.com"), "repeats a default service"),
+    (lambda cfg: cfg["services_enabled_with"].update({"compute.googleapis.com": []}), "needs a list"),
+    (lambda cfg: cfg["services_enabled_with"]["compute.googleapis.com"].append("backupdr.googleapis.com"), "needs a list"),
+    (lambda cfg: cfg["services_enabled_with"]["compute.googleapis.com"].append("not-a-service"), "needs a list"),
+    (lambda cfg: cfg["sources"].pop("services_enabled_with compute.googleapis.com"), "has no entry in sources"),
+    (lambda cfg: cfg["sources"].pop("google_agents compute.googleapis.com roles/compute.instanceGroupManagerServiceAgent"),
+     "has no entry in sources"),
+])
+def test_config_refuses_unsourced_or_overlapping_additions(change, message):
+    cfg = copy.deepcopy(CFG)
+    change(cfg)
+    with pytest.raises(SystemExit, match=message):
+        c.validate(cfg)

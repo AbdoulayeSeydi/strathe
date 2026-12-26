@@ -58,6 +58,19 @@ def validate(cfg):
             if type(members) is not list or not members or len(set(map(str, members))) < len(members) or not all(
                     type(m) is str and ":" in m for m in members):         # ":" also keeps allUsers out
                 bad.append(f"{role} needs a list of different members, like serviceAccount:...")
+    defaults = set(cfg["default_services"])
+    for service, extra in cfg.get("services_enabled_with", {}).items():
+        if type(extra) is not list or not extra or len(set(extra)) < len(extra) or not all(
+                type(s) is str and s.endswith(".googleapis.com") for s in extra):
+            bad.append(f"services_enabled_with {service} needs a list of different *.googleapis.com names")
+        elif defaults & set(extra):
+            bad.append(f"services_enabled_with {service} repeats a default service; these apply only with {service}")
+        if f"services_enabled_with {service}" not in cfg.get("sources", {}):
+            bad.append(f"services_enabled_with {service} has no entry in sources")
+    for service, roles in cfg["google_agents"].items():
+        for role in roles:
+            if f"google_agents {service} {role}" not in cfg.get("sources", {}):
+                bad.append(f"google_agents {service} {role} has no entry in sources")
     if bad:
         raise SystemExit("config.json is refused:\n- " + "\n- ".join(bad))
     return cfg
