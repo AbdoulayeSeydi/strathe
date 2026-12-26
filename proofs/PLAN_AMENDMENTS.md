@@ -1,7 +1,8 @@
 # Plan amendments
 
-The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). From A-091 on, the plan changes only by an entry added here
-first. A-001 to A-090 are taken from the plan's section 15, which has the full reasoning.
+The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
+numbered amendment. A-001 to A-092 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+plan first (PR 127) and were recorded here after it; from A-093 on, the entry here comes first.
 
 **Rules (section 16).** Each entry records what changes and why, the evidence that prompted it, the ledger claims and
 preregistrations it affects, and the date. An amendment may never relax a frozen tolerance, threshold, scope rule or
@@ -11,10 +12,10 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-090, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-092, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
-  changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-090.
+  changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-092.
 
 ## v5 → v6 (fifth review): amendments A-001 to A-014
 
@@ -170,3 +171,10 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-090 | "Never go over the 300 dollar limit of the free trial. Only use the free trial credits under no circumstances" | No paid spending: the kill switch (#22) is built on the whole billing account (gross stop at $250, net stop at $0.01); decisions #9, #17 and #22 taken at their defaults; large studies sized to the remaining credit; the cloud copy of the archive is temporary | §0, §2c, §2d, Phase 0 step 1, §14 #9, #17, #22, #25 | none named | 25 Dec 2026 |
+
+## v8.7 → v8.8 (your decisions of 26 Dec 2026): amendments A-091 and A-092
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-091 | Building step 6 (T0-07): §2c moved the working buckets to `strathe-store` so a kill switch on the compute projects couldn't touch stored results, but the switch built under A-090 stops **every** project, `strathe-store` included; and §2d lets only the archive accounts write in `strathe-store` | The working buckets stay in the compute projects: the open ones in `strathe-ci`, the restricted ones and the checkpoints in `strathe-studies`. `strathe-store` holds only the archive. A working bucket never counts as an archive copy; a result is protected only once it is on the drive and in the `strathe-store` archive | §0, §2c, §2d, Phase 0 | none named | 26 Dec 2026 |
+| A-092 | The orchestrator's review of T0-05: `nearest_rank(range(1, 21), 1 - 0.95)` returned the 2nd value, not the 1st, because q·n was computed in floating point; 1,263 of 610,610 three-decimal cases were wrong, and an int of 10⁴⁰⁰ raised `OverflowError` | The rank is computed in exact rational arithmetic. A float q is taken as the nearest three-decimal level when within 10⁻¹² of one, otherwise refused; ints and `Fraction`s are exact. All 614,614 cases checked give the hand rank, for n up to 10⁷ | §0, Phase 0 (P-0.2), Appendix A | P-0.2 | 26 Dec 2026 |

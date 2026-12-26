@@ -1,7 +1,7 @@
 """The plan's Appendix A script: the committed copy is the plan's, and it still prints the plan's numbers.
 
 Run whole (python proofs/plan_calcs/coverage_power.py) it takes a minute or two. Here every top-level statement still runs,
-but the independent ones run side by side: imports, functions and assignments are repeated in each worker, and a loop over a
+but the independent ones run side by side: imports, functions, classes and assignments are repeated in each worker, and a loop over a
 literal tuple is split into one piece per item.
 """
 import ast
@@ -24,7 +24,7 @@ def pieces():
     """(shared statements, [(how many of them come first, independent statement)]) as source, in script order."""
     shared, rest = [], []
     for node in ast.parse(plan_manifest.read(SCRIPT)).body:
-        if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.Assign)):
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign)):
             shared.append(ast.unparse(node))
         elif isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
             for item in list(node.iter.elts):

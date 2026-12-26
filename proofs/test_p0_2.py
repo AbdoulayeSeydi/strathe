@@ -1,10 +1,12 @@
 """P-0.2: nearest_rank() against hand-computed order statistics, its input contract, and the banned-call lint."""
 import ast
 import math
+import numbers
 import random
 import statistics
 import subprocess
 import sys
+from decimal import Decimal
 from fractions import Fraction
 
 import numpy as np
@@ -12,7 +14,7 @@ import pytest
 
 import plan_manifest
 import stats_lint
-from nearest_rank import nearest_rank
+from nearest_rank import _exact_level, nearest_rank
 
 pytestmark = pytest.mark.proof
 
@@ -27,17 +29,35 @@ pytestmark = pytest.mark.proof
     ([3, 1, 2], 0.0, 1), ([3, 1, 2], 1.0, 3),                          # the ends
     ([-1.5, 2, np.float64(0.5), np.int64(7)], 0.75, 2),
     (range(1, 101), Fraction(7, 100), 7),
+    (range(1, 21), 1 - 0.95, 1), (range(1, 101), 0.07, 7), (range(1, 101), 0.55, 55),      # floating point gives one rank too high
+    ([3, 1, 2], 0, 1), ([3, 1, 2], 1, 3), ([3, 1, 2], np.int64(1), 3),                     # whole levels
 ])
 def test_hand_computed(values, q, want):
     assert nearest_rank(values, q) == want
 
 
+@pytest.mark.parametrize("write", [lambda p: p / 1000, lambda p: 1 - (1000 - p) / 1000, lambda p: p * 0.001,
+                                   lambda p: np.float64(p / 1000), lambda p: Fraction(p, 1000)],
+                         ids=["literal", "one minus", "product", "numpy", "fraction"])
+def test_every_three_decimal_level_is_exact(write):
+    assert [_exact_level(write(p)) for p in range(1001)] == [Fraction(p, 1000) for p in range(1001)]
+
+
 def test_against_an_exact_integer_reference():
-    """The plan's levels, every n to 5,000: the rank is ceil(k*n/100) in integer arithmetic."""
-    for k in (5, 50, 90, 95, 99):
-        assert all(max(1, math.ceil(k / 100 * n)) == max(1, -(-k * n // 100)) for n in range(1, 5001))
-        for n in range(1, 200):
-            assert nearest_rank(range(1, n + 1), k / 100) == max(1, -(-k * n // 100))
+    """Every level from 0.000 to 1.000: the rank is ceil(p*n/1000) in integer arithmetic."""
+    for n in [*range(1, 31), 40, 125, 200]:
+        values = range(1, n + 1)
+        for p in range(1001):
+            assert nearest_rank(values, p / 1000) == max(1, -(-p * n // 1000)), (p, n)
+
+
+def test_a_level_between_the_three_decimal_ones_needs_a_fraction():
+    assert nearest_rank(range(1, 10), Fraction(1, 3)) == 3 and nearest_rank(range(1, 11), Fraction(1, 3)) == 4
+    for q in (1 / 3, 0.0505, 0.95 + 2e-12, 0.95 - 2e-12, 1 + 2e-12, -2e-12):
+        with pytest.raises(ValueError):
+            nearest_rank([1, 2], q)
+    assert nearest_rank(range(1, 21), 0.95 + 5e-13) == nearest_rank(range(1, 21), 0.95 - 5e-13) == 19
+    assert nearest_rank([1, 2], 1 + 5e-13) == 2 and nearest_rank([1, 2], -5e-13) == 1                 # taken as 1 and as 0
 
 
 def test_against_numpys_inverted_cdf():
@@ -53,14 +73,75 @@ def test_differs_from_the_interpolated_median():
     assert nearest_rank([1, 2, 3, 4], 0.5) == 2 and np.median([1, 2, 3, 4]) == statistics.median([1, 2, 3, 4]) == 2.5
 
 
-def test_known_limit_a_float_level_can_land_one_rank_high():
-    assert nearest_rank(range(1, 101), 0.07) == 8 and nearest_rank(range(1, 101), Fraction(7, 100)) == 7
-    assert nearest_rank(range(1, 21), 1 - 0.95) == 2 and nearest_rank(range(1, 21), 0.05) == 1       # a computed level
+# --- the order of the values ---
+class Wide(float):
+    """A float with more than 64 bits, as np.longdouble has on x86 Linux."""
+    def __new__(cls, value):
+        self = super().__new__(cls, float(value))
+        self.exact = Fraction(value)
+        return self
+
+    def as_integer_ratio(self):
+        return self.exact.numerator, self.exact.denominator
 
 
-def test_known_limit_an_int_too_large_for_a_float_is_an_overflow_error():
-    with pytest.raises(OverflowError):
-        nearest_rank([10 ** 400], 0.5)
+@numbers.Real.register
+class Plain:
+    """A real type with no as_integer_ratio."""
+    def __init__(self, value):
+        self.value = value
+
+    def __float__(self):
+        return self.value
+
+
+@numbers.Rational.register
+class Ratio:
+    """A rational type with only what the standard asks for, a numerator and a denominator."""
+    def __init__(self, numerator, denominator):
+        self.numerator, self.denominator = numerator, denominator
+
+    def __float__(self):
+        return self.numerator / self.denominator
+
+
+BIG, STEP = np.longdouble(1), np.finfo(np.longdouble).eps
+PAIRS = {                                                              # (smaller, larger): one apart, however they are written
+    "int and numpy float": (np.float64(2 ** 53), 2 ** 53 + 1), "numpy ints": (np.int64(2 ** 62), np.int64(2 ** 62 + 1)),
+    "numpy float and numpy int": (np.float64(2 ** 53), np.int64(2 ** 53 + 1)), "huge int": (np.float64(1), 10 ** 400),
+    "huge ints": (10 ** 400, 10 ** 400 + 1), "fractions": (Fraction(1, 3) - Fraction(1, 10 ** 30), Fraction(1, 3)),
+    "float and fraction": (Fraction(1, 10), 0.1), "small floats": (np.float32(0.1), np.float16(0.1) + np.float16(0.001)),
+    "stand-in wide floats": (Wide(Fraction(1, 3)), Wide(Fraction(1, 3) + Fraction(1, 10 ** 30))), "longdouble": (BIG, BIG + STEP),
+    "too wide for a float": (10 ** 308, Wide.__new__(Wide, 1)), "no as_integer_ratio": (Plain(1.5), Plain(2.5)),
+    "other rationals": (Ratio(2 ** 53, 1), Ratio(2 ** 53 + 1, 1))}
+PAIRS["too wide for a float"][1].exact = Fraction(10 ** 400)
+
+
+@pytest.mark.parametrize("low, high", PAIRS.values(), ids=PAIRS)
+def test_values_are_ranked_exactly(low, high):
+    for pair in ([low, high], [high, low]):
+        assert nearest_rank(pair, 0.5) is low and nearest_rank(pair, 1.0) is high
+
+
+def test_equal_values_keep_their_order():
+    assert type(nearest_rank([1.0, 1], 0.5)) is float and type(nearest_rank([1, 1.0], 0.5)) is int
+
+
+def test_random_mixed_values_against_scaled_integers():
+    """Values k + j/4 near 0, 2^53 and 2^62, in every type that holds them exactly: the reference sorts the integers 4k + j."""
+    rng = random.Random(0)
+    for _ in range(3000):
+        base, values, scaled = rng.choice([0, 2 ** 53, 2 ** 62]), [], []
+        for _ in range(rng.randint(1, 9)):
+            four = 4 * base + rng.randint(-20, 20)
+            types = [lambda: Fraction(four, 4)] + [lambda: four // 4, lambda: np.int64(four // 4)] * (four % 4 == 0)
+            types += [lambda: four / 4, lambda: np.float64(four / 4)] * (Fraction(four / 4) == Fraction(four, 4))
+            values.append(rng.choice(types)())
+            scaled.append(four)
+        p = rng.randint(0, 1000)
+        got = nearest_rank(values, p / 1000)
+        want = sorted(scaled)[max(1, -(-p * len(scaled) // 1000)) - 1]
+        assert scaled[next(i for i, v in enumerate(values) if v is got)] == want
 
 
 # --- the input contract ---
@@ -70,9 +151,22 @@ def test_known_limit_an_int_too_large_for_a_float_is_an_overflow_error():
     (np.array([1.0, np.nan]), 0.5, ValueError),
     ([1, True], 0.5, TypeError), ([1, np.True_], 0.5, TypeError), ([1, "2"], 0.5, TypeError), ("123", 0.5, TypeError),
     ([1, None], 0.5, TypeError), ([1, 2], "0.5", TypeError), ([1, 2], True, TypeError),
+    ([1, 2], math.inf, ValueError), ([1, 2], -math.inf, ValueError), ([1, 2], 2, ValueError), ([1, 2], -1, ValueError),
+    ([1, 2], Fraction(3, 2), ValueError), ([1, 2], Fraction(-1, 10 ** 30), ValueError),
+    ([1, np.longdouble("inf")], 0.5, ValueError), ([1, np.float32("nan")], 0.5, ValueError), ([1, Plain(math.inf)], 0.5, ValueError),
+    ([1, Plain(math.nan)], 0.5, ValueError), ([1, Decimal(1)], 0.5, TypeError), ([1, 1j], 0.5, TypeError),
 ])
 def test_refuses(values, q, error):
     with pytest.raises(error):
+        nearest_rank(values, q)
+
+
+@pytest.mark.parametrize("values, q, message", [
+    *[([1, 2], q, "q must be a real number") for q in (None, 1j, "0.5", True, Decimal("0.5"))],
+    *[([1, x], 0.5, "non-finite value: ") for x in (math.nan, math.inf, np.float32("nan"), np.longdouble("-inf"), Plain(math.nan))],
+    *[([1, x], 0.5, "non-numeric value: ") for x in (None, 1j, "2", False, Decimal(1))]])
+def test_says_what_it_refuses(values, q, message):
+    with pytest.raises((TypeError, ValueError), match=message):
         nearest_rank(values, q)
 
 
@@ -83,10 +177,13 @@ def test_leaves_its_input_alone():
 
 
 def test_same_code_as_the_plan():
-    def body(source):
-        return next(ast.dump(n) for n in ast.parse(source).body if getattr(n, "name", "") == "nearest_rank")
-    plan = plan_manifest.appendix_script(plan_manifest.read(plan_manifest.PLAN))
-    assert body(plan) == body(plan_manifest.read(plan_manifest.ROOT / "proofs" / "nearest_rank.py"))
+    def code(source):
+        """Everything nearest_rank() rests on: the constants and the three functions."""
+        return {getattr(n, "name", None) or n.targets[0].id: ast.dump(n) for n in ast.parse(source).body
+                if getattr(n, "name", "") in ("_exact_value", "_exact_level", "nearest_rank")
+                or isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "").startswith("_LEVEL")}
+    plan = code(plan_manifest.appendix_script(plan_manifest.read(plan_manifest.PLAN)))
+    assert len(plan) == 5 and plan == code(plan_manifest.read(plan_manifest.ROOT / "proofs" / "nearest_rank.py"))
 
 
 # --- the lint ---

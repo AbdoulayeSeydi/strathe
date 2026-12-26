@@ -231,3 +231,75 @@ test fail. An earlier run of this sweep was thrown away: its unbroken copy faile
 | `"statistics.median", → (removed)` | `lint_finds[import statistics\\nstatistics.median(x)-want9]` and 1 more |
 | `, "statistics.quantiles" → (removed)` | `lint_finds[from statistics import quantiles\\nquantiles(x)-want10]` and 2 more |
 | `L69 isinstance(node, ast.Subscript) → True` | `known_limit_the_lint_cant_see[df.describe()]` and 29 more |
+
+## 2026-12-26 · T0-17 · Plan v8.8: A-091, A-092 and the exact `nearest_rank` (branch `agent/data-t0-05`, PR 123)
+
+`main` at 991057f is merged in, without conflicts. This also closes finding 1 on PR 123.
+
+**Files changed**
+- `proofs/nearest_rank.py`: the two constants and three functions of the new Appendix A, exactly. `proofs/plan_calcs/coverage_power.py`: the whole
+  new script. `expected_output.txt` doesn't change.
+- `proofs/PLAN_AMENDMENTS.md`: A-091 and A-092 in the plan's own words, and a note that these two reached the plan before this file.
+- `proofs/LEDGER.md`: the plan is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 `705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b`, computed
+  here from the file on `main`; it agrees with the review. The P-0.2 claim is widened to what the tests now show.
+- `proofs/test_p0_1.py`, `proofs/test_p0_2.py`, `proofs/test_plan_calcs.py`; this log. The tests and the script are T0-05's files, not in T0-17's own list;
+  the review asked for both.
+
+**Tests that changed meaning.** The two "known limit" tests recorded wrong answers. They now demand the right ones: `1 - 0.95` and 0.07 give the hand rank,
+and 10⁴⁰⁰ is accepted. The check of five levels up to n = 5,000 in floating point is replaced by all 1,001 levels against integer arithmetic.
+All 92 recorded amendments are now compared with the plan word for word. The plan's script now defines a class, which the side-by-side runner shares
+between workers.
+
+**Why the claim covers every n.** All 1,001 levels, as `p / 1000` and as `1 - (1000 - p) / 1000`, are tested to become exactly p/1000; after that only
+integers and fractions are used. Not proved: that Python's own integers and `Fraction` are right.
+
+**Figures in A-092, recounted here** (exploratory): 0 wrong of 614,614, at n = 1 to 300, 10³, 5·10³, 10⁴, 10⁵, 10⁶, 10⁷ − 1 and 10⁷, against integer arithmetic
+(the plan doesn't list its larger n, so these are my choice). Largest distance from a level: 8.2·10⁻¹⁷, as the plan says. The 1,263 of 610,610 was
+recounted in the second review.
+
+**Limits**
+- A `np.longdouble` wider than 64 bits can't be tested on Windows, only a stand-in. It is left for the Linux run.
+- A float up to 10⁻¹² outside [0, 1] is taken as 0 or 1, as the plan says.
+- A real type that is neither a rational nor has `as_integer_ratio` is compared by its 64-bit float value.
+
+**Tests** (PC, exploratory; Python 3.13.5, NumPy 2.5.2): `python -m pytest proofs`, in two parts: 228 and 3 passed. `plan_manifest.py` and `stats_lint.py`: ok. The
+whole Appendix A script, run in one piece, prints exactly `expected_output.txt`. `calibration/` is untouched, so its suite wasn't run.
+
+**Rule 7: broken on purpose.** 34 automatic breaks of `nearest_rank.py` and 30 by hand, in copies; the unbroken copy passes. The test that compares the
+code with the plan was left out for all breaks of `nearest_rank.py` but two, or it would have caught everything. Two breaks made no test fail and can't change an
+answer: `:19` and `:39`, where a whole number then takes the branch for fractions, with the same result. Every test of `nearest_rank` fails for at least one break.
+
+| Broken | First test that fails |
+|---|---|
+| `nearest_rank.py`: `_LEVEL_GRID = 1000 → _LEVEL_GRID = 100` | `every_three_decimal_level_is_exact[literal]` and 5 more |
+| `nearest_rank.py`: `_LEVEL_GRID = 1000 → _LEVEL_GRID = 10000` | `a_level_between_the_three_decimal_ones_needs_a_fraction` |
+| `nearest_rank.py`: `Fraction(1, 10**12) → Fraction(1, 10**11)` | `a_level_between_the_three_decimal_ones_needs_a_fraction` |
+| `nearest_rank.py`: `Fraction(1, 10**12) → Fraction(1, 10**13)` | `a_level_between_the_three_decimal_ones_needs_a_fraction` |
+| `nearest_rank.py`: `Fraction(1, 10**12) → Fraction(1, 10**17)` | `hand_computed[values1-0.9-5]` and 14 more |
+| `nearest_rank.py`: `elif isinstance(q, numbers.Rational): → elif False:` | `a_level_between_the_three_decimal_ones_needs_a_fraction` and 1 more |
+| `nearest_rank.py`: `if isinstance(x, numbers.Rational): return Fraction(int(x.numerator), int(x.denominator)) → if isinstance` | `values_are_ranked_exactly[fractions]` and 3 more |
+| `nearest_rank.py`: `n, d = x.as_integer_ratio() → n, d = float(x).as_integer_ratio()` | `values_are_ranked_exactly[stand-in wide floats]` and 1 more |
+| `nearest_rank.py`: `return Fraction(int(x)) → return Fraction(float(x))` | `values_are_ranked_exactly[int and numpy float]` and 5 more |
+| `nearest_rank.py`: `keyed = sorted(((_exact_value(x), i) for i, x in enumerate(v))) → keyed = [(x, i) for i, x in sorted(enum` | `values_are_ranked_exactly[int and numpy float]` and 20 more |
+| `nearest_rank.py`: `_exact_value(x), i) → _exact_value(x), -i)` | `hand_computed[values5-0.9-9]` and 17 more |
+| `nearest_rank.py`: `return v[keyed[k - 1][1]] → return v[-keyed[k - 1][1]]` | `hand_computed[values3-0.5-1]` and 17 more |
+| `nearest_rank.py`: `return v[keyed[k - 1][1]] → return float(v[keyed[k - 1][1]])` | `values_are_ranked_exactly[int and numpy float]` and 14 more |
+| `nearest_rank.py`: `math.ceil(level * len(v)) → math.ceil(float(level) * len(v))` | `hand_computed[values14-q14-7]` and 3 more |
+| `nearest_rank.py`: `math.ceil(level * len(v)) → math.floor(level * len(v))` | `hand_computed[values9-0.9-34]` and 5 more |
+| `nearest_rank.py`: `math.ceil(level * len(v)) → round(level * len(v))` | `hand_computed[values9-0.9-34]` and 4 more |
+| `nearest_rank.py`: `max(1, math → max(0, math` | `hand_computed[values11-0.0-1]` and 5 more |
+| `nearest_rank.py`: `except (ValueError, OverflowError): → except ValueError:` | `refuses[values5-0.5-ValueError]` and 4 more |
+| `nearest_rank.py`: `except (ValueError, OverflowError): → except OverflowError:` | `says_what_it_refuses[values5-0.5-non-finite value: ]` and 1 more |
+| `nearest_rank.py`: `except AttributeError: → except KeyError:` | `values_are_ranked_exactly[no as_integer_ratio]` and 3 more |
+| `nearest_rank.py`: `if isinstance(q, bool) or not isinstance(q, numbers.Real): → if False:` | `refuses[values13-0.5-TypeError]` and 6 more |
+| `nearest_rank.py`: `_LEVEL_GRID = 1000 → _LEVEL_GRID = 1001` | `same_code_as_the_plan` |
+| `nearest_rank.py`: `"q must be finite" → "q isnt finite"` | `same_code_as_the_plan` |
+| `PLAN_AMENDMENTS.md`: `1,263 of 610,610 → 1,264 of 610,610` | `amendments_are_in_the_plans_own_words` |
+| `PLAN_AMENDMENTS.md`: `§0, §2c, §2d, Phase 0 \| → §0, §2c, Phase 0 \|` | `amendments_are_in_the_plans_own_words` |
+| `PLAN_AMENDMENTS.md`: `\| A-092 \| → \| A-093 \|` | `plan_is_complete_and_is_the_one_in_the_ledger` and 5 more |
+| `LEDGER.md`: `374,163 → 371,882` | `plan_is_complete_and_is_the_one_in_the_ledger` and 4 more |
+| `LEDGER.md`: `705f5e29 → b796571a` | `plan_is_complete_and_is_the_one_in_the_ledger` and 3 more |
+| `test_plan_calcs.py`: `ast.ClassDef, → (removed)` | `appendix_a_prints_the_plans_numbers` |
+| `coverage_power.py`: `_LEVEL_GRID = 1000 → _LEVEL_GRID = 999` | `committed_script_is_appendix_a` and 1 more |
+| `nearest_rank.py`: `L41 isinstance(q, numbers.Rational) → True` | `hand_computed[values0-0.0-5]` and 21 more |
+| `nearest_rank.py`: `L37 isinstance(q, bool) or not isinstance(q, numbers.Real) → True` | `every_three_decimal_level_is_exact[fraction]` and 5 more |

@@ -9,7 +9,7 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 
 | Document | Version | Size (bytes) | SHA-256 | Where it is |
 |---|---|---|---|---|
-| `REMEDIATION_PLAN.md` | v8.7 (A-001 to A-090) | 366,700 | `efcef20219bbd23e52acc5a345f3c69b82fd75d22a56d9fe1a64499533de7e2d` | This repository |
+| `REMEDIATION_PLAN.md` | v8.8 (A-001 to A-092) | 374,163 | `705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b` | This repository |
 | `STRATHE_EXTREME_AUDIT.md` | The audit the plan is based on | 169,571 | `784ba2ad4beb07254a14bb1962c646e33681c20ca1ccba69813def15faf95a3d` | Held by the owner, and deliberately not in this repository. The size and hash are as the owner gave them, not recomputed here |
 
 ## How to read an entry
@@ -29,7 +29,7 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 ### P-0.1 The plan is complete and unchanged
 - **Claim:** the plan has every part its document manifest promises (sections 0 to 3 with 2a to 2e, Phases 0 to 7, sections 10 to
   16, Appendix A, the notation block, and IC-1 to IC-10), its size and SHA-256 are the ones above, and `PLAN_AMENDMENTS.md` has each
-  amendment once with no gaps.
+  amendment once, with no gaps and in the plan's own words.
 - **Kind:** tested property
 - **Independence:** code `shared` (one checker, tested on damaged copies of the plan); derivation: the list of parts is the plan's own
 - **Assumptions and scope:** presence and identity of the text, not whether it is right
@@ -38,17 +38,22 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 - **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
 
 ### P-0.2 One quantile convention
-- **Claim:** for the levels 0.05, 0.50, 0.90, 0.95 and 0.99, written as such, and 1 to 5,000 values, `nearest_rank(values, q)` returns
-  the ⌈q·n⌉-th smallest value. It refuses empty input, a level outside [0, 1], NaN, ±∞, booleans and strings (A-040). No banned
+- **Claim:** for any number n ≥ 1 of finite real values, `nearest_rank(values, q)` returns the ⌈q·n⌉-th smallest, and the smallest at
+  q = 0. The level q is an int or `Fraction` in [0, 1], used as given, or a float within 10⁻¹² of a multiple of 0.001 in [0, 1],
+  taken as that multiple (A-092). It refuses empty input, any other level, NaN, ±∞, booleans and strings (A-040). No banned
   quantile or median use that `stats_lint.py` can see is added to the statistical code beyond `lint_baseline.txt` (A-087).
 - **Kind:** tested property
-- **Independence:** code: hand-computed cases, integer arithmetic, and NumPy's `inverted_cdf` as an external reference;
-  derivation: independent
+- **Independence:** code: hand-computed cases, integer arithmetic for all 1,001 levels, and NumPy's `inverted_cdf` as an external
+  reference; derivation: independent
+- **Why it holds for every n:** all 1,001 levels, written as `p / 1000` and as `1 - (1000 - p) / 1000`, are tested to become exactly
+  p/1000. From there the rank and the order use only integers and fractions, which don't round, so n doesn't matter.
 - **Assumptions and scope:**
-  - **Outside those levels the rank can be wrong without a warning, which the review rejects (PR 123, finding 1).** Float rounding can give
-    one rank too high when q·n should be a whole number: at 0.07 or 0.55, or at a computed level such as `1 - 0.95`. The function
-    doesn't refuse them. `fractions.Fraction` levels are exact. An int too large for a float raises OverflowError. The code is
-    the plan's own, so a fix waits for the owner's amendment.
+  - A float level just outside [0, 1], by up to 10⁻¹², is taken as 0 or 1, not refused. Other float levels, such as 1/3 or 0.0505, are
+    refused: they need a `Fraction`.
+  - Values are compared by their exact value. A real type that is neither a rational nor has `as_integer_ratio` is compared by its
+    64-bit float value.
+  - `np.longdouble` is wider than 64 bits only on some platforms, such as x86 Linux. Windows can only test a stand-in, so the real type
+    is still to be tested in the Linux run.
   - The lint covers the files in `stats_scope.txt`. It can't see a name built or stored at run time (`getattr(np, name)`,
     `df.agg(how)`), `eval`, `exec` or `df.eval`, other look-ups by string (`vars(np).get("median")`, `globals()["median"]`), a banned
     function that another file hands on, functions that compute quantiles under another name (`df.describe()`,

@@ -91,26 +91,64 @@ for p_req in (0.7, 0.8, 0.9):
 
 # --- §0 / P-0.2: nearest-rank order statistics, with the input contract (A-040) ---
 import numbers
+from fractions import Fraction
+
+_LEVEL_GRID = 1000                    # a float q stands for a level with at most three decimals (A-092)
+_LEVEL_SNAP = Fraction(1, 10**12)     # ...and must lie within 1e-12 of it
+
+def _exact_value(x):
+    """x as an exact Fraction, so ints of any size and floats of any precision compare exactly (A-092).
+    Raises ValueError for a non-finite value."""
+    if isinstance(x, numbers.Integral):
+        return Fraction(int(x))
+    if isinstance(x, numbers.Rational):
+        return Fraction(int(x.numerator), int(x.denominator))
+    try:                                            # every Python and NumPy float type, longdouble included,
+        n, d = x.as_integer_ratio()                 # gives its exact value without rounding to 64 bits
+    except (ValueError, OverflowError):
+        raise ValueError(f"non-finite value: {x!r}") from None
+    except AttributeError:                          # another Real type: its float value, if finite
+        f = float(x)
+        if not math.isfinite(f):
+            raise ValueError(f"non-finite value: {x!r}") from None
+        n, d = f.as_integer_ratio()
+    return Fraction(int(n), int(d))
+
+def _exact_level(q):
+    """q as an exact Fraction in [0, 1] (A-092)."""
+    if isinstance(q, bool) or not isinstance(q, numbers.Real):
+        raise TypeError("q must be a real number")
+    if isinstance(q, numbers.Integral):
+        level = Fraction(int(q))
+    elif isinstance(q, numbers.Rational):
+        level = Fraction(int(q.numerator), int(q.denominator))
+    else:
+        x = float(q)
+        if not math.isfinite(x):
+            raise ValueError("q must be finite")
+        level = Fraction(round(x * _LEVEL_GRID), _LEVEL_GRID)
+        if abs(Fraction(x) - level) > _LEVEL_SNAP:
+            raise ValueError("a float q must be a level with at most three decimals; "
+                             "pass a fractions.Fraction for any other level")
+    if not 0 <= level <= 1:
+        raise ValueError("q must satisfy 0 <= q <= 1")
+    return level
 
 def nearest_rank(values, q):
     """The q-quantile as the ceil(q*n)-th smallest value (k >= 1); no interpolation.
-    Raises ValueError for empty input, q outside [0, 1], or non-finite values;
-    TypeError for non-numeric values (bools and strings included)."""
-    if isinstance(q, bool) or not isinstance(q, numbers.Real):
-        raise TypeError("q must be a real number")
-    if not (0.0 <= float(q) <= 1.0):
-        raise ValueError("q must satisfy 0 <= q <= 1")
+    The rank is computed in exact rational arithmetic (A-092).
+    Raises ValueError for empty input, q outside [0, 1], a float q that isn't a three-decimal level,
+    or non-finite values; TypeError for non-numeric values (bools and strings included)."""
+    level = _exact_level(q)
     v = list(values)
     if not v:
         raise ValueError("empty input")
     for x in v:
         if isinstance(x, bool) or not isinstance(x, numbers.Real):
             raise TypeError(f"non-numeric value: {x!r}")
-        if not math.isfinite(float(x)):
-            raise ValueError(f"non-finite value: {x!r}")
-    v.sort()
-    k = max(1, math.ceil(q * len(v)))
-    return v[k - 1]
+    keyed = sorted(((_exact_value(x), i) for i, x in enumerate(v)))   # exact order; ValueError if non-finite
+    k = max(1, math.ceil(level * len(v)))
+    return v[keyed[k - 1][1]]
 
 assert nearest_rank(range(1, 38), 0.90) == 34      # 37 windows -> 34th smallest
 assert nearest_rank([5], 0.90) == 5
@@ -119,10 +157,32 @@ assert nearest_rank(range(1, 11), 0.50) == 5       # median of 10 -> 5th smalles
 assert nearest_rank([1, 1, 3, 4], 0.50) == 1       # ties
 assert nearest_rank([3, 1, 2], 0.0) == 1 and nearest_rank([3, 1, 2], 1.0) == 3
 assert nearest_rank(np.array([2.0, 7.0, 4.0]), 0.5) == 4.0   # NumPy scalars accepted
+assert nearest_rank(range(1, 21), 1 - 0.95) == 1   # q*n = 1 exactly; plain float arithmetic gives 2 (A-092)
+assert nearest_rank(range(1, 101), 0.07) == 7      # 0.07*100 is 7.000000000000001 in floating point
+assert nearest_rank(range(1, 21), Fraction(1, 20)) == 1 and nearest_rank([10**400, 1], 1) == 10**400
+for mixed in ([np.float64(1), 10**400], [10**400, np.float64(1)]):
+    assert nearest_rank(mixed, 1) == 10**400        # NumPy floats mixed with huge ints: no OverflowError
+for mixed in ([np.float64(2**53), 2**53 + 1], [2**53 + 1, np.float64(2**53)]):
+    # compare exact values: == between a NumPy float and an int rounds the int, and can't see the error
+    assert _exact_value(nearest_rank(mixed, 1)) == 2**53 + 1    # exact order whatever the input order
+    assert _exact_value(nearest_rank(mixed, 0)) == 2**53
+
+class _Wide(float):                                 # stands in for np.longdouble wider than 64 bits (x86 Linux)
+    def __new__(cls, value):
+        obj = super().__new__(cls, float(value))
+        obj.exact = Fraction(value)
+        return obj
+    def as_integer_ratio(self):
+        return self.exact.numerator, self.exact.denominator
+a, b = _Wide(Fraction(1, 3)), _Wide(Fraction(1, 3) + Fraction(1, 10**30))   # equal once rounded to 64 bits
+for pair in ([a, b], [b, a]):
+    assert nearest_rank(pair, 1) is b and nearest_rank(pair, 0) is a           # exact order, either input order
 for bad_values, bad_q, err in (([], 0.5, ValueError), ([1, 2], 1.5, ValueError),
                                ([1, 2], -0.1, ValueError), ([1, float("nan")], 0.5, ValueError),
                                ([1, float("inf")], 0.5, ValueError), ([1, True], 0.5, TypeError),
-                               ([1, "2"], 0.5, TypeError), ([1, 2], "0.5", TypeError)):
+                               ([1, "2"], 0.5, TypeError), ([1, 2], "0.5", TypeError),
+                               ([1, 2], 0.0505, ValueError), ([1, 2], float("nan"), ValueError),
+                               ([1, 2], Fraction(3, 2), ValueError)):
     try:
         nearest_rank(bad_values, bad_q)
     except err:
