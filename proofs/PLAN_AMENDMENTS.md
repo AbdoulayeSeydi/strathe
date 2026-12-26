@@ -1,0 +1,172 @@
+# Plan amendments
+
+The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). From A-091 on, the plan changes only by an entry added here
+first. A-001 to A-090 are taken from the plan's section 15, which has the full reasoning.
+
+**Rules (section 16).** Each entry records what changes and why, the evidence that prompted it, the ledger claims and
+preregistrations it affects, and the date. An amendment may never relax a frozen tolerance, threshold, scope rule or
+preregistered analysis after the data it governs have been seen. After an amendment, update the plan's SHA-256 in
+`proofs/LEDGER.md` and run `python proofs/plan_manifest.py`.
+
+**Reading the tables.**
+- **Prompted by** is the review item or owner decision, and is also the reason for the change.
+- **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
+- **Preregistrations affected:** none for A-001 to A-090, because no preregistration existed yet.
+- **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
+- **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
+  changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-090.
+
+## v5 → v6 (fifth review): amendments A-001 to A-014
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-001 | V5-01 (P0) | Split conformal over three session roles with one frozen score function; exact statement of what is covered; CV+ alternative only with its proven 1 − 2α guarantee; P-5.4 | 5e, 2a, Phase 1 | P-5.4 | by 22 Dec 2026 |
+| A-002 | V5-02 (P0) | Witness confirmation on the actual objective over a step grid: feasibility, decrease beyond the noise floor, quadratic scaling, first-order residual; linear-scaling decreases fail first order | 2b | none named | by 22 Dec 2026 |
+| A-003 | V5-03, V5-13 (P0/P1) | One normalized objective f̃ = χ²/m with a count-based scale; zero-cost and noiseless cases; initial-cost normalization removed; ECnoise floor; invariance test P-2.10 | 2b, 2c | P-2.10 | by 22 Dec 2026 |
+| A-004 | V5-04 (P0) | `uncertainty` split into `method` (synthetic) and `predictive` (real data, sealed set via P-5.3); use table updated | §3, 2d, 5e | P-5.3 | by 22 Dec 2026 |
+| A-005 | V5-05 (P0) | Test A (belief-induced, the treatment) separated from Test B (training support, the validity check); fallback triggers on B only | 6C | none named | by 22 Dec 2026 |
+| A-006 | V5-06 | Estimation order: segments → initial fit → VAR → innovations → Ledoit–Wolf per regime → same filter on residuals and Jacobian → refit; state-space model for irregular sampling; P-2.11 | 2c | P-2.11 | by 22 Dec 2026 |
+| A-007 | V5-07 | Scale and uncertainty influence against engineering thresholds; prediction-critical weak directions fail the identifiability gate | 2d, 2c, 2e | none named | by 22 Dec 2026 |
+| A-008 | V5-08, V5-09 | Wrench residuals normalized by axis authority before priorities; P-6.16; the full thrust-inversion contract restored, with declared round-trip tolerances (P-6.13) | 6A | P-6.16, P-6.13 | by 22 Dec 2026 |
+| A-009 | V5-10 | FleetEnv integration acceptance P-6.15, six criteria | 6B, §3 | P-6.15 | by 22 Dec 2026 |
+| A-010 | V5-12 (fleet) | Fixed-benchmark vs scenario-population estimands; pigeonhole bootstrap for the population | 6D | none named | by 22 Dec 2026 |
+| A-011 | V5-11 | RNG key includes episode, event and draw; SHA-256 key derivation; event identity for policy-caused events; four-part P-6.14 | 6C | P-6.14 | by 22 Dec 2026 |
+| A-012 | V5-12 (compat) | Versioned golden suites per capability and backend; P-4.5; refusal at load | Phase 4, §3 | P-4.5 | by 22 Dec 2026 |
+| A-013 | §3 of review | Sustained N checked to 5,000 (values unchanged); m = 24 and 48 added; fit-cost table; strata as the main cost lever | 2d, Appendix A | none named | by 22 Dec 2026 |
+| A-014 | V5-14 | Document manifest and P-0.1; plan hash in the ledger; Appendix A committed as its own script | Header, Phase 0 | P-0.1 | by 22 Dec 2026 |
+
+## v6 → v6.1 (sixth review): amendments A-015 to A-029
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-015 | P0-1, V6-07 | `chi2_data`, `prior_penalty` and `normalized_optimization_objective` kept separate; f̃_opt no longer called reduced χ²; reduced χ² reported with p_eff degrees of freedom; P-2.10 restated as equivalence with s_f′ = c·s_f; restart rule renamed a cost-equivalence tolerance | 2b, 2c, 2e | P-2.10 | by 22 Dec 2026 |
+| A-016 | V6-08 | m counted after masked rows, VAR lag rows and channel exclusions; tested in P-2.11 | 2b, 2c | P-2.11 | by 22 Dec 2026 |
+| A-017 | V6-09 | Newton decrement only on a positive-definite free subspace, else `unavailable`, never a verdict input | 2b | none named | by 22 Dec 2026 |
+| A-018 | V6-02 | Discrepancy check (residual predictability from motion and command; independent noise floor); new residual-adequacy fit gate; P-2.12 | 2c, 2e | P-2.12 | by 22 Dec 2026 |
+| A-019 | P0-2 | One joint conformal score, envelope × all outputs × all horizons; exact per-window score; Option B with split α; within-session vs across-session stated | 5e | none named | by 22 Dec 2026 |
+| A-020 | P0-3 | P-5.3 tests Zₖ = 1{Sₖ ≤ q} by exact binomial over independent sessions; windows never counted as units; power table | 5e, §14 #15 | P-5.3 | by 22 Dec 2026 |
+| A-021 | P0-4 | P-3.6 restricted to roll/pitch minimum and reduced-attitude (ν, tilt) stability; no position or heading stability claimed for a neutrally buoyant free vehicle | Phase 3 | P-3.6 | by 22 Dec 2026 |
+| A-022 | P0-5 | Inversion contract numbered IC-1 to IC-10 with tests, quantization made explicit | 6A | none named | by 22 Dec 2026 |
+| A-023 | V6-01 | Internal predictive-uncertainty use needs `uncertainty.predictive ≥ EXPLORATORY` too | §3 | none named | by 22 Dec 2026 |
+| A-024 | V6-03, V6-04 | Positive and negative axis authority computed separately; all allocator tolerances in normalized wrench coordinates | 6A | none named | by 22 Dec 2026 |
+| A-025 | V6-05, V6-10 | Golden-case reference provenance; `self_reference` cases guard change only; each supported capability needs an independent case | Phase 4 | none named | by 22 Dec 2026 |
+| A-026 | V6-06 | Disjoint pilot and confirmatory scenario sets; confirmatory seed committed after the sampler freezes | 6D | none named | by 22 Dec 2026 |
+| A-027 | V6-11 | Legacy fleet benchmark: `HISTORICAL_REFERENCE` and `historical_consistency`, never called reproduction | 6B | none named | by 22 Dec 2026 |
+| A-028 | §4 of review | T2 family and strata hashed in the preregistration before any synthetic fit; hard outputs can't be dropped | 2d | none named | by 22 Dec 2026 |
+| A-029 | §6 of review | Phase 0 adds the pinned environment and the bundle schema skeleton; Phase 1 and 2a named as next | Phase 0 | none named | by 22 Dec 2026 |
+
+## v6.1 → v7 (seventh review): amendments A-030 to A-037
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-030 | Reused variable m | m_data (whitened innovations) and M_family (T2 family size), defined once in §0 and used everywhere | §0, 2b, 2c, 2d, §14, Appendix A | none named | by 22 Dec 2026 |
+| A-031 | Standard BlueROV2 actuation claim | Controllable axes computed from B; the "no pitch and roll" sentence withdrawn (the standard frame is expected to have roll); P-6.17 | 6A | P-6.17 | by 22 Dec 2026 |
+| A-032 | Neutral-buoyancy theorem | P-3.6 requires W = B exactly; a measured tolerance only labels the vehicle `approximately_neutral`; W ≠ B test added | Phase 3 | P-3.6 | by 22 Dec 2026 |
+| A-033 | Within-session percentile | All percentiles, quantiles and medians are nearest-rank order statistics (⌈q·n⌉-th smallest); minimum 10 windows per scored session; P-0.2 | §0, 5e, 6C, Phase 0 | P-0.2 | by 22 Dec 2026 |
+| A-034 | Discrepancy-test multiplicity | Max-statistic (Westfall–Young) cyclic-shift permutation test across channels; flag needs adjusted significance and R² > R²*; Holm on the noise-floor ratio; leave-one-session-out CV | 2c, P-2.12, §14 #16 | P-2.12 | by 22 Dec 2026 |
+| A-035 | Effective degrees of freedom | p_eff labelled a local linear-Gaussian approximation; strongly active coordinates removed, weakly active kept; `undefined` / `insufficient_dof` handling that blocks `FIT_ACCEPTED` | 2b | none named | by 22 Dec 2026 |
+| A-036 | Appendix A defensiveness | `sustained_n()` handles an empty failing set and returns None when no sustained value exists within n_max; `first_n()` is bounded | Appendix A | none named | by 22 Dec 2026 |
+| A-037 | Edition | v7 consolidation; P-0.1 manifest also checks the notation block | Header, §16 | P-0.1 | by 22 Dec 2026 |
+
+## v7 → v7.1 (eighth review): amendments A-038 to A-044
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-038 | Cyclic-shift validity; P-2.12 criterion | Residuals shifted, features fixed; per-segment validity conditions and stationarity screen; same offset for all channels; full refit for each of B = 1,000 permutations; (b+1)/(B+1) p-values; Holm for strong family-wise control; `NOT_ASSESSED` fallback and `residual_nonstationary` records; P-2.12 as a quantitative Monte Carlo with Clopper–Pearson rules | 2c, 2e, §14 #16 #19 | P-2.12 | by 22 Dec 2026 |
+| A-039 | Noise-floor confidence bound | Floor source recorded (hover, bench, spec); stationary block bootstrap of numerator and denominator, with block length from squared innovations; Holm | 2c | none named | by 22 Dec 2026 |
+| A-040 | `nearest_rank()` input contract | Rejects empty input, q outside [0, 1], non-finite and non-numeric values; tie test; banned-API lint | §0, Phase 0, Appendix A | none named | by 22 Dec 2026 |
+| A-041 | State-space branch verification | Continuous-time model with Van Loan discretization at each Δt; segment reinitialization; partial-measurement updates; same filter on the Jacobian; P-2.11b (the VAR tests become P-2.11a) | 2c, 2e | P-2.11b, P-2.11a | by 22 Dec 2026 |
+| A-042 | Singular p_eff; reduced χ² interpretation | PSD prior check; thresholded pseudoinverse with recorded rank and cutoff; `unavailable` when unstable; reduced χ² labelled a conditional plug-in diagnostic; full-procedure parametric bootstrap; ν_min = max(10, 10·p_eff) | 2b | none named | by 22 Dec 2026 |
+| A-043 | Cloud as the authoritative platform | §2c: Cloud Build T1, Cloud Batch T2/T3, image digests, clean-revision rule, job schema with cost, concurrency, retry and integrity fields, manifests, two projects with quotas, least-privilege IAM, write-once results, cloud data governance; P-0.3 to P-0.7; Phase 4's authoritative environment, P-4.6 and P-4.7 | §2, §2a, §2c, Phase 0, Phase 4, 5a, §12, §14 | P-0.3 to P-0.7, P-4.6, P-4.7 | by 22 Dec 2026 |
+| A-044 | Conformal windows and missing data | Window construction, whole-window validity, session eligibility, missingness audit that can shrink scope, sealed-exclusion limit | 5e, §14 #20 | none named | by 22 Dec 2026 |
+
+## v7.1 → v7.2 (ninth review): amendments A-045 to A-050
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-045 | The shift test was not an exact randomization test; mechanical dependence from measured features | Cross-fitted residuals (K = 5 by session); standardized innovations as the tested series; feature classes `exogenous`, `lagged_measured`, forbidden; the complete cyclic group including the identity; assumption A_CI stated, with diagnostics that support but don't prove it; validity labels `exact_under_A_CI` / `approximate` / `not_assessed`; one Holm family over both checks; P-2.13 | 2c, 2e, §14 #16 #21 | P-2.13 | by 22 Dec 2026 |
+| A-046 | Coverage denominator; causal initial state; irregular tolerance; deterministic scope reduction | Guarantee stated on valid, in-scope windows of eligible sessions, with valid fractions and the 0.9·f_k floor reported; forward-only initial state; τ_j = ½ local per-channel median interval, evaluation at the actual sample time; preregistered envelope cells with a fixed in-scope rule; P-5.5 | 5e, §14 #13 #20 | P-5.5 | by 22 Dec 2026 |
+| A-047 | The build-time label broke digest reproducibility | Deterministic build (commit-time `SOURCE_DATE_EPOCH`, rewritten layer timestamps, no attestations in the image, hash-based `.pyc`, pinned packages); only deterministic labels; build time in an external record; P-0.8 | §2c, §12 | P-0.8 | by 22 Dec 2026 |
+| A-048 | No enforced total-spend limit; agents could use human credentials | E (forecast) vs W (enforced worst case) vs deadline vs monthly allowance; watchdog with heartbeat; spend records; concurrent-job limit; separate agent user and identity; approval-required studies trigger, nobody impersonates the studies submitter; P-0.4, P-0.5, P-0.9, P-0.10 | §2c, Phase 0, §12, §14 #17 #22 #23 | P-0.4, P-0.5, P-0.9, P-0.10 | by 22 Dec 2026 |
+| A-049 | Write-once outputs made a crashed task unretryable | Attempt-specific prefixes; `COMPLETE.json` as the single create-only commit; concurrent-attempt rule; orphan handling; sequence-numbered immutable checkpoints; P-0.7 rewritten | §2c | P-0.7 | by 22 Dec 2026 |
+| A-050 | P-2.12 workload; reuse of S2; routing rule | Power from the same 3,000 S2 datasets; Besag–Clifford sequential p-values; workload table (32,000 calibrations dominate); pilot inside the confirmatory sequence; preregistered fallback sizes with their operating characteristics; exact routing rule (lower bound ≥ 0.90) | 2c, 2e, §14 #19, Appendix A | P-2.12 | by 22 Dec 2026 |
+
+## v7.2 → v8 (tenth review): amendments A-051 to A-057
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-051 | Pooled cross-fit residuals weren't jointly exchangeable; ℓ_dep undefined | Tests within each fold, exact conditionally on the training folds; 2·mean merge, valid under any dependence; B_max 2,000 so Holm stays reachable; parameter error handled through ρ_c; an optional diagnostic-session design; dependence horizons τ_η, H_est (finite by restart), H_ctrl, D(t) and E(s₀) defined, with the admissibility rule min D(t) > s₀ + τ_η | 2c, P-2.13, §14 #16 #24 | P-2.13 | by 22 Dec 2026 |
+| A-052 | The scope was chosen using C, the calibration set | In-scope cells from P alone (or a separate screening set), frozen before any calibration score; C's missingness reported as scope warnings only | 5e, P-5.5, §14 #20 | P-5.5 | by 22 Dec 2026 |
+| A-053 | The approximate-label rule pointed the wrong way | Every label must pass an upper-bound rule (U(N_ℓ) from the size table) and a power rule; too few datasets means the label can't pass | 2c, P-2.12 | P-2.12 | by 22 Dec 2026 |
+| A-054 | A 9% inflation isn't a bound; hover floors contain real motion | V_param from fold-specific prediction covariance at each operating point, or a bootstrap of the whole cross-fitting; no fixed factor; floor sources `reference_hover`, `redundant_hover` (three-cornered hat), `spectral_hover`; plain hover dropped; P-2.14 | 2c, 2e | P-2.14 | by 22 Dec 2026 |
+| A-055 | The allowance check had a race; W wasn't a complete dollar bound | A single coordinator is the only job creator; atomic Firestore reservations of cost and slots, with leases and release; W from VM lifetime, disks, accelerators, logging, storage and network; L_watch measured; spend-rate bound from quotas and a contingency reserve; P-0.11 | §2c, Phase 0, §12 | P-0.11 | by 22 Dec 2026 |
+| A-056 | Trial credit isn't monthly; trigger editing; build toolchain | Trial-lifetime allowance on the Free Trial; the agent holds neither Cloud Build Editor nor Approver, tested in P-0.9; `toolchain.lock` pins step images, BuildKit, frontend and uv, with an unpinned-image lint | §2c, §14 #17 | P-0.9 | by 22 Dec 2026 |
+| A-057 | Workload assumed the exact-null expectation everywhere | Expected and worst case separated; VARMA cases and secondary-feature tests budgeted at the worst case; planning ≈ 373 million and worst ≈ 504 million refits | 2e, Appendix A | none named | by 22 Dec 2026 |
+
+## v8 → v8.1 (eleventh review): amendments A-058 to A-063
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-058 | Rotating a session's segments independently needs joint invariance; H_ctrl defined but not used for logged commands | Condition A_CI-joint, conditional on session constants; exact in the VAR branch, a guard band and an `approximate` label in the state-space branch, or one segment per session; junction diagnostic; full transitive dependency M(f, s) of logged commands from the controller's input timestamps, with rejection when it can't be reconstructed | 2c, P-2.13 | P-2.13 | by 22 Dec 2026 |
+| A-059 | Bootstrap bound underspecified; variance isn't bias; three sensors can't test correlation; a flat spectrum doesn't show white noise | Bootstrap specified with its Monte Carlo upper bound; the bound's own coverage tested; bias estimated and added to ρ_c, or `NOT_ASSESSED` at bounds and weak directions; ρ_max cap; `redundant_hover` needs ≥ 4 sensors, a test for uneven correlation and an allowance for shared noise; Allan-variance low-frequency terms for `spectral_hover` | 2c, P-2.14, §14 #16 | P-2.14 | by 22 Dec 2026 |
+| A-060 | The agent could read datasets through `sa-ci-submit` | Submitters have no data access; data tiers; per-job downscoped input tokens; P-0.12 before any partner upload | §2c, 5a, Phase 0 | P-0.12 | by 22 Dec 2026 |
+| A-061 | A lost create response released a live job's reservation | Deterministic job name, idempotent creation, reconcile by name before release, two confirmed absences, fail closed; fault-injection tests | §2c, P-0.11 | P-0.11 | by 22 Dec 2026 |
+| A-062 | VM packing assumed; label-only reconciliation; the outage reserve depended on a person | One task per VM and N_vm = min(tasks, parallelism), checked against Batch; resource allowlist; per-service attribution and a project-level check; in-task deadline guard; heartbeat gate; r_max on whole-machine prices; automatic and human protections separated; P-0.13 | §2c, §12, §14 #17 #22 | P-0.13 | by 22 Dec 2026 |
+| A-063 | Tolerances read as a demonstrated 5% | Nominal level and acceptance tolerance kept apart in P-2.12, the gate and the bundle | 2c, 2e | P-2.12 | by 22 Dec 2026 |
+
+## v8.1 → v8.2 (twelfth review and your archive request): amendments A-064 to A-070
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-064 | P-2.14 claimed 95% coverage but accepted 90% | The review's option B: nominal 99%, demonstrated minimum 95% (lower bound ≥ 0.95; 484 of 500), sized for power 0.974 at a true 0.98 | 2c, P-2.14 | P-2.14 | by 22 Dec 2026 |
+| A-065 | The estimated bias had no upper bound | The bound now covers the actual squared parameter error in the dataset, variance and bias together, plus a worst-case term for the prior; per-cell limits over the scope | 2c, P-2.14, §14 #16 | P-2.14 | by 22 Dec 2026 |
+| A-066 | A nonsignificant diagnostic isn't evidence; uncorrelated isn't independent | Screens and equivalence tests separated; E1–E3 with margins justified by P-2.15; the exact label needs one segment per session | 2c, P-2.12, P-2.15 | P-2.15, P-2.12 | by 22 Dec 2026 |
+| A-067 | No test that one job can't read another's token | A runner account leased to one job at a time; tokens handed over directly, never stored; outputs isolated too; the cross-job tests | §2c, P-0.12 | P-0.12 | by 22 Dec 2026 |
+| A-068 | Disks, requests and log retention not fully priced | New disks only; orphan sweep; object and request limits; 30-day log retention; no hidden checkpoint versions; clean-up failures can't be silent | §2c, P-0.13 | P-0.13 | by 22 Dec 2026 |
+| A-069 | **Your request:** export all the data to the external drive | The archive: verified export of everything, a second copy, encrypted volumes, monthly check, quarterly restore test, an export deadline before the trial ends | §2d, P-0.14, §14 #25 | P-0.14 | by 22 Dec 2026 |
+| A-070 | "Do not let the cloud infrastructure become the project" | The platform's scope is frozen after P-0.14; Phase 1 and the T1 fixes don't wait for it | Phase 0, §11 | P-0.14 | by 22 Dec 2026 |
+
+## v8.2 → v8.3 (thirteenth review and your data sources): amendments A-071 to A-078
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-071 | The archive account couldn't read what the archive promised to keep | Separate open and restricted archive accounts, with exact permissions; ciphertext yes, key never; reads logged; restricted results in their own bucket | §2c, §2d, P-0.14 | P-0.14 | by 22 Dec 2026 |
+| A-072 | Deletion requests conflicted with retention | Four classes of data; no retention or lock on any bucket that may hold partner data; the full deletion order across cloud and both drives; tombstones; what happens to claims | §2c, §2d, P-0.15, §14 #28 | P-0.15 | by 22 Dec 2026 |
+| A-073 | The prior's 95% region is an assumption | Stated as a condition; a prior-conflict check; a sensitivity report; a test with a wrong prior | 2c, P-2.14 | P-2.14 | by 22 Dec 2026 |
+| A-074 | Marginal and simultaneous coverage not distinguished | One simultaneous bound over all channels, another over all channels and cells; joint coverage is what P-2.14 tests; marginal figures labelled | 2c, P-2.14 | P-2.14 | by 22 Dec 2026 |
+| A-075 | The 99% level read as a guarantee | Nominal, demonstrated and real-vehicle statements kept apart, in four bundle fields | 2c, bundle | none named | by 22 Dec 2026 |
+| A-076 | Refresh prices before each deployment | A 30-day age limit enforced by the coordinator, and a refresh before every large study | §2c, P-0.4 | P-0.4 | by 22 Dec 2026 |
+| A-077 | **Your request:** widen the data | The registry, seven gates, use classes, sealing before looking, the ranked list, and the multi-vehicle study | §2e, P-1.9 to P-1.11, P-5.6 | P-1.9 to P-1.11, P-5.6 | by 22 Dec 2026 |
+| A-078 | "Freeze the specification and start implementation" | The ordered Phase 0 work list | Phase 0 | none named | by 22 Dec 2026 |
+
+## v8.3 → v8.4 (fourteenth review, freeze edition): amendments A-079 to A-083
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-079 | The reference dataset has no licence | An explicit blocker on outside use that follows everything derived; the list of what rests on it; a deadline; a replacement already running as a second baseline | §2e, P-0.16, Phase 0, 5a, Phase 7, §14 #26 | P-0.16 | by 22 Dec 2026 |
+| A-080 | P-5.6 said vehicles but listed sources | V counts unique `vehicle_id`s; configurations nest inside a vehicle; designs counted separately; unclear identity is counted both ways and the lower bound reported | §2e, P-1.12, P-5.6 | P-5.6, P-1.12 | by 22 Dec 2026 |
+| A-081 | NTNU's licence may cover only software | `licence_scope` in gate G2; NTNU, KTH and Narwhal pending until their owners confirm | §2e, P-1.9, §14 #29 | P-1.9 | by 22 Dec 2026 |
+| A-082 | The partner's flight logs weren't in the registry | A record for every dataset already held, with partner details kept private | §2e, P-1.9, §14 #30 | P-1.9 | by 22 Dec 2026 |
+| A-083 | Source counts aren't strength of generality | Fixed wording, banned counts, and a check | §2e, Phase 7, P-7.1 | P-7.1 | by 22 Dec 2026 |
+
+## v8.4 → v8.5 (your decisions of 22 Dec 2026): amendments A-084 and A-085
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-084 | "This is the only drive I have, so make that work" | The second copy is an encrypted copy in Google Cloud Storage, in a separate project no job can touch, with per-partner keys kept off the cloud; a small third copy on the Mac; the account upgraded to paid before the trial ends | §2c, §2d, P-0.15, Phase 0, §14 #25 | P-0.15 | 22 Dec 2026 |
+| A-085 | "It is not commercial use, it is just testing", and you may use both partners' data | Internal testing on the reference and partner data goes ahead now, in the cloud too. Emails and written terms move to before the first outside use. Results still can't leave the project until then | §2c, §2e, 5a, §11, §14 #26, #29, #30 | none named | 22 Dec 2026 |
+
+## v8.5 → v8.6 (two independent reviews; fixes only): amendments A-086 to A-089
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-086 | Three tests sized per claim but judged all together, so a correct method would usually fail | P-2.6 sized for the whole family (560 / 504 / 459); P-2.14 at 600 datasets; P-5.3 sized with n_C, α, n_S and p_req together; the bundle's coverage field reworded; VALIDATED described as an intersection-union test | 2d, P-2.14, 5e, §14 #3, #15, Appendix A | P-2.6, P-2.14, P-5.3 | 22 Dec 2026 |
+| A-087 | The lint fails on day one; HoloOcean can't be in the image; the Free Trial's limits; small text errors | Baseline-mode lint; HoloOcean as development evidence; large T2 studies wait for the paid account; the audit stored with its hash; the F-06 line reference; merge enforcement described as not adopted | §0, §2c, Phase 0, Phase 4 | none named | 22 Dec 2026 |
+| A-088 | The password manager is a single point of failure for both copies | Its recovery kit kept off-site | §2d | none named | 22 Dec 2026 |
+| A-089 | Fresh data and the fit gate | The plan states that Phase 5 needs at least 29 new sessions, that none exist, and that `FIT_CONDITIONAL` is the likely first rating | 5a | none named | 22 Dec 2026 |
+
+## v8.6 → v8.7 (your decision of 25 Dec 2026): amendment A-090
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-090 | "Never go over the 300 dollar limit of the free trial. Only use the free trial credits under no circumstances" | No paid spending: the kill switch (#22) is built on the whole billing account (gross stop at $250, net stop at $0.01); decisions #9, #17 and #22 taken at their defaults; large studies sized to the remaining credit; the cloud copy of the archive is temporary | §0, §2c, §2d, Phase 0 step 1, §14 #9, #17, #22, #25 | none named | 25 Dec 2026 |

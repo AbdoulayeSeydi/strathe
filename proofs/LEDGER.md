@@ -1,0 +1,84 @@
+# Proof ledger
+
+The record of Strathe's claims and what supports each one (`REMEDIATION_PLAN.md` section 0). A claim is done only when its
+check has passed on its authoritative platform and is recorded here.
+
+## Documents
+
+SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | sha256sum` prints).
+
+| Document | Version | Size (bytes) | SHA-256 | Where it is |
+|---|---|---|---|---|
+| `REMEDIATION_PLAN.md` | v8.7 (A-001 to A-090) | 366,700 | `efcef20219bbd23e52acc5a345f3c69b82fd75d22a56d9fe1a64499533de7e2d` | This repository |
+| `STRATHE_EXTREME_AUDIT.md` | The audit the plan is based on | 169,571 | `784ba2ad4beb07254a14bb1962c646e33681c20ca1ccba69813def15faf95a3d` | Held by the owner, and deliberately not in this repository. The size and hash are as the owner gave them, not recomputed here |
+
+## How to read an entry
+
+- **Kind** (plan section 0): theorem, tested property, numerical diagnostic, statistical result, or physical validation.
+- **Independence.** *Code:* is the reference separate code, an external tool, or the same code path (`shared`)? *Derivation:* was
+  the reference worked out independently of the assumptions under test?
+- **Tier** (plan section 2a): T1, T2 or T3.
+- **Last passed** is the date and manifest of a pass in Google Cloud. Local runs are never cited (plan rule 9).
+- **Status:** `PENDING` has no authoritative pass yet, `PASSING`, `FAILING`, or `EVIDENCE_WITHDRAWN`. Only `PASSING` entries may be
+  cited in the README.
+
+**Nothing here is `PASSING` yet:** Cloud Build's `strathe-t1` doesn't exist until Phase 0 step 7 (T0-08).
+
+## Claims
+
+### P-0.1 The plan is complete and unchanged
+- **Claim:** the plan has every part its document manifest promises (sections 0 to 3 with 2a to 2e, Phases 0 to 7, sections 10 to
+  16, Appendix A, the notation block, and IC-1 to IC-10), its SHA-256 is the one above, and `PLAN_AMENDMENTS.md` has each
+  amendment once with no gaps.
+- **Kind:** tested property
+- **Independence:** code `shared` (one checker, tested on damaged copies of the plan); derivation: the list of parts is the plan's own
+- **Assumptions and scope:** presence and identity of the text, not whether it is right
+- **Artifact:** `proofs/plan_manifest.py`
+- **Re-check:** `python -m pytest proofs/test_p0_1.py`
+- **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
+
+### P-0.2 One quantile convention
+- **Claim:** `nearest_rank(values, q)` returns the ⌈q·n⌉-th smallest value and refuses bad input as the plan says (A-040), and no
+  banned quantile or median call is added to the statistical code beyond those in `lint_baseline.txt` (A-087).
+- **Kind:** tested property
+- **Independence:** code: hand-computed cases, integer arithmetic, and NumPy's `inverted_cdf` as an external reference;
+  derivation: independent
+- **Assumptions and scope:**
+  - Exact at levels 0.05, 0.50, 0.90, 0.95 and 0.99 for every n up to 5,000. At some other levels, such as 0.07 or 0.55, float
+    rounding can give one rank too high when q·n should be a whole number. `fractions.Fraction` levels are exact.
+  - The lint covers the files in `stats_scope.txt`. It can't see a name given as a string, such as `df.agg("median")`.
+  - The calls in the baseline still use other conventions. They are replaced after `CLEAN_REFERENCE`.
+- **Artifact:** `proofs/nearest_rank.py`, `proofs/stats_lint.py`, `stats_scope.txt`, `lint_baseline.txt`
+- **Re-check:** `python -m pytest proofs/test_p0_2.py`, `python proofs/stats_lint.py`
+- **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
+
+### CALC-1 The plan's own numbers
+- **Claim:** the script in Appendix A prints the sample sizes, powers, bounds, costs and simulated coverages quoted in the plan.
+- **Kind:** numerical diagnostic
+- **Independence:** code `shared` (the script is the source of the numbers); derivation: shared
+- **Assumptions and scope:** the numbers are reproduced, not independently derived. Simulated figures depend on seed 1 and on
+  NumPy's random generator. Dollar figures use illustrative prices.
+- **Artifact:** `proofs/plan_calcs/coverage_power.py`, the same text as Appendix A
+- **Re-check:** `python -m pytest proofs/test_plan_calcs.py`
+- **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
+
+### PRE-1 A payload-loaded vehicle is the same vehicle plus its payload
+- **Claim:** the mass matrix, Coriolis, force and righting-moment terms that `payload.py` writes about the loaded centre of
+  gravity equal the original vehicle's plus the payload's; the Coriolis force does no work; drag at a point only removes energy.
+- **Kind:** theorem
+- **Independence:** code: symbolic (SymPy), separate from `payload.py`; derivation: shared rigid-body equations
+- **Assumptions and scope:** the equations only, not that `payload.py` implements them
+- **Artifact:** `calibration/stress/prove_payload.py`, written before the plan
+- **Re-check:** `cd calibration && python stress/prove_payload.py` (it stops with an error if a term isn't zero)
+- **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
+
+### PRE-2 The tether model keeps its bounds
+- **Claim:** over 400 random vehicles, cables and conditions, the cable model stays finite, never pushes, stays within its reach,
+  adds no energy, comes to rest in balance, and changes little when the sub-step is halved.
+- **Kind:** tested property (`calibration/TETHER_MATH.md` has the written proofs)
+- **Independence:** code `shared`; derivation: the bounds come from the written proofs, which use the same model
+- **Assumptions and scope:** the vehicle and cable ranges the script draws from, seed 0
+- **Artifact:** `calibration/stress/prove_tether.py`, written before the plan
+- **Re-check:** `cd calibration && python stress/prove_tether.py`. **It prints counts and doesn't fail by itself,** so a person or
+  a wrapper has to judge them. It needs acceptance limits before it can be `PASSING`.
+- **Tier:** T2 · **Last passed:** none · **Status:** `PENDING`
