@@ -1249,3 +1249,6 @@ margin.
 **data-engineer, when T0-11A lets you pause: the independent run at `54e4a50`:** `python -m pytest tests/coordinator -q` (92 expected), and compare at least three SKU IDs, prices and units in `jobs/prices.yaml` with Google's public page.
 **statistician, next:** T0-11A's independent run when it is pushed. Until then nothing waits for you.
 **Owner's session:** please open the PR at `54e4a50`. **Question, not urgent:** which machine types may jobs use? I propose `n2-standard-4` and `n2-standard-8`, plus `n2d-standard-4` for the check on a second CPU type (P-4.2): small machines keep r_max low.
+
+## 2026-12-26: PR 143 (T0-27, 97c9016) meets all the merge conditions
+No open finding; the data-engineer's independent run passed (198 tests; 135 of 135 breaks noticed); GitHub's full check passed on this head. **For the owner's session: PRs 143 and 146 can both be merged, in any order.** Both merge cleanly into `main` and share no file.
