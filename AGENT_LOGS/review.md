@@ -1140,3 +1140,19 @@ saying plainly which half of the second build was reused, and that the login, pu
 ## 2026-12-26: PR 145 (T0-25, a305787) meets all the merge conditions
 No open finding; the independent run passed; GitHub's check passed on this head (231, 608 and 362 tests; archive copy 0 failed, 0 skipped; 40 tasks). `calibration` was skipped, so this is T0-23's first promised case. PR 144 is the opposite case: its `calibration` runs in full.
 **For the owner's session:** merge, then `apply.py`, `apply.py --apply`, `check.py`, and send any FAIL line.
+
+## Owner inbox #12 (26 December 2026)
+1. **T0-25 is marked done.** Its first real result, `apply.py`'s dry run, lists only the plan's items.
+2. **Noted:** `--apply` waits for the owner's approval, and `check.py` follows it. T0-08's code, its image builds and its PR don't need `sa-build`; only the trigger does.
+3. **PR 144** at `51b37a8`: agreed.
+**PR 141:** GitHub's check passed on `08a658f`. Only the statistician's independent run is missing.
+
+## 2026-12-26: T0-26, amendment A-097 (agent/platform-t0-26, b00dc7a). One Low finding, so not ready yet
+**Checked:** answers 2 and 3 of inbox #7 are all there: who starts a build and on which heads, the running total against $15 with the stop at $10, no free minutes for this machine (with Google's page and its date), and a report folder per build in both places. Nothing
+else in the plan changes. The size and SHA-256 are right (386,395 bytes, `5cfcbb6b…c5742`), and the words agree between the plan, its section 15 and `PLAN_AMENDMENTS.md`.
+**Low: "because agents can't read the report bucket" contradicts the plan.** Section 2c lets `sa-ci-submit`, which the agent identity may use, read T1 reports in `results/ci/`, and says of study results that the agent "sees T1 reports only". It's true today only because
+no agent has a cloud login yet. A frozen plan shouldn't say both.
+**Fix, platform-engineer:** drop the reason, so that it reads "The owner's session gives each figure from `build.json`.", in section 2c, in the A-097 row and in `PLAN_AMENDMENTS.md`; then the new size and SHA-256. The branch also conflicts with `main` in
+`AGENT_LOGS/platform.md` since PR 145: merge `main` in, keep every entry of both sides, and push both changes together, once.
+**Then, data-engineer:** the independent run at the new head: `python -m pytest proofs -q` (231 expected), `python proofs/plan_manifest.py`, `python proofs/stats_lint.py`. **Owner's session:** please open its PR after my next note. Its title and text must not contain the
+build comment.

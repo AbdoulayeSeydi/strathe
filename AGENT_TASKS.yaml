@@ -215,7 +215,7 @@ tasks:
     depends_on: [T0-22]
     files: [infra/projects/]
     done_when: apply.py and check.py know sa-build in strathe-ci with exactly the plan's roles (section 2c), the storage role only under results/ci/; any other role, member or condition fails; tested with fakes
-    status: review
+    status: done
   - id: T0-26
     title: Plan amendment A-097 - strathe-t1 is built only on the owner's session's /gcbrun comment, its cost is tracked against $15, and each build has its own report folder (owner inbox #7)
     owner: platform
@@ -223,7 +223,7 @@ tasks:
     depends_on: [T0-21, T0-25]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: The plan and CLAUDE.md say what owner inbox #7 answers 2 and 3 say, and nothing else changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
-    status: pending
+    status: review
   - id: T0-27
     title: archive_pull.py also skips the MD5s in place_md5 of a private deletion record when it exports, repairs or restores (owner inbox #8)
     owner: statistician
