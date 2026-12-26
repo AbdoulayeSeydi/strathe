@@ -29,7 +29,7 @@ tasks:
     depends_on: []
     files: [data_registry/schema.json, scripts/registry_check.py, tests/registry/]
     done_when: The validator rejects a record with a blank rights status or scope
-    status: review
+    status: done
   - id: T0-04L
     title: File listings (names, sizes, SHA-256) of every dataset held, from the drive, Mac and PC; partner rows in the private record only (A-082)
     owner: admin
@@ -176,6 +176,14 @@ tasks:
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]   # REMEDIATION_PLAN.md and CLAUDE.md change only by merging PR 134, never by hand
     done_when: The plan and CLAUDE.md are identical to PR 134's reviewed head; the three rows match its section 15; the ledger entry is v8.10 (A-001 to A-095) with the size and SHA-256 recomputed from the file; P-0.1 and P-0.2 pass
     status: review   # PR 135
+  - id: T0-21
+    title: Plan amendment A-096 - a partner's deleted-file hashes stay in a private record, and their entries leave MANIFEST.sha256 (owner's decision, 26 Dec 2026)
+    owner: data
+    machine: pc
+    depends_on: [T0-19]
+    files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
+    done_when: Section 2d and P-0.15 say what the review log's A-096 entry says, and nothing else in the plan changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
+    status: pending
   - id: T0-20
     title: Give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data

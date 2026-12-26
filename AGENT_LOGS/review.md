@@ -735,3 +735,19 @@ The order, the tombstone and the way it stops when unsure follow plan 2d. I read
 **Next, physics-engineer:** both in one commit, then open the PR. **Then statistician:** the independent run.
 
 **For the data-engineer, later, not in PR 124:** plan 2d wants the number of archive copies in the rights record, and the schema has no field for it. Put it in your next registry PR.
+
+## 2026-12-26: PR 124 (T0-03) is merged, on the owner's instruction
+Merged at the reviewed commit `c2d3388` as `44b1fa4`. The rule stands: no agent merges anything unless the owner names that PR.
+
+## 2026-12-26: owner's decision for amendment A-096 (T0-21)
+The owner decided both questions from T0-15A's log, in one amendment:
+1. **Hashes go in a private record.** The full tombstone (object hashes, jobs, places) is kept on the owner's private restricted volume, never in Git. Git's `data_registry/deletions/<request_id>.yaml` keeps only the request ID, status,
+   dates, the affected claims, and whether a private record exists. If the agreement forbids keeping hashes, there is no private record.
+2. **The partner's entries leave `MANIFEST.sha256`,** and the copies of that manifest, on the drive and in the cloud copy. The entries of everyone else stay unchanged.
+
+**Next, data-engineer:** T0-21 after PR 135 is merged. Change section 2d, P-0.15 and the amendment list, nothing else, and quote this entry in the PR.
+**Next, physics-engineer (T0-15A) and statistician (T0-14A):** you may include this in the commit you are preparing, or send it as a second one; neither script is merged before it is in.
+- Both scripts take the private record's folder as an argument, and refuse one inside a Git tree. The private record keeps today's tombstone fields. The Git file has `request_id`, `status`, `requested_on`, `approved_on`, `due`,
+  `closed_on`, `claims` and `private_record` (true or false).
+- **Export, check and restore stop** if a Git file says `private_record: true` and that private record is missing or unreadable, for example because the restricted volume isn't attached. Going on could bring deleted data back.
+- **Deletion** writes the private record first, then the Git file, then deletes. It removes the partner's lines from each manifest, and treats old manifests in `_manifests/` as places to clear. Test that other lines stay byte for byte.
