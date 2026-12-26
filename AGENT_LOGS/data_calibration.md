@@ -618,3 +618,43 @@ unchanged, in date order, checked by script. `schema.json`, `registry_check.py` 
 (228 + 3). `registry_check.py`: ok, 0 records. `stats_lint.py`: ok, 176 uses in 47 files, 0 new. `plan_manifest.py`: ok, plan v8.8. No new test, so nothing new to break.
 
 **Needed before merging:** GitHub's check and an independent run of `tests/registry` on this head. GitHub's check doesn't run them.
+
+## 2026-12-26 · T0-19 · Plan v8.10 landed; A-093, A-094 and A-095 recorded (branch `agent/data-t0-19`, PR 135)
+
+Copied from the PR's description, as the review log asks, because PR 124 was changing this log at the time.
+
+**Files changed.** `proofs/PLAN_AMENDMENTS.md`, `proofs/LEDGER.md`, `proofs/test_p0_1.py`. `REMEDIATION_PLAN.md` and `CLAUDE.md` came only from merging
+`1b02235` (PR 134, which contains PR 131), and are identical to it.
+- **Rows:** copied by script from section 15 of the plan. The Claims column comes from a rule (the P-checks the row names) that gives the same answer as all 92 earlier rows.
+- **Ledger:** v8.10 (A-001 to A-095), 380,908 bytes, SHA-256 `1b0c4485fb112299d81003fca6fe818ac9545de608af7f5de82513881e58b8da`, recomputed from the committed file.
+- **Test:** exactly 95 amendments, was 92. The recorded list must equal A-001 to A-095; before, extra entries were allowed.
+
+**Tests** (PC, exploratory; Python 3.13.5): `python -m pytest proofs`, in two parts: 231 passed (228 + 3). `plan_manifest.py`: ok. `stats_lint.py`: ok, 176 uses in 47 files, 0 new.
+
+**Rule 7: broken on purpose.** 15 damaged copies; the undamaged one passes. Where the plan was damaged, the ledger's size and hash were updated to match, so that only the amendment tests could object.
+
+| Damage | Tests that fail |
+|---|---|
+| A-093, A-094 or A-095 missing from the plan only | `test_amendments_are_in_the_plans_own_words` |
+| A-095 missing from the plan and the record | that one, and `test_amendments_run_from_001_to_095_and_a_lost_or_repeated_one_is_found` |
+| A-093, A-094 or A-045 missing from both | those two and four more |
+| A-093, A-094 or A-095 missing from the record only | those two and four more |
+| A-095 recorded twice | `test_amendments_run_from_001_to_095_…` and four more |
+| A-095 reworded in the record | `test_amendments_are_in_the_plans_own_words` |
+| an extra A-096 in the plan and the record | both |
+| the ledger's size one too high; the ledger still naming v8.8 | `test_plan_is_complete_and_is_the_one_in_the_ledger` and more |
+
+**Scope:** the text is complete and unchanged, not that it is right.
+
+## 2026-12-26 · Independent run of PR 137 (T0-06) at `325628f`, for the orchestrator (branch `agent/data-log`)
+
+**Result: passed.** `python -m pytest tests/packaging -q`: 31 tests, 0 failed, 0 skipped, 0 warnings. Commit `325628fc44cd91bcdf3a871439c91a268c88b564`, the PR's
+head, in a new detached worktree, clean before and after. Added flags: `-rA -p no:cacheprovider --basetemp <scratch folder>`.
+
+Python 3.13.5, pytest 9.1.1, Windows 10 (10.0.19045). The 18 label tests ran the Dockerfile's own check in Git Bash's `sh` (bash 5.3.15), and none was skipped. On a machine
+without `sh`, and on macOS, those 18 skip.
+
+**Domain:** the packaging files read as text, and that one shell check. I didn't build the image, download anything, or check the digests against their registries.
+This says nothing about whether the image builds, or builds the same twice. The image uses Python 3.14; I ran the tests on 3.13. I didn't break the code myself.
+
+**Why this branch:** it has no PR and starts no check. My next task branch takes it in.
