@@ -59,7 +59,16 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **Google's own API service agent** (`{number}@cloudservices.gserviceaccount.com`) gets
   `roles/compute.instanceGroupManagerServiceAgent` with Compute Engine, and nothing broader: it is no longer allowed
   Editor, which the live projects showed it doesn't have (T0-22, 26 Dec 2026).
-- **Bucket roles:** only the defaults Cloud Storage gives the project's own Owners, Editors and Viewers.
+- **Bucket roles:** the defaults Cloud Storage gives the project's own Owners, Editors and Viewers, and in
+  `strathe-results` the one role of `sa-build` below.
+- **`sa-build` (T0-25)** is the account Cloud Build uses in `strathe-ci`. `apply.py` creates it and gives it exactly three
+  roles: `roles/logging.logWriter` on the project, `roles/artifactregistry.writer` on the registry `strathe`, and
+  `roles/storage.objectCreator` on `strathe-results`, only under `results/ci/`. That last role can create files but not
+  read, replace or delete them. The check fails if one is missing, if there is any other role, member or condition, if
+  the account has a key, or if anyone was given access to the account itself.
+- **Conditions:** a role with a condition that isn't in `config.json` fails, whoever has it.
+- **The older Cloud Build account** (`{number}@cloudbuild.gserviceaccount.com`): in some projects Google also gives it
+  `roles/cloudbuild.builds.builder`. The plan doesn't allow it, so the check fails and names it. See below.
 - **The kill switch's stop amounts:** above $0, at most $250 before credits and $0.01 after them (A-090).
   Its budgets must be in US dollars and count from the trial's first day, 25 Dec 2026 (`trial_start_date`,
   given by the owner on 26 Dec 2026).
@@ -83,6 +92,9 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **"config.json is refused":** a value would switch a protection off. Nothing was run.
 - **`only allowed roles` or `only known services` fails on something Google added:** don't remove it; send the
   line to the platform engineer.
+- **`roles/cloudbuild.builds.builder` fails in `strathe-ci`:** Google switched the older account on. Send the line to the
+  platform engineer before creating the trigger; don't add it to the config to make the check pass.
+- **A role for `sa-build` is refused because the account doesn't exist:** it was made seconds ago. Run `apply.py --apply` again.
 - **An API isn't enabled in `strathe-remediation-plan`:** the budget commands need
   `billingbudgets.googleapis.com` there. The error names the API.
 
