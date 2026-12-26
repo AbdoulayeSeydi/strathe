@@ -133,3 +133,13 @@ In a clean checkout of `be96735` on the PC (Windows 10, Python 3.14.6):
 - `confirm-partner` doesn't use deletion records; it only compares and copies nothing.
 
 **Next:** the orchestrator's review, then the PR and an independent run. If PR 141's fix changes the record's format, this has to follow it.
+
+## 2026-12-26: independent run of T0-20 at ff8657a: passed
+In a clean checkout of `ff8657a` on the PC (Windows 10, Python 3.13.5 with MuJoCo 3.12.0, pytest 9.1.1), from `calibration/`:
+- `python -m pytest tests/test_cli_same_second.py -q`: 10 passed, 0 failed, 0 skipped.
+- `python -m pytest tests/test_strathe_cli.py -q`: 65 passed, 0 failed, 0 skipped.
+
+**Extra check:** the 10 new tests on `main`'s code (`calibration/` as before T0-20): 8 failed, 2 passed. So the tests do catch the fault.
+**First try, not counted:** with Python 3.14.6, which has no MuJoCo here, 8 tests of `test_strathe_cli.py` failed, and the same 8 fail on `main`.
+
+This log is on its own branch, `agent/validation-log`, because PR 143's check is running.
