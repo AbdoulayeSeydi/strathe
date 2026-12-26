@@ -1070,3 +1070,18 @@ Change nothing else, so that the independent run of the plan files still counts;
 **platform-engineer, now:** open T0-25's PR. **statistician, now:** open T0-27's PR.
 **The registry PR** (`agent/orchestrator-registry-4`) brings `AGENT_TASKS.yaml` and this log to `main`, which still has 32 tasks. I wrote it, so another agent checks it. **data-engineer, after PR 140:** `python scripts/agent_tasks.py check` at its head (40 tasks), and
 `git diff --name-only origin/main...HEAD` must name only those two files. Comment with the result.
+
+## 2026-12-26: PR 141 (T0-15A, a54f59e). The Medium finding is closed; one Low finding, so not ready yet
+**Closed:** an MD5 in `not_partner_data` of a file that is named by SHA-256 now stops the run before anything is changed: from `objects`, from a job manifest, and when only a folder supplies the MD5. My cases 1 to 8b give the expected results.
+**Low, open: the dry run doesn't show that last case.** `dry_run` prints `s.shared` but not the new `s.clash`. On the synthetic lab, a manifest names `config.yaml` by SHA-256 without an MD5, the Mac has a copy, and its MD5 is in `not_partner_data`.
+The dry run then says "0 to settle" everywhere, and doesn't list the Mac's copy; the real run refuses. Nothing is lost, but whoever approves a deletion relies on the dry run, and the refusal doesn't say which file it is.
+**Fix, for the owner's session:** count `s.clash` in the dry run and, with `--list`, name each copy with its SHA-256; one test. One commit, after the running check ends.
+
+## 2026-12-26: T0-20 with arena runs (agent/data-t0-20, ff8657a). No open finding, no PR yet
+Both arena entry points claim their folder by creating it; `--out` is used as given; the web page claims last, so a refused form leaves nothing. The experiment script accepts a folder that already exists. No other experiment or job folder is still named by the
+second alone in these two files. I read the code and didn't run its tests.
+**Next, data-engineer:** open the PR at this head. It changes `calibration/`, so it should get the full suite: the fast path's opposite case.
+**Next, statistician, while PR 141 is being fixed:** T0-20's independent run at `ff8657a`, from `calibration/`: `python -m pytest tests/test_cli_same_second.py tests/test_strathe_cli.py -q` (10 in the first file, 0 failed).
+
+## 2026-12-26: PR 140 (T0-21, 202b567): the merge of main is right
+The plan, `CLAUDE.md`, the ledger, the amendments and the proof test are identical to `be96735`, so the independent runs there still count. The plan's SHA-256 is still `ae575106…e550`. In the log, no line of either side is lost. No open finding.
