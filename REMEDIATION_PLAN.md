@@ -1,7 +1,7 @@
 # Strathe remediation plan (v8.10): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d). **v8.10 adds A-094 (26 Dec 2026): the first cloud copy of the drive is made with your own login,** because the two archive accounts don't exist yet; the login is revoked afterwards, and the copy is checked again through those accounts once they exist (§2d). **It also adds A-095: that first copy includes both partners' data, encrypted,** before their data-rights records exist, under the permission you already gave (A-085, A-093).
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d). **v8.10 adds A-094 (26 Dec 2026): the first cloud copy of the drive is made with your own login,** because the two archive accounts don't exist yet; the login is revoked afterwards, and the copy is checked again through those accounts once they exist (§2d). **It also adds A-095: that first copy includes both partners' data, encrypted,** before their data-rights records exist and before P-0.12, under the permission you already gave (A-085, A-093). Every other partner upload still waits for P-0.12 (A-060).
 
 v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
@@ -479,7 +479,7 @@ A result is citable only when the manifest is complete (P-4.7).
 
 **Data governance in the cloud.**
 - **Upload rule:** a dataset is uploaded only if its data-rights record permits cloud storage and processing in the declared region. **For internal testing, the partner flight logs and pool recordings are permitted by your decision of 22 Dec 2026 (A-085),** once P-0.12's access tests pass, and they are encrypted as A-084 says.
-- **No partner upload before the access tests pass (A-060):** P-0.12 must pass on the real projects first. Until then, `strathe-data-partner` stays empty.
+- **No partner upload before the access tests pass (A-060):** P-0.12 must pass on the real projects first. Until then, `strathe-data-partner` stays empty. **The one exception is the first archive copy (A-095):** it goes to `strathe-store`, not `strathe-data-partner`; it is encrypted on the Mac with each partner's own key, which never reaches the cloud; and no agent, job or runner has any role in `strathe-store`, so the access paths P-0.12 tests don't reach it. The rule stands for every other upload.
 - **Upload job:** uploads are themselves jobs: SHA-256 before and after, recorded in the data-use ledger.
 - **Sealed set:**
   - Uploaded **encrypted**.
@@ -580,7 +580,7 @@ A result is citable only when the manifest is complete (P-4.7).
 
 - **Two accounts, not one,** so the routine weekly export never holds permission to read partner data.
 - **Partner recordings usually start on the drive** and are uploaded from it. For those, the export only confirms that the cloud copy's SHA-256 matches the archived original.
-- **Permission is per dataset.** A partner prefix becomes readable to `sa-archive-restricted` only when its data-rights record says `archive_copies: allowed`, with the number of copies. No record means no access. **The one exception is the first copy (A-095):** both partners' data go into it, encrypted with that partner's own key, before their records exist. When T0-04 writes the records, each says `archive_copies: allowed` and counts this copy; if a partner later refuses archive copies, its key is destroyed (§2d), which makes its cloud copy unreadable.
+- **Permission is per dataset.** A partner prefix becomes readable to `sa-archive-restricted` only when its data-rights record says `archive_copies: allowed`, with the number of copies. No record means no access. **The one exception is the first copy (A-095):** both partners' data go into it, encrypted with that partner's own key, before their records exist. When T0-04 writes each record, it says `archive_copies: allowed` only if that partner's written agreement covers archive copies, and cites the agreement's date and SHA-256; it then counts this copy. If the agreement doesn't cover them, or the partner later refuses, its key is destroyed (§2d), which makes its cloud copy unreadable.
 - **Every archive read is recorded** in the data-use ledger as `archived`, and compared with Cloud Storage's own data-access log each month. A read in one but not the other is an incident. Archiving doesn't count as using the data, because no value is shown to anyone.
 
 **How an export works** (`scripts/archive_pull.py`, run from your account):
@@ -940,7 +940,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
   - **The pinned toolchain:** `toolchain.lock`, and the lint that refuses unpinned images.
   - **The credential boundary:** the `strathe-agent` macOS user (or the no-human-credentials rule), the agent identity, and the approval-required studies trigger.
   - **Storage:** Artifact Registry, the buckets with their settings, and the BigQuery billing export.
-  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a cloud copy of what is on the external drive today (A-084), with your own login, which is revoked afterwards (A-094). It includes both partners' data, encrypted, before their data-rights records exist (A-095). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test. **Once the two accounts exist, the first copy is checked again through them** (A-094): every object read back by the account that will own it, and compared with the manifest.
+  - **The archive (§2d), and its first step comes before everything else in Phase 0:** make and verify a cloud copy of what is on the external drive today (A-084), with your own login, which is revoked afterwards (A-094). It includes both partners' data, encrypted, before their data-rights records exist and before P-0.12 (A-095). Then the encrypted volumes, `scripts/archive_pull.py`, `sa-archive-open` and `sa-archive-restricted`, the monthly check and the restore test. **Once the two accounts exist, the first copy is checked again through them** (A-094): every object read back by the account that will own it, and compared with the manifest on the Mac, where restricted objects are decrypted with your keys (`sa-archive-restricted` can't decrypt). Reading everything back costs about as much as the uploads, plus retrieval and download per GB, so it is priced before it runs (A-076).
   - **Identity:** the service accounts and IAM bindings in the §2c table.
   - **Build:** a Cloud Build GitHub trigger reporting `strathe-t1`.
   - **Repo files:** `Dockerfile`, `cloudbuild.yaml`, `jobs/schema/`, `scripts/cloud_batch_runner.py`.
@@ -974,7 +974,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
 | 14 | Data | Deletion rehearsal with a synthetic partner | P-0.15 passes | 12, 13 |
 | 15 | Science | `CLEAN_REFERENCE` as a cloud job, and `CLEAN_REFERENCE_B` (KTH, A-079) before the first outside use (A-085); the baselines hashed and archived | Both re-run from their manifests, and are on the drive and in the cloud copy | 8, 11 to 13 |
 
-**If time gets short, the order protects the science:** steps 1, 3, 4, 5 and 7 unblock Phase 1. Steps 9 to 14 must be done before the first T2 study or partner upload, not before the first bug fix.
+**If time gets short, the order protects the science:** steps 1, 3, 4, 5 and 7 unblock Phase 1. Steps 9 to 14 must be done before the first T2 study or partner upload (the encrypted first archive copy excepted, A-095), not before the first bug fix.
 
 **Next after Phase 0:** Phase 1 (the splitter) and 2a (training-only preprocessing), because every later result depends on them.
 
@@ -2205,16 +2205,16 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-055 / A-056: Phase 0, before the first authoritative cloud job;
   - A-051 / A-053 / A-054 / A-057: Phase 2, before 2c is coded and before P-2.12 is sized;
   - A-052: Phase 5 preregistration;
-  - A-060: Phase 0, and before any partner data are uploaded;
+  - A-060: Phase 0, and before any partner data are uploaded, except the encrypted first archive copy (A-095);
   - A-061 / A-062: Phase 0, before the first authoritative cloud job;
   - A-058 / A-059 / A-063: Phase 2, before 2c is coded and before P-2.12 is sized;
   - A-069: **the cloud copy of today's drive first** (A-084); the rest in Phase 0, before the first authoritative cloud job;
-  - A-067: Phase 0, before two jobs may run at once and before any partner data are uploaded;
+  - A-067: Phase 0, before two jobs may run at once and before any partner data are uploaded, except the encrypted first archive copy (A-095);
   - A-068: Phase 0, before the first authoritative cloud job;
   - A-070: when P-0.14 passes;
   - A-064 / A-065 / A-066 / A-073 / A-074 / A-075: Phase 2, before its acceptance criteria are frozen;
   - A-071: Phase 0, with the archive;
-  - A-072: Phase 0, before any partner data are uploaded and before any Bucket Lock; the class C terms go into partner agreements **now**;
+  - A-072: Phase 0, before any partner data are uploaded (except the encrypted first archive copy, A-095) and before any Bucket Lock; the class C terms go into partner agreements **now**;
   - A-076: Phase 0, with the coordinator;
   - A-077: registry and rights emails now; wave 1 after Phase 1's exit gate; P-5.6 after Phase 5;
   - A-078: now;
@@ -2233,7 +2233,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-092: now, with P-0.2 (T0-05).
   - A-093: now; T0-18 is dropped.
   - A-094: with T0-01 (the first copy); the second check once `sa-archive-open` and `sa-archive-restricted` exist.
-  - A-095: with T0-01; each partner's record says `archive_copies: allowed` and counts this copy when T0-04 writes it.
+  - A-095: with T0-01; when T0-04 writes each partner's record, it says `archive_copies: allowed` only if the written agreement covers archive copies, citing its date and SHA-256.
 
 **What may start when (A-070):**
 
@@ -2243,7 +2243,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
 | Ledger, repository fixes, deterministic builds, data identity and splits | Start now |
 | Calibration correctness through T1 | Start as soon as `strathe-t1` reports; doesn't wait for the coordinator |
 | Cloud coordinator and reservations | In use after P-0.11 |
-| Partner data in the cloud, for testing | After P-0.12, encrypted (A-084, A-085) |
+| Partner data in the cloud, for testing | After P-0.12, encrypted (A-084, A-085). The encrypted first archive copy in `strathe-store` comes first (A-095) |
 | Engineering and testing on the reference and partner data | Continue, marked `UNRESOLVED` (A-085) |
 | Commercial claims or customer bundles resting on the reference dataset | **Blocked** until it is `CLEARED`, or replaced (A-079) |
 | External data: registry and rights emails | Start now |
@@ -2341,8 +2341,8 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ### v8.9 → v8.10 (your decisions of 26 Dec 2026): amendments A-094 and A-095
 | Amendment | Your words | Change | Where |
 |---|---|---|---|
-| A-094 | "Approve A-094", on the orchestrator's terms. The plan contradicted itself: §2d lets only `sa-archive-open` and `sa-archive-restricted` write to `strathe-store`, but Phase 0 makes the first cloud copy before those accounts exist | **The first copy only** is made with your own login (`gcloud auth application-default login`), using only `scripts/archive/archive_copy.py` (T0-01), and the login is revoked straight afterwards (`gcloud auth application-default revoke`). Nothing else is written to `strathe-store` with your login. Once the two accounts exist, the whole first copy is checked again through them: each object read back by the account that will own it and compared with the manifest. | §2d, Phase 0 (step 1), §11, T0-01 |
-| A-095 | "Option 1": what you already have is enough for the first copy. §2d lets partner data into the archive only once its data-rights record says `archive_copies: allowed`, but those records come with T0-04, after the first copy | The first copy (T0-01) includes both partners' data, **encrypted on the Mac with that partner's own key**, before their records exist. The permission is A-085 (internal testing on both partners' data, in the cloud too) and A-093 (both partners agreed to be named). When T0-04 writes each partner's record, it says `archive_copies: allowed` and counts this copy. If a partner later refuses archive copies, its key is destroyed (§2d), which makes its cloud copy unreadable. Nothing else changes: raw partner data stay out of Git (A-082), and new partner-derived results still leave the project only with that partner's agreement (A-085) | §2d, Phase 0 (step 1), §11, T0-01, T0-04 |
+| A-094 | "Approve A-094", on the orchestrator's terms. The plan contradicted itself: §2d lets only `sa-archive-open` and `sa-archive-restricted` write to `strathe-store`, but Phase 0 makes the first cloud copy before those accounts exist | **The first copy only** is made with your own login (`gcloud auth application-default login`), using only `scripts/archive/archive_copy.py` (T0-01), and the login is revoked straight afterwards (`gcloud auth application-default revoke`). Nothing else is written to `strathe-store` with your login. Once the two accounts exist, the whole first copy is checked again through them: each object read back by the account that will own it and compared with the manifest on the Mac, where restricted objects are decrypted with your keys, since `sa-archive-restricted` can't decrypt. Reading everything back costs about as much as the uploads, plus retrieval and download per GB, so it is priced before it runs (A-076) | §2d, Phase 0 (step 1), §11, T0-01 |
+| A-095 | "Option 1": what you already have is enough for the first copy; you confirmed that both written agreements cover an encrypted copy in Google Cloud. §2d lets partner data into the archive only once its data-rights record says `archive_copies: allowed`, and A-060 (with A-067 and A-072) forbids any partner upload before P-0.12; the records come with T0-04 and P-0.12 with T0-13, both after the first copy | The first copy (T0-01) includes both partners' data, **encrypted on the Mac with that partner's own key**, before their records exist and before P-0.12. The permission is A-085 (internal testing on both partners' data, in the cloud too) and A-093 (both partners agreed to be named). This copy differs from the uploads A-060 guards: it goes to `strathe-store`, not `strathe-data-partner`; it is encrypted on the Mac with each partner's own key, which never reaches the cloud; and no agent, job or runner has any role in `strathe-store`, so the access paths P-0.12 tests don't reach it. A-060, A-067 and A-072 stand for every other partner upload. When T0-04 writes each partner's record, it says `archive_copies: allowed` only if that partner's written agreement covers archive copies, citing the agreement's date and SHA-256, and counts this copy. If the agreement doesn't cover them, or the partner later refuses, its key is destroyed (§2d), which makes its cloud copy unreadable. Nothing else changes: raw partner data stay out of Git (A-082), and new partner-derived results still leave the project only with that partner's agreement (A-085) | §2c, §2d, Phase 0 (step 1 and the note after the steps), §11, T0-01, T0-04 |
 
 ### v8.8 → v8.9 (your decision of 26 Dec 2026): amendment A-093
 | Amendment | Your words | Change | Where |
