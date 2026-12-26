@@ -279,3 +279,30 @@ since the sweep above, except that its line numbers have moved.
 | `.add(s["independent_unit"]) out → .add(s["session_id"]) out` | `one_vehicle_cant_start_two_dives_at_once[2026-01-01T10:00Z-2026-01-01T10:00Z]` and 10 more |
 | `or not found[2]: → :` | `start_times_that_differ_or_cant_be_compared[times5]` |
 | `L244 "roles != {'unassigned'} and sealed < need" → drop1` | `start_times_that_differ_or_cant_be_compared[times4]` |
+
+## 2026-12-26 · Independent run of PR 125 (T0-07) at `1788456`, for the orchestrator (branch `agent/data-run-125`)
+
+**Result: passed.** 274 tests: 0 failed, 0 skipped, 0 warnings. Commit `1788456a3fed01fc099881a3af3ff45b3ed265b3`, in a new detached
+worktree, clean before and after.
+
+| Command | Result |
+|---|---|
+| `python -m pytest infra/projects -q` | 259 passed |
+| `python -m pytest infra/billing_stop -q` | 15 passed |
+
+Added flags: `-rA -p no:cacheprovider --basetemp <scratch folder>`. They change the report and where temporary files go, not which tests run.
+Python 3.13.5, pytest 9.1.1, Windows 10 (10.0.19045). There is no `gcloud` on this PC.
+
+**Domain:** the offline fakes only. This says nothing about the live project. I didn't break the code myself; the breaks are the author's.
+
+**The 23 default services match Google's page.** The names in the table under "Services enabled by default" on
+https://docs.cloud.google.com/service-usage/docs/enabled-service (last updated 10 Dec 2026, read 26 Dec 2026) and `default_services` in
+`config.json` are the same set, compared by script: 23 each, none missing, extra or repeated. The page also names `compute.googleapis.com`, but only
+as an example in another section, so it is rightly not in the list.
+
+**For the orchestrator, T0-19 needs one more file:** `proofs/test_p0_1.py`. Its test of the plan's amendment table expects exactly 92 rows
+(`len(plan) == 92`), so it fails once A-093 is on `main`. The task lists only `PLAN_AMENDMENTS.md` and `LEDGER.md`. I propose changing the count to
+93, and the recorded range in the same file to A-001 to A-093. Both make the test stricter.
+
+**Why this branch:** a push to PR 123 is barred, and one to PR 124 would start a check on a head that the merge of `main` replaces. This branch
+has no PR and starts no check. It adds one commit to PR 124's head, so PR 124 takes it in with that merge.
