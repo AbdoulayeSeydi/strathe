@@ -21,10 +21,9 @@ gh auth setup-git
 
 [[ -d ~/strathe ]] || gh repo clone AbdoulayeSeydi/strathe ~/strathe
 cd ~/strathe && git fetch origin
-for a in proofs infra data-security; do
-  [[ -d ~/strathe-$a ]] || git worktree add ~/strathe-$a -b agent/$a origin/main
-done
+# The Mac runs one agent: the orchestrator and reviewer (AGENT_ORCHESTRATION.md).
+[[ -d ~/strathe-orchestrator ]] || git worktree add --no-track ~/strathe-orchestrator -b agent/orchestrator origin/main
 git worktree list
 echo
-echo "Next: install Claude Code for this account (see AGENT_WORKFLOW.md), then"
-echo "  cd ~/strathe-proofs && claude"
+echo "Next: install Claude Code for this account (/Users/Shared/strathe_agent_claude.sh), then"
+echo "  cd ~/strathe-orchestrator && claude"

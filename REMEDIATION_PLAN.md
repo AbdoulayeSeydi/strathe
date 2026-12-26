@@ -1,7 +1,9 @@
-# Strathe remediation plan (v8.6): implementation specification
+# Strathe remediation plan (v8.7): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. v8.6 adds the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d).
+
+v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
 - **Starting cleanly (A-087):** the code-checking rule starts by listing the code that already breaks it; HoloOcean stays outside official runs; the Free Trial's limits are stated.
 - **The password manager (A-088):** it holds every key, so its recovery kit is kept off-site.
@@ -364,7 +366,7 @@ strathe/
 
 A result is citable only when the manifest is complete (P-4.7).
 
-**The Free Trial's limits (A-087).** While on the trial, quota increases and GPUs aren't available, so the regional CPU quota is whatever Google grants by default, which it doesn't publish. The 32-vCPU figures in this plan are illustrations; the first cloud job measures the real quota. $300 is roughly 7,500 vCPU-hours at an illustrative $0.04 each. Large T2 studies (P-2.6, P-2.12, P-2.14) therefore wait for the upgrade to a paid account (A-084), and P-2.12's pilot (decision #19) is the first thing run after it.
+**The Free Trial's limits (A-087).** While on the trial, quota increases and GPUs aren't available, so the regional CPU quota is whatever Google grants by default, which it doesn't publish. The 32-vCPU figures in this plan are illustrations; the first cloud job measures the real quota. $300 is roughly 7,500 vCPU-hours at an illustrative $0.04 each. **Under A-090 nothing runs beyond the credit,** so large T2 studies (P-2.6, P-2.12, P-2.14) are sized to what remains of it: P-2.12's pilot (decision #19) measures the cost first, and the preregistered smaller sizes apply if the credit can't cover the full ones. Work the credit can't pay for runs locally, as development evidence, or waits.
 
 **Cost and safety controls.** Real protection comes from limits that **physically** stop spending. Billing alerts don't, and neither do quotas on their own: a CPU quota caps how many VMs run **at once**, not how many VM-hours accumulate.
 
@@ -517,7 +519,7 @@ A result is citable only when the manifest is complete (P-4.7).
 
 | Risk | Protection |
 |---|---|
-| The Free Trial ends, and Google deletes everything 30 days later | **Upgrade to a paid account before the trial ends.** Upgrading doesn't charge anything beyond use, and the budget alerts and kill switch (#22) stay. Until it is upgraded, the copy counts as `ONE_COPY`, and the export deadline (below) applies to it as well |
+| The credit runs out or expires (90 days), and the kill switch stops billing (A-090) | **No upgrade to paid spending: you decided on 25 Dec 2026 to use only the Free Trial credit.** When the kill switch unlinks billing, the cloud copy stops being served and Google may delete it after a grace period. So the cloud copy is **temporary**: before the credit's end (at the latest when gross use passes $200, or 75 days after the trial started), everything is verified on the drive and the archive returns to `ONE_COPY` for anything without another copy. A second physical drive, or a paid archive at about $1 a month, are the only ways back to two copies; both need your decision |
 | A mistake, an agent or a runaway job deletes it | It lives in **its own project, `strathe-store`**, with no compute, so no job ever runs there. Only `sa-archive-open` and `sa-archive-restricted` can write to it, and they can create objects but not delete or overwrite them. No agent identity has any role there |
 | Accidental deletion by you | Soft delete is on for open data, for 30 days |
 | Google reading partner data | **Restricted data are encrypted on the Mac before upload,** with a key per partner kept in your password manager, never in the cloud. Google stores only ciphertext |
@@ -921,7 +923,7 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-089; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-090; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
@@ -950,7 +952,7 @@ None of this depends on the open decisions in §14, except the merge gate (#9).
 
 | # | Track | Step | Done when | Waits for |
 |---|---|---|---|---|
-| 1 | Data | **Cloud copy of today's drive (A-084):** the `strathe-store` project and archive bucket; a paid account; per-partner keys; upload, read back, verify | Every file in `MANIFEST.sha256` verifies in the cloud copy, and a sample restores | A Google Cloud account (#17) |
+| 1 | Data | **Cloud copy of today's drive (A-084):** the `strathe-store` project and archive bucket, within the trial credit (A-090); per-partner keys; upload, read back, verify | Every file in `MANIFEST.sha256` verifies in the cloud copy, and a sample restores | A Google Cloud account (#17) |
 | 2 | Data | Encrypted open and restricted volumes on the drive, ownership on | The agent account can't read the restricted volume, and every file still verifies | 1 |
 | 3 | Data | Registry records, rights and use history for **everything already held** (A-082), then the external list; vehicle records | Every dataset has a rights status and scope, none is blank, and everything resting on the reference dataset is listed (A-079) | — |
 | 4 | Repo | Commit this plan, `LEDGER.md`, `PLAN_AMENDMENTS.md` and Appendix A's script; store the audit it is based on with its SHA-256, since it isn't in the repository | P-0.1 and P-0.2 pass, with the lint in baseline mode (A-087) | — |
@@ -2220,7 +2222,8 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-085: now;
   - A-086: before the Phase 2 and Phase 5 preregistrations;
   - A-087: Phase 0;
-  - A-088, A-089: now.
+  - A-088, A-089: now;
+  - A-090: now; the kill switch is already built.
 
 **What may start when (A-070):**
 
@@ -2298,7 +2301,7 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 | 6 | Confirmatory data source and custodian | Data-use ledger first; then a partner (written rights) or your own pool trials; custodian: partner or advisor | Phase 5 |
 | 7 | Scope option, G and cluster weighting | **Option A** for the first vehicle; G from cluster-level power (≥ 6 floor); equal weights | Phase 5 |
 | 8 | Δ for the fleet study | The smallest improvement a customer would act on | Phase 6 pilot |
-| 9 | Merge gate | **The procedural script**, checking Cloud Build's `strathe-t1` on the exact head, while you are the only contributor; GitHub Pro (making `strathe-t1` a required check) only if you value server-side enforcement, and required with a second contributor | **Phase 0** |
+| 9 | Merge gate | **Decided 25 Dec 2026: the default.** The procedural script, checking Cloud Build's `strathe-t1` on the exact head, while you are the only contributor; GitHub Pro only with a second contributor | **Phase 0** |
 | 10 | Q-A protocol | Generic training; deployment-plausible mixture fallback (generic + bootstrap-fitted beliefs), triggered by Test B only | Phase 6 pilot |
 | 11 | Restart-agreement thresholds | The 2c defaults (2 SE; 10% of σ; \|Δχ²\| ≤ 1), confirmed in the Phase 2 preregistration | Phase 2 |
 | 12 | Fleet estimand | Fixed benchmark primary; scenario population secondary | Phase 6 pilot |
@@ -2306,15 +2309,15 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 | 14 | Influence thresholds | I* = 0.1, U* = 0.25 relative to the output thresholds | Phase 2d |
 | 15 | p_req for the sealed predictive test, and the sealed session count | **Chosen with n_C and α so that a correct method passes with probability ≥ 0.8 (A-086):** p_req = 0.6 with n_C ≥ 9 and n_S ≥ 20; or 0.7 with n_C ≥ 19 and n_S ≥ 40. With fewer sessions, the lower bound is reported as exploratory evidence | Phase 5 preregistration |
 | 16 | Discrepancy-check thresholds | R²* = 0.05, plus ρ_c from the parameter-error bound E_c; one Holm family over both checks at family-wise 0.05; cross-fitting K = 5 by session, tests within each fold, merged by 2·mean; the complete cyclic group on standardized innovations, Besag–Clifford h = 10, B_max = 2,000; H_est = 5 × the estimator's slowest time constant; diagnostics: n_s ≥ 200 and ≥ 60 s, Hosking at lags 1–20 (level 0.01), variance ratio within [0.8, 1.25]; L_min = max(20·τ_dec, 60 s) for `approximate`; noise-floor κ = 2 with block bootstrap (B = 2,000); ρ_max = 0.05; parameter-error bound simultaneous over channels at a nominal 99% (198th of B = 199, on the largest scaled error) with a demonstrated joint minimum of 95%; `prior_conflict` at p < 0.01; prior region 95%, with 99.9% as the sensitivity report; equivalence margins ±0.1 (E1, E2) and c_h ≤ 0.25 (E3), confirmed by P-2.15; one segment per session for the exact label; floor source `reference_hover` if a motion reference is available, `redundant_hover` only with ≥ 4 sensors; leave-one-session-out ridge within each fold | Phase 2 |
-| 17 | Google Cloud layout and spending | One region close to you, with residency allowed by the data-rights records; two projects (`strathe-ci`, `strathe-studies`); one machine series for bitwise runs. **While on the Free Trial (a one-time $300, valid 90 days): a trial-lifetime allowance of $250**, of which a shared-overhead line (suggested $15) and the contingency reserve r_max × T_response are held back. With a 32-vCPU quota and a 24-hour response that is about $39; it protects you only if you do respond within 24 hours (A-062). **A monthly allowance only after moving to a paid account with a recurring budget.** Human-approval threshold: suggested $25 per job; `max_concurrent_jobs`: suggested 2 in studies, 4 in CI; budget alerts at 50/90/100%. Expect the trial to cover Phase 0, CLEAN_REFERENCE and pilots, but probably not every T2 study (the 2d family alone is about 2,000 fits, A-086); decide on a paid account before Phase 2's large studies | **Phase 0** |
+| 17 | Google Cloud layout and spending | **Decided 25 Dec 2026: the defaults, inside the $300 credit only (A-090).** One project today (`strathe-remediation-plan`); the plan's projects are added in step 6, each covered by the kill switch. A trial-lifetime allowance of **$250**, of which a shared-overhead line ($15) and the contingency reserve are held back; human approval for any job over **$25**; `max_concurrent_jobs` 2 in studies, 4 in CI; alerts at 50/90/100%. **No monthly allowance and no paid spending, ever:** what the credit can't cover isn't run in the cloud | **Done** |
 | 18 | Windows CI | Keep the GitHub Actions Windows job as an optional compatibility check, or retire it; never the merge gate | Phase 4 |
 | 19 | P-2.12 Monte Carlo size | N = 3,000 per null scenario if the pilot's cost allows, otherwise 1,500 or 1,000 from the preregistered table; power from the same S2 datasets; per-label upper-bound acceptance; S3 300 with the exact routing rule; S4 100 and the secondary feature set on 2,000 datasets, reported only; reserved at the worst-case workload | Phase 2, after the pilot |
 | 20 | Window and missing-data rules | Δ_w = h_max; causal initial state; τ_j = ½ local median interval (10 intervals); n_k ≥ 10; f_min = 0.8; cells: preregistered bins, chosen **from P only** (or a separate scope-screening set), ≥ 20 scheduled and ≥ 20 valid windows, v_c ≥ 0.8; ≤ 5% unassignable; ≤ 20% sealed exclusions | Phase 5 preregistration |
 | 21 | Discrepancy feature sets, per dataset | Primary: the largest `exogenous` set (setpoints, open-loop schedules, model-simulated states and commands); secondary: plus `lagged_measured`. Record the controller law if it is known, since it makes closed-loop simulated features possible | Phase 2 preregistration |
-| 22 | Billing kill switch | **During the Free Trial:** optional, because the trial stops when its credit runs out (check the current terms), though that is blunt. **On a paid account:** adopt it, with the `strathe-store` project, unless you can commit to answering the watchdog alert within T_response. Without either, a double failure of the in-task guard and the watchdog could cost about $545 over Batch's 14-day limit at a 32-vCPU quota | Phase 0; again before a paid account |
+| 22 | Billing kill switch | **Decided and built 25 Dec 2026 (A-090).** Two budgets on the **whole billing account**, both publishing to Pub/Sub topic `billing-budget-alerts`, and the function `billing-stop` (us-central1, source `infra/billing_stop/`): it unlinks billing from **every** project on the account when gross use (before credits) reaches **$250**, or when anything at all is charged after credits (**$0.01**), which catches the credit running out or expiring. A self-test message showed it can stop all three linked projects; below-limit messages were ignored. **Limit:** Google's cost data arrives hours late, so the stop lands after the threshold; the $50 gap below $300 and low quotas are the margin. A project added later must grant `sa-billing-stop` the Project Billing Manager role, or it isn't covered (step 6 checks this) | **Done** |
 | 23 | Keeping agents away from your credentials | A separate `strathe-agent` macOS user (recommended, and now also what keeps agents out of the archive drive, §2d); otherwise no human `gcloud` login on the development Mac at all, which leaves the archive export without a safe place to run | **Phase 0** |
 | 24 | Discrepancy-test design | **Within-fold tests merged by 2·mean** (the default: keeps every session for fitting); a separate diagnostic role D if the partner data give enough sessions that P stays adequate without them | Phase 2 preregistration |
-| 25 | The second copy of the archive | **Decided 22 Dec 2026: one drive only.** The second copy is an encrypted cloud copy in its own project (A-084), and the account must be upgraded to paid before the trial ends. Encrypt the current drive after the cloud copy is verified | **Now**, before the rest of Phase 0 |
+| 25 | The second copy of the archive | **Decided 22 Dec 2026: one drive only.** The second copy is an encrypted cloud copy in its own project (A-084). **Under A-090 it lasts only as long as the trial credit;** after that the archive is `ONE_COPY` again unless you add a second drive or allow a paid archive. Encrypt the current drive after the cloud copy is verified | **Now**, before the rest of Phase 0 |
 | 26 | The licence of the reference dataset (A-079) | **Decided 22 Dec 2026 (A-085): not needed while it is used for testing.** Before anything resting on it leaves the project (a customer, an investor, a paper, or a public repository), you email the Ocean Systems Lab asking for CC BY 4.0 or written permission. With no reply after 30 days, the KTH reference takes over outside the project, once its own licence scope is confirmed (#29) | Before the first outside use |
 | 27 | New OOI REMUS downloads | You said no new OOI downloads on 12 Nov, and this list suggests expanding them. Recommendation: **register them, but don't download yet**. Fin-steered vehicles come after the first BlueROV2 Heavy model | Before wave 2 |
 | 28 | What partners agree about fitted models if they withdraw their data (class C) | Ask for `keep` for fitted parameters and summary metrics, and accept `delete` for everything else | Before the next partner agreement |
@@ -2324,6 +2327,11 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ---
 
 ## 15. Changes by version
+
+### v8.6 → v8.7 (your decision of 25 Dec 2026): amendment A-090
+| Amendment | Your words | Change | Where |
+|---|---|---|---|
+| A-090 | "Never go over the 300 dollar limit of the free trial. Only use the free trial credits under no circumstances" | No paid spending: the kill switch (#22) is built on the whole billing account (gross stop at $250, net stop at $0.01); decisions #9, #17 and #22 taken at their defaults; large studies sized to the remaining credit; the cloud copy of the archive is temporary | §0, §2c, §2d, Phase 0 step 1, §14 #9, #17, #22, #25 |
 
 ### v8.5 → v8.6 (two independent reviews; fixes only): amendments A-086 to A-089
 An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was withdrawn on 22 Dec 2026, before it was adopted. Its amendment numbers are reused here.
@@ -2613,7 +2621,7 @@ An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was wi
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-089 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-090 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2621,7 +2629,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, and v8.6 adds A-086 to A-089), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5 and v8.6. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, and v8.7 adds A-090), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6 and v8.7. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
