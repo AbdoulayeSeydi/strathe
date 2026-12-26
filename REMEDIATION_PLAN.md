@@ -1,7 +1,7 @@
 # Strathe remediation plan (v8.9): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): no partner name and no partner vehicle's name appears in any tracked file or file name, this plan included** (P-1.9).
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 and A-092 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c); **and `nearest_rank()` computes its rank exactly** (§0). **v8.9 adds A-093 (26 Dec 2026): both partners agreed to be named and to the partner-derived results already in the repository being public,** so the repository stays public and the name scrub (T0-18) is dropped; raw partner data stay private and encrypted (§2d).
 
 v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
@@ -70,7 +70,7 @@ A closed-form solution is code-independent but shares the model equations. It ch
 |---|---|---|
 | F-01 basename dedup | **Confirmed**: `data_split.py:64` and `:251` | |
 | F-02 silent 10 Hz default | **Confirmed**: `data_split.py:133`; `run_calibration.py:1114` | |
-| F-03 restart selection | **Confirmed; the contract is the bug.** `_best_restart` (`optimizer.py:570`) deliberately picks the lowest cost (#79, from partner_b's data; A-093); `calibrate()` (`:782`) promises "best CONVERGED"; stability uses a different population | |
+| F-03 restart selection | **Confirmed; the contract is the bug.** `_best_restart` (`optimizer.py:570`) deliberately picks the lowest cost (#79, from ALPHA RISE); `calibrate()` (`:782`) promises "best CONVERGED"; stability uses a different population | |
 | F-04 fleet truth non-converged, 14/22 at bounds | **Confirmed** | |
 | F-05 stale physics docstring | **Confirmed**: `dynamics_model.py:25–27`; 50 vs 22 parameters | It also calls a rotation a "mirror image" |
 | F-06 RL uses the simple link | **Confirmed**: the `comm_channel` import at `fleet_env.py:58` | Closed only by P-6.15 (6B) |
@@ -1029,7 +1029,7 @@ Single-recording time-block splits stay `EXPLORATORY`.
 | P-1.6 | Same manifest → same split hash | Tested property |
 | P-1.7a/b | Training preflight; validation sufficiency per axis, horizon and region | Tested property |
 | P-1.8 | Membership integrity: membership depends only on the manifest's declared rules | Tested property |
-| P-1.9 | **Registry (A-077):** every raw data file, **external or already held, on the drives, the Mac or the PC,** belongs to exactly one source record, and every converted copy names its raw file (A-082); every record has a status, a licence decision **with its scope (A-081)** and a hash; a job naming a source without a passed G2 is refused, except an internal job on a dataset already held as `UNRESOLVED` (A-079); no partner name, session list or file name appears in any tracked record; **and no partner name or partner vehicle's name appears in any tracked file or file name, this plan included (A-093):** a scan with the owner's private list of names, kept out of Git, finds none | Tested property |
+| P-1.9 | **Registry (A-077):** every raw data file, **external or already held, on the drives, the Mac or the PC,** belongs to exactly one source record, and every converted copy names its raw file (A-082); every record has a status, a licence decision **with its scope (A-081)** and a hash; a job naming a source without a passed G2 is refused, except an internal job on a dataset already held as `UNRESOLVED` (A-079); no partner name, session list or file name appears in any tracked record | Tested property |
 | P-1.10 | **Blind inspection (A-077):** on files with planted marker values, `inspect_blind.py` reports the right channels, counts, rates and gaps, and no planted value, extreme, mean or plot appears in its output, logs or error messages | Tested property |
 | P-1.11 | **Sealed before seen (A-077):** changing any signal value changes no session's role; the sealing record is older than the first conversion of that source; reading a sealed session without the unseal procedure fails | Tested property |
 | P-1.12 | **Vehicles counted once (A-080):** on a synthetic registry with one vehicle in several sources, two configurations of one vehicle, an unresolved possible duplicate, a development vehicle and two vehicles of one design, the preregistration tool returns the correct V and D, and for the possible duplicate reports the lower of the two bounds; adding another source for a listed vehicle changes neither; a vehicle with one failing configuration isn't a success | Tested property |
@@ -2231,7 +2231,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-090: now; the kill switch is already built.
   - A-091: now, with Phase 0 step 6.
   - A-092: now, with P-0.2 (T0-05).
-  - A-093: now, with T0-18.
+  - A-093: now; T0-18 is dropped.
 
 **What may start when (A-070):**
 
@@ -2337,9 +2337,9 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ## 15. Changes by version
 
 ### v8.8 → v8.9 (your decision of 26 Dec 2026): amendment A-093
-| Amendment | Prompted by | Change | Where |
+| Amendment | Your words | Change | Where |
 |---|---|---|---|
-| A-093 | The orchestrator's scan for T0-18: this plan's own F-03 row named partner_b's vehicle, and P-1.9 kept partner names out of registry records only, while 49 tracked files named that vehicle. The repository was made public on 26 Dec 2026 | P-1.9 now covers every tracked file and file name, this plan included: no partner name and no partner vehicle's name, checked by a scan with the owner's private list, which stays out of Git (A-082). The F-03 row cites partner_b. Names already in Git's history stay there: removing them needs a history rewrite and a GitHub Support purge, which this amendment doesn't decide. Which numbers count as partner-derived is the owner's answer to T0-18, not part of A-093 | §1 (F-03), P-1.9, §11, T0-18 |
+| A-093 | You made the repository public on 26 Dec 2026 and said it stays public: "Yes, partners agreed" | Both partners agreed to be named, and to the partner-derived results already in tracked files being public. Partner and vehicle names and those results may stay in the repository, and T0-18 (the name scrub) is dropped. **Unchanged:** raw partner data, session lists, file names, counts and hashes stay out of Git (A-082) and are encrypted in the archive (A-084); registry records keep the codes `partner_a` and `partner_b`; a new result resting on partner data still leaves the project only with that partner's agreement for it (A-085). The partners' written agreement is kept in the private record | §2e, §11, A-082, A-085, T0-18 |
 
 ### v8.7 → v8.8 (your decisions of 26 Dec 2026): amendments A-091 and A-092
 | Amendment | Prompted by | Change | Where |
