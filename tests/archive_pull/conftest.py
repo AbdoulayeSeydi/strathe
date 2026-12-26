@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 SCRIPT = Path(os.environ.get("ARCHIVE_PULL_SCRIPT") or Path(__file__).resolve().parents[2] / "scripts" / "archive_pull.py")
 spec = importlib.util.spec_from_file_location("archive_pull", SCRIPT)
@@ -28,6 +29,10 @@ def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def md5(b: bytes) -> str:
+    return hashlib.md5(b).hexdigest()
+
+
 class Cloud:
     """Working buckets shared by the two accounts, each seeing only what the plan lets it read (2c, A-071)."""
 
@@ -38,14 +43,17 @@ class Cloud:
     def add(self, bucket, name, data, created="2026-12-20T00:00:00Z", md5=True):
         self.objects[bucket, name] = (data, created, md5)
 
-    def add_job(self, tier, job_id, files, records=(), image=None, unlisted=None, created="2026-12-20T00:00:00Z"):
+    def add_job(self, tier, job_id, files, records=(), image=None, unlisted=None, created="2026-12-20T00:00:00Z",
+                listed_md5=True, manifest_md5=False):
         bucket = ap.RESULTS[tier]
         man = {"job_id": job_id, "image": image or IMAGE, "data_rights_record_ids": list(records),
                "inputs": [{"sha256": sha(r.encode()), "rights_record": r} for r in records],
                "outputs": [{"path": r, "sha256": sha(b), "class": "B"} for r, b in files.items() if "logs/" not in r],
                "logs": [{"path": r, "sha256": sha(b)} for r, b in files.items() if "logs/" in r]}
+        for e in [*man["outputs"], *man["logs"]] if manifest_md5 else []:
+            e["md5"] = md5(files[e["path"]])
         for r, b in {**files, **(unlisted or {}), "manifest.json": json.dumps(man).encode()}.items():
-            self.add(bucket, f"{job_id}/{r}", b, created)
+            self.add(bucket, f"{job_id}/{r}", b, created, listed_md5)
 
 
 class Store:
@@ -164,16 +172,24 @@ class World:
         (self.registry / "sources" / f"{record}.yaml").write_text(
             f"kind: partner_source\nsource_id: {record}\narchive_copies: {value}\n")
 
-    def tombstone(self, *blobs, request="del_20270131_01", private=True):
-        """Git's file, without hashes, and the private record that holds them (A-096)."""
+    def tombstone(self, *blobs, request="del_20270131_01", private=True, by_place=(), kept=()):
+        """Git's file, without hashes, and the private record that holds them (A-096), with every field T0-15A writes.
+        `by_place`: files it knew only by their MD5. `kept`: models the agreement lets us keep."""
         for d in (self.registry / "deletions", self.private):
             d.mkdir(exist_ok=True)
         (self.registry / "deletions" / f"{request}.yaml").write_text(
             f"request_id: {request}\nstatus: DELETION_PENDING\nrequested_on: '2027-01-31'\napproved_on: '2027-01-31'\n"
             f"due: '2027-03-02'\nclaims: []\nprivate_record: {str(private).lower()}\n")
         if private:
-            (self.private / f"{request}.yaml").write_text(f"request_id: {request}\nobjects:\n" + "".join(
-                f'  - id: obj_{i:06}\n    sha256: "{sha(b)}"\n' for i, b in enumerate(blobs)))
+            record = {"request_id": request, "status": "DELETION_PENDING", "requested_on": "2027-01-31",
+                      "approved_on": "2027-01-31", "due": "2027-03-02", "claims": [], "class_c": "keep",
+                      "datasets": ["partner_a_pool"], "jobs": [], "locations": [],
+                      "objects": [{"id": f"obj_{i:06}", "sha256": sha(b), "class": "A"} for i, b in enumerate(blobs)],
+                      "kept": [{"id": f"obj_{i:06}", "sha256": sha(b), "md5": md5(b)} for i, b in enumerate(kept, 200)]}
+            if by_place:
+                record["place_md5"] = [{"id": f"obj_{i:06}", "md5": md5(b), "class": "A"}
+                                       for i, b in enumerate(by_place, 100)]
+            (self.private / f"{request}.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
 
     def drop_lines(self, *rels, group="open"):
         """What T0-15A does to the drive's manifest (A-096)."""
