@@ -6,7 +6,7 @@ the registry (plan Phase 0 step 3). Nothing from restricted data is here.
 | File | What |
 |---|---|
 | `drive.tsv` | The archive drive's `01_raw_logs/public/`, one row per file |
-| `mac.tsv` | The Mac's raw public datasets, one row per file |
+| `mac.tsv` | The Mac's raw public datasets, one row per file, KTH Marinarium's included (its raw folder sits inside a working folder, `sensor_data/marinarium/raw/`) |
 | `pc.tsv` | The PC's raw public datasets, one row per file |
 
 **Columns:** `path_or_code` (the file's path), `bytes`, `sha256`, `class` (always `open` here).
@@ -15,9 +15,9 @@ the registry (plan Phase 0 step 3). Nothing from restricted data is here.
 
 | Where | Files | Size |
 |---|---|---|
-| Drive `01_raw_logs/public/` | 3,039 | 10.65 GB |
-| Mac | 379 | 1.28 GB |
-| PC | 402 | 1.44 GB |
+| Drive `01_raw_logs/public/` | 580 | 10.61 GB |
+| Mac | 351 | 1.95 GB |
+| PC | 380 | 1.43 GB |
 
 **What is not in Git, and why.** Plan §2e (A-082) keeps partner file names, counts and hashes in the
 private record on the restricted volume, with only that record's SHA-256 in Git. Listing only the
@@ -30,6 +30,10 @@ it. So these are in the private record, not here:
   owner has confirmed which are open;
 - notes for T0-02 (restricted volume) and T0-04 (records) on where partner data sit.
 
+**Held, but not listed file by file here:**
+- **OOI REMUS** (plan §2e): its files are only inside a drive run folder (`03_runs/`), so they wait with the other derived folders. T0-04 records them from there.
+- **Converted copies** inside the raw folders (the DFKI tether data's `strathe_csv` and `strathe_csv_tether` folders): plan §2e lists converted copies under the raw file they came from, which T0-04 does.
+
 The private record's SHA-256 is added to the registry once it is on the restricted volume (T0-02).
 
 **How files were classed.** By file and folder names only, never by opening restricted files. Every
@@ -40,4 +44,4 @@ example log, `moos/alpha.alog`.
 **The drive's `MANIFEST.sha256`** was brought up to date on 25 Dec 2026, and the old manifest is kept on
 the drive.
 
-**Not listed:** code checkouts and git worktrees, Python and simulator environments, and personal files.
+**Not listed:** code checkouts and git worktrees; Python and Node environments (2,436 files of interpreters, libraries and package manifests in the DDS peer folder `other_public_logs/dds_peers/`, whose recordings are listed); simulator environments; and personal files.
