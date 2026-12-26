@@ -618,3 +618,19 @@ unchanged, in date order, checked by script. `schema.json`, `registry_check.py` 
 (228 + 3). `registry_check.py`: ok, 0 records. `stats_lint.py`: ok, 176 uses in 47 files, 0 new. `plan_manifest.py`: ok, plan v8.8. No new test, so nothing new to break.
 
 **Needed before merging:** GitHub's check and an independent run of `tests/registry` on this head. GitHub's check doesn't run them.
+
+## 2026-12-26 · T0-23 · Fast path in GitHub's check: started, nothing built yet (branch `agent/data-t0-23`)
+
+**Status:** no workflow or script is written. These are findings and a design, on `main` at `85b6bb0`.
+
+**Blocker, for the orchestrator:** the specification runs `python -m pytest tests -q`, which fails on `main`. `tests/test_dynamics_regressions.py` can't import `dynamics_model` from the
+repository root. With `PYTHONPATH=calibration`: 1 failed, 315 passed. The failure is `test_old_saved_dict_loads_with_defaults`, which expects a vector of 22 numbers. The file was last changed on 7 Aug 2026 and is
+an old copy of `calibration/tests/test_dynamics_regressions.py`, which GitHub's check does run. I suggest deleting the old copy, once it is confirmed that the maintained one has every test. It isn't in T0-23's files, and I haven't skipped or changed it.
+
+**Outside files the suite uses, from reading the code (not yet confirmed by the traced run):** `LIMITS.md`, `LAB_GUIDE.md`, `README.md`, `strathe.py`, `requirements.txt`, `data/`, `calibration_output*/`.
+A search found no use of `infra/`, `proofs/`, `data_registry/`, `AGENT_*`, `CLAUDE.md` or the plan in `calibration/`.
+
+**Design:**
+- Jobs: selection, short tests (every PR), full suite (today's steps unchanged), and `test`, which always runs and passes only if the others passed, or if the full suite was skipped because the selection said exactly `false`. GitHub counts a skipped required check as passed, so `test` itself must never be skipped.
+- Changed files: `git diff --no-renames -z HEAD^1 HEAD` on the PR's merge commit, so a rename lists the old path too. Any error, another base than `main`, or a head that doesn't match the event means the full suite.
+- Pushes to `main` must not cancel each other, so only PR runs are cancelled by a newer push.
