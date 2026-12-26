@@ -184,6 +184,10 @@ def test_a_checkout_that_is_not_the_test_merge_runs_the_full_suite(pr, tmp_path)
         subprocess.run(["git", "clone", "-q", "--depth", str(depth), Path(repo).as_uri(), f"{shallow}{depth}"], check=True)
         got, reason = c.select(env, f"{shallow}{depth}")
         assert got is full, reason
+    first, head = _git(repo, "rev-parse", "HEAD^1"), _git(repo, "rev-parse", "HEAD^2")
+    three = _git(repo, "commit-tree", "HEAD^{tree}", "-p", first, "-p", head, "-p", f"{first}^", "-m", "a merge of three")
+    _git(repo, "checkout", "-q", three)
+    assert c.select(env, repo)[0] is True
     _git(repo, "switch", "-q", "topic")                     # the branch itself, not its merge
     assert c.select(env, repo)[0] is True
 

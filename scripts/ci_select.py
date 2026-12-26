@@ -14,7 +14,7 @@ import sys
 BASE = "main"
 
 # Paths the calibration suite doesn't read. tests/ci/test_ci_select.py checks that against calibration/ and strathe.py.
-# A new file elsewhere runs the full suite until someone adds it here.
+# A file elsewhere, this script included, runs the full suite until someone adds it here.
 SKIP_DIRS = (".claude/agents/", "AGENT_LOGS/", "data_registry/", "infra/", "proofs/", "scripts/archive/", "setup/", "tests/")
 SKIP_FILES = ("AGENT_DEPENDENCIES.md", "AGENT_ORCHESTRATION.md", "AGENT_TASKS.yaml", "CLAUDE.md", "PRODUCT_VISION.md",
               "REMEDIATION_PLAN.md", "UNIT_ECONOMICS.md", "lint_baseline.txt", "scripts/agent_tasks.py", "scripts/registry_check.py",
@@ -22,7 +22,6 @@ SKIP_FILES = ("AGENT_DEPENDENCIES.md", "AGENT_ORCHESTRATION.md", "AGENT_TASKS.ya
 
 # These run the full suite wherever they are, inside a skipped folder too. Compared in lower case.
 FULL_DIRS = (".github/", "calibration/", "tests/ci/")
-FULL_FILES = ("scripts/ci_select.py",)
 FULL_NAMES = ("conftest.py", "pyproject.toml", "uv.lock", "toolchain.lock", "setup.cfg", "pytest.ini", "tox.ini")
 FULL_NAME_STARTS = ("requirements", "dockerfile")
 
@@ -35,7 +34,7 @@ def why_full(path):
     """The reason this path needs the full suite, or None if it can be skipped."""
     low = path.lower()
     name = low.rsplit("/", 1)[-1]
-    if low.startswith(FULL_DIRS) or low in FULL_FILES or name in FULL_NAMES or name.startswith(FULL_NAME_STARTS):
+    if low.startswith(FULL_DIRS) or name in FULL_NAMES or name.startswith(FULL_NAME_STARTS):
         return "always needs the full suite"
     if path in SKIP_FILES or (path.startswith(SKIP_DIRS) and not path.endswith("/")):
         return None
