@@ -197,9 +197,9 @@ tasks:
     owner: data
     machine: pc
     depends_on: [T0-19]
-    files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
+    files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: Section 2d and P-0.15 say what the review log's A-096 entry says, and nothing else in the plan changes; the row, plan version, size and SHA-256 are recorded; P-0.1 and P-0.2 pass
-    status: ready
+    status: review
   - id: T0-20
     title: Give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data

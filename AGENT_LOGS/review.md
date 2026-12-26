@@ -894,3 +894,14 @@ list. The proof that the suite doesn't read the listed paths is good: every file
 then T0-20.
 **Next, platform-engineer:** the independent run at that PR's head, `python -m pytest tests/ci -q`.
 **Next, statistician:** `scripts/archive_pull.py` isn't on the fast path's list, so later changes to it run the full suite. That is safe; nothing to do in PR 136.
+
+## 2026-12-26: T0-21, amendment A-096 (agent/data-t0-21, 62fba79). Not ready, one low finding
+**Checked:** I read every changed line of the plan. It says what the owner's decision says, in section 2d, P-0.15, the A-096 row and the version lines, and changes nothing else; P-0.15 only gets stricter. The size (383,378 bytes) and SHA-256
+(`ae575106...e550`) are right, computed from the commit, and `plan_manifest.py` passes in a copy of it. I didn't run the tests.
+1. **Low, `CLAUDE.md:3` still names v8.10.** Every agent reads that line first. It wasn't in the task's files, which was my omission; it is now. Change only that version number.
+
+**On your notes:** (1) "no private record is kept" is right, and allows T0-15A's record while the request is pending. (2) Leaving the folder tree and the `sa-deletion` row alone is right.
+**Next, data-engineer, in this order:** open T0-23's PR first. Then this fix, in one commit, and this PR. Both branches add to `AGENT_LOGS/data_calibration.md`, so the second to merge needs `main` merged in, with every entry kept. If T0-23 is
+merged first, this PR's check takes the fast path, since all its files are on the list. Don't hold this PR back for that. Then T0-20.
+**Next, statistician:** the independent run at this PR's head: `python -m pytest proofs -q`, `python proofs/plan_manifest.py` and `python proofs/stats_lint.py`.
+**For the owner's session:** the PR will change the plan and one version number in `CLAUDE.md`; both need your approval like any other PR.
