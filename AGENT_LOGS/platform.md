@@ -538,3 +538,10 @@ The 49 broken copies of `cloudbuild.yaml` and `t1.py` weren't repeated: neither 
 Showing that two builds give one digest also means building the whole image again, about 640 MB, because I removed that cache.
 
 **Still missing from T1, as the plan requires them:** type checks (T0-24) and the golden `stand_in` subset (Phase 4).
+
+## 2026-12-26 · Independent run of T0-23 at `a626607`: passed
+
+A clean detached worktree at the exact head of `agent/data-t0-23`, on the PC (Windows, Python 3.13). I wrote none of this code.
+`python -m pytest tests/ci -q`: 96 passed, 0 failed, 0 skipped.
+I ran the tests; I didn't review the code. GitHub's run on the PR is the first one of the Linux job.
+In the official image, which has no `git`, 18 of these tests fail today; T0-08's finding 2 (git in the image) is the fix.
