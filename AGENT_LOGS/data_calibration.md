@@ -749,3 +749,40 @@ Written from the review log's entry "owner's decision for amendment A-096", whic
 
 **Review of `62fba79`, its one finding:** `CLAUDE.md` line 3 now says v8.11; only the version number changed. No other tracked file outside the logs, the plan and `proofs/` named v8.10. Run again: `proofs` 231 passed; `plan_manifest.py` and
 `stats_lint.py` ok; the plan's hash is unchanged.
+
+## 2026-12-26 · T0-11A · The job definition and the job manifest: done, ready for review (branch `agent/data-t0-11a`)
+**Files:** `jobs/schema/job.schema.json`, `jobs/schema/manifest.schema.json`, `jobs/schema/approved.json`, `jobs/schema/validate.py`, `tests/jobs/test_job_schema.py`. No new package.
+**Use:** `check_definition(dict)` and `check_manifest(dict, job_id)` return every refusal, each starting with its field; an empty list means accepted. `read_definition` and `read_manifest` refuse text that can be read two ways (a repeated key, `6:00`, `010`, `NaN`).
+From the command line: `python jobs/schema/validate.py FILE...`.
+
+**Tests: 508 passed** on the PC (Windows, Python 3.13).
+- The definition's 39 fields are compared with the plan's own table, read from `REMEDIATION_PLAN.md`. Region and buckets are compared with `infra/projects/config.json`.
+- Every field of both schemas: missing, of every wrong type, blank, and outside what it allows. An unknown field in every object. Raw Batch JSON.
+- Accepted manifests are read by `archive_pull.py`'s and `delete_partner.py`'s own parsers, and a path accepted here is accepted by both.
+- **Broken on purpose, all caught, with an unbroken control that passes:** every rule and every schema constraint removed one at a time (169), and 29 breaks by hand of the reading, path, time and rounding code. The first valid sweep missed 89: some constraints did
+  nothing and were removed, and the others got tests.
+- Also passed, before the last two format changes: `tests` 1,344, `proofs` 231, `infra` 362, `stats_lint.py`, the registry.
+- By hand, with T0-11B at `54e4a50`: a definition this validator accepts is priced by its `cost.py`. Both files aren't on one branch yet, so this isn't a test in the suite.
+
+**Sources:** Google's pages on Batch (exit codes, retries, limits), labels and persistent disks, read on 26 Dec 2026; the addresses are in the schema. **Domain:** what can be checked from the file alone. Whether the image, commit, inputs or rights records exist, and all prices and
+budgets, are the coordinator's. No P-check is claimed.
+
+**Decisions needed**
+1. **The approved machines and the disk cap.** The plan asks for both and gives neither. `approved.json` is empty, so **every definition is refused** until they are filled in. Beside your three proposed types, it needs the minimum CPU platforms allowed for each and the largest disk size.
+2. **Where a job's files are in the bucket.** Section 2c's table and the T1 reports use `results/<job_id>/` and `results/ci/` inside `strathe-results`. `archive_pull.py` looks for `<job_id>/manifest.json`, `ci/` and `ledger/` at the top of the bucket, and the plan's ledger citation has no
+   `results/` either. As they stand, the archive tool wouldn't find the T1 reports or the jobs. I followed the table; the script isn't in my task.
+3. **The actual cost can't be added later.** The manifest is create-only, but the billing export comes about a day after the job. I allow `actual_usd: null`, meaning not known yet. Where the reconciled figure goes, and whether a manifest with null is complete for P-4.7, isn't settled.
+
+**My readings, please confirm**
+- The definition is checked as submitted, with final values. A file in the repository can't hold its own commit's SHA, so T0-11's runner must fill in `git_sha`, `image` and `job_id`.
+- An input is one object and one access rule, so at most 7 inputs. A folder isn't accepted: a token for it would open files the job didn't declare (P-0.12).
+- `checkpoint` may be null, for a `STANDARD` job only. `SPOT` needs a checkpoint and a retry on exit code 50001.
+- Retries are allowed on 50001, 50002, 50003 and 50006. 50004 and 50005 are left out, because the task itself can cause them. 50002 can also come from a VM short of memory. If `max_retry_count` is above 0, codes are required: without them, Batch retries every failure.
+- `machine` has no series field, following your interface; the series is the type's first part. The manifest has it.
+- A definition that reads partner, restricted or sealed data needs `approval: human` and can't be T1. The $25 threshold is the coordinator's.
+- `resources` lists what the job may create and must match `machine` and `disks` exactly.
+- A label can't hold `P-2.12`, so `ledger_claim` is `p-2_12`.
+- Your rule on logs is in: `max_output_bytes` can't be below `max_log_bytes`.
+- Added to the manifest because the plan's cost section meters storage from them: `size_bytes` for each file, and the counted Class A and B requests. CPU models are a list, since a job's VMs may differ.
+
+**For later:** a change in `jobs/` runs the full calibration suite, because `scripts/ci_select.py` doesn't list the folder. That is safe but slow.
