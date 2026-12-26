@@ -1,0 +1,173 @@
+"""Create the plan §2c projects (T0-07). THE OWNER runs this; agents have no Google Cloud login.
+
+    python3 infra/projects/apply.py --billing-account XXXXXX-XXXXXX-XXXXXX           # shows the commands
+    python3 infra/projects/apply.py --billing-account XXXXXX-XXXXXX-XXXXXX --apply   # runs them
+
+- It creates what is missing and stops at the first error. Running it again continues.
+- The kill switch's role is granted, and read back, BEFORE billing is linked, so no project can
+  spend money the kill switch can't stop.
+- Quotas can only be lowered after billing is linked, because Compute Engine can't be enabled without
+  it. They come straight after that, before any bucket or registry exists.
+- It never deletes anything, never locks a bucket, and never changes an existing budget, retention
+  or soft-delete setting: check.py reports those differences for you to decide.
+"""
+import argparse
+import shlex
+import sys
+
+import common as c
+
+
+class Applier:
+    def __init__(self, g, cfg, account, execute, out=print):
+        self.g, self.cfg, self.account, self.execute, self.out = g, cfg, account, execute, out
+
+    def do(self, *args):
+        self.out(("RUN   " if self.execute else "WOULD ") +
+                 "gcloud " + shlex.join(args).replace(self.account, "<billing-account>"))
+        if self.execute:
+            self.g.run(list(args))
+
+    def all(self):
+        self.g.run(["quotas", "preferences", "--help"])   # stops here if this gcloud lacks it
+        budgets = c.list_budgets(self.g, self.cfg, self.account)
+        bad = c.kill_switch_problems(self.g, self.cfg, self.account, budgets)
+        host = self.cfg["kill_switch"]["project"]
+        if not c.has_binding(c.iam_policy(self.g, host), self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)):
+            bad.append(f"{host} doesn't grant it {self.cfg['kill_switch']['role']}")
+        if bad:
+            raise SystemExit("Nothing was changed. The kill switch isn't as the plan describes it:\n- "
+                             + "\n- ".join(bad))
+        linked = c.linked_projects(self.g, self.account)
+        for name, spec in self.cfg["projects"].items():
+            self.out(f"\n== {name}")
+            self.project(name, spec, linked, budgets)
+
+    def project(self, name, spec, linked, budgets):
+        found = c.find_project(self.g, name)
+        if not found:
+            self.do("projects", "create", name, f"--name={name}")
+            found = c.find_project(self.g, name) if self.execute else None
+            if self.execute and not found:
+                raise SystemExit(f"{name} was created but isn't listed yet. Run this again in a minute.")
+        exists = bool(found)
+
+        role, member = self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)
+        if not (exists and c.has_binding(c.iam_policy(self.g, name), role, member)):
+            self.do("projects", "add-iam-policy-binding", name, f"--member={member}", f"--role={role}",
+                    "--condition=None")
+            if self.execute and not c.has_binding(c.iam_policy(self.g, name), role, member):
+                raise SystemExit(f"{name}: the kill switch's role isn't in the policy. Billing was not linked.")
+        if name not in linked:
+            self.do("billing", "projects", "link", name, f"--billing-account={self.account}")
+
+        have = c.enabled_services(self.g, name) if exists else set()
+        missing = sorted(set(spec["services"]) - have)
+        if missing:
+            self.do("services", "enable", *missing, f"--project={name}")
+        live = exists and (self.execute or not missing)    # can the services be read now?
+
+        if spec["compute"]:
+            self.quotas(name, spec["cpu_quota"], live)
+            self.default_account(name, found, live)
+        self.buckets(name, spec["buckets"], live)
+        if spec.get("registry"):
+            self.registry(name, spec["registry"], live)
+        if not any(b.get("displayName") == budget_name(name) for b in budgets):
+            self.do(*budget_args(self.cfg, name, spec, self.account))
+
+    def default_account(self, name, found, live):
+        """Enabling Compute Engine can give its default account Editor, which could delete results."""
+        if not live:
+            self.out(f"WOULD remove roles/editor from {name}'s default Compute Engine account, if it has it")
+            return
+        member = f"serviceAccount:{found['projectNumber']}-compute@developer.gserviceaccount.com"
+        if c.has_binding(c.iam_policy(self.g, name), "roles/editor", member):
+            self.do("projects", "remove-iam-policy-binding", name, f"--member={member}", "--role=roles/editor",
+                    "--condition=None")
+
+    def quotas(self, name, cap, live):
+        region = self.cfg["compute_region"]
+        if not live:
+            self.out(f"WOULD lower every vCPU quota above {cap} (all regions, and in {region}) to {cap}")
+            return
+        limits = c.cpu_quotas(self.g, name, region)
+        limits.setdefault("CPUS_ALL_REGIONS", float("inf"))
+        high = sorted(c.over_cap(limits, cap))
+        if not high:
+            return
+        scope = [f"--project={name}", f"--billing-project={name}"]
+        infos = self.g.read(["quotas", "info", "list", "--service=compute.googleapis.com", *scope])
+        asked = {p["name"].rsplit("/", 1)[-1] for p in self.g.read(["quotas", "preferences", "list", *scope])}
+        for metric in high:
+            pref = f"strathe-{metric.lower().replace('_', '-')}"
+            if pref in asked:
+                self.out(f"NOTE  {metric}: already requested as {pref}, not in force yet")
+                continue
+            dims = [] if metric == "CPUS_ALL_REGIONS" else ["region"]
+            ids = [i["quotaId"] for i in infos if i.get("metric") == f"compute.googleapis.com/{metric.lower()}"
+                   and i.get("dimensions", []) == dims]
+            if len(ids) != 1:
+                self.out(f"NOTE  {metric}: no single matching quota ID; lower it in the console (Quotas page)")
+                continue
+            self.do("quotas", "preferences", "create", "--service=compute.googleapis.com", *scope,
+                    f"--quota-id={ids[0]}", f"--preferred-value={cap}", f"--preference-id={pref}",
+                    *([f"--dimensions=region={region}"] if dims else []), "--allow-high-percentage-quota-decrease")
+
+    def buckets(self, name, buckets, live):
+        if not buckets:
+            return
+        have = {b["name"]: b for b in
+                (self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"]) if live else [])}
+        for bucket, s in buckets.items():
+            if bucket not in have:
+                args = ["storage", "buckets", "create", f"gs://{bucket}", f"--project={name}",
+                        f"--location={self.cfg['compute_region']}", "--default-storage-class=STANDARD",
+                        "--uniform-bucket-level-access", "--public-access-prevention"]
+                if s.get("retention_days"):
+                    args.append(f"--retention-period={s['retention_days'] * 86400}s")
+                if s.get("soft_delete") is False:
+                    args.append("--soft-delete-duration=0")
+                if s.get("delete_after_days"):
+                    args.append(f"--lifecycle-file={c.HERE / 'checkpoints_lifecycle.json'}")
+                self.do(*args)
+            if s["versioning"] and not have.get(bucket, {}).get("versioning", {}).get("enabled"):
+                self.do("storage", "buckets", "update", f"gs://{bucket}", "--versioning")
+
+    def registry(self, name, repo, live):
+        where = [f"--project={name}", f"--location={self.cfg['compute_region']}"]
+        have = self.g.read(["artifacts", "repositories", "list", *where]) if live else []
+        if not any(r["name"].endswith(f"/repositories/{repo}") for r in have):
+            self.do("artifacts", "repositories", "create", repo, *where, "--repository-format=docker",
+                    "--immutable-tags")
+
+
+def budget_name(project):
+    return f"{project} alerts"
+
+
+def budget_args(cfg, project, spec, account):
+    """Alerts only. Credits are excluded: otherwise the trial credit keeps the total at $0 and no alert
+    is ever sent. It must not publish to the kill switch's topic."""
+    return ["billing", "budgets", "create", f"--billing-account={account}",
+            f"--billing-project={cfg['kill_switch']['project']}", f"--display-name={budget_name(project)}",
+            f"--budget-amount={spec['alert_budget_usd']}USD", f"--filter-projects=projects/{project}",
+            "--credit-types-treatment=exclude-all-credits", f"--start-date={cfg['trial_start_date']}",
+            *[f"--threshold-rule=percent={t}" for t in cfg["budget_thresholds"]]]
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Create the plan §2c projects. Without --apply, only shows commands.")
+    ap.add_argument("--billing-account")
+    ap.add_argument("--apply", action="store_true", help="run the commands")
+    a = ap.parse_args()
+    account = c.billing_account(a.billing_account)
+    try:
+        Applier(c.Gcloud(), c.load_config(), account, a.apply).all()
+    except c.GcloudError as e:
+        sys.exit(f"STOPPED: {e}")
+    print("\nDone. Now run check.py." if a.apply else "\nNothing was changed. Add --apply to run these.")
+
+
+if __name__ == "__main__":
+    main()
