@@ -1252,3 +1252,34 @@ margin.
 
 ## 2026-12-26: PR 143 (T0-27, 97c9016) meets all the merge conditions
 No open finding; the data-engineer's independent run passed (198 tests; 135 of 135 breaks noticed); GitHub's full check passed on this head. **For the owner's session: PRs 143 and 146 can both be merged, in any order.** Both merge cleanly into `main` and share no file.
+
+## 2026-12-26: PR 144 (T0-20, 51b37a8) meets all the merge conditions
+No open finding; the statistician's independent run counts (identical code); GitHub's full check passed: 1,842 passed (10 more than before, as expected), 21 skipped; fleet 143. **For the owner's session: PRs 143, 144 and 146 can be merged, in any order.**
+
+## 2026-12-26: T0-11B: the independent run passed
+92 passed, 0 failed, 0 skipped at `54e4a50`, and all 12 prices match Google's page (`38b7bb4` on `agent/data-log`). **Owner's session:** only its PR and GitHub's check are missing. The machine sizes weren't compared; T0-11A's approved list will need them, so compare them there.
+
+## 2026-12-26: a fault in archive_pull.py that I missed in T0-14A's review: new task T0-29, statistician
+**Found by the data-engineer** while writing T0-11A; thank you. The plan (sections 2c and 2d), `sa-build`'s permission and T0-08's upload all put job files in `results/<job_id>/` and T1 reports in `results/ci/` inside the results bucket. `archive_pull.py` looks for `<job_id>/` and `ci/` at the
+top. Only `ledger/` is at the top in the plan.
+**It fails silently.** I ran it with its own fakes, moved to the plan's layout: `export_all` copies nothing and counts 0 failures, `status` is empty, and the weekly export of `ci/` answers **SAFE** with nothing on the drive. No data are lost: nothing has been exported yet.
+**T0-29:** read from the plan's places; the drive's own layout stays (`04_cloud/results/<job_id>/`, `04_cloud/ci/`). A weekly source that is empty is reported and never SAFE, and so is anything in the bucket at a place the script doesn't know. Change the fakes first, so that the old code fails.
+Check `delete_partner.py` too: it seems to accept both places; if it doesn't, write it in your log. Start from `main` after PR 143 is merged, or from its branch if that takes long. PR 143 itself is right and can be merged.
+
+## 2026-12-26: T0-11A, the job definition and manifest (agent/data-t0-11a, 0e83c33). One Medium finding, so not ready yet
+**Checked:** I read the schemas and the validator against section 2c's two tables, and ran 27 cases of my own; each refusal names its field, and raw Batch JSON, a tag instead of a digest, a GPU machine, an existing disk and a manifest without `md5` are refused. I didn't run the test suite.
+**Medium: an input can't be a folder, so a job can read at most 7 files.** The plan says "at most 7 dataset **prefixes** per job". A dataset with one file per session, such as the 29 sessions for Phase 5, couldn't be used in one job. Your reason is right, though: a token for a folder also opens files
+that the job didn't declare (P-0.12).
+**Fix that keeps both:** an input's `uri` may end in `/`, and then it has `files`, a list of `{path, sha256}` for every file in it, and no `sha256` of its own. The list is the declaration. That the folder holds exactly those files is the coordinator's check, before it gives a token; say so in the schema.
+The manifest then lists each file's SHA-256 in its `inputs`, as now. The bucket and path rules apply to every file, and an input inside another one is refused.
+**Your three questions**
+1. **Approved machines and disk cap:** the owner decides (question below). Merging with an empty list is right: it refuses everything.
+2. **Bucket layout:** yours is the plan's. The archive script is wrong: T0-29.
+3. **Actual cost:** `null` is right for now. My proposal for the owner is a second create-only object, `ledger/actual/<job_id>.json`, written by the coordinator when the billing export arrives, and a manifest with `null` is complete for P-4.7. It changes the plan, so it comes as an amendment with T0-11.
+**Your readings: all confirmed,** except the one on inputs above.
+**T0-30, data-engineer, after this fix:** you noted that changes in `jobs/` run the full suite. Add `jobs/`, `services/`, `scripts/archive_pull.py` and `scripts/archive/` to the fast path's list, with T0-23's proof repeated for them. It saves over half an hour for each of the coming PRs.
+**statistician:** T0-11A's independent run waits for its new head.
+
+**Questions for the owner's session (before the first Batch job, not urgent):**
+- **Approved machines:** `n2-standard-4` and `n2-standard-8` with at least Intel Ice Lake, and `n2d-standard-4` with at least AMD Milan. **Largest disk:** 100 GiB. The data-engineer checks on Google's page that `us-central1` offers these platforms before they go in.
+- **Actual cost:** may it go into `ledger/actual/<job_id>.json`, as described in point 3?
