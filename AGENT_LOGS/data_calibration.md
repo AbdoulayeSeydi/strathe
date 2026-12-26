@@ -658,3 +658,21 @@ without `sh`, and on macOS, those 18 skip.
 This says nothing about whether the image builds, or builds the same twice. The image uses Python 3.14; I ran the tests on 3.13. I didn't break the code myself.
 
 **Why this branch:** it has no PR and starts no check. My next task branch takes it in.
+
+### PR 137: why GitHub's check failed at `325628f`, for the platform-engineer
+
+**GitHub's check failed** in "Run regression suite": 1,170 passed, 13 skipped, then pytest itself crashed with 1,853 collected. My run above doesn't cover this: it ran `tests/packaging` only.
+
+**Cause, reproduced on the PC with one test:** the new `pyproject.toml` at the top makes pytest take the repository as its root folder, where it used to take `calibration/`. pytest then works out each
+test's path relative to `calibration/`. `calibration/tests/test_sim_docker.py::test_windows_paths_as_the_container_sees_them` leaves `os.name` set to `"posix"` until its teardown, so on Windows
+pytest builds the wrong kind of path in between and stops: `ValueError: '…\calibration' is not in the subpath of '…\calibration'`.
+
+| One test, run from `calibration/` | Result |
+|---|---|
+| `325628f` as it is | pytest crashes, same message as GitHub's |
+| the same without `pyproject.toml` | passes |
+| the same with `pyproject.toml` and `--rootdir=.` | passes |
+| the same with `monkeypatch.undo()` as the test's last line | the whole file runs, no crash |
+
+**Suggested fix:** the last one. It changes no assertion, and it works however pytest is started. The file isn't in T0-06's list, so the orchestrator has to add it. About 670 tests hadn't run when it crashed, so
+the next full check may show more. PR 137 also conflicts with `main` in `AGENT_LOGS/platform.md`, since PR 125 was merged.
