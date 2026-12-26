@@ -1,3 +1,336 @@
 # platform log
 
 Implementation packages, newest last: date, task ID, files changed, problem, tests added, test results (summary lines), limitations, dependencies, plan references.
+
+## 2026-12-25 · T0-07 · Cloud projects, budgets, quotas, buckets, registry (branch `agent/platform-t0-07`)
+
+**Status:** code ready for review. **Nothing has been run against Google Cloud.** `done_when` is met only
+when the owner has run `apply.py --apply` and `check.py` ends with 0 failed.
+
+**Files changed:** `infra/projects/` (new: `config.json`, `checkpoints_lifecycle.json`, `common.py`,
+`apply.py`, `check.py`, `test_projects.py`, `README.md`); this log.
+
+**Problem:** plan §2c's projects existed only as text. They are now a config, a script the owner applies
+(dry run by default), and a read-only check that fails on anything different or unreadable.
+- The kill switch's role is granted and read back **before** billing is linked.
+- The check covers **every** project linked to the billing account, not only the new ones (A-090).
+- It also checks the kill switch: function active, its account, topic, stop values, and both budgets. The
+  gross budget must not restart each month, or $250 wouldn't be a limit on the whole trial.
+- `apply.py` refuses to start if the kill switch isn't as the plan describes it.
+
+**Owner's decisions, 25 Dec 2026** (asked because the plan doesn't settle them):
+1. Regions: compute `us-central1`, archive `us-east1`.
+2. Working buckets stay in the compute projects; `strathe-store` is archive only. **This departs from
+   §2c**, which moves them to `strathe-store` once the kill switch is adopted; §2d allows only the archive
+   accounts to write there. The split between the projects follows the identity table: `sa-ci-submit` reads
+   `results/ci/` but may reach nothing in `strathe-studies`, so `strathe-results` is in `strathe-ci`.
+3. vCPU quota 32 in each compute project; alert budgets $40 / $200 / $10.
+4. `strathe-results` retention: 90 days, not locked.
+
+**My own choices, for review:** the registry is one repository, `strathe`, in `strathe-ci`, with immutable
+tags and no clean-up policy; `apply.py` removes Editor from the default Compute Engine account in the new
+projects, because it could delete results (§2c least privilege); the alert budgets exclude credits,
+because otherwise the trial credit holds them at $0.
+
+**Tests added:** `infra/projects/test_projects.py`: apply then check passes, a second apply changes nothing,
+a dry run and the check write nothing, grant before link, recovery after a failure, and 52 settings broken
+one at a time that the check must name.
+
+**Test results:** `69 passed in 0.23s` (PC, Windows, offline).
+The calibration suite wasn't run: nothing under `calibration/` changed.
+
+**Limitations:**
+- The tests use a fake Google Cloud. Flags and response fields were compared with Google's reference pages,
+  not with live answers.
+- Not known until the owner runs it: whether the project and bucket names are free, whether the billing
+  account accepts three more projects, and whether the Free Trial lets a quota be lowered.
+- The quota check reads the all-regions quota and the regional quotas Compute Engine lists. Newer machine
+  families have a separate per-family quota it doesn't read; the all-regions quota is what bounds them.
+- Not included: service accounts and their bindings, the allowance and `max_concurrent_jobs` (T0-08, T0-11
+  to T0-13), and the archive buckets (T0-01; the check audits any it finds in `strathe-store`).
+- The BigQuery billing export (Phase 0, "Storage") is in no task's title. T0-11 needs it to reconcile costs.
+
+**Dependencies on other agents:** orchestrator: an amendment for decision 2, and an owner for the billing
+export. Admin: T0-01 can use `strathe-store` once `apply.py` has created it; its buckets need `us-east1`,
+the ARCHIVE class, uniform access and public-access prevention, or the check fails.
+
+**Plan references:** §2c (cost controls, storage and integrity, identity), §2d (A-084), §14 #17 and #22,
+A-068, A-071, A-072, A-087, A-090; Phase 0 step 6. No P-check is claimed.
+
+## 2026-12-26 · T0-07 · Fixes for the two reviews of PR 125 (branch `agent/platform-t0-07`)
+
+**Status:** ready for another review. **Still nothing run against Google Cloud.** Don't run `apply.py --apply` before
+this is reviewed. This entry replaces the test counts, the archive note and decision 2's open point above.
+
+**Domain of every claim here:** the offline fake Google Cloud in `test_projects.py`, whose answers follow Google's
+reference pages as read on 26 Dec 2026. Nothing here shows how the live project behaves.
+
+**Files changed:** `infra/projects/` (all but `checkpoints_lifecycle.json`); this log.
+
+| Finding | Fix |
+|---|---|
+| 1. `gcloud beta` | Dropped. `apply.py` first asks for the command group's help, and stops before any change if it's missing. **Quotas can't move before billing:** Compute Engine needs a project with billing. They now come straight after it, before any bucket or registry; the README says so |
+| 2. `nan` stop | A stop must be finite, above 0 and at most $250 / $0.01, whatever PR 128 allows. Applies to `apply.py` too |
+| 3. Late gross budget | It must count from the trial's first day or earlier, with a real date |
+| 4. Archive buckets | Checked by name against §2d. A missing one is `NOT CHECKED`, and the exit code is then 2, not 0 |
+| 5. Least privilege | Allowlists for project roles, bucket access and registry access; any bucket not in the config fails; no linked project may have a public role |
+| 6. A-091 | Waiting: PR 127 isn't on `main` yet |
+| 7. Evidence | Below |
+
+**The same kinds of gap, found while fixing and closed:** a net budget that starts late or ends; an alert budget that
+starts late; kill-switch budgets not in US dollars; a quota of -1 or `nan` counted as "at most 32"; an account ID with a
+trailing newline accepted; object retention or default holds on a restricted bucket (A-072); a lifecycle rule on an
+archive bucket; config values outside their domain (`validate`).
+
+**Owner's answers, 26 Dec 2026:** the trial started on 25 Dec 2026; the archive buckets are `strathe-archive-open` and
+`strathe-archive-restricted`. **Admin, T0-01:** please create them under these names, with the settings in the README.
+
+**Sources of the constants:** $250 and $0.01: decision #22, A-090. 30 days of soft delete, and none for restricted data:
+§2d. 86,400 s a day; the tests hold 2,592,000 (30 days) and 7,776,000 (90 days) as literals. Google agents: IAM's
+"Service agents" page. Default bucket roles: Cloud Storage's "IAM roles" page. Usage before a budget's start isn't
+counted: Budget API, `CustomPeriod`. Quota commands, flags and the `quotaId`, `metric`, `dimensions` fields: the gcloud
+reference without `beta`, and `QuotaInfo` in the Cloud Quotas API.
+
+**Test results** (PC, Windows, offline; the author's own run, so exploratory): `180 passed` in `infra/projects`.
+No existing assertion was loosened. Two existing helpers changed because the check is stricter: the fake archive bucket
+now has the real names, and the fake cloud gives the Owner role, Google agents and default bucket access that Google does.
+
+**Rule 7.** 58 copies of the scripts, each with one line broken, were run against the tests; all 58 were caught. The
+script is not in the repository. A selection, with the number of failing tests and the first failing line:
+
+| Broken | Fail | First failing line |
+|---|---|---|
+| `beta` put back | 123 | `unknown command: beta quotas preferences create` |
+| no check that the quota commands exist | 1 | `test_apply_changes_nothing_if_the_quota_command_is_missing`: DID NOT RAISE |
+| quotas after the buckets | 1 | `test_quotas_are_capped_before_anything_else_is_created` |
+| `apply.py` ignores kill-switch problems | 6 | `test_apply_refuses_a_kill_switch_that_would_not_stop`: DID NOT RAISE |
+| `apply.py` ignores the host's missing grant | 1 | `test_apply_refuses_if_the_host_does_not_grant_the_role`: DID NOT RAISE |
+| grant not read back / billing linked first | 1 / 3 | `test_billing_is_not_linked_if_the_grant_did_not_take` |
+| dry run executes / prints the account | 1 / 1 | `test_dry_run_changes_nothing_and_hides_the_account` |
+| `apply.py` leaves a quota of -1 | 1 | `test_apply_lowers_an_unlimited_quota` |
+| `nan` stop accepted | 12 | `test_check_catches[GROSS_STOP_USD = 'nan']` |
+| late start ignored / one day allowed | 6 / 1 | `test_check_catches[gross starts a day late]` |
+| start on the trial's first day refused | 10 | `test_a_gross_budget_from_the_trials_first_day_passes` |
+| currency ignored | 2 | `test_check_catches[gross budget in pounds]` |
+| archive soft delete / versioning / retention ignored | 4 / 1 / 1 | `test_check_catches[restricted archive, ...]` |
+| missing archive bucket not reported | 3 | `test_a_missing_archive_bucket_is_reported_as_not_checked` |
+| exit 0 with something not checked | 1 | `test_exit_code`: `assert (0 == 2)` |
+| role allowlist / public access ignored | 5 / 1 | `test_check_catches[a group]` / `[public host project]` |
+| unknown bucket / bucket access / registry access ignored | 2 / 3 / 1 | `test_check_catches[unknown bucket]`, `[stranger on a bucket]`, `[public registry]` |
+| config not validated | 39 | `test_a_config_outside_its_domain_is_refused`: DID NOT RAISE |
+
+Six tests no broken copy made fail, all from the first version: four malformed account IDs, and the two that compare
+the config with the plan (they guard the config, not the scripts).
+
+**Limitations:**
+- The first package's limitations still hold, except the one about archive buckets.
+- If Google adds an agent the allowlist doesn't know, `only allowed roles` fails on it: a false alarm, never a miss.
+- §2d doesn't say whether the open archive bucket has versioning or an unlocked retention period; neither is checked.
+- The check reads project, bucket and registry policies. It doesn't read who may impersonate a service account
+  (T0-08, T0-11 to T0-13 create those accounts).
+
+**For the orchestrator:** the independent run of PR 125 is the data engineer's (rule 8).
+
+## 2026-12-26 · T0-07 · Fixes for the third review of PR 125 (head c440b74)
+
+**Status:** findings 2 and 3 are fixed. Finding 1's check is written and **will fail on the live project until the owner has
+read its policy** (below). Nothing has been run against Google Cloud. **Domain:** as in the entry above, the offline fake.
+
+**Files changed:** `check.py`, `config.json`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+1. **The kill switch's own project:** the role allowlist now covers `strathe-remediation-plan`. It allows the logged-in owner as
+   Owner, the kill switch's role, and `kill_switch.other_roles`, which is empty. A missing project fails too.
+2. **Services:** compared with the config plus the 23 APIs Google enables in every new project (Service Usage, "Services enabled
+   by default", read 26 Dec 2026). I found no Google page saying which APIs Compute Engine or Artifact Registry switch on along with
+   themselves, so none is listed; if one appears live, the check fails and names it.
+3. **Bucket access:** exact pairs of role and member (Cloud Storage, "IAM roles": uniform-access defaults).
+
+**What the owner has to read, once, for finding 1** (read-only, on the Mac):
+`gcloud projects get-iam-policy strathe-remediation-plan --format=json`, with personal e-mail addresses removed. I need every
+`role` with its `serviceAccount:` members and any `condition`, and how many people hold a role (not who). Google's "Service agents"
+page suggests agents for Cloud Functions, Cloud Run, Cloud Build, Eventarc and Pub/Sub may be there. That is a guess about this
+project, so they aren't in the config. Each will be checked against that page before it is added.
+
+**Test results** (PC, offline, the author's own run): `195 passed`. On c440b74's code, 13 of the 14 new broken settings weren't
+caught; the 14th (`objectAdmin` for `projectOwner`) already was. No existing assertion changed.
+
+**Rule 7,** new broken copies, all caught (the earlier 58 still are):
+
+| Broken | Fail | First failing test |
+|---|---|---|
+| host roles never checked | 6 | `test_check_catches[host project missing]` |
+| services allowlist ignored | 4 | `test_check_catches[artifactregistry.googleapis.com in strathe-store]` |
+| Google's default services refused | 10 | `test_a_gross_budget_from_the_trials_first_day_passes` |
+| bucket: Viewer may hold the Owner roles | 2 | `test_check_catches[bucket: projectViewer has roles/storage.legacyBucketOwner]` |
+| bucket: any legacy role allowed | 4 | `test_check_catches[another project on a bucket]` |
+
+`test_default_services_hold_no_compute` guards the config, not the scripts, so no broken script makes it fail.
+
+**Limitation:** on linked projects that are neither in the config nor the kill switch's own, only the kill switch's role and public
+access are checked.
+
+## 2026-12-26 · T0-07 · Fixes for the fourth review of PR 125 (head 53571de)
+
+**Status:** findings 1 and 2 are fixed; 3 is for the independent runner. **Domain:** the offline fake, as above.
+**Files changed:** `common.py`, `check.py`, `config.json`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+1. **Members per role:** `other_roles` and `google_agents` now hold a list for each role. A key that appears twice, anywhere in
+   `config.json`, is refused when it loads. So is a role whose value isn't a list of different members of the form `kind:name`
+   (text, an empty list, a repeated member, `allUsers`).
+2. **Wording:** the test is now `test_default_services_name_none_of_five_compute_services`, and its text says BigQuery bills for use.
+   The assertion is unchanged. The third entry's "guards the config" line means this test under its old name.
+3. **For the independent runner:** the 23 names come from the table under "Services enabled by default" on
+   https://cloud.google.com/service-usage/docs/enabled-service, read on 26 Dec 2026.
+
+**Still waiting:** PR 127 on `main` (A-091), and the owner's reading of the kill switch project's roles (third entry).
+
+**Test results** (PC, offline, the author's own run): `217 passed`.
+
+**Rule 7:** before the fix, 18 of the first 18 new tests failed. Broken copies, 71 in all, every one caught:
+
+| Broken | Fail | First failing test |
+|---|---|---|
+| only the first member of a role is read | 1 | `test_two_members_of_one_role_can_both_be_listed` |
+| repeated keys kept | 3 | `test_a_repeated_key_is_refused` |
+| member lists not validated | 18 | `test_a_role_without_a_proper_list_of_members_is_refused` |
+| a value that isn't a list accepted | 4 | the same test, for `":"` and for an object |
+| a repeated member / `allUsers` accepted | 2 / 2 | the same test |
+
+At first nothing failed when the "must be a list" condition was removed. The tests had a gap (an object in place of a list); the
+last two values of that test were added to close it.
+
+## 2026-12-26 · T0-07 · Fix for the fifth review of PR 125 (head 08d07a2)
+
+**Status:** the finding is fixed. **Domain:** the offline fake, as above, and PR 128's variable names at its head 45c4327. If PR 128
+renames one, this check has to follow.
+**Files changed:** `common.py`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+`kill_switch_problems` (used by both `check.py` and `apply.py`) now also requires:
+- `GROSS_BUDGET_ID` and `NET_BUDGET_ID` to be the IDs of the live budgets of those names, on this billing account. The ID is the end of
+  the budget's resource name (Budget API, `Budget.name`); swapped, wrong, empty and unset IDs fail;
+- `HOST_PROJECT` to be `strathe-remediation-plan`;
+- the trigger's `retryPolicy` to be `RETRY_POLICY_RETRY` (Cloud Functions v2 API, `EventTrigger`: unset means failures are ignored).
+
+**New order for the owner:** `apply.py` now refuses to start until PR 128 is deployed with these settings.
+
+**Still waiting:** PR 127 on `main` (A-091), and the owner's reading of the kill switch project's roles (third entry).
+
+**Test results** (PC, offline, the author's own run): `244 passed`. All 27 new tests failed before the fix.
+
+**Rule 7:** 78 broken copies, all caught. The new ones:
+
+| Broken | Fail | A test that fails |
+|---|---|---|
+| retry ignored | 6 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>6]` |
+| unset retry accepted | 2 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>6]` |
+| host variable ignored | 6 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>5]` |
+| unset host accepted | 1 | `test_check_catches[HOST_PROJECT unset]` |
+| budget IDs ignored | 15 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>3]` |
+| any live budget ID accepted | 3 | `test_apply_refuses_a_kill_switch_that_would_not_stop[<lambda>3]` |
+| ID compared without the account | 2 | `test_check_catches[budget without a full name]` |
+
+## 2026-12-26 · T0-07 · Plan v8.8 merged into PR 125
+
+**Status:** `main` at 991057f (plan v8.8, A-091 and A-092) is merged, without conflicts. The plan in this branch has the SHA-256 the
+orchestrator recorded (`705f5e29…7d3b`).
+**Files changed:** `infra/projects/README.md` (cites A-091, and says a working bucket isn't a safe copy); this log. No script, config or
+test changed.
+
+**`config.json` and README read against §2c and §2d of v8.8. No difference found:**
+
+| Plan | Config |
+|---|---|
+| §2c, A-091: `strathe-data-open`, `strathe-results` in `strathe-ci` | the same |
+| §2c, A-091: `strathe-data-partner`, `strathe-results-restricted`, `strathe-sealed`, `strathe-checkpoints` in `strathe-studies` | the same |
+| §2c, A-091: no working bucket in `strathe-store` | `buckets` is empty; only the two archive buckets are named |
+| §2c: versioning on, except for checkpoints (A-068) and the three restricted buckets (A-072) | the same |
+| §2c, A-072: retention only on `strathe-results`, not locked | 90 days, not locked (the owner's choice) |
+| §2c, A-068: checkpoints deleted after 30 days, no soft delete | the same |
+| §2d: 30 days of soft delete for open archive data, none for restricted; another region than compute | the same; `us-east1` and `us-central1` |
+
+**PR 128 at 1235889,** read, not run by me: the setting names and limits are the ones this check uses. `HOST_PROJECT` is now required there
+too. The check still matters after each deployment, because the function can only log a wrong `HOST_PROJECT`.
+
+**Test results** (PC, offline fake cloud, the author's own run, on the merged tree): `244 passed`. The 78 broken copies: 77 caught by tests,
+and one refused when the config is loaded.
+
+**Rule 7, a gap closed.** Seven tests had not been shown to fail (the first review entry named six; the seventh is the default services
+test). Each now has been, in copies:
+
+| Broken | Fail | Test |
+|---|---|---|
+| account format not checked | 5 | `test_a_malformed_billing_account_is_refused`, all five values |
+| account checked by its start only | 2 | the same, `"…; rm"` and the trailing newline |
+| lifecycle file says 31 days | 1 | `test_lifecycle_file_matches_the_config` |
+| `compute` among the default services / one service dropped | 1 / 1 | `test_default_services_name_none_of_five_compute_services` |
+| retention on `strathe-sealed` / none on `strathe-results` | 1 / 1 | `test_config_keeps_the_plans_rules` |
+| a working bucket in `strathe-store` / alert budgets of $260 | 1 / 1 | the same test |
+
+**Full calibration suite** (PC, the author's run, in parallel by file, on 53571de; `calibration/` hasn't changed since): **it didn't pass.**
+1,797 passed, 7 failed, 49 skipped, of 1,853. All 7 failures are `WinError 1314`: this Windows account may not create symbolic links
+(6 in `test_stonefish_export.py`, 1 in `test_golden_stonefish.py`). `calibration/` is the same as on `main`, so this PR didn't cause them. 38 of the
+skips are for the BlueROV2 and DFKI datasets, which aren't in this checkout. So the PC can't yet stand in for GitHub's check.
+
+**Early runs of the data-engineer's PRs, not the independent runs:** PR 123 at a974db0, `pytest proofs`: 136 passed. PR 124 at c68582a,
+`pytest tests/registry`: 201 passed. Both have changed since. The full suite wasn't run on either.
+
+**Still waiting:** the kill switch project's roles (the owner), the independent run with the 23 default services (data-engineer), PR 128
+merged and deployed. Nothing here has run against Google Cloud.
+
+## 2026-12-26 · Independent run of PR 123 (T0-05, T0-17) at 96256f9
+
+**Result: everything passed.** I didn't write this PR and changed nothing in it.
+**Commit** (`git rev-parse HEAD`, the same before and after): `96256f9655e86bc8d851f5234415fcbf94859e05`, in a new detached worktree of mine,
+with no changed, untracked or ignored files before or after. It contains `main` at 991057f.
+**Machine:** the PC, Windows 10 (10.0.19045), Python 3.13.5, NumPy 2.5.2, SciPy 1.18.1, pytest 9.1.1.
+
+| Command | Result |
+|---|---|
+| `python -m pytest proofs -q` | 231 collected: **231 passed**, 0 failed, 0 errors, 0 skipped, 0 xfailed; exit 0 |
+| `python proofs/plan_manifest.py` | `ok: plan 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b`; exit 0 |
+| `python proofs/stats_lint.py` | `ok: 176 uses in 47 files, 0 not in the baseline`; exit 0 |
+
+pytest also had `-rA` (lists every result), `-p no:cacheprovider` and my own `--basetemp`, because this account can't use pytest's usual
+temporary folder. None of them selects or skips a test. Checked separately: the plan in that commit is 374,163 bytes with the SHA-256 above.
+
+**Limits:** Windows only, so a real wide `np.longdouble` isn't tested. The run is local and exploratory (plan rule 9). The full calibration suite
+wasn't run on this commit. Its `calibration/` is the same as on `main`; that suite has to come from GitHub's check, or from an account that can
+make symbolic links and has both datasets.
+
+## 2026-12-26 · T0-07 · The kill switch project's roles, and `main` with PR 128 merged in
+
+**Status:** `other_roles` holds the 11 role holders the owner read from the live policy on 26 Dec 2026 (review log, same day).
+**Owner's decision, 26 Dec 2026: Editor is left off.** The default Compute Engine and App Engine accounts hold it. Either could switch the kill
+switch off, so `check.py` fails and names both until the owner removes the role, and again if it comes back.
+**Files changed:** `config.json`, `test_projects.py`, `README.md` in `infra/projects/`; this log.
+
+**Domain:** the list is what the owner reported; I haven't seen the live policy. The tests use the offline fake.
+
+**Each Google-made account against Google's [service agents page](https://docs.cloud.google.com/iam/docs/service-agents)** (last updated 16 Dec 2026):
+all seven are there: Artifact Registry, Cloud Build (its agent and the legacy account), Cloud Functions, Container Registry, Eventarc, Pub/Sub and
+Cloud Run. Six have the role that page gives them. **One differs:** for `gcf-admin-robot` the page gives `roles/cloudfunctions.serviceAgent`, marked
+deprecated; the project has `roles/cloudfunctions.standardServiceAgent`, which Google's
+[role reference](https://docs.cloud.google.com/iam/docs/roles-permissions/cloudfunctions) calls "Cloud Functions Service Agent", not deprecated.
+The other two accounts, `sa-billing-stop` and `sa-fn-build`, are the project's own, so no Google page lists them.
+
+**Test results** (PC, offline fake cloud, the author's own run, on the tree with `main` merged): `259 passed`.
+
+**One older test changed.** `test_check_catches` used the Cloud Run agent as its example of an account nobody listed; it is listed now. Two cases
+replace it: a Google agent that isn't listed (Dataflow), and the Cloud Run agent with a role it isn't listed for. The rule tested is the same.
+
+**Rule 7.** With the old, empty list, `test_the_kill_switch_projects_listed_roles_pass` and `test_listed_agents_of_another_project_fail` fail.
+The 78 earlier broken copies: 77 caught by tests, one refused when the config is loaded. New ones, all caught:
+
+| Broken | Fail |
+|---|---|
+| the listed roles ignored in the host project | 15 |
+| any member of a listed role accepted | 16 |
+| any role of a listed member accepted | 2 |
+| the project's number not compared | 15 |
+| Editor listed for the Compute Engine / App Engine account | 3 / 2 |
+| `roles/run.invoker` / `sa-fn-build` dropped from the list | 1 / 1 |
+
+**PR 128:** `infra/billing_stop/` on `main` is the version this check was compared with (1235889).
+
+**Still waiting:** GitHub's check on this head, the orchestrator's review, the independent run with the 23 default services, and the owner removing
+Editor from the two accounts. Nothing here has run against Google Cloud.
