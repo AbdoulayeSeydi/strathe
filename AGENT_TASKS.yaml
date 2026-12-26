@@ -150,8 +150,8 @@ tasks:
     machine: pc
     depends_on: []
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/nearest_rank.py]
-    done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 371,882 bytes, SHA-256 b796571a452ab82c8dc4b8a541553cfac76735fed1dc241a87ffb400a5faedb9 (if PR 127 changes before it merges, the values of the plan on main); P-0.1 and P-0.2 pass
-    status: blocked   # until PR 127 is on main
+    done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b; P-0.1 and P-0.2 pass
+    status: ready
   - id: T0-18
     title: Remove partner and vehicle names, and partner-derived numbers, from every tracked file (P-1.9); use partner_a and partner_b
     owner: data
