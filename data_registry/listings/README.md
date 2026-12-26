@@ -34,7 +34,7 @@ it. So these are in the private record, not here:
 - **OOI REMUS** (plan §2e): its files are only inside a drive run folder (`03_runs/`), so they wait with the other derived folders. T0-04 records them from there.
 - **Converted copies** inside the raw folders: the DFKI tether data's `strathe_csv` and `strathe_csv_tether` folders, and `other_public_logs/px4/ulog2csv/` (made from the `.ulg` beside it). Plan §2e lists converted copies under the raw file they came from, which T0-04 does.
 - **Working folders** inside the raw folders: `gazebo_public_models/lab/` (an ingest report, fits, plots and reports of ours).
-- **The PC's `tryton/data/raw/`:** a copy of the reference dataset with Windows line endings, plus a small test subset, so not the files as published.
+- **The PC's `tryton/data/raw/`:** not the files as published. Checked on the PC on 26 Dec 2026: of its 46 files, 1 is identical to the reference dataset's file of the same name, and the other 45 are identical once their Windows line endings (CRLF) are converted to LF. So it is a copy of the reference dataset with Windows line endings, three of its files also copied into a test subset.
 
 The private record's SHA-256 is added to the registry once it is on the restricted volume (T0-02).
 
