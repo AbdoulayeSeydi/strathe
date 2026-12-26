@@ -731,3 +731,6 @@ In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/pa
 `test_windows_paths_as_the_container_sees_them`, pytest now reports 1 failed and 14 passed instead of crashing. I didn't see the pyarrow import crash. The comment on the PR waits for the user's yes.
 
 **PR 138** at `b65d076`: I also ran `infra/projects` (274 passed) and `infra/billing_stop` (15 passed), 0 skipped. The statistician had already logged theirs.
+
+## 2026-12-26 · Independent run of T0-25 at `a305787`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest infra -q`: 362 passed, 0 failed, 0 skipped, as expected. Fakes only; nothing ran against Google Cloud. The branch's head was still `a305787` after the run.
