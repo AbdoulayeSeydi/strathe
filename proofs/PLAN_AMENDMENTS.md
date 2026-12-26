@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-095 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-096 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-095, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-096, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -192,3 +192,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 |---|---|---|---|---|---|
 | A-094 | "Approve A-094", on the orchestrator's terms. The plan contradicted itself: §2d lets only `sa-archive-open` and `sa-archive-restricted` write to `strathe-store`, but Phase 0 makes the first cloud copy before those accounts exist | **The first copy only** is made with your own login (`gcloud auth application-default login`), using only `scripts/archive/archive_copy.py` (T0-01), and the login is revoked straight afterwards (`gcloud auth application-default revoke`). Nothing else is written to `strathe-store` with your login. Once the two accounts exist, the whole first copy is checked again through them: each object read back by the account that will own it and compared with the manifest on the Mac, where restricted objects are decrypted with your keys, since `sa-archive-restricted` can't decrypt. Reading everything back costs about as much as the uploads, plus retrieval and download per GB, so it is priced before it runs (A-076) | §2d, Phase 0 (step 1), §11, T0-01 | none named | 26 Dec 2026 |
 | A-095 | "Option 1": what you already have is enough for the first copy; you confirmed that both written agreements cover an encrypted copy in Google Cloud. §2d lets partner data into the archive only once its data-rights record says `archive_copies: allowed`, and A-060 (with A-067 and A-072) forbids any partner upload before P-0.12; the records come with T0-04 and P-0.12 with T0-13, both after the first copy | The first copy (T0-01) includes both partners' data, **encrypted on the Mac with that partner's own key**, before their records exist and before P-0.12. The permission is A-085 (internal testing on both partners' data, in the cloud too) and A-093 (both partners agreed to be named). This copy differs from the uploads A-060 guards: it goes to `strathe-store`, not `strathe-data-partner`; it is encrypted on the Mac with each partner's own key, which never reaches the cloud; and no agent, job or runner has any role in `strathe-store`, so the access paths P-0.12 tests don't reach it. A-060, A-067 and A-072 stand for every other partner upload. When T0-04 writes each partner's record, it says `archive_copies: allowed` only if that partner's written agreement covers archive copies, citing the agreement's date and SHA-256, and counts this copy. If the agreement doesn't cover them, or the partner later refuses, its key is destroyed (§2d), which makes its cloud copy unreadable. Nothing else changes: raw partner data stay out of Git (A-082), and new partner-derived results still leave the project only with that partner's agreement (A-085) | §2c, §2d, Phase 0 (step 1 and the note after the steps), §11, T0-01, T0-04 | P-0.12 | 26 Dec 2026 |
+
+## v8.10 → v8.11 (your decision of 26 Dec 2026): amendment A-096
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-096 | You decided both questions from T0-15A's log on 26 Dec 2026. §2d put a deleted file's hashes in `data_registry/deletions/`, which is in Git and public, while A-082 and A-093 keep partner hashes out of Git; and it didn't say what happens to the partner's entries in `MANIFEST.sha256` | **The full deletion record is private.** The tombstone (object hashes, jobs, places) is kept on your private restricted volume, never in Git. The file in Git, `data_registry/deletions/<request_id>.yaml`, keeps only the request ID, the status, the dates, the affected claims, and whether a private record exists. If the agreement forbids keeping hashes, no private record is kept. The export, the monthly check and a restore stop if the Git file names a private record that is missing or unreadable, because going on could bring deleted data back. **The partner's entries leave `MANIFEST.sha256`,** and every copy of it, on the drive and in the cloud copy; everyone else's entries stay unchanged. P-0.15 tests both | §2d, P-0.15, A-072, T0-14A, T0-15A | P-0.15 | 26 Dec 2026 |
