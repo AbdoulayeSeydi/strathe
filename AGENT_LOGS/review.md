@@ -477,3 +477,13 @@ then fails, naming both accounts, until you remove it. By your account nothing u
 `pending` until T0-19 is done and the owner has answered: which numbers count as partner-derived, and whether PR 118 is merged or closed first. The private list of names must also reach the PC, outside Git.
 
 **Registry:** T0-19 added; T0-18 now depends on it.
+
+## 2026-12-26: owner's answers on T0-07, T0-18 and PR 118
+1. **T0-07 (PR 125): leave `roles/editor` out of `other_roles`.** The check then fails and names the two unused default accounts. That is expected until the owner
+   removes both grants, right after PR 125 merges. Don't loosen the check to make it pass.
+2. **T0-18 keeps its full scope: names and partner-derived numbers.** The owner hasn't said that the numbers may stay, so the task and its finish line are unchanged.
+3. **PR 118 is closed for now, unreviewed.** Its branch is kept at `418baf8`. It no longer holds up T0-18.
+
+**Next, platform-engineer:** the hold is lifted. Once the check on `ecf506c` has finished, not before, add the roles listed in the last entry without `roles/editor`, say in the
+README why the check fails until those two grants are gone, run your tests and push once.
+**Next, data-engineer:** no change. T0-18 still waits for T0-19, the private list of names, and the owner's confirmation of which numbers count.
