@@ -644,3 +644,21 @@ PR 133 (registry) is merged (4e4d11b), decided by GitHub's check on `785db15`. P
 
 **Next, owner's session:** that one line. This PR's own check doesn't decide anything, since T0-19 lands it, so there is no need to wait for it.
 **Next, data-engineer:** T0-19 still waits. This log will name the commit.
+
+## 2026-12-26: rule for every agent: never close, reopen or merge a PR
+PR 125 was closed at 17:26 UTC under the shared login; nobody knows by whom. The owner had it reopened at the same head, `1788456`, and its check is running again. The review and the independent run still stand, because the commit
+is the same. **If you think a PR should be closed, reopened or merged, write it in your log and stop.** The owner decides each merge; the watcher only reports PRs that look ready.
+
+## 2026-12-26: plan v8.10 (PR 134, still 1cc4157). One low finding left
+The owner's session asked for this review; it is the entry above, and it crossed with their message. Line 16 still says "partner data stay off the cloud until P-0.12's access tests pass", without "(except the encrypted first archive
+copy, A-095)". **T0-19 starts once that is fixed and this log names the new commit.**
+
+## 2026-12-26: owner's session, T0-01 scripts (PR 132, head b1042e8). Not ready, two findings
+**Independent run at `b1042e8`:** 29 ok, 0 failed, 0 skipped (Mac, `strathe-agent`, rclone 1.74.3). **Closed:** all five findings. In my own runs, a partner folder six levels down is shown and a loose file is listed; every group restores
+with the drive and the local classes file deleted; both destination tricks are refused; with two manifests stored, either can be chosen.
+1. **Medium, `_prepare_from_cloud`: if the classes file changes between two runs and the manifest doesn't, the copy can't be restored without the drive.** I only changed the file's indentation. Both runs said `VERIFIED`. Then every restore
+   from the cloud is refused: "2 classes files are stored for manifest …; expected exactly 1". There is no option to choose one, and running again doesn't help. This is likely: the README tells the owner to fix the classes file
+   and run again. Fix: let the owner choose, as with `--manifest`, or make each run's choice unambiguous; and test it with a changed classes file and no drive. Also check the classes file against the hash in its name.
+2. **Low:** the owner's message says 30 tests; the file has 29. Correct the PR's text, or add the missing one.
+
+**Next, owner's session:** both in one commit, after the running check ends.
