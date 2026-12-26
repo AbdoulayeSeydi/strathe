@@ -1,0 +1,24 @@
+# What never enters the official image. It is built from a clean checkout, so everything below .git is a second guard
+# for a build made by hand: the lines of .gitignore, in Docker's syntax.
+.git
+data/raw
+holoocean
+strathe_jobs
+stonefish_fit_*
+venv
+.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.DS_Store
+**/MUJOCO_LOG.TXT
+calibration/gate1_*_test_buffer.pkl
+calibration/gate1_*_test_model.zip
+calibration/gate1_*_resume_test.zip
+calibration/mlflow.db
+calibration/mlruns
+calibration/results/fleet_default
+calibration/results/ci_smoke
+calibration/stonefish/build
+calibration/simulators/gazebo/build
+calibration/escort/missions_cache
