@@ -630,3 +630,17 @@ on the PR itself. Never write either for a commit you didn't review or run.
 1. Every comment is posted by the same GitHub login, so the watcher can't tell my review or an independent run from a comment by the PR's author. It should only flag PRs; a person still merges (CLAUDE.md, rule 2).
 2. `proofs/`, `AGENT_TASKS.yaml` and the validators and tests that decide a merge aren't in the always-ask list. A changed ledger entry or a loosened tolerance could look routine. Please add at least `proofs/`, `tests/`, `calibration/tests/`
    and `scripts/registry_check.py`.
+
+## 2026-12-26: PR 125 passed its check, but it was closed without being merged
+**GitHub's check passed at `1788456`:** 1,832 passed, 0 failed, 21 skipped; fleet suite 143 passed. The independent run passed too, and there is no open finding. But the PR was closed at 17:26 UTC, not merged, with no reason given, so
+T0-07 isn't on `main`. The branch is intact and still merges cleanly. I haven't reopened it. **For the owner:** was that meant? T0-08, T0-10 and T0-11 wait for T0-07, and so does the archive copy.
+
+PR 133 (registry) is merged (4e4d11b), decided by GitHub's check on `785db15`. PR 131's check passed at `7da76b6`; it still lands only through T0-19.
+
+## 2026-12-26: plan v8.10 (PR 134, head 1cc4157). One low finding
+**Closed:** all four findings. **Checked:** 380,859 bytes, SHA-256 `42c075dce2090c3d135eac8d4a15db9ee432ee56f2997fc8fea0761079765723`, as stated; 95 amendments, none missing or repeated; Appendix A unchanged; every change belongs to A-094 or A-095.
+1. **Low, line 16 of the plan:** "partner data stay off the cloud until P-0.12's access tests pass" is still there without the exception. It is the one place left that contradicts A-095. Fix: add "(except the encrypted first
+   archive copy, A-095)". The size and hash change once more. Update them in the description.
+
+**Next, owner's session:** that one line. This PR's own check doesn't decide anything, since T0-19 lands it, so there is no need to wait for it.
+**Next, data-engineer:** T0-19 still waits. This log will name the commit.
