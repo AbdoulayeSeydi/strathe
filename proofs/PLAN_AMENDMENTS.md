@@ -1,8 +1,9 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-092 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
-plan first (PR 127) and were recorded here after it; from A-093 on, the entry here comes first.
+numbered amendment. A-001 to A-095 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
+with their entries here (T0-19). From A-096 on, the entry here comes first.
 
 **Rules (section 16).** Each entry records what changes and why, the evidence that prompted it, the ledger claims and
 preregistrations it affects, and the date. An amendment may never relax a frozen tolerance, threshold, scope rule or
@@ -12,10 +13,10 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-092, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-095, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
-  changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-092.
+  changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
 
 ## v5 → v6 (fifth review): amendments A-001 to A-014
 
@@ -178,3 +179,16 @@ preregistered analysis after the data it governs have been seen. After an amendm
 |---|---|---|---|---|---|
 | A-091 | Building step 6 (T0-07): §2c moved the working buckets to `strathe-store` so a kill switch on the compute projects couldn't touch stored results, but the switch built under A-090 stops **every** project, `strathe-store` included; and §2d lets only the archive accounts write in `strathe-store` | The working buckets stay in the compute projects: the open ones in `strathe-ci`, the restricted ones and the checkpoints in `strathe-studies`. `strathe-store` holds only the archive. A working bucket never counts as an archive copy; a result is protected only once it is on the drive and in the `strathe-store` archive | §0, §2c, §2d, Phase 0 | none named | 26 Dec 2026 |
 | A-092 | The orchestrator's review of T0-05: `nearest_rank(range(1, 21), 1 - 0.95)` returned the 2nd value, not the 1st, because q·n was computed in floating point; 1,263 of 610,610 three-decimal cases were wrong, and an int of 10⁴⁰⁰ raised `OverflowError` | The rank is computed in exact rational arithmetic. A float q is taken as the nearest three-decimal level when within 10⁻¹² of one, otherwise refused; ints and `Fraction`s are exact. All 614,614 cases checked give the hand rank, for n up to 10⁷ | §0, Phase 0 (P-0.2), Appendix A | P-0.2 | 26 Dec 2026 |
+
+## v8.8 → v8.9 (your decision of 26 Dec 2026): amendment A-093
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-093 | You made the repository public on 26 Dec 2026 and said it stays public: "Yes, partners agreed" | Both partners agreed to be named, and to the partner-derived results already in tracked files being public. Partner and vehicle names and those results may stay in the repository, and T0-18 (the name scrub) is dropped. **Unchanged:** raw partner data, session lists, file names, counts and hashes stay out of Git (A-082) and are encrypted in the archive (A-084); registry records keep the codes `partner_a` and `partner_b`; a new result resting on partner data still leaves the project only with that partner's agreement for it (A-085). The partners' written agreement is kept in the private record | §2e, §11, A-082, A-085, T0-18 | none named | 26 Dec 2026 |
+
+## v8.9 → v8.10 (your decisions of 26 Dec 2026): amendments A-094 and A-095
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-094 | "Approve A-094", on the orchestrator's terms. The plan contradicted itself: §2d lets only `sa-archive-open` and `sa-archive-restricted` write to `strathe-store`, but Phase 0 makes the first cloud copy before those accounts exist | **The first copy only** is made with your own login (`gcloud auth application-default login`), using only `scripts/archive/archive_copy.py` (T0-01), and the login is revoked straight afterwards (`gcloud auth application-default revoke`). Nothing else is written to `strathe-store` with your login. Once the two accounts exist, the whole first copy is checked again through them: each object read back by the account that will own it and compared with the manifest on the Mac, where restricted objects are decrypted with your keys, since `sa-archive-restricted` can't decrypt. Reading everything back costs about as much as the uploads, plus retrieval and download per GB, so it is priced before it runs (A-076) | §2d, Phase 0 (step 1), §11, T0-01 | none named | 26 Dec 2026 |
+| A-095 | "Option 1": what you already have is enough for the first copy; you confirmed that both written agreements cover an encrypted copy in Google Cloud. §2d lets partner data into the archive only once its data-rights record says `archive_copies: allowed`, and A-060 (with A-067 and A-072) forbids any partner upload before P-0.12; the records come with T0-04 and P-0.12 with T0-13, both after the first copy | The first copy (T0-01) includes both partners' data, **encrypted on the Mac with that partner's own key**, before their records exist and before P-0.12. The permission is A-085 (internal testing on both partners' data, in the cloud too) and A-093 (both partners agreed to be named). This copy differs from the uploads A-060 guards: it goes to `strathe-store`, not `strathe-data-partner`; it is encrypted on the Mac with each partner's own key, which never reaches the cloud; and no agent, job or runner has any role in `strathe-store`, so the access paths P-0.12 tests don't reach it. A-060, A-067 and A-072 stand for every other partner upload. When T0-04 writes each partner's record, it says `archive_copies: allowed` only if that partner's written agreement covers archive copies, citing the agreement's date and SHA-256, and counts this copy. If the agreement doesn't cover them, or the partner later refuses, its key is destroyed (§2d), which makes its cloud copy unreadable. Nothing else changes: raw partner data stay out of Git (A-082), and new partner-derived results still leave the project only with that partner's agreement (A-085) | §2c, §2d, Phase 0 (step 1 and the note after the steps), §11, T0-01, T0-04 | P-0.12 | 26 Dec 2026 |
