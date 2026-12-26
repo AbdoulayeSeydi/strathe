@@ -1136,3 +1136,7 @@ saying plainly which half of the second build was reused, and that the login, pu
 **Owner's session:** its head is `51b37a8`, not `ff8657a`; pin the merge to that.
 **PR 145 (T0-25, `a305787`): no open finding,** and the data-engineer's run passed at this head (`infra`: 362 tests). `calibration` is skipped, as it should be for a change in `infra/`. Only the short check is missing.
 **After both merges, platform-engineer:** T0-08 can finish, because `ruff` then passes, and A-097's PR can be opened.
+
+## 2026-12-26: PR 145 (T0-25, a305787) meets all the merge conditions
+No open finding; the independent run passed; GitHub's check passed on this head (231, 608 and 362 tests; archive copy 0 failed, 0 skipped; 40 tasks). `calibration` was skipped, so this is T0-23's first promised case. PR 144 is the opposite case: its `calibration` runs in full.
+**For the owner's session:** merge, then `apply.py`, `apply.py --apply`, `check.py`, and send any FAIL line.
