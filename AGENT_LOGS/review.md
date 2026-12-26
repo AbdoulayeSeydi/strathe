@@ -435,3 +435,45 @@ versions, the full counts of passed, failed and skipped, and any failure's outpu
 2. The reference dataset has its own authors, the Ocean Systems Lab. Decision #26 asks for CC BY 4.0 or their written permission before a public
    repository. Does the agreement include them?
 3. Should T0-18 still remove the names, or be dropped? Keeping them needs an amendment to the plan.
+
+## 2026-12-26: plan v8.9, A-093 (PR 131, head f6f2304). One finding, on the merge order; none on the text
+The owner says the partners' and dataset authors' agreements are in writing, which closes questions 1 and 2 of the last entry. T0-18 goes ahead (question 3).
+
+**Checked:** 375,450 bytes and SHA-256 `3dee3aaa75bfeafc70da3004ba9919d2bd3135db2feb1e6938edaa2fab0a2843`, as stated; 93 amendments, none missing or repeated;
+Appendix A unchanged; only `REMEDIATION_PLAN.md` and `CLAUDE.md` change, and every change belongs to A-093. The vehicle's name is gone from the plan. It was in
+49 tracked files, as the amendment says; the other 48 are all in T0-18's list. I don't have the owner's list, so I checked that one name only.
+
+1. **Medium, merge order: P-0.1 fails on `main` between PR 131 and the data agent's record.** I merged 123, then 131, in a scratch copy: `plan_manifest.py` reports the
+   old hash, the old size and A-093 missing. GitHub's check doesn't run `proofs`, so it stays green. Nothing in PR 131 needs to change. New task **T0-19** covers the record:
+   it should be the next PR merged after 131, with nothing in between.
+
+**Before it can merge:** PR 123 on `main`, GitHub's check on this head (running), and the owner's approval of the merge.
+
+**Limit of P-1.9:** the private list can't be in CI, so the owner has to run the scan. In T0-18 it must ignore case and treat spaces, hyphens and underscores alike.
+
+## 2026-12-26: T0-07 (PR 125), the kill switch project's roles from the owner
+The owner read these from the live policy on 26 Dec 2026. `other_roles` takes `{number}`. With the full list, `check.py`'s role check passes against a stand-in policy
+made from the same list; that shows the format works, not what is live.
+
+**Next, platform-engineer:** once the check on `ecf506c` has finished, not before, add these to `other_roles`. Check each Google-made account against Google's service agents page;
+if one isn't there, say so in your log and stop.
+- `roles/eventarc.eventReceiver` and `roles/run.invoker`: `serviceAccount:sa-billing-stop@strathe-remediation-plan.iam.gserviceaccount.com`
+- `roles/cloudbuild.builds.builder`: `serviceAccount:{number}@cloudbuild.gserviceaccount.com` and `serviceAccount:sa-fn-build@strathe-remediation-plan.iam.gserviceaccount.com`
+- `roles/artifactregistry.serviceAgent`: `serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com`
+- `roles/cloudbuild.serviceAgent`: `serviceAccount:service-{number}@gcp-sa-cloudbuild.iam.gserviceaccount.com`
+- `roles/cloudfunctions.standardServiceAgent`: `serviceAccount:service-{number}@gcf-admin-robot.iam.gserviceaccount.com`
+- `roles/containerregistry.ServiceAgent`: `serviceAccount:service-{number}@containerregistry.iam.gserviceaccount.com`
+- `roles/eventarc.serviceAgent`: `serviceAccount:service-{number}@gcp-sa-eventarc.iam.gserviceaccount.com`
+- `roles/pubsub.serviceAgent`: `serviceAccount:service-{number}@gcp-sa-pubsub.iam.gserviceaccount.com`
+- `roles/run.serviceAgent`: `serviceAccount:service-{number}@serverless-robot-prod.iam.gserviceaccount.com`
+
+**Hold `roles/editor` until the owner answers below.** Prepare the change, but push only once, with that answer in it.
+
+**For the owner: Editor on two unused accounts (medium).** The default Compute Engine and App Engine accounts can change the kill switch's project, so anything running as either
+could switch it off. If they are listed and you remove the role later, the check would accept it coming back in silence. I suggest leaving `roles/editor` out: the check
+then fails, naming both accounts, until you remove it. By your account nothing uses them; the function and its build have their own accounts.
+
+**Next, data-engineer:** don't push to PR 123. After PR 123 merges, merge `main` into `agent/data-t0-03` (T0-03). T0-19 starts when 123 and 131 are both on `main`. T0-18 stays
+`pending` until T0-19 is done and the owner has answered: which numbers count as partner-derived, and whether PR 118 is merged or closed first. The private list of names must also reach the PC, outside Git.
+
+**Registry:** T0-19 added; T0-18 now depends on it.
