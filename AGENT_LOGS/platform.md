@@ -553,3 +553,68 @@ A clean detached worktree at the exact head, on the PC (Windows, Python 3.13.5).
 - `python proofs/plan_manifest.py`: ok, `ae575106cd64f53713380aceb00a19cf923f684d64e3a8d0145ee2990ce2e550`. `sha256sum` gives the same for the file and for
   the version in Git (383,378 bytes).
 - `python proofs/stats_lint.py`: ok, 176 uses in 47 files, 0 not in the baseline.
+
+## 2026-12-26 · T0-08 · Finding 2 (git in the image), the cost record, and T1 in the new image
+
+**Status:** the code is ready for review. T1 can't pass yet: see request 1 below. Nothing has run in Google Cloud.
+
+**Files changed:** `Dockerfile`, `toolchain.lock`, `cloudbuild.yaml`, `tests/cloudbuild/`, `tests/packaging/`, this log. `main` at `c3a974b` is merged in.
+
+**git in the image** (owner inbox #7, point 2)
+- `toolchain.lock` lists all 31 packages with name, version, size and SHA-256: 23,649,548 bytes. They come from snapshot.debian.org at
+  `20261218T000000Z`, the day the base image was made from, and the hashes from Debian's signed package lists.
+- apt checks Debian's signature; only the lists' expiry is off. Before anything is installed, every file is compared with the lock. One
+  file more, less or different stops the build. What apt leaves behind is removed in the same step.
+- **Tried for real:** with one digit of git's hash changed, the build stopped with "the packages aren't those in toolchain.lock".
+
+**Two builds, one digest:** `sha256:b3bd48c5fd129a633ebb516c63f88c304f8823f714e8c11d86c3a59ccf182964`, from the build step's own script, in the pinned
+step image and with the pinned BuildKit, written to a file instead of the registry. **The second wasn't a full rebuild:** the final stage, git included,
+was built twice; the stage with the Python packages came from one uncached build of the same day. That stage didn't change since T0-06, where two
+uncached builds gave one digest. The files were those of `f73105d`; the label named its parent `d9418dd`, because my trial script passed that.
+
+**The step image, for real:** `docker:29.10.2-cli` runs the `commit` and `image` scripts. The first accepts the right commit and refuses another
+commit and an extra file. The registry login, the push and the report's upload were tried only with stand-ins.
+
+**Cost record** (point 3): `build.json` has the minutes since the first step, the cost at $0.0156 a minute, and what that leaves out. The price stands
+next to the machine type in `cloudbuild.yaml`. A missing start time fails the report step.
+
+**T1 in the new image** (no network, 8 CPUs, 8 GB, no memory kill, 26 minutes, code of `f73105d` with the runner of `3b327ec`; exploratory, plan rule 9)
+
+| Part | Result |
+|---|---|
+| plan_manifest, stats_lint, registry_check, agent_tasks, four smoke runs | passed |
+| proofs, billing_stop, projects, fleet | 231, 15, 274 and 143 tests: 0 failed, 0 skipped |
+| calibration | 1,853 tests: 0 failed, 58 skipped: 39 for data, 8 for Docker images or tools of simulators, 8 for `lcm`, 3 for other systems |
+| repository | **failed** on `tests/test_dynamics_regressions.py`, which T0-23 has since deleted. Run again with the code after the merge: 711 passed, 0 skipped |
+| ruff | **failed**: `CurrentConfig` in `calibration/arena.py`, which is T0-20's |
+| archive | **failed**: 0 tests failed, 6 skipped for lack of rclone, and its runner ends with an error if anything is skipped |
+
+**Found on the way:** two tests of T0-23 ask git which files the repository has, and the image has no `.git`. T1 now gives its copy of the code a git index of
+exactly the image's files, without a commit. The image holds the same 884 files as the commit. All 96 tests in `tests/ci` pass there.
+
+**Tests:** `tests/cloudbuild` 92 and `tests/packaging` 42 passed, 0 skipped (PC, Windows); both also pass in the image, inside the 711.
+**Rule 7:** 160 broken copies, and the tests notice every one:
+- 37 of the new parts: 29 of the `Dockerfile` and `toolchain.lock` (`trusted=yes`, unauthenticated packages, another mirror, hashes not compared,
+  installing before the check, no fixed date, leftovers kept) and 8 of the cost record. Two went unnoticed at first, so I sharpened two tests.
+- 3 of T1's git list: files left out, no list, a commit added.
+- 75 of `cloudbuild.yaml`, `t1.py`, `merge.sh` and `toolchain.lock`, and 45 of the packaging files: the earlier ones, repeated on the current files.
+
+**Requests to the orchestrator**
+1. **`archive` can't pass without rclone.** You allowed its 6 tests to skip, but the runner counts a skip as a failure, on purpose. I haven't changed
+   that. I propose rclone 1.74.3 in the image, pinned by the SHA-256 that T0-23 already uses in `tests.yml`; that needs the owner's yes to the
+   download. Or T1 leaves `archive` out and says so, since GitHub's `test`, which `merge.sh` also requires, runs it with rclone.
+2. **T0-25's PR waits for the user's yes on the PC,** asked for since about 16:35 EST. The branch is still at `a305787`.
+3. **T0-11:** noted that `md5` is required for every output and log in the job manifest.
+
+**The owner's steps, after the merges of T0-08, T0-25 and A-097. They replace all steps in my first T0-08 entry**
+1. `python3 infra/projects/apply.py`, read it, then `--apply`, then `check.py`. This makes `sa-build` with its three roles. Send me any FAIL line.
+2. In the console, connect the GitHub repository to Cloud Build in `strathe-ci`, region `us-central1`, and only that repository.
+3. `gcloud builds triggers create github --name=strathe-t1 --project=strathe-ci --region=us-central1 --repo-owner=AbdoulayeSeydi
+   --repo-name=strathe --pull-request-pattern='^main$' --comment-control=COMMENTS_ENABLED
+   --build-config=cloudbuild.yaml --service-account=projects/strathe-ci/serviceAccounts/sa-build@strathe-ci.iam.gserviceaccount.com`
+   **`COMMENTS_ENABLED` matters:** without it every push starts a paid build, and anyone's pull request could run code as `sa-build`. Only the owner's
+   session asks for a build (owner inbox #7). Not run by me; compare it with `gcloud builds triggers create github --help` first.
+4. Show that it works: on one PR, `scripts/merge.sh --check <PR>` refuses before the build ends, refuses a failing head, and accepts a passing one.
+
+**Still missing from T1, as the plan requires them:** type checks (T0-24) and the golden `stand_in` subset (Phase 4).
+**Plan references:** section 2c, A-043, A-047; decision #17. No P-check is claimed.
