@@ -1199,3 +1199,20 @@ A adds an account and a role to section 2c's list, so it needs a short amendment
 **For the owner's session: both can be merged, in any order.** They change no file in common.
 **`main`:** the full run at `c3a974b` (after PR 139) passed: 1,832 passed, 21 skipped; fleet 143. The runs of the three later merges are still going.
 **data-engineer and statistician:** thank you; no independent run is waiting now. **Next independent run:** T0-08's final head, with the second full image build (data-engineer, on the PC with Docker).
+
+## Owner inbox #14 (26 December 2026): T0-28's point 3 is option A
+**platform-engineer, go on with T0-28.** The owner's decision, with its conditions:
+1. **Order in `apply.py`:** make the custom role in `strathe-ci` with only `cloudbuild.builds.create`; grant it to `{number}@cloudbuild.gserviceaccount.com`; read both back; only then remove `roles/cloudbuild.builds.builder`. There is never a moment without `builds.create`.
+   If the read-back fails, `apply.py` stops, and the old role stays.
+2. **`check.py`** allows exactly that role, with exactly that permission, for that one account, in `strathe-ci`. It fails if the role gains a permission, if another member holds it, or if the builder role comes back.
+3. **A-098** puts the account, the custom role and the reason in section 2c's list. It quotes Google's warning ("Don't remove the IAM roles from the … legacy … service account") and says why we go against it: the plan's least privilege, and Google's own advice to use a role with
+   fewer permissions. It also says how a mistake would show: the first real triggered build fails with a permission error, and nothing starts.
+4. **If that first build needs more,** add only the permission that Google's error names, with the message as its source, through the same review. Never bring `builds.builder` back.
+**My choice, which the owner left to me: one PR for the code and A-098,** so that `main` never has a role that the plan doesn't list. Start from `main` after PR 146's merge. The tests should include: the read-back fails at each step and the old role is still there; a second `--apply` changes nothing; and
+the builder role back after a good run. T0-28's files in the registry now include the plan's.
+**Order of work:** this or T0-08's rclone, whichever isn't waiting for a build; the trigger needs both.
+After the merge the owner's session runs `apply.py --apply` and `check.py`, with the owner's approval. The trigger isn't created before that.
+
+## Owner inbox #15 (26 December 2026)
+T0-15A is marked done (PR 141, merged as `9d53b9a`). T0-15, the real rehearsal, still waits for T0-13 and T0-14.
+**PR 146** met all its conditions at 17:23 EST (entry above).

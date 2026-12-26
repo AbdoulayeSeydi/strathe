@@ -143,7 +143,7 @@ tasks:
     depends_on: []
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: Finding, deletion order and tombstones follow plan 2d; the parts of P-0.15 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-15
-    status: review
+    status: done
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics
@@ -233,13 +233,13 @@ tasks:
     done_when: A file whose MD5 is in place_md5 is never exported, repaired or restored; a malformed place_md5 stops everything; records without it behave as before; each test shown to fail when its code is broken
     status: review
   - id: T0-28
-    title: infra/projects accepts what Google adds with Cloud Build (three services, two service agents) and removes the older Cloud Build account's builder role (owner inbox #13)
+    title: infra/projects accepts what Google adds with Cloud Build (three services, two service agents) and gives the older Cloud Build account a custom role with only cloudbuild.builds.create in place of builds.builder; plan amendment A-098 (owner inbox #13 and #14)
     owner: platform
     machine: pc
-    depends_on: [T0-25]
-    files: [infra/projects/]
-    done_when: Each addition has its source; apply.py removes only that one role binding, only if present and after Cloud Build is enabled; check.py fails if it is there, or if any addition is in a project without Cloud Build; tested with fakes that add what Google added on 26 Dec 2026
-    status: ready
+    depends_on: [T0-25, T0-26]
+    files: [infra/projects/, REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
+    done_when: Each addition has its source; apply.py grants the custom role, reads it back, and only then removes builds.builder, and stops if the read-back fails; check.py fails if the role has another permission or member, if builds.builder is back, or if any addition is in a project without Cloud Build; A-098 is recorded; P-0.1 and P-0.2 pass
+    status: in_progress
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data
