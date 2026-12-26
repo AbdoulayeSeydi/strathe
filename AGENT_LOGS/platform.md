@@ -57,3 +57,12 @@ didn't hit it, so T1 may fail now and then until it is fixed. Suggested fix: cre
 **Limitations:** no type checker is installed, because the plan doesn't name one (T0-08). `OPENBLAS_CORETYPE` isn't set: it depends on the machine series (Phase 4). The base image's own system packages have no lock of their
 own; its digest fixes them. If an upstream file disappears, the image can't be rebuilt (§2c says so too).
 **Depends on:** nothing. **Needed by:** T0-08.
+
+## 2026-12-26 · Independent run of T0-19 (PR 135) at `09645cc`: passed
+Clean detached worktree at exactly `09645cce093998562f16737074f3e8703667716c`, clean before and after. PC, Python 3.13.5, pytest 9.1.1, NumPy 2.5.2.
+- `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped
+- `python proofs/plan_manifest.py`: ok, exit 0
+- `python proofs/stats_lint.py`: 176 uses in 47 files, 0 not in the baseline, exit 0
+
+It contains `1b02235`; `REMEDIATION_PLAN.md` and `CLAUDE.md` are identical to that commit. The plan is 380,908 bytes, SHA-256
+`1b0c4485fb112299d81003fca6fe818ac9545de608af7f5de82513881e58b8da`, as the review log says; I computed both from the commit.
