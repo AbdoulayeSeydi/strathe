@@ -81,4 +81,7 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 - **Artifact:** `calibration/stress/prove_tether.py`, written before the plan
 - **Re-check:** `cd calibration && python stress/prove_tether.py`. **It prints counts and doesn't fail by itself,** so a person or
   a wrapper has to judge them. It needs acceptance limits before it can be `PASSING`.
+- **Note (26 Dec 2026):** the claim isn't supported as worded and needs investigation before anyone relies on it. The parts in
+  doubt are "adds no energy", "changes little when the sub-step is halved" and the accuracy of the cable solver. This note
+  records an open question, not evidence: exploratory local runs aren't cited here (rule 9).
 - **Tier:** T2 · **Last passed:** none · **Status:** `PENDING`
