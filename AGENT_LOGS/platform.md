@@ -399,3 +399,24 @@ Clean detached worktree at exactly `09645cce093998562f16737074f3e8703667716c`, c
 
 It contains `1b02235`; `REMEDIATION_PLAN.md` and `CLAUDE.md` are identical to that commit. The plan is 380,908 bytes, SHA-256
 `1b0c4485fb112299d81003fca6fe818ac9545de608af7f5de82513881e58b8da`, as the review log says; I computed both from the commit.
+
+## 2026-12-26 · T0-06 · Fixes for the review of PR 137 (head 325628f)
+
+**Status:** not pushed yet. The whole calibration suite hasn't run on this commit; its result goes here first.
+
+**Files changed:** `calibration/tests/test_sim_docker.py` (one test's cleanup), this log, and a merge of `main` at `85b6bb0`.
+
+**Finding 1 (high):** GitHub's check failed because of this branch. With a `pyproject.toml` at the top, pytest takes the
+repository as its root folder instead of `calibration/`. `test_windows_paths_as_the_container_sees_them` left `os.name`
+changed until its teardown, and on Windows pytest crashed in between. I had run the calibration suite with that file only
+in the Linux image, where this can't show. Each change of `os.name` is now inside `with monkeypatch.context()`. No assertion changed.
+
+**Shown on Windows** (`pytest tests/test_sim_docker.py -v`, from `calibration/`):
+- old test: pytest crashes (`INTERNALERROR`, `ValueError: ... is not in the subpath of ...`) after 4 passed;
+- old test with a wrong assertion: the same crash, 1 failed, 3 passed;
+- new test: 15 passed;
+- new test with a wrong assertion: 1 failed, 14 passed, reported as an ordinary failure.
+
+**Finding 2 (low):** `main` is merged in; every entry of both sides is kept.
+
+**Test results at `24c5f57`:** fleet suite 143 passed. Calibration suite: **not finished.**
