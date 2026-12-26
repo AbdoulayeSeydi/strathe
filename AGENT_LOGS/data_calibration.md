@@ -738,3 +738,6 @@ In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest infra -q
 ## 2026-12-26 · Independent run of T0-27 at `97c9016`, for the orchestrator: passed (branch `agent/data-log`)
 In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/archive_pull -q`: 198 passed, 0 failed, 0 skipped. `python tests/archive_pull/mutations.py`: 135 of 135 breaks noticed, exit 0. Both as expected. Synthetic data only.
 The branch's head was still `97c9016` after the run.
+
+## 2026-12-26 · Check of the registry PR (PR 142) at `09efb8d`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC: `python scripts/agent_tasks.py check`: ok, 40 tasks. `git diff --name-only origin/main...HEAD`, with `main` at `c3a974b`, names only `AGENT_LOGS/review.md` and `AGENT_TASKS.yaml`.
