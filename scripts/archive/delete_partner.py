@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """T0-15A: delete one partner's data on request (plan section 2d, A-072, A-084).
 
-    python scripts/archive/delete_partner.py REQUEST.json --approval APPROVAL.json --manifests DIR --folder mac=DIR [--folder pc=DIR]
+    python scripts/archive/delete_partner.py REQUEST.json --approval APPROVAL.json --private DIR --manifests DIR
+        --folder mac=DIR [--folder pc=DIR]
 
 This is a dry run: it finds and counts, and changes nothing. Nothing at all happens without an approved request. `--execute` is
 refused here: the parts that reach the real buckets, drive, keys and coordinator are written and rehearsed in T0-15. What is complete
@@ -10,16 +11,21 @@ is the procedure itself, execute(), which works on any Place and Jobs; so far on
 The procedure, in the plan's order:
   1. The request, and an approval that names the request file's SHA-256, so a request changed after approval is refused.
   2. Stop use: the registry must already say WITHDRAWN for every record of the partner; running jobs that use the data are cancelled.
-  3. The tombstone, data_registry/deletions/<request_id>.yaml, before any deletion. An object whose SHA-256 is known is in the
-     tombstone on disk before it is deleted. Then the claims in the ledger become EVIDENCE_WITHDRAWN.
+  3. The record, before any deletion (A-096). In full, with hashes, it goes to <private>/<request_id>.yaml, on the owner's restricted
+     volume and never in Git. Then data_registry/deletions/<request_id>.yaml, for Git: ID, status, dates, claims, and whether the
+     private record exists. An object whose SHA-256 is known is in the private record on disk before it is deleted. Then the claims in
+     the ledger become EVIDENCE_WITHDRAWN.
   4. The cloud buckets.   5. The archive drive, then the cloud copy: the partner's key first, then what is left.
   6. The Mac, the PC, and the custodian if data were sealed.
+     In each place, the partner's lines also leave every MANIFEST.sha256, old copies in _manifests/ included.
   7. Every place is scanned again. Only if all are clean in that one pass is the request CLOSED; otherwise it is DELETION_PENDING.
 The order is strict: a place that isn't cleared (an unplugged drive) holds up the ones after it. Running again carries on.
 
 How things are found: from the dataset's hashes, forward through the job manifests (inputs to outputs) and the coordinator's list of
 jobs that used it; then by a scan of every place for those hashes, for the partner's own volume or prefix, and for the folders of
 those jobs, which also hold logs, checkpoints and unfinished attempts (and the job's own manifest, which names its inputs).
+A file known only by where it is, which neither the request nor a manifest names, is deleted there and not hunted. If the same bytes are
+also somewhere else, nobody has said whose they are: it stops, until the request lists them in objects or in not_partner_data.
 
 Classes (section 2d): A, the data, and B, outputs that contain or follow them, are always deleted. C, what was learned, is kept or
 deleted as the agreement says. An object that is A or B anywhere is deleted, even if a manifest elsewhere calls it C. A job that used
@@ -29,15 +35,16 @@ REQUEST.json is private, because it says who asked. It is refused inside a Git t
   request_id, partner (partner_a), source_ids (every registry record of that partner), requested_by, requested_on, reason_category,
   class_c (keep or delete, as in the agreement and the registry), hashes_may_be_kept, sealed_data (true or false),
   objects: [{sha256, md5 if known}], every raw, converted and sealed file of the partner
-  optional: deadline_days (30 if the agreement names none); classes: {sha256: "A", "B" or "C"} for outputs whose manifest gives no class;
-  not_partner_data: [sha256] for other inputs of jobs that used the partner's records
+  manifest_prefixes: the partner's folders ("a/b/") and files, as MANIFEST.sha256 lists them, so that every line of theirs is removed
+  optional: deadline_days (30 if the agreement names none); not_partner_data: [sha256], files that aren't the partner's although a job of
+  theirs, or their own storage, holds a copy: these are never hunted or recorded
 APPROVAL.json: request_id, request_sha256, approved_by, approved_on.
 
 What it can't do:
   - One dataset out of several from a partner. The plan gives each partner one volume and one key, so this is all of them or a refusal.
   - See a copy that was changed, cut, compressed or packed in an archive and that no manifest mentions: its hash is different.
-  - Tell a common file, such as a licence text, from the partner's own: every copy of anything in `objects`, or in the partner's own
-    volume, is deleted wherever it is. Read the list first (--list).
+  - Tell a common file, such as a licence text, from the partner's own: every copy of anything in `objects`, or that a partner job's
+    manifest calls its output, is deleted wherever it is. Read the list first (--list), and use not_partner_data.
   - Know that an approval is genuine: it is a file. The real gate is that only the owner can enable sa-deletion.
 """
 import argparse
@@ -47,6 +54,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,10 +79,14 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 REQUEST_ID = re.compile(r"del_[0-9]{8}_[0-9]{2}")    # a date and a number, so that it can't hold a name
 PARTNER = re.compile(r"partner_[a-z]")
 SOURCE_ID = re.compile(r"partner_[a-z]_[a-z0-9]+")
+RECORD_ID = re.compile(r"[a-z][a-z0-9_]*")
 JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 CLAIM_ID = re.compile(r"[A-Z]+-[0-9]+(\.[0-9]+)?[a-z]?")
 PLACE_NAME = re.compile(r"[a-z][a-z0-9-]*")
+IMAGE = re.compile(r"\S+@sha256:[0-9a-f]{64}")
 OBJECT_ID = re.compile(r"obj_[0-9]{6}")
+MANIFEST_NAME = re.compile(r"(?:.*/)?MANIFEST(?:\.open)?(?:\.[0-9a-f]{16})?\.sha256")      # the drive's, and T0-01's hash-named copies
+MANIFEST_LINE = re.compile(r"\\?([0-9a-fA-F]{64}) [ *](.+)")                               # shasum starts an escaped name with a backslash
 # An empty file holds no data, and its hash is everyone's: matching on it would delete every empty file on the Mac
 EMPTY = hashlib.sha256(b"").hexdigest()
 
@@ -124,6 +136,14 @@ class Place:
     def destroy_key(self, partner: str) -> None:
         raise NotImplementedError
 
+    def manifests(self) -> list:
+        """[(key, bytes)] of EVERY archive manifest here, decrypted, old copies in _manifests/, hidden versions and snapshots included."""
+        return []
+
+    def replace_manifest(self, key: str, new_key: str, data: bytes) -> None:
+        """Stores `data` as `new_key`, reads it back, then removes the old version for good."""
+        raise NotImplementedError
+
 
 class Jobs:
     """The coordinator's records."""
@@ -165,6 +185,14 @@ class FolderPlace(Place):
             raise PlaceError(self.name)         # changed since the scan: not the copy we were told to delete
         path.unlink()
 
+    def manifests(self):
+        return [(i.key, (self.root / i.key).read_bytes()) for i in self.scan() if MANIFEST_NAME.fullmatch(i.key)]
+
+    def replace_manifest(self, key, new_key, data):
+        write_atomic(self.root / new_key, data)
+        if new_key != key:
+            (self.root / key).unlink()
+
 
 # ---------------------------------------------------------------- small helpers
 
@@ -193,6 +221,11 @@ def _json(raw, what):
 
 def _is(pattern, value):
     return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _plain(path):
+    """A relative path that stays inside its folder."""
+    return isinstance(path, str) and "\\" not in path and not {"", ".", ".."} & set(path.split("/"))
 
 
 def _date(value, what):
@@ -246,12 +279,19 @@ class Request:
     hashes_may_be_kept: bool
     sealed_data: bool
     objects: dict                               # sha256 -> md5 or None
-    classes: dict
     not_partner_data: set
+    manifest_prefixes: list
 
 
 def in_git(path):
-    return any((p / ".git").exists() for p in Path(path).resolve().parents)
+    path = Path(path).resolve()
+    return any((p / ".git").exists() for p in (path, *path.parents))
+
+
+def check_private(folder):
+    """It is never created here: a missing folder means the restricted volume isn't attached."""
+    _need(Path(folder).is_dir(), "the private records' folder isn't there: attach the restricted volume")
+    _need(not in_git(folder), "the private records hold a partner's hashes: keep them outside any Git tree")
 
 
 def load_request(request_path, approval_path, today):
@@ -261,7 +301,7 @@ def load_request(request_path, approval_path, today):
     raw = Path(request_path).read_bytes()
     r = _json(raw, "the request")
     _fields(r, {"request_id", "partner", "source_ids", "requested_by", "requested_on", "reason_category", "class_c",
-                "hashes_may_be_kept", "sealed_data", "objects"}, {"deadline_days", "classes", "not_partner_data"}, "the request")
+                "hashes_may_be_kept", "sealed_data", "objects", "manifest_prefixes"}, {"deadline_days", "not_partner_data"}, "the request")
     _need(_is(REQUEST_ID, r["request_id"]), "request_id must look like del_20270131_01")
     _need(_is(PARTNER, r["partner"]), "partner must look like partner_a")
     ids = r["source_ids"]
@@ -284,11 +324,11 @@ def load_request(request_path, approval_path, today):
         objects[o["sha256"]] = o.get("md5")
     objects.pop(EMPTY, None)
     _need(objects, "objects lists only empty files")
-    classes, other = r.get("classes", {}), r.get("not_partner_data", [])
-    _need(isinstance(classes, dict) and all(_is(SHA, k) and v in ["A", "B", "C"] for k, v in classes.items()),
-          "classes must map a SHA-256 to A, B or C")
+    other, prefixes = r.get("not_partner_data", []), r["manifest_prefixes"]
     _need(isinstance(other, list) and all(_is(SHA, h) for h in other), "not_partner_data must list SHA-256 values")
-    _need(not set(objects) & (set(other) | set(classes)), "a file of the partner is also listed as something else")
+    _need(not set(objects) & set(other), "a file of the partner is also listed as something else")
+    _need(isinstance(prefixes, list) and prefixes and all(isinstance(x, str) and _plain(x.removesuffix("/")) for x in prefixes),
+          "manifest_prefixes must list relative paths; a folder ends in /")
 
     a = _json(Path(approval_path).read_bytes(), "the approval")
     _fields(a, {"request_id", "request_sha256", "approved_by", "approved_on"}, set(), "the approval")
@@ -299,7 +339,7 @@ def load_request(request_path, approval_path, today):
     asked, approved = _date(r["requested_on"], "requested_on"), _date(a["approved_on"], "approved_on")
     _need(asked <= approved <= today, "the dates must be in order: requested, approved, today")
     return Request(r["request_id"], r["partner"], set(ids), r["requested_by"], asked, approved, asked + datetime.timedelta(days=days),
-                   r["reason_category"], r["class_c"], r["hashes_may_be_kept"], r["sealed_data"], objects, dict(classes), set(other))
+                   r["reason_category"], r["class_c"], r["hashes_may_be_kept"], r["sealed_data"], objects, set(other), list(prefixes))
 
 
 def check_registry(request, folder, withdrawn):
@@ -325,62 +365,63 @@ def check_registry(request, folder, withdrawn):
 class Manifest:
     job_id: str
     source_ids: set
-    inputs: set
-    outputs: dict                               # sha256 -> (set of classes, None for one not given; md5 or None)
+    inputs: dict                                # sha256 -> the rights records it came under; None for the project's own outputs
+    outputs: dict                               # sha256 -> (class, md5 or None)
 
 
 def parse_manifest(m):
-    """The parts of a job manifest (plan section 2c) that deletion needs. Its schema isn't fixed yet; the names used here are
-    job_id, data_rights_record_ids, inputs [{sha256}], outputs and logs [{sha256, optional class and md5}]."""
+    """A job manifest, in the format agreed in the review log of 26 Dec 2026 for this script, archive_pull.py and the job schema:
+    job_id, image, data_rights_record_ids, inputs [{sha256, rights_record}], outputs [{path, sha256, class, md5}] and
+    logs [{path, sha256, md5}], where md5 is optional. Other fields are ignored."""
     _need(isinstance(m, dict) and _is(JOB_ID, m.get("job_id")), "a job manifest has no usable job_id")
+    _need(_is(IMAGE, m.get("image")), "a job manifest names no image by digest")
     for k in ("data_rights_record_ids", "inputs", "outputs", "logs"):
         _need(isinstance(m.get(k), list), f"a job manifest has no list of {k}")
-    _need(all(isinstance(s, str) for s in m["data_rights_record_ids"]), "a job manifest has a bad data-rights record ID")
+    ids = m["data_rights_record_ids"]
+    _need(all(_is(RECORD_ID, s) for s in ids), "a job manifest has a bad data-rights record ID")
     for x in m["inputs"] + m["outputs"] + m["logs"]:
-        _need(isinstance(x, dict) and _is(SHA, x.get("sha256")) and x.get("class") in (None, "A", "B", "C")
-              and (x.get("md5") is None or _is(MD5, x["md5"])), "a job manifest has a bad file entry")
-    outputs = {}
-    for x, default in [(x, None) for x in m["outputs"]] + [(x, "B") for x in m["logs"]]:
-        classes, md5 = outputs.get(x["sha256"], (set(), None))
-        outputs[x["sha256"]] = (classes | {x.get("class") or default}, md5 or x.get("md5"))
+        _need(isinstance(x, dict) and _is(SHA, x.get("sha256")), "a job manifest has a file without a SHA-256")
+    inputs, outputs = {}, {}
+    for x in m["inputs"]:
+        _need("rights_record" in x and (x["rights_record"] is None or x["rights_record"] in ids),
+              "a job manifest has an input whose rights record is missing or not among data_rights_record_ids")
+        inputs.setdefault(x["sha256"], set()).add(x["rights_record"])
+    for x in m["outputs"] + [x | {"class": "B"} for x in m["logs"]]:                # logs hold values: class B (plan section 2d)
+        _need(_plain(x.get("path")) and x.get("class") in ("A", "B", "C") and ("md5" not in x or _is(MD5, x["md5"])),
+              "a job manifest has an output or log with a bad path, class or md5")
+        cls, md5 = outputs.get(x["sha256"], ("C", None))
+        outputs[x["sha256"]] = (min(cls, x["class"]), md5 or x.get("md5"))
+    inputs.pop(EMPTY, None)
     outputs.pop(EMPTY, None)
-    return Manifest(m["job_id"], set(m["data_rights_record_ids"]), {x["sha256"] for x in m["inputs"]} - {EMPTY}, outputs)
+    return Manifest(m["job_id"], set(ids), inputs, outputs)
 
 
 @dataclass
 class Found:
-    delete: dict = field(default_factory=dict)  # sha256 -> [class, md5 or None]
+    delete: dict = field(default_factory=dict)  # sha256 -> [class, md5 or None]: named by the request or a manifest, hunted everywhere
     keep: dict = field(default_factory=dict)    # sha256 -> md5 or None
+    local: dict = field(default_factory=dict)   # sha256 -> [class, md5 or None]: known only by its place, and deleted only there
     jobs: set = field(default_factory=set)      # jobs that partner data went into
-    unclassified: set = field(default_factory=set)
     unexplained: set = field(default_factory=set)
     downstream: set = field(default_factory=set)    # jobs and files that rest on a kept C only: their claims are withdrawn too
-
-    def data(self):
-        return set(self.delete) | self.unclassified
 
 
 def _sort(request, manifests, jobs):
     """Every file made by these jobs, by what happens to it."""
     found = Found(jobs=set(jobs), delete={h: ["A", md5] for h, md5 in request.objects.items()})
-    classes, md5s = {}, {}
+    made = {}
     for m in manifests:
         if m.job_id in jobs:
             for h, (cls, md5) in m.outputs.items():
-                classes[h] = classes.get(h, set()) | cls
-                md5s[h] = md5 or md5s.get(h)
-    for h, cls in request.classes.items():
-        classes[h] = classes.get(h, set()) - {None} | {cls}
-    for h, cls in classes.items():
-        md5 = md5s.get(h)
+                old_cls, old_md5 = made.get(h, ("C", None))
+                made[h] = (min(cls, old_cls), md5 or old_md5)
+    for h, (cls, md5) in made.items():
         if h in found.delete:
             found.delete[h][1] = found.delete[h][1] or md5
-        elif cls & {"A", "B"}:
-            found.delete[h] = [min(cls & {"A", "B"}), md5]
-        elif None in cls:
-            found.unclassified.add(h)
-        elif request.class_c == "delete":
-            found.delete[h] = ["C", md5]
+        elif h in request.not_partner_data:
+            continue
+        elif cls != "C" or request.class_c == "delete":
+            found.delete[h] = [cls, md5]
         else:
             found.keep[h] = md5
     return found
@@ -395,24 +436,28 @@ def trace(request, manifests, named=(), known=()):
 
     def names_partner(m):
         return bool(m.source_ids & request.source_ids)
+
+    def unexplained(m, data):
+        """Inputs that may be the partner's although the request doesn't list them: under their record, or of unknown origin."""
+        return {h for h, records in m.inputs.items() if h not in data | request.not_partner_data
+                and (records & request.source_ids or None in records and h not in produced)}
     # A manifest that names the partner's records decides for itself below. Any other job the coordinator lists used the data.
     jobs = set(known) | {j for j in named if j not in by_id or not names_partner(by_id[j])}
     while True:
         found = _sort(request, manifests, jobs)
-        data = found.data()
-        # A job that names the partner but read only other jobs' outputs, none of them partner data, used at most a kept C
-        new = {m.job_id for m in manifests if m.inputs & data or names_partner(m) and not (
-            m.inputs & produced and m.inputs <= produced | request.not_partner_data)} - jobs
+        data = set(found.delete)
+        # A job that names the partner's records but read only other jobs' outputs, none of them partner data, used at most a kept C
+        new = {m.job_id for m in manifests if set(m.inputs) & data or names_partner(m) and (
+            unexplained(m, data) or not set(m.inputs) & produced)} - jobs
         if not new:
             break
         jobs |= new
-    # An input nobody has explained: perhaps a partner file missing from the request
     for m in manifests:
         if m.job_id in jobs and names_partner(m):
-            found.unexplained |= m.inputs - data - produced - request.not_partner_data
+            found.unexplained |= unexplained(m, data)
     reached = data | set(found.keep)
     while True:
-        new = [m for m in manifests if m.inputs & reached and m.job_id not in jobs | found.downstream]
+        new = [m for m in manifests if set(m.inputs) & reached and m.job_id not in jobs | found.downstream]
         if not new:
             return found
         for m in new:
@@ -428,6 +473,8 @@ class Selection:
     targets: list = field(default_factory=list)
     kept_inside: list = field(default_factory=list)     # class C to keep, or what may be, inside the partner's own volume or prefix
     unidentified: list = field(default_factory=list)    # can't be told apart from the partner's data
+    shared: list = field(default_factory=list)          # the same bytes as a file known only by its place: whose is it?
+    lines: int = 0                                      # the partner's lines in archive manifests
 
 
 def _in_job_folder(key, jobs, cloud):
@@ -435,11 +482,12 @@ def _in_job_folder(key, jobs, cloud):
     return any(p in jobs and (parts[i - 1] in ("results", "checkpoints") if i else cloud) for i, p in enumerate(parts[:-1]))
 
 
-def select(items, partner, found, cloud):
-    out = Selection()
-    by_md5 = {md5: h for h, md5 in [(h, m) for h, (_, m) in found.delete.items()] + list(found.keep.items()) if md5}
+def select(items, request, found, cloud):
+    out, partner = Selection(), request.partner
+    known = found.local | found.delete
+    by_md5 = {md5: h for h, md5 in [(h, m) for h, (_, m) in known.items()] + list(found.keep.items()) if md5}
     keep_blind = any(md5 is None for md5 in found.keep.values())
-    delete_blind = any(md5 is None for _, md5 in found.delete.values())
+    known_blind = any(md5 is None for _, md5 in known.values())
     for it in items:
         h = it.sha256 or by_md5.get(it.md5)
         if h in found.delete:
@@ -452,9 +500,44 @@ def select(items, partner, found, cloud):
         elif _in_job_folder(it.key, found.jobs, cloud):
             maybe_kept = h is None and found.keep and (it.md5 is None or keep_blind)
             (out.unidentified if maybe_kept else out.targets).append(it)
-        elif h is None and it.owner is None and (it.md5 is None or delete_blind):
+        elif h in found.local:
+            out.shared.append(it)
+        elif h is None and it.owner is None and (it.md5 is None or known_blind):
             out.unidentified.append(it)
     return out
+
+
+def learn(selection, request, found):
+    """Files that are being deleted because of where they are, and that nothing names."""
+    for it in selection.targets:
+        if it.sha256 and it.sha256 != EMPTY and it.sha256 not in found.delete and it.sha256 not in request.not_partner_data:
+            found.local.setdefault(it.sha256, ["A" if it.owner == request.partner else "B", it.md5])
+
+
+def strip_manifest(data, request, found):
+    """(the archive manifest without the partner's lines, how many those were) (A-096). A line is theirs by its path, or by the hash of
+    something deleted. Every other byte stays."""
+    def fold(path):
+        return unicodedata.normalize("NFC", path).casefold()        # as macOS compares names
+    out, removed = [], 0
+    for line in re.findall(rb"[^\n]*\n|[^\n]+", data):
+        text = line.decode("utf-8", "surrogateescape").rstrip("\r\n")
+        m = MANIFEST_LINE.fullmatch(text)
+        if not m and text.strip():
+            raise PlaceError("an archive manifest has a line that can't be read")
+        if m:
+            path = fold(m.group(2).removeprefix("./"))
+            if m.group(1).lower() in found.delete or m.group(1).lower() in found.local or any(
+                    path.startswith(fold(x)) if x.endswith("/") else path == fold(x) for x in request.manifest_prefixes):
+                removed += 1
+                continue
+        out.append(line)
+    return b"".join(out), removed
+
+
+def manifest_key(key, data):
+    """T0-01 and archive_pull.py put a manifest's own hash in the name of its copies."""
+    return re.sub(r"\.[0-9a-f]{16}\.sha256$", f".{hashlib.sha256(data).hexdigest()[:16]}.sha256", key)
 
 
 # ---------------------------------------------------------------- the tombstone
@@ -464,37 +547,47 @@ _TOMBSTONE = {
     "request_id": REQUEST_ID, "status": re.compile("DELETION_PENDING|CLOSED"), "requested_on": DATE, "approved_on": DATE, "due": DATE,
     "closed_on": DATE, "reason_category": re.compile("|".join(sorted(REASONS))), "class_c": re.compile("keep|delete"),
     "datasets": [SOURCE_ID], "jobs": [JOB_ID], "claims": [CLAIM_ID], "reappeared_on": [DATE],
-    "objects": [{"id": OBJECT_ID, "sha256": SHA, "md5": MD5, "class": re.compile("[ABC]")}],
+    "objects": [{"id": OBJECT_ID, "sha256": SHA, "md5": MD5, "class": re.compile("[ABC]"), "known_by": re.compile("place")}],
     "kept": [{"id": OBJECT_ID, "sha256": SHA, "md5": MD5}],
     "locations": [{"place": PLACE_NAME, "status": re.compile("cleared|pending"), "cleared_on": DATE,
-                   "reason": re.compile("waiting|unavailable|error|remains|key_remains|unidentified|kept_class_c_inside")}]}
-_ALWAYS = {"request_id", "status", "requested_on", "approved_on", "due", "claims", "objects", "hashes_withheld"}
+                   "reason": re.compile("waiting|unavailable|error|remains|key_remains|unidentified|kept_class_c_inside|"
+                                        "shared|manifest_lines")}]}
+_ALWAYS = {"request_id", "status", "requested_on", "approved_on", "due", "claims"}
+_PRIVATE = _ALWAYS | {"objects", "kept", "datasets", "class_c", "jobs", "locations"}
+_GIT = _ALWAYS | {"closed_on", "private_record"}
+
+
+def _bad(value, rule):
+    if isinstance(rule, list):
+        return not isinstance(value, list) or any(_bad(v, rule[0]) for v in value)
+    if isinstance(rule, dict):
+        return not isinstance(value, dict) or not set(value) <= set(rule) or any(_bad(v, rule[k]) for k, v in value.items())
+    return not _is(rule, value)
 
 
 def check_tombstone(t):
-    """Only IDs, hashes, dates and fixed words fit, so no data value, name or free text can get in."""
-    def bad(value, rule):
-        if isinstance(rule, list):
-            return not isinstance(value, list) or any(bad(v, rule[0]) for v in value)
-        if isinstance(rule, dict):
-            return not isinstance(value, dict) or not set(value) <= set(rule) or any(bad(v, rule[k]) for k, v in value.items())
-        return not _is(rule, value)
-    _need(isinstance(t, dict) and _ALWAYS <= set(t) <= set(_TOMBSTONE) | {"hashes_withheld"}
-          and isinstance(t["hashes_withheld"], bool)
-          and not any(bad(v, _TOMBSTONE[k]) for k, v in t.items() if k != "hashes_withheld")
-          and all({"id", "sha256"} <= set(o) for o in t["objects"] + t.get("kept", [])), "a tombstone is malformed")
+    """The private record. Only IDs, hashes, dates and fixed words fit, so no data value, name or free text can get in."""
+    _need(isinstance(t, dict) and _PRIVATE <= set(t) and not _bad(t, _TOMBSTONE)
+          and all({"id", "sha256"} <= set(o) for o in t["objects"] + t["kept"]), "a private record is malformed")
     return t
 
 
-def read_tombstones(folder):
-    """{request_id: tombstone}. One that can't be read is an error, never skipped."""
+def check_git_file(g):
+    """What Git may hold (A-096): no hash, job, place or count. closed_on is null until the request is closed."""
+    _need(isinstance(g, dict) and set(g) == _GIT and isinstance(g["private_record"], bool) and (g["closed_on"] is None) == (
+        g["status"] != "CLOSED") and not _bad({k: v for k, v in g.items() if k != "private_record" and v is not None}, _TOMBSTONE)
+        and not any(g[k] is None for k in _ALWAYS), "a tombstone in Git is malformed")
+    return g
+
+
+def _read(folder, pattern, check):
     out = {}
-    for p in sorted(Path(folder).glob("*")) if Path(folder).is_dir() else []:
-        if p.name == ".gitkeep" or p.name.endswith(".yaml.tmp"):    # .tmp: a write cut short before it took effect
+    for p in sorted(Path(folder).glob(pattern)) if Path(folder).is_dir() else []:
+        if p.name in (".gitkeep", "README.md") or p.name.endswith(".yaml.tmp"):     # .tmp: a write cut short before it took effect
             continue
         _need(p.suffix == ".yaml", "the deletions folder holds something that isn't a tombstone")
         try:
-            t = check_tombstone(yaml.safe_load(p.read_text(encoding="utf-8")))
+            t = check(yaml.safe_load(p.read_text(encoding="utf-8")))
         except (yaml.YAMLError, ValueError, OSError):
             raise Refused("a tombstone can't be read") from None
         _need(t["request_id"] == p.stem, "a tombstone isn't named after its request")
@@ -502,17 +595,30 @@ def read_tombstones(folder):
     return out
 
 
-def merge_objects(t, found):
-    """Adds what was found; an entry keeps its ID, and nothing is ever taken out. Deleting wins over keeping."""
+def read_tombstones(git_folder, private_folder):
+    """({request_id: Git file}, {request_id: private record}). One that is missing or can't be read is an error, never skipped."""
+    check_private(private_folder)
+    git, private = _read(git_folder, "*", check_git_file), _read(private_folder, "del_*", check_tombstone)
+    _need(all(i in private for i, g in git.items() if g["private_record"]), "a tombstone's private record is missing")
+    return git, private
+
+
+def merge_objects(t, request, found):
+    """Adds what was found; an entry keeps its ID. Deleting wins over keeping. Only what the request now says isn't the partner's goes."""
     entries = {o["sha256"]: o for o in t["kept"] + t["objects"]}
-    for h in sorted((set(found.delete) | set(found.keep)) - set(entries)):
-        entries[h] = {"id": f"obj_{len(entries) + 1:06d}", "sha256": h}
-    for h, (cls, md5) in found.delete.items():
-        entries[h] |= {"class": cls} | ({"md5": md5} if md5 else {})
+    n = max([int(o["id"][4:]) for o in entries.values()], default=0)
+    gone = found.local | found.delete
+    for h in sorted((set(gone) | set(found.keep)) - set(entries)):
+        n += 1
+        entries[h] = {"id": f"obj_{n:06d}", "sha256": h}
+    for h, (cls, md5) in gone.items():
+        entries[h] |= {"class": cls} | ({"md5": md5} if md5 else {}) | ({} if h in found.delete else {"known_by": "place"})
+        if h in found.delete:
+            entries[h].pop("known_by", None)
     for h, md5 in found.keep.items():
         entries[h] |= {"md5": md5} if md5 else {}
-    t["objects"] = [e for h, e in entries.items() if h in found.delete]
-    t["kept"] = [e for h, e in entries.items() if h not in found.delete]
+    t["objects"] = [e for h, e in entries.items() if h in gone]
+    t["kept"] = [e for h, e in entries.items() if h not in gone and h not in request.not_partner_data]
 
 
 # ---------------------------------------------------------------- section 5: claims and bundles
@@ -525,7 +631,7 @@ _STATUS = re.compile(r"(\*\*Status:\*\* +)`[A-Z_]+`(?: \(tombstone `[^`]*`\))?")
 def dependent_claims(ledger, found):
     """The claims that cite one of these jobs or files, by job ID or full SHA-256."""
     cites = re.compile(r"(?<![A-Za-z0-9_-])(?:%s)(?![A-Za-z0-9_-])" % "|".join(
-        re.escape(x) for x in sorted(found.jobs | found.downstream | found.data() | set(found.keep))), re.I)
+        re.escape(x) for x in sorted(found.jobs | found.downstream | set(found.delete) | set(found.keep))), re.I)
     out, rest = [], ledger
     for m in _CLAIM.finditer(ledger):
         rest = rest.replace(m.group(0), "", 1)
@@ -570,6 +676,7 @@ class World:
     manifests: list                             # raw job manifests
     registry: Path                              # data_registry/
     ledger: Path
+    private: Path                               # the full records, on the owner's restricted volume
 
     @property
     def deletions(self):
@@ -579,12 +686,12 @@ class World:
 def find(request, world):
     """Follows the manifests and the coordinator's records until nothing new turns up. Returns (Found, {job: is it running})."""
     manifests = [parse_manifest(m) for m in world.manifests]
-    tombstones = read_tombstones(world.deletions)
+    _, tombstones = read_tombstones(world.deletions, world.private)
     old = tombstones.get(request.request_id)
     known = old.get("jobs", []) if old else []
     found, named = trace(request, manifests, known=known), set()
     while True:
-        running = world.jobs.using(set(request.source_ids), found.data())
+        running = world.jobs.using(set(request.source_ids), set(found.delete))
         _need(all(_is(JOB_ID, j) for j in running), "the coordinator gave an unusable job ID")
         if set(running) <= named:
             break
@@ -593,18 +700,35 @@ def find(request, world):
     running = {j: on for j, on in running.items() if j in found.jobs}
     # What an earlier run recorded still counts: the manifests it came from may be gone by now
     for o in old["objects"] if old else []:
-        found.delete.setdefault(o["sha256"], [o.get("class", "B"), o.get("md5")])
+        if o["sha256"] not in request.not_partner_data:
+            where = found.local if o.get("known_by") == "place" else found.delete
+            where.setdefault(o["sha256"], [o.get("class", "B"), o.get("md5")])
     if request.class_c == "keep":
         for t in tombstones.values():           # kept by an earlier request of the same partner, if there was one
-            for o in t.get("kept", []) if set(t.get("datasets", [])) & request.source_ids else []:
+            for o in t["kept"] if set(t["datasets"]) & request.source_ids else []:
                 found.keep.setdefault(o["sha256"], o.get("md5"))
-    found.keep = {h: m for h, m in found.keep.items() if h not in found.delete}
-    found.unclassified -= set(found.delete) | set(found.keep)
+    found.local = {h: v for h, v in found.local.items() if h not in found.delete}
+    found.keep = {h: m for h, m in found.keep.items() if h not in found.delete and h not in request.not_partner_data}
     return found, running
 
 
 def look(place, request, found):
-    return select(place.scan(), request.partner, found, place.kind == "cloud")
+    """Everything execute() would act on in one place."""
+    s = select(place.scan(), request, found, place.kind == "cloud")
+    s.lines = sum(strip_manifest(data, request, found)[1] for _, data in place.manifests())
+    return s
+
+
+def survey(request, world, found):
+    """{place name: Selection, or None if it can't be read}. Twice, because a file known only by its place may have a twin in a place
+    that was read before it. The dry run and execute() both start from this, so they can't differ."""
+    for final in (False, True):
+        out = {p.name: attempt(look, p, request, found) for p in world.places}
+        out = {name: s if isinstance(s, Selection) else None for name, s in out.items()}
+        for s in out.values() if not final else []:
+            if s:
+                learn(s, request, found)
+    return out
 
 
 def state_of(place, request, found):
@@ -614,23 +738,28 @@ def state_of(place, request, found):
         return "kept_class_c_inside"
     if place.has_key(request.partner):
         return "key_remains"
-    return "remains" if s.targets else "unidentified" if s.unidentified else None
+    return ("remains" if s.targets else "shared" if s.shared else "unidentified" if s.unidentified else
+            "manifest_lines" if s.lines else None)
 
 
 def clear(place, request, found, record):
     """Deletes the partner's copies in one place, then looks again. None if it is clean, or why it isn't."""
+    learn(look(place, request, found), request, found)
     s = look(place, request, found)
     if s.kept_inside:                           # destroying the volume would take these too: the owner has to move them first
         return "kept_class_c_inside"
-    for it in s.targets:
-        if it.sha256 not in (None, EMPTY):
-            found.delete.setdefault(it.sha256, ["A" if it.owner == request.partner else "B", it.md5])
-    record()                                    # the tombstone first, then the deletion
+    if s.shared:                                # possible only if a place couldn't be read when the run started
+        return "shared"
+    record()                                    # the record first, then the deletion
     if place.has_key(request.partner):
         place.destroy_key(request.partner)
         s = look(place, request, found)
     for it in s.targets:
         place.delete(it)
+    for key, data in place.manifests():
+        new, removed = strip_manifest(data, request, found)
+        if removed:
+            place.replace_manifest(key, manifest_key(key, new), new)
     return state_of(place, request, found)
 
 
@@ -644,7 +773,7 @@ def attempt(step, *args):
 
 
 def execute(request, world, today):
-    """Runs the procedure as far as it can get. Returns the tombstone, and the text for the partner once its status is CLOSED (None
+    """Runs the procedure as far as it can get. Returns the private record, and the text for the partner once its status is CLOSED (None
     until then, and None if it was closed before and is still clean)."""
     # 1. Everything that can refuse does so before anything changes
     needed = REQUIRED_PLACES | (CUSTODIAN if request.sealed_data else {})
@@ -653,18 +782,24 @@ def execute(request, world, today):
     _need({p.name: p.kind for p in world.places}.items() >= needed.items(), "a place the plan names is missing or of the wrong kind")
     _need(all(p.kind in ORDER for p in world.places), "a place has an unknown kind")
     check_registry(request, world.registry, withdrawn=True)
-    old = read_tombstones(world.deletions).get(request.request_id)
+    git, private = read_tombstones(world.deletions, world.private)
+    git_path = world.deletions / f"{request.request_id}.yaml"
+    path = Path(world.private, f"{request.request_id}.yaml")
+    old = private.get(request.request_id)
+    if not git.get(request.request_id, {"private_record": True})["private_record"]:
+        path.unlink(missing_ok=True)            # left if the last run was cut short after closing
+        raise Refused("this request is closed and its hashes were not kept: use a new request")
     if old:
-        _need(not (old["status"] == "CLOSED" and old["hashes_withheld"]),
-              "this request is closed and its hashes were not kept: use a new request")
         _need(old["datasets"] == sorted(request.source_ids) and old["class_c"] == request.class_c, "another request has used this ID")
 
     # 2. Stop use
     try:
         found, running = find(request, world)
-        _need(not found.unclassified, f"{len(found.unclassified)} outputs have no class: add them to classes in the request")
         _need(not found.unexplained, f"{len(found.unexplained)} inputs of jobs that used the partner's records are neither in objects nor "
               "in not_partner_data")
+        n = sum(len(s.shared) for s in survey(request, world, found).values() if s)
+        _need(not n, f"{n} files elsewhere are the same as files in the partner's storage or job folders that nothing names. List each hash in "
+              "objects if it is the partner's, or in not_partner_data; the dry run with --list shows them. Nothing was changed")
         ledger = Path(world.ledger).read_bytes().decode("utf-8")
         claims = dependent_claims(ledger, found)
         for job in sorted(j for j, on in running.items() if on):
@@ -679,15 +814,20 @@ def execute(request, world, today):
     places = sorted(world.places, key=lambda p: ORDER.index(p.kind))
     t = old or {"request_id": request.request_id, "status": "DELETION_PENDING", "reason_category": request.reason_category,
                 "datasets": sorted(request.source_ids), "class_c": request.class_c, "reappeared_on": [], "claims": [], "objects": [],
-                "kept": [], "hashes_withheld": False}
+                "kept": [], "locations": []}
     was_closed = t["status"] == "CLOSED"
     t |= {"requested_on": str(request.requested_on), "approved_on": str(request.approved_on), "due": str(request.due),
           "jobs": sorted(found.jobs), "claims": sorted(set(t["claims"]) | set(claims))}
-    path = world.deletions / f"{request.request_id}.yaml"
 
     def record():
-        merge_objects(t, found)
+        """The private record first, then the Git file."""
+        merge_objects(t, request, found)
         write_atomic(path, yaml.safe_dump(check_tombstone(t), sort_keys=False).encode("utf-8"))
+        write_git(True)
+
+    def write_git(private_record):
+        g = {k: t.get(k) for k in ("request_id", "status", "requested_on", "approved_on", "due", "closed_on", "claims")}
+        write_atomic(git_path, yaml.safe_dump(check_git_file(g | {"private_record": private_record}), sort_keys=False).encode("utf-8"))
 
     def mark():
         marked = withdraw_claims(ledger, claims, request.request_id)
@@ -700,7 +840,8 @@ def execute(request, world, today):
             record()
             mark()
             return t, None
-        _need(why & {"remains", "key_remains", "kept_class_c_inside"}, "this request is closed, and today not every place could be checked")
+        _need(why & {"remains", "key_remains", "kept_class_c_inside", "manifest_lines"},
+              "this request is closed, and today not every place could be checked")
         t["reappeared_on"] = t["reappeared_on"] + [str(today)]      # an incident (plan section 12): delete again, tell the partner
         t.pop("closed_on")
     t["status"] = "DELETION_PENDING"
@@ -722,11 +863,11 @@ def execute(request, world, today):
         return t, None
     t |= {"status": "CLOSED", "closed_on": str(today)}
     message = confirmation(request, t)
-    if not request.hashes_may_be_kept:          # plan section 2d, part 4: only the ID, the dates and the claims stay
-        t = {k: v for k, v in t.items() if k in _ALWAYS | {"closed_on"}} | {"objects": [], "hashes_withheld": True}
-        write_atomic(path, yaml.safe_dump(check_tombstone(t), sort_keys=False).encode("utf-8"))
-    else:
+    if request.hashes_may_be_kept:
         record()
+    else:                                       # A-096: no private record. The Git file goes first, so that it never points at nothing
+        write_git(False)
+        path.unlink()
     return t, message
 
 
@@ -760,19 +901,18 @@ def dry_run(request, world, out=print, names=False):
     out(f"different files to delete: A {n['A']}, B {n['B']}, C {n['C']}; class C to keep: {len(found.keep)}; jobs: {len(found.jobs)}, "
         f"running: {sum(running.values())}")
     out(f"claims to withdraw: {', '.join(dependent_claims(Path(world.ledger).read_text(encoding='utf-8'), found)) or 'none'}")
-    if found.unclassified:
-        out(f"to settle: {len(found.unclassified)} outputs have no class")
     if found.unexplained:
         out(f"to settle: {len(found.unexplained)} unexplained inputs of jobs that used the partner's records")
-    for p in world.places:
-        try:
-            s = look(p, request, found)
-            out(f"{p.name}: {len(s.targets)} copies to delete, {len(s.unidentified)} that can't be identified, "
-                f"{len(s.kept_inside)} kept files inside the partner's own storage")
-            for it in s.targets if names else []:
-                out(f"    {it.key}")
-        except Unavailable:
-            out(f"{p.name}: can't be read in full")
+    for name, s in survey(request, world, found).items():
+        if s is None:
+            out(f"{name}: can't be read in full")
+            continue
+        out(f"{name}: {len(s.targets)} copies to delete, {len(s.unidentified)} that can't be identified, {len(s.kept_inside)} kept files inside "
+            f"the partner's own storage, {len(s.shared)} to settle (objects or not_partner_data), {s.lines} manifest lines to remove")
+        for it in s.targets if names else []:
+            out(f"    delete {it.key}")
+        for it in s.shared if names else []:
+            out(f"    settle {it.key} {it.sha256 or it.md5}")
     missing = set(REQUIRED_PLACES | (CUSTODIAN if request.sealed_data else {})) - {p.name for p in world.places}
     out(f"NOT looked at: {', '.join(sorted(missing)) or 'none'}")
 
@@ -781,6 +921,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Dry run of a partner's deletion request (plan section 2d).")
     p.add_argument("request")
     p.add_argument("--approval", required=True)
+    p.add_argument("--private", required=True, help="folder of the private records, on the restricted volume, outside Git")
     p.add_argument("--manifests", required=True, help="folder with the job manifests, searched for manifest.json")
     p.add_argument("--folder", action="append", default=[], metavar="mac=DIR", help="a folder to scan on the Mac or the PC")
     p.add_argument("--list", action="store_true", help="also print every copy found (private: it shows file names)")
@@ -798,7 +939,7 @@ def main(argv=None):
             name, _, root = f.partition("=")
             _need(name in ("mac", "pc") and root, "--folder takes mac=DIR or pc=DIR")
             places.append(FolderPlace(name, root))
-        dry_run(request, World(places, _NoCoordinator(), manifests, Path(a.registry), Path(a.ledger)), names=a.list)
+        dry_run(request, World(places, _NoCoordinator(), manifests, Path(a.registry), Path(a.ledger), Path(a.private)), names=a.list)
         print("The coordinator wasn't asked, so unfinished jobs that used the data aren't counted.")
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)

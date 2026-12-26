@@ -31,7 +31,7 @@ def md5(text):
 class Fake(dp.Place):
     def __init__(self, name, kind, log, hashes="both"):
         self.name, self.kind, self.log, self.hashes = name, kind, log, hashes
-        self.copies, self.keys, self.up, self.on_scan = [], set(), True, None
+        self.copies, self.keys, self.up, self.on_scan, self.lists = [], set(), True, None, {}       # lists: archive manifests
 
     def put(self, key, content, owner=None, version="live"):
         self.copies.append((key, content, owner, version))
@@ -56,6 +56,17 @@ class Fake(dp.Place):
     def destroy_key(self, partner):
         self.log.append(("destroy_key", self.name, partner))
         self.keys.remove(partner)
+
+
+    def manifests(self):
+        if not self.up:
+            raise dp.Unavailable(self.name)
+        return list(self.lists.items())
+
+    def replace_manifest(self, key, new_key, data):
+        self.log.append(("manifest", self.name, key))
+        del self.lists[key]
+        self.lists[new_key] = data
 
 
 class Bucket(Fake):
@@ -102,15 +113,31 @@ class Coordinator(dp.Jobs):
         self.jobs[job_id][2] = self.stubborn
 
 
+IMAGE = "host/p/r/n@sha256:" + "0" * 64
+RECORDS = {"raw dive": "partner_x_pool", "converted dive": "partner_x_pool", "open data": "ref_open"}
+
+
 def job(job_id, inputs, outputs, sources=(), logs=()):
-    return dict(job_id=job_id, data_rights_record_ids=list(sources), inputs=[dict(sha256=sha(i)) for i in inputs],
-                outputs=[dict(sha256=sha(o), md5=md5(o)) | ({"class": c} if c else {}) for o, c in outputs],
-                logs=[dict(sha256=sha(x), md5=md5(x)) for x in logs])
+    """The agreed format. An input that isn't in RECORDS is a project output."""
+    records = [RECORDS.get(i) for i in inputs]
+    return dict(job_id=job_id, image=IMAGE, data_rights_record_ids=sorted(set(sources) | {r for r in records if r}),
+                inputs=[dict(sha256=sha(i), rights_record=r) for i, r in zip(inputs, records)],
+                outputs=[dict(path=f"out/{n}", sha256=sha(o), md5=md5(o)) | {"class": c} for n, (o, c) in enumerate(outputs)],
+                logs=[dict(path=f"logs/{n}", sha256=sha(x), md5=md5(x)) for n, x in enumerate(logs)])
+
+
+def listing(*lines):
+    return "".join(f"{sha(c)}  {path}\n" for path, c in lines).encode()
+
+
+OURS = [("01_raw/X/dive.bin", "raw dive"), ("01_raw/X/notes.txt", ""), ("03_runs/plots copy.png", "plots")]
+THEIRS = [("01_raw/Y/dive.bin", "partner_y dive"), ("01_raw/open/data.csv", "open data"), ("restricted/model.json", "model")]
+OLD_LIST = "_manifests/MANIFEST.0123456789abcdef.sha256"
 
 
 RAW, CONVERTED, SEALED = "raw dive", "converted dive", "sealed ciphertext"
 ALL = [RAW, CONVERTED, SEALED, "residuals", "model", "fit log", "plots", "fleet score", "checkpoint", "orphan attempt", "half output",
-       "fit manifest", "plot manifest", "open data", "open result", "partner_y dive", "unlisted dive"]
+       "fit manifest", "plot manifest", "open data", "open result", "partner_y dive", "unlisted dive", "config"]
 LEDGER = f"""# Ledger
 
 ## Claims
@@ -138,7 +165,8 @@ class Lab:
 
     def __init__(self, tmp, class_c="keep"):
         self.tmp, self.log = tmp, []
-        self.private, self.registry = tmp / "private", tmp / "data_registry"
+        self.private, self.registry, self.records = tmp / "private", tmp / "data_registry", tmp / "restricted"
+        self.records.mkdir()
         self.ledger = tmp / "LEDGER.md"
         self.ledger.write_text(LEDGER, encoding="utf-8")
         (self.registry / "sources").mkdir(parents=True)
@@ -148,6 +176,7 @@ class Lab:
         self.request = dict(
             request_id="del_20270201_01", partner=P, source_ids=["partner_x_flights", "partner_x_pool"], requested_by="A Person",
             requested_on="2027-02-01", reason_category="partner_request", class_c=class_c, hashes_may_be_kept=True, sealed_data=True,
+            manifest_prefixes=["01_raw/X/"],
             objects=[dict(sha256=sha(c), md5=md5(c)) for c in (RAW, CONVERTED, SEALED)])
         self.approval = dict(request_id="del_20270201_01", approved_by="The Owner", approved_on="2027-02-02")
 
@@ -200,6 +229,8 @@ class Lab:
         new["mac"].put("strathe/README.md", "open data")
         new["pc"].put("tmp/plots.png", "plots")
         new["custodian"].keys = {P}
+        d.lists["MANIFEST.sha256"] = listing(THEIRS[0], *OURS, *THEIRS[1:])
+        c.lists[OLD_LIST] = listing(*OURS[:1], *THEIRS)
         self.initial = self.everything()
 
     def record(self, name, **fields):
@@ -221,20 +252,26 @@ class Lab:
 
     @property
     def world(self):
-        return dp.World(list(self.at.values()), self.jobs, self.manifests, self.registry, self.ledger)
+        return dp.World(list(self.at.values()), self.jobs, self.manifests, self.registry, self.ledger, self.records)
 
     def run(self, today=TODAY):
         return dp.execute(self.load(today), self.world, today)[0]
 
     @property
     def path(self):
+        """The private record."""
+        return self.records / "del_20270201_01.yaml"
+
+    @property
+    def git(self):
         return self.registry / "deletions" / "del_20270201_01.yaml"
 
     def saved(self):
         return yaml.safe_load(self.path.read_text(encoding="utf-8"))
 
     def unchanged(self):
-        return (self.everything() == self.initial and self.log == [] and not self.path.parent.exists()
+        return (self.everything() == self.initial and self.log == [] and not list(self.records.iterdir())
+                and not self.git.parent.exists()
                 and self.ledger.read_text(encoding="utf-8") == LEDGER)
 
     def statuses(self):
@@ -275,7 +312,7 @@ def test_class_c_delete_takes_the_models_and_what_was_built_on_them(tmp_path):
 
 def test_derived_objects_are_found_from_the_manifests_alone(lab):
     found = dp.trace(lab.load(), [dp.parse_manifest(m) for m in lab.manifests])
-    assert found.jobs == {"job-fit-1", "job-plot-1"}
+    assert found.jobs == {"job-fit-1", "job-plot-1"} and not found.local
     assert {h: c for h, (c, _) in found.delete.items()} == {
         sha(RAW): "A", sha(CONVERTED): "A", sha(SEALED): "A", sha("residuals"): "B", sha("fit log"): "B", sha("plots"): "B"}
     assert set(found.keep) == {sha("model")}
@@ -344,8 +381,8 @@ def test_delete_wins_when_manifests_disagree(lab):
 
 def test_an_empty_file_is_nobodys(lab):
     lab.request["objects"].append(dict(sha256=sha("")))
-    lab.manifests[0]["logs"].append(dict(sha256=sha("")))
-    lab.manifests[3]["inputs"].append(dict(sha256=sha("")))     # it doesn't link an unrelated job to the partner either
+    lab.manifests[0]["logs"].append(dict(path="logs/empty", sha256=sha("")))
+    lab.manifests[3]["inputs"].append(dict(sha256=sha(""), rights_record=None))     # it doesn't link an unrelated job to the partner either
     lab.at["mac"].put("strathe/__init__.py", "")
     lab.at["archive-drive"].put("partner_x/empty", "", P)
     t = lab.run()
@@ -353,12 +390,132 @@ def test_an_empty_file_is_nobodys(lab):
     assert sha("") not in [o["sha256"] for o in t["objects"]]
 
 
-def test_an_unlisted_file_in_the_partners_volume_is_hunted_elsewhere_too(lab):
+# --- a file that nothing names is deleted where it is, and its twins are never hunted ---
+def config_in_a_job_folder(lab):
+    lab.at["strathe-results-restricted"].put("results/job-fit-1/tasks/0/attempts/a1/config.yaml", "config")
+    lab.at["mac"].put("strathe/config.yaml", "config")
+    return "config", ("mac", "strathe/config.yaml"), "strathe/config.yaml"
+
+
+def open_data_in_a_job_folder(lab):
+    lab.at["strathe-results-restricted"].put("results/job-fit-1/tasks/0/attempts/a1/data.csv", "open data")
+    return "open data", ("mac", "strathe/README.md"), "open/data.csv"
+
+
+def open_data_in_the_partners_prefix(lab):
+    lab.at["strathe-data-partner"].put("partner_x/data.csv", "open data", P)
+    return "open data", ("mac", "strathe/README.md"), "open/data.csv"
+
+
+@pytest.mark.parametrize("plant", [config_in_a_job_folder, open_data_in_a_job_folder, open_data_in_the_partners_prefix])
+def test_a_shared_file_is_asked_about_and_never_hunted(lab, plant):
+    content, twin, shown = plant(lab)
+    lab.initial = lab.everything()
+    with pytest.raises(dp.Refused, match="not_partner_data"):
+        lab.run()
+    assert lab.unchanged()
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)                   # whoever approves can see it coming
+    assert f"    settle {shown} {sha(content)}" in out
+
+    lab.request["not_partner_data"] = [sha(content)]
+    for _ in range(2):                                                          # the review's damage came with the second run
+        assert lab.run()["status"] == "CLOSED"
+        assert left(lab) == SURVIVORS | MODELS | {twin}
+        assert sha(content) not in lab.path.read_text()
+
+
+def test_a_shared_file_that_is_the_partners_is_deleted_everywhere_once_listed(lab):
     lab.at["archive-drive"].put("partner_x/unlisted.bin", "unlisted dive", P)
     lab.at["pc"].put("unlisted.bin", "unlisted dive")
+    with pytest.raises(dp.Refused, match="1 files elsewhere"):
+        lab.run()
+    lab.request["objects"].append(dict(sha256=sha("unlisted dive"), md5=md5("unlisted dive")))
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_what_the_request_says_isnt_the_partners_isnt_hunted_even_if_a_manifest_lists_it(lab):
+    lab.manifests[0]["outputs"].append({"path": "config.yaml", "sha256": sha("config"), "class": "B"})
+    lab.at["strathe-results-restricted"].put("results/job-fit-1/config.yaml", "config")
+    lab.at["mac"].put("strathe/config.yaml", "config")
+    lab.request["not_partner_data"] = [sha("config")]
+    assert lab.run()["status"] == "CLOSED"
+    assert left(lab) == SURVIVORS | MODELS | {("mac", "strathe/config.yaml")} and sha("config") not in lab.path.read_text()
+
+
+def test_a_twin_in_a_place_that_was_out_of_reach_waits_for_an_answer(lab):
+    lab.at["strathe-results-restricted"].put("results/job-fit-1/config.yaml", "config")
+    lab.at["mac"].put("strathe/config.yaml", "config")
+    lab.at["mac"].up = False
+    lab.run()
+    assert {o["sha256"]: o.get("known_by") for o in lab.saved()["objects"]}[sha("config")] == "place"
+    lab.at["mac"].up = True
+    with pytest.raises(dp.Refused, match="1 files elsewhere"):
+        lab.run()
+    assert ("mac", "strathe/config.yaml") in left(lab)
+    lab.request["not_partner_data"] = [sha("config")]
+    assert lab.run()["status"] == "CLOSED" and ("mac", "strathe/config.yaml") in left(lab)
+    assert sha("config") not in lab.path.read_text()                            # so the archive check may restore it again
+
+
+def test_a_twin_that_turns_up_during_the_run_isnt_deleted(lab):
+    lab.at["strathe-results-restricted"].put("results/job-fit-1/config.yaml", "config")
+
+    def plant(place):
+        if ("destroy_key", "archive-drive", P) in lab.log and not planted:
+            planted.append(place.put("strathe/config.yaml", "config"))
+    planted = []
+    lab.at["mac"].on_scan = plant
     t = lab.run()
-    assert t["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
-    assert sha("unlisted dive") in [o["sha256"] for o in t["objects"]]
+    assert planted and {x["place"]: x for x in t["locations"]}["mac"]["reason"] == "shared" and ("mac", "strathe/config.yaml") in left(lab)
+    assert not [x for x in lab.log if x[1] == "mac"]            # it asks before it touches anything there
+
+
+def test_the_dry_run_lists_exactly_what_the_run_deletes(lab):
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    listed, place = [], None
+    for line in out:
+        if line.startswith("    delete "):
+            listed.append((place, line.removeprefix("    delete ")))
+        else:
+            place = line.split(":")[0]
+    lab.run()
+    gone = [(n, k) for n, k, _, _ in lab.initial - lab.everything()]
+    assert sorted(listed) == sorted(gone) and len(gone) > 15
+
+
+# --- the archive's own manifests (A-096) ---
+def test_the_partners_lines_leave_every_manifest_and_no_other_byte_changes(lab):
+    odd = b"\n" + sha("a").upper().encode() + b" *01_raw/open/Caf\xe9 .csv \r\n" + sha("b").encode() + b"  01_raw/X2/no final newline"
+    lab.at["archive-drive"].lists["MANIFEST.sha256"] += odd
+    lab.at["strathe-archive-open"].lists["_manifests/MANIFEST.open.0123456789abcdef.sha256"] = listing(*THEIRS[1:])
+    lab.run()
+    assert lab.at["archive-drive"].lists == {"MANIFEST.sha256": listing(*THEIRS) + odd}
+    new = listing(*THEIRS)
+    assert lab.at["strathe-archive-restricted"].lists == {f"_manifests/MANIFEST.{hashlib.sha256(new).hexdigest()[:16]}.sha256": new}
+    assert list(lab.at["strathe-archive-open"].lists) == ["_manifests/MANIFEST.open.0123456789abcdef.sha256"]      # nothing of theirs in it
+
+
+@pytest.mark.parametrize("path", ["./01_raw/X/a", "01_RAW/x/a", "01_raw/X/deep/er/a", "one file.csv"])
+def test_a_line_is_the_partners_by_its_path_however_it_is_spelled(lab, path):
+    lab.request["manifest_prefixes"] += ["one file.csv", "01_raw/Z\u00e9/"]
+    r, f = found_in(lab)
+    assert dp.strip_manifest(listing((path, "anything")), r, f) == (b"", 1)
+    assert dp.strip_manifest(listing(("01_raw/Ze\u0301/a", "anything")), r, f) == (b"", 1)          # é in two characters, as macOS may
+    assert dp.strip_manifest(listing(("one file.csv.bak", "anything")), r, f)[1] == 0
+
+
+def test_a_manifest_that_keeps_the_partners_lines_keeps_the_request_open(lab):
+    lab.at["strathe-archive-restricted"].replace_manifest = lambda *_: None
+    t = lab.run()
+    assert {x["place"]: x for x in t["locations"]}["strathe-archive-restricted"]["reason"] == "manifest_lines"
+
+
+def test_a_manifest_line_it_cant_read_blocks_that_place(lab):
+    lab.at["archive-drive"].lists["MANIFEST.sha256"] += b"partner X, see e-mail\n"
+    t = lab.run()
+    assert {x["place"]: x for x in t["locations"]}["archive-drive"]["reason"] == "error" and P in lab.at["archive-drive"].keys
 
 
 # --- what can't be told apart from the partner's data blocks closing ---
@@ -376,8 +533,35 @@ def test_md5_is_enough_only_if_every_hash_has_one(lab):
     lab.at["strathe-data-open"].put("open/stray.bin", RAW)
     assert dp.look(lab.at["strathe-data-open"], *found_in(lab)).targets[0].key == "open/stray.bin"
     del lab.request["objects"][0]["md5"]
+    for m in lab.manifests:
+        for x in m["outputs"] + m["logs"]:
+            x.pop("md5")
     s = dp.look(lab.at["strathe-data-open"], *found_in(lab))
     assert not s.targets and [i.key for i in s.unidentified] == ["open/data.csv", "open/stray.bin"]
+
+
+def test_a_manifest_can_supply_the_md5_the_request_lacks(lab):
+    del lab.request["objects"][1]["md5"]
+    lab.manifests.append(job("job-convert-1", [RAW], [(CONVERTED, "A")]))
+    lab.at["strathe-data-open"].hashes = "md5"
+    lab.at["strathe-data-open"].put("open/stray.csv", CONVERTED)
+    assert [i.key for i in dp.look(lab.at["strathe-data-open"], *found_in(lab)).targets] == ["open/stray.csv"]
+
+
+def test_a_file_that_appears_during_the_run_is_recorded_before_it_is_deleted(lab):
+    place, recorded = lab.at["strathe-results-restricted"], []
+
+    def plant(p):
+        if lab.git.exists() and not any(c[0] == "results/job-fit-1/late.npz" for c in p.copies) and not recorded:
+            p.put("results/job-fit-1/late.npz", "config")
+    real = place.delete
+
+    def delete(item):
+        if item.key.endswith("late.npz"):
+            recorded.append(sha("config") in lab.path.read_text())
+        real(item)
+    place.on_scan, place.delete = plant, delete
+    assert lab.run()["status"] == "CLOSED" and recorded == [True]
 
 
 def found_in(lab):
@@ -415,11 +599,12 @@ def test_the_order_of_everything(lab):
         p.on_scan = watch
     lab.run()
     assert lab.log[0] == ("cancel", "job-half-1") and [x for x in lab.log if x[0] == "cancel"] == [lab.log[0]]
+    assert ("manifest", "archive-drive", "MANIFEST.sha256") in lab.log and ("manifest", "strathe-archive-restricted", OLD_LIST) in lab.log
     kinds = [lab.at[x[1]].kind for x in lab.log[1:]]
     assert kinds == sorted(kinds, key=["cloud", "drive", "cloud_copy", "machine", "custodian"].index)
-    copy = [x[0] for x in lab.log if x[1] == "strathe-archive-restricted"]
+    copy = [x[0] for x in lab.log if x[1] == "strathe-archive-restricted" and x[0] != "manifest"]
     assert copy == ["destroy_key", "delete", "delete"]          # the key first, then the ciphertext
-    assert [x[0] for x in lab.log if x[1] == "archive-drive"] == ["destroy_key"]       # the volume, not file by file
+    assert [x[0] for x in lab.log if x[1] == "archive-drive"] == ["destroy_key", "manifest"]       # the volume, not file by file
     assert set(seen) == set(lab.at)
 
 
@@ -431,8 +616,8 @@ def test_a_hash_is_in_the_tombstone_on_disk_before_its_copy_is_deleted(lab):
         def append(self, event):
             if event[0] != "cancel":
                 listed = {o["sha256"] for o in lab.saved()["objects"]}
-                assert lab.saved()["status"] == "DELETION_PENDING"
-                assert event[0] != "delete" or event[3] is None or event[3] in listed
+                assert lab.saved()["status"] == "DELETION_PENDING" == yaml.safe_load(lab.git.read_text())["status"]
+                assert event[0] != "delete" or len(event) < 4 or event[3] is None or event[3] in listed
                 assert event[:2] != ("destroy_key", "archive-drive") or sha("unlisted dive") in listed
                 checked.append(event)
             super().append(event)
@@ -495,7 +680,10 @@ def test_a_copy_that_appears_during_the_run_stops_it_closing(lab):
 # --- P-0.15 (c): deleted data don't come back ---
 def restore_and_export(lab, contents):
     """The monthly check and the export, as section 2d describes them: skip every hash in `objects` of any tombstone."""
-    skip = {o["sha256"] for p in lab.path.parent.glob("*.yaml") for o in yaml.safe_load(p.read_text())["objects"]}
+    skip = set()
+    for p in lab.git.parent.glob("*.yaml"):
+        if yaml.safe_load(p.read_text())["private_record"]:
+            skip |= {o["sha256"] for o in yaml.safe_load((lab.records / p.name).read_text())["objects"]}
     for c in contents:
         if sha(c) not in skip:
             lab.at["archive-drive"].put(f"restored/{c}", c)
@@ -505,7 +693,7 @@ def test_the_archive_check_can_skip_everything_deleted_and_nothing_else(lab):
     lab.run()
     restore_and_export(lab, ALL)
     back = {k.removeprefix("restored/") for n, k in left(lab) if k.startswith("restored/")}
-    assert back == {"model", "fleet score", "open data", "open result", "partner_y dive", "unlisted dive"}
+    assert back == {"model", "fleet score", "open data", "open result", "partner_y dive", "unlisted dive", "config"}
     t = lab.run()
     assert t["status"] == "CLOSED" and t["reappeared_on"] == []
 
@@ -537,8 +725,8 @@ def test_running_again_changes_nothing(lab):
 # --- P-0.15 (d): the tombstone ---
 def test_the_tombstone_keeps_ids_hashes_and_dates_only(lab):
     t = lab.run()
-    assert {"request_id", "objects"} <= set(t) and all({"id", "sha256"} <= set(o) for o in t["objects"])      # agreed with T0-14A
-    text = lab.path.read_text(encoding="utf-8")
+    assert t["request_id"] and all({"id", "sha256"} <= set(o) for o in t["objects"])      # agreed with T0-14A
+    text = lab.path.read_text(encoding="utf-8") + lab.git.read_text(encoding="utf-8")
     assert not [w for w in ("A Person", "The Owner", "dive", "plots", ".npz", "Downloads") if w in text]
     assert t["claims"] == ["P-7.1", "P-7.2", "P-7.3"] and t["jobs"] == ["job-fit-1", "job-half-1", "job-plot-1"]
     assert [k["sha256"] for k in t["kept"]] == [sha("model")] and t["datasets"] == ["partner_x_flights", "partner_x_pool"]
@@ -548,7 +736,7 @@ def test_the_tombstone_keeps_ids_hashes_and_dates_only(lab):
     dict(note="x"), dict(status="DONE"), dict(due="soon"), dict(claims=["the fit is good"]), dict(claims="P-1.1"), dict(jobs=["a b"]),
     dict(objects=[dict(id="dive.bin", sha256="a" * 64)]), dict(objects=[dict(id="obj_000001")]), dict(objects=[dict(sha256="a" * 64)]),
     dict(objects=[dict(id="obj_000001", sha256="a" * 64, path="p")]), dict(objects=[dict(id="obj_000001", sha256=1.5)]),
-    dict(locations=[dict(place="mac", status="pending", reason="0.31 m/s")]), dict(hashes_withheld="no"), dict(datasets=["Acme"]),
+    dict(locations=[dict(place="mac", status="pending", reason="0.31 m/s")]), dict(private_record=True), dict(objects=[dict(id="obj_000001", sha256="a" * 64, known_by="Bob")]), dict(datasets=["Acme"]),
     dict(due=datetime.date(2027, 1, 1)), dict(request_id="del_20270201_01\n")], ids=str)
 def test_nothing_else_fits_in_a_tombstone(lab, change):
     t = lab.run()
@@ -569,25 +757,87 @@ def test_object_ids_never_change(lab):
     assert len(ids) == len(set(ids))
 
 
-def test_an_agreement_that_forbids_hashes(lab):
+GIT_FILE = dict(request_id="del_20270201_01", status="CLOSED", requested_on="2027-02-01", approved_on="2027-02-02", due="2027-03-03",
+                closed_on="2027-02-03", claims=["P-7.1", "P-7.2", "P-7.3"], private_record=True)
+
+
+def test_git_gets_no_hash_job_or_place(lab):
+    lab.at["archive-drive"].up = False
+    lab.run()
+    assert yaml.safe_load(lab.git.read_text()) == GIT_FILE | dict(status="DELETION_PENDING", closed_on=None)
+    lab.at["archive-drive"].up = True
+    lab.run()
+    assert yaml.safe_load(lab.git.read_text()) == GIT_FILE
+
+
+@pytest.mark.parametrize("change", [dict(objects=[]), dict(jobs=["job-1"]), dict(private_record="yes"), dict(closed_on=None), dict(due=None),
+                                    dict(status="DELETION_PENDING"), dict(claims=["a" * 64])], ids=str)
+def test_nothing_else_fits_in_the_git_file(change):
+    assert dp.check_git_file(GIT_FILE) == GIT_FILE
+    with pytest.raises(dp.Refused):
+        dp.check_git_file(GIT_FILE | change)
+
+
+def test_an_agreement_that_forbids_hashes(lab, monkeypatch):
     lab.request["hashes_may_be_kept"] = False
     lab.at["archive-drive"].up = False
     assert lab.run()["objects"]                                 # needed until the end, so that nothing is restored meanwhile
     lab.at["archive-drive"].up = True
-    t, message = dp.execute(lab.load(), lab.world, TODAY)
-    assert t == lab.saved() == dict(
-        request_id="del_20270201_01", status="CLOSED", requested_on="2027-02-01", approved_on="2027-02-02", due="2027-03-03",
-        closed_on="2027-02-03", claims=["P-7.1", "P-7.2", "P-7.3"], objects=[], hashes_withheld=True)
-    assert "no hash" in message
+    real = dp.Path.unlink
+
+    def cut(self, *a, **k):
+        if self == lab.path:
+            raise OSError("power cut")
+        return real(self, *a, **k)
+    monkeypatch.setattr(dp.Path, "unlink", cut)                 # the worst moment: closed in Git, the private record still there
+    with pytest.raises(OSError):
+        lab.run()
+    monkeypatch.undo()
+    assert yaml.safe_load(lab.git.read_text()) == GIT_FILE | dict(private_record=False) and lab.path.exists()
     with pytest.raises(dp.Refused, match="new request"):
         lab.run()
+    assert not lab.path.exists()
+
+
+def test_the_private_record_goes_when_hashes_may_not_be_kept(lab):
+    lab.request["hashes_may_be_kept"] = False
+    message = dp.execute(lab.load(), lab.world, TODAY)[1]
+    assert "no hash" in message and not list(lab.records.iterdir())
+    assert yaml.safe_load(lab.git.read_text()) == GIT_FILE | dict(private_record=False)
+
+
+@pytest.mark.parametrize("how", ["volume not attached", "record missing", "record unreadable", "in a Git tree"])
+def test_no_private_record_no_run(lab, how):
+    lab.at["archive-drive"].up = False
+    lab.run()
+    lab.at["archive-drive"].up = True
+    before = lab.everything()
+    if how == "volume not attached":
+        lab.records.rename(lab.tmp / "elsewhere")
+    elif how == "record missing":
+        lab.path.unlink()
+    elif how == "record unreadable":
+        lab.path.write_text("objects: [")
+    else:
+        (lab.records / ".git").mkdir()
+    lab.log.clear()
+    with pytest.raises(dp.Refused, match="private record|can't be read"):
+        lab.run()
+    assert lab.everything() == before and lab.log == [] and lab.records.exists() == (how != "volume not attached")
+
+
+def test_the_private_record_is_written_before_the_git_file(lab, monkeypatch):
+    real, order = dp.write_atomic, []
+    monkeypatch.setattr(dp, "write_atomic", lambda p, d: (order.append(Path(p).parent.name), real(p, d)))
+    lab.run()
+    assert order[:2] == ["restricted", "deletions"]
 
 
 @pytest.mark.parametrize("name, text", [("del_20270101_01.yaml", "a: [\n"), ("del_20270101_01.yaml", ""), ("notes.txt", "x"),
                                         ("del_20270101_01.yaml", "request_id: del_20270101_01\n")])
 def test_an_unreadable_tombstone_stops_everything(lab, name, text):
-    lab.path.parent.mkdir()
-    (lab.path.parent / name).write_text(text)
+    lab.git.parent.mkdir()
+    (lab.git.parent / name).write_text(text)
     with pytest.raises(dp.Refused, match="tombstone"):
         lab.run()
     assert lab.everything() == lab.initial and lab.log == []
@@ -595,7 +845,7 @@ def test_an_unreadable_tombstone_stops_everything(lab, name, text):
 
 def test_a_tombstone_under_another_name_is_refused(lab):
     lab.run()
-    lab.path.rename(lab.path.with_name("del_20270201_02.yaml"))
+    lab.git.rename(lab.git.with_name("del_20270201_02.yaml"))
     with pytest.raises(dp.Refused, match="named after"):
         lab.run()
 
@@ -603,7 +853,7 @@ def test_a_tombstone_under_another_name_is_refused(lab):
 def test_a_write_cut_short_leaves_the_old_tombstone(lab, monkeypatch):
     lab.at["archive-drive"].up = False
     lab.run()
-    before = lab.path.read_bytes()
+    before = lab.path.read_bytes(), lab.git.read_bytes()
 
     def cut(*_):
         raise OSError("power cut")
@@ -611,7 +861,7 @@ def test_a_write_cut_short_leaves_the_old_tombstone(lab, monkeypatch):
     lab.log.clear()
     with pytest.raises(OSError):
         lab.run()
-    assert lab.path.read_bytes() == before and not [x for x in lab.log if x[0] != "cancel"]    # no tombstone, no deletion
+    assert (lab.path.read_bytes(), lab.git.read_bytes()) == before and not [x for x in lab.log if x[0] != "cancel"]    # no tombstone, no deletion
     monkeypatch.undo()
     lab.at["archive-drive"].up = True
     assert lab.run()["status"] == "CLOSED"
@@ -693,7 +943,7 @@ def test_a_bundle_built_from_the_data_under_delete_is_withdrawn_and_its_recipien
     ("objects", [dict(sha256="A" * 64)]), ("objects", [dict(sha256=sha(RAW)), dict(sha256=sha(RAW))]), ("objects", [dict(sha256=sha(""))]),
     ("objects", [dict(sha256=sha(RAW), md5="x")]), ("objects", [dict(sha256=sha(RAW), path="dive.bin")]), ("objects", "all"),
     ("deadline_days", True), ("deadline_days", -1), ("deadline_days", 30.0), ("deadline_days", float("nan")),
-    ("classes", {sha("model"): "D"}), ("classes", {sha(RAW): "C"}), ("not_partner_data", [sha(RAW)]), ("not_partner_data", ["x"]),
+    ("manifest_prefixes", []), ("manifest_prefixes", ["/abs/"]), ("manifest_prefixes", ["a/../b"]), ("manifest_prefixes", [""]), ("not_partner_data", [sha(RAW)]), ("not_partner_data", ["x"]),
     ("extra", 1)], ids=lambda v: str(v)[:40])
 def test_a_bad_request_is_refused(lab, field, value):
     lab.request[field] = value
@@ -706,7 +956,7 @@ def test_a_bad_request_is_refused(lab, field, value):
 
 
 @pytest.mark.parametrize("field", ["request_id", "partner", "source_ids", "requested_by", "requested_on", "reason_category", "class_c",
-                                   "hashes_may_be_kept", "sealed_data", "objects"])
+                                   "hashes_may_be_kept", "sealed_data", "objects", "manifest_prefixes"])
 def test_every_field_is_needed(lab, field):
     del lab.request[field]
     with pytest.raises(dp.Refused, match="exactly the fields"):
@@ -795,17 +1045,24 @@ def test_a_job_that_starts_meanwhile_blocks_the_deletion(lab):
 
 
 # --- gaps in the manifests ---
-def test_an_output_without_a_class_must_be_settled(lab):
-    del lab.manifests[0]["outputs"][1]["class"]
-    with pytest.raises(dp.Refused, match="1 outputs have no class"):
-        lab.run()
-    assert lab.unchanged()
-    lab.request["classes"] = {sha("model"): "C"}
-    assert lab.run()["status"] == "CLOSED" and MODELS <= left(lab)
+AGREED = json.loads("""{"job_id": "job-1", "image": "host/p/r/n@sha256:<64 hex>", "data_rights_record_ids": ["partner_a_pool"],
+  "inputs": [{"sha256": "<64 hex>", "rights_record": "partner_a_pool"}],
+  "outputs": [{"path": "out/a.csv", "sha256": "<64 hex>", "class": "B"}],
+  "logs": [{"path": "logs/run.jsonl", "sha256": "<64 hex>"}]}""".replace("<64 hex>", "a" * 64))
 
 
-def test_an_unexplained_input_must_be_settled(lab):
-    lab.manifests.append(job("job-other-1", ["a file nobody listed"], [("x", "B")], sources=["partner_x_pool"]))
+def test_the_agreed_example_manifest():
+    """The review log's example, word for word, which archive_pull.py and the job schema use too."""
+    m = dp.parse_manifest(AGREED | dict(cost=1.5))              # other fields are ignored
+    assert (m.job_id, m.source_ids, m.inputs) == ("job-1", {"partner_a_pool"}, {"a" * 64: {"partner_a_pool"}})
+    assert m.outputs == {"a" * 64: ("B", None)}
+
+
+@pytest.mark.parametrize("sources, record", [((), "partner_x_pool"), (["partner_x_pool"], None)], ids=["under their record", "unknown origin"])
+def test_an_unexplained_input_must_be_settled(lab, sources, record):
+    extra = job("job-other-1", ["a file nobody listed"], [("x", "B")], sources=["partner_x_pool"])
+    extra["inputs"][0]["rights_record"] = record
+    lab.manifests.append(extra)
     with pytest.raises(dp.Refused, match="1 inputs"):
         lab.run()
     assert lab.unchanged()
@@ -823,7 +1080,12 @@ def test_a_job_that_names_the_partner_only_through_a_kept_model_keeps_its_files(
 @pytest.mark.parametrize("break_it", [
     lambda m: m.pop("inputs"), lambda m: m.pop("data_rights_record_ids"), lambda m: m.update(job_id="a/b"),
     lambda m: m["outputs"].append(dict(path="x")), lambda m: m["inputs"].append(dict(sha256="short")),
-    lambda m: m["outputs"][0].update({"class": "E"}), lambda m: m.update(job_id="job-open-1")])
+    lambda m: m["outputs"][0].update({"class": "E"}), lambda m: m["outputs"][0].pop("class"), lambda m: m.pop("image"),
+    lambda m: m.update(image="host/n:latest"), lambda m: m["inputs"][0].pop("rights_record"), lambda m: m["logs"][0].pop("path"),
+    lambda m: m["inputs"][0].update(rights_record="partner_x_flights"), lambda m: m["outputs"][0].update(path="../x"),
+    lambda m: m["outputs"][0].update(md5="x"), lambda m: m["outputs"][0].pop("sha256"),
+    lambda m: m["data_rights_record_ids"].append(3),
+    lambda m: m.update(job_id="job-open-1")])
 def test_a_manifest_it_cant_use_stops_everything(lab, break_it):
     break_it(lab.manifests[0])
     with pytest.raises(dp.Refused, match="manifest"):
@@ -879,6 +1141,16 @@ def test_a_folder_that_isnt_there_or_cant_be_read_isnt_empty(tmp_path, monkeypat
         folder(tmp_path).scan()
 
 
+def test_the_folder_adapter_rewrites_manifests(tmp_path):
+    place = folder(tmp_path)
+    (place.root / "a" / "MANIFEST.sha256").write_bytes(b"old")
+    (place.root / "a" / "MANIFEST.0123456789abcdef.sha256").write_bytes(b"older")
+    assert dict(place.manifests()) == {"a/MANIFEST.sha256": b"old", "a/MANIFEST.0123456789abcdef.sha256": b"older"}
+    place.replace_manifest("a/MANIFEST.sha256", "a/MANIFEST.sha256", b"new")
+    place.replace_manifest("a/MANIFEST.0123456789abcdef.sha256", "a/MANIFEST.f123456789abcdef.sha256", b"newer")
+    assert dict(place.manifests()) == {"a/MANIFEST.sha256": b"new", "a/MANIFEST.f123456789abcdef.sha256": b"newer"}
+
+
 def test_the_procedure_on_real_files(lab, tmp_path):
     lab.at["mac"] = folder(tmp_path)
     assert lab.run()["status"] == "CLOSED"
@@ -893,7 +1165,7 @@ def test_a_dry_run_changes_nothing(lab):
     assert "A 3, B 3, C 0; class C to keep: 1; jobs: 3, running: 1" in text and "claims to withdraw: P-7.1, P-7.2, P-7.3" in text
     assert "mac: 1 copies to delete" in text and "NOT looked at: none" in text and "dive" not in text
     dp.dry_run(lab.load(), lab.world, out.append, names=True)
-    assert "    Downloads/copy of dive.bin" in out and lab.unchanged()
+    assert "    delete Downloads/copy of dive.bin" in out and lab.unchanged()
 
 
 @pytest.fixture
@@ -906,7 +1178,7 @@ def command(lab, tmp_path):
     (tmp_path / "jobs" / "job-fit-1").mkdir(parents=True)
     (tmp_path / "jobs" / "job-fit-1" / "manifest.json").write_text(json.dumps(lab.manifests[0]))
     return lambda *more: dp.main([str(request), "--approval", str(approval), "--manifests", str(tmp_path / "jobs"), "--folder", f"mac={root}",
-                                  "--registry", str(lab.registry), "--ledger", str(lab.ledger), *more])
+                                  "--registry", str(lab.registry), "--ledger", str(lab.ledger), "--private", str(lab.records), *more])
 
 
 def tree(folder):

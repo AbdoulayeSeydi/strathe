@@ -194,3 +194,182 @@ others then had to be tightened to catch; the script didn't change between the r
 | a bucket is missing from the list | `test_class_c_delete_takes_the_models_and_what_was_built_on_them` and 160 more |
 
 **Plan references.** §2c (accounts, buckets, job manifest), §2d, §2e (A-079, A-082), §3 (statuses), §12; P-0.15; A-072, A-084, A-085, A-091.
+
+### T0-15A, review of `ca274ad` and A-096 (2026-12-26)
+This replaces the package above wherever they differ: its counts, its break table, and what it says about the manifest format and the tombstone.
+
+**Finding 1 (high), files that aren't the partner's.** A hash in `not_partner_data` is never hunted or recorded, even if a manifest lists it.
+A file known only by its place is deleted there. If its hash is also elsewhere, the run refuses before changing anything, until the request
+lists the hash in `objects` or `not_partner_data`. If that place was out of reach at the start, the run stops at that place instead. The dry
+run and `execute` share one survey, and a test compares the dry run's list with what the run deleted. All three of the review's cases are tested.
+
+**Finding 2 (medium), job manifests.** The agreed format is read, and the review's example is a test. A record under `inputs` that isn't in
+`data_rights_record_ids` is refused. The request's `classes` field is gone, because every output now has a class.
+
+**A-096.** The full record goes to `--private DIR`, which must exist and be outside Git. The Git file has the eight agreed fields only.
+- Order: private record, Git file, deletion. A private record that is missing or unreadable stops the run.
+- If hashes may not be kept, the private record exists while the request is pending, because the archive check needs it, and is removed at
+  closing. `private_record` is then `false`. **For the reviewer:** this is my reading of A-096 for the pending period.
+- The partner's lines leave every `MANIFEST.sha256` and every old copy in `_manifests/`; other lines stay byte for byte. The request has a
+  new required field, `manifest_prefixes`, because a line is recognised by its path or by a deleted hash. A copy named after its hash is renamed.
+
+**For the statistician (T0-14A):** at `598e2f1`, `load_tombstones` reads `objects` from the Git file. It must read the private record.
+**For T0-15:** the real adapters must implement `manifests()` and `replace_manifest()`.
+
+**Tests.** `tests/delete_partner`: 219 passed, 0 failed, 0 skipped. `proofs`: 225 passed and 6 errors (Windows `PermissionError`, all shown
+ones in `test_p0_2.py`) while two other test runs were going; `test_p0_2.py` alone, with its own temp folder, then passed in full.
+`agent_tasks.py check`: ok. `calibration/` is untouched and wasn't run. Only fakes and synthetic files were used.
+
+**What I broke, and what failed.** 148 breaks, all caught, and every test failed for at least one. Six weren't caught at first, which five
+new or tighter tests fixed. Some breaks ran against part of the suite, so "more" is a minimum.
+
+| Broken | Failed |
+|---|---|
+| approval hash not compared | `test_a_bad_approval_is_refused[{'request_sha256': '0000000000000000000000000000000000000000000000000000000000000000'}]` |
+| approval id not compared | `test_a_bad_approval_is_refused[{'request_id': 'del_20270201_02'}]` |
+| missing approval file not checked | `test_a_request_changed_after_approval_is_refused` |
+| git tree not checked | `test_a_request_inside_a_git_tree_is_refused` |
+| repeated keys accepted | `test_a_repeated_key_is_refused` |
+| dates not ordered | `test_a_bad_request_is_refused[requested_on-2027-02-04]` and 2 more |
+| approved_by may be blank | `test_a_bad_approval_is_refused[{'approved_by': ''}]` |
+| deadline accepts bool and float | `test_a_bad_request_is_refused[deadline_days-True]` and 3 more |
+| deadline ignored | `test_the_deadline_comes_from_the_agreement` |
+| field list not checked | `test_a_bad_request_is_refused[objects-[{'sha256': '153a0aac4c940c990338bff6646_2]` and 13 more |
+| request fields unchecked: ids | `test_a_bad_request_is_refused[request_id-del_acme_01]` |
+| partner unchecked | `test_a_bad_request_is_refused[partner-partner]` |
+| source_ids unchecked | `test_a_bad_request_is_refused[source_ids-[]]` and 1 more |
+| requested_by unchecked | `test_a_bad_request_is_refused[requested_by- ]` |
+| reason unchecked | `test_a_bad_request_is_refused[reason_category-they were angry]` |
+| class_c unchecked | `test_a_bad_request_is_refused[class_c-not_agreed]` and 1 more |
+| booleans unchecked | `test_a_bad_request_is_refused[hashes_may_be_kept-1]` and 1 more |
+| object hashes unchecked | `test_a_bad_request_is_refused[objects-[{'sha256': 'AAAAAAAAAAAAAAAAAAAAAAAAAAA]` and 1 more |
+| object md5 unchecked | `test_a_bad_request_is_refused[objects-[{'sha256': '153a0aac4c940c990338bff6646_1]` |
+| not_partner_data unchecked | `test_a_bad_request_is_refused[not_partner_data-['x']]` |
+| bad calendar date | `test_a_bad_request_is_refused[requested_on-2027-02-30]` |
+| empty file matched | `test_an_empty_file_is_nobodys` |
+| registry: withdrawn not needed | `test_the_registry_must_agree[change0-WITHDRAWN]` |
+| registry: class C not compared | `test_the_registry_must_agree[change1-class_c]` |
+| registry: part of a partner accepted | `test_part_of_a_partners_data_cant_be_deleted_alone` |
+| registry: record id unchecked | `test_the_registry_must_agree[change2-malformed]` |
+| trace: unexplained inputs ignored | `test_an_unexplained_input_must_be_settled[under their record]` |
+| trace: downstream claims missed | `test_derived_objects_are_found_from_the_manifests_alone` |
+| trace: duplicate job ids accepted | `test_a_manifest_it_cant_use_stops_everything[<lambda>15]` |
+| manifest lists unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>0]` |
+| manifest job id unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>2]` |
+| scan: md5 ignored | `test_a_planted_copy_in_no_manifest_is_found_everywhere[strathe-archive-open]` |
+| scan: owner ignored | `test_keep_deletes_exactly_the_data_and_what_contains_it` |
+| scan: kept in volume not seen | `test_a_kept_model_in_the_partners_volume_stops_its_destruction` |
+| scan: job folders ignored | `test_keep_deletes_exactly_the_data_and_what_contains_it` |
+| scan: job folder at bucket root ignored | `test_keep_deletes_exactly_the_data_and_what_contains_it` |
+| scan: guesses a kept model | `test_a_kept_model_that_cant_be_recognised_is_never_deleted_by_guess` |
+| scan: unidentified ignored | `test_an_object_with_no_hash_blocks_closing` |
+| key left in place | `test_keep_deletes_exactly_the_data_and_what_contains_it` |
+| key after the ciphertext | `test_keep_deletes_exactly_the_data_and_what_contains_it` |
+| state: key not checked | `test_a_key_that_survives_keeps_the_request_open[archive-drive]` |
+| unavailable taken as clear | `test_claims_are_withdrawn_before_the_first_deletion` |
+| refusal by a place taken as clear | `test_a_bucket_that_refuses_is_reported` |
+| missing place accepted | `test_leaving_a_place_out_is_refused[strathe-data-open]` and 11 more |
+| custodian not required | `test_leaving_a_place_out_is_refused[custodian]` |
+| custodian always required | `test_the_custodian_is_needed_only_for_sealed_data` |
+| order: cloud copy before drive | `test_the_order_of_everything` |
+| order: carries on past a pending place | `test_a_bucket_with_soft_delete_on_never_counts_as_clear` |
+| no second pass | `test_a_copy_that_appears_during_the_run_stops_it_closing` |
+| jobs not cancelled | `test_the_archive_check_can_skip_everything_deleted_and_nothing_else` and 21 more |
+| still running ignored | `test_a_job_that_wont_stop_blocks_the_deletion` |
+| new jobs ignored | `test_a_job_that_starts_meanwhile_blocks_the_deletion` |
+| coordinator not asked | `test_keep_deletes_exactly_the_data_and_what_contains_it` |
+| old objects forgotten | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` |
+| old jobs forgotten | `test_a_place_out_of_reach_keeps_the_request_pending[strathe-data-open]` |
+| old kept forgotten | `test_a_place_out_of_reach_keeps_the_request_pending[strathe-data-open]` |
+| fullmatch loosened | `test_nothing_else_fits_in_a_tombstone[{'jobs': ['a b']}]` and 2 more |
+| unreadable tombstone skipped | `test_an_unreadable_tombstone_stops_everything[del_20270101_01.yaml-a: [\n]` |
+| stray file in deletions skipped | `test_an_unreadable_tombstone_stops_everything[notes.txt-x]` |
+| tombstone name unchecked | `test_a_tombstone_under_another_name_is_refused` |
+| write not atomic | `test_a_write_cut_short_leaves_the_old_tombstone` |
+| ids renumbered | `test_object_ids_never_change` |
+| closed always reopens | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` |
+| closed never reopens | `test_data_that_reappear_are_deleted_again_and_recorded` |
+| reused id accepted | `test_an_id_already_used_by_another_partner_is_refused` |
+| ledger not marked | `test_claims_are_withdrawn_before_the_first_deletion` |
+| all claims marked | `test_every_dependent_claim_is_withdrawn_and_no_other` |
+| job id matched by prefix | `test_the_tombstone_keeps_ids_hashes_and_dates_only` |
+| cited outside a claim accepted | `test_a_ledger_it_cant_mark_stops_everything[cited outside a claim]` |
+| claim without status accepted | `test_a_ledger_it_cant_mark_stops_everything[no status]` and 1 more |
+| bundle validation stays | `test_a_bundle_whose_validation_relied_on_the_data` |
+| bundle capability stays | `test_a_bundle_whose_validation_relied_on_the_data` |
+| bundle under delete stays | `test_a_bundle_built_from_the_data_under_delete_is_withdrawn_and_its_recipients_told` |
+| bundle: always withdrawn | `test_a_bundle_built_from_the_data_under_delete_is_withdrawn_and_its_recipients_told` |
+| message before closing | `test_the_message_is_written_only_once_it_is_all_done` |
+| message without Google's schedule | `test_the_message_is_written_only_once_it_is_all_done` |
+| folder: missing is empty | `test_a_folder_that_isnt_there_or_cant_be_read_isnt_empty` |
+| folder: unreadable file skipped | `test_a_folder_that_isnt_there_or_cant_be_read_isnt_empty` |
+| folder: deletes a changed file | `test_a_file_that_changed_since_the_scan_isnt_deleted` |
+| command executes | `test_the_command_wont_execute_or_run_without_approval` |
+| dry run writes | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` |
+| dry run hides what it skipped | `test_a_dry_run_changes_nothing` |
+| dry run prints names | `test_a_dry_run_changes_nothing` |
+| a bucket is missing from the list | `test_the_places_are_the_ones_in_the_plan` and 105 more |
+| local twin hunted | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` and 5 more |
+| not_partner_data hunted when a manifest names it | `test_what_the_request_says_isnt_the_partners_isnt_hunted_even_if_a_manifest_lists_it` |
+| not_partner_data recorded | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` and 2 more |
+| old record beats not_partner_data | `test_a_twin_in_a_place_that_was_out_of_reach_waits_for_an_answer` |
+| shared not asked at the start | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` and 4 more |
+| shared not stopped in a place | `test_a_twin_that_turns_up_during_the_run_isnt_deleted` |
+| shared ignored by the scan | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` and 5 more |
+| known_by forgotten | `test_a_twin_in_a_place_that_was_out_of_reach_waits_for_an_answer` and 1 more |
+| known_by not written | `test_a_twin_in_a_place_that_was_out_of_reach_waits_for_an_answer` |
+| dry run hides shared | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` and 2 more |
+| dry run misses a target | `test_the_dry_run_lists_exactly_what_the_run_deletes` and 1 more |
+| survey once only | `test_a_shared_file_is_asked_about_and_never_hunted[config_in_a_job_folder]` and 3 more |
+| manifest lines left | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 56 more |
+| manifest lines not checked | `test_a_manifest_that_keeps_the_partners_lines_keeps_the_request_open` |
+| lines matched by path only | `test_the_partners_lines_leave_every_manifest_and_no_other_byte_changes` |
+| lines matched by hash only | `test_the_partners_lines_leave_every_manifest_and_no_other_byte_changes` and 4 more |
+| line ends normalised | `test_the_partners_lines_leave_every_manifest_and_no_other_byte_changes` |
+| names compared byte for byte | `test_a_line_is_the_partners_by_its_path_however_it_is_spelled[./01_raw/X/a]` and 3 more |
+| unreadable line skipped | `test_a_manifest_line_it_cant_read_blocks_that_place` |
+| hash name not updated | `test_the_partners_lines_leave_every_manifest_and_no_other_byte_changes` |
+| private folder not checked | `test_no_private_record_no_run[in a Git tree]` |
+| private folder may be in Git | `test_no_private_record_no_run[in a Git tree]` |
+| missing private record ignored | `test_no_private_record_no_run[record missing]` |
+| Git file before the private record | `test_the_private_record_is_written_before_the_git_file` |
+| private record left | `test_an_agreement_that_forbids_hashes` and 1 more |
+| private record removed first | `test_an_agreement_that_forbids_hashes` |
+| leftover private record stays | `test_an_agreement_that_forbids_hashes` |
+| Git file not checked | `test_nothing_else_fits_in_the_git_file[{'objects': []}]` and 8 more |
+| prefixes unchecked | `test_a_bad_request_is_refused[manifest_prefixes-[]]` and 3 more |
+| image unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>7]` and 1 more |
+| input record unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>9]` and 1 more |
+| record ids unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>14]` |
+| output fields unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>5]` and 4 more |
+| unexplained: record ignored | `test_an_unexplained_input_must_be_settled[under their record]` |
+| unexplained: unknown origin ignored | `test_an_unexplained_input_must_be_settled[unknown origin]` |
+| folder: old manifest left | `test_the_folder_adapter_rewrites_manifests` |
+| clear: found hashes not recorded | `test_a_file_that_appears_during_the_run_is_recorded_before_it_is_deleted` |
+| clear: record after deletion | `test_a_file_that_appears_during_the_run_is_recorded_before_it_is_deleted` |
+| clear: trusts the deletion | `test_a_bucket_with_soft_delete_on_never_counts_as_clear` |
+| closed reopens on unplugged drive | `test_an_unplugged_drive_doesnt_reopen_a_closed_request` |
+| closed without hashes re-run | `test_an_agreement_that_forbids_hashes` |
+| coordinator down ignored | `test_no_coordinator_no_deletion` |
+| folder: doesn't delete | `test_the_folder_adapter_finds_and_deletes_one_copy` and 1 more |
+| hashes kept against the agreement | `test_an_agreement_that_forbids_hashes` and 1 more |
+| kept listed as deleted | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 69 more |
+| logs not counted | `test_derived_objects_are_found_from_the_manifests_alone` and 2 more |
+| manifest hashes unchecked | `test_a_manifest_it_cant_use_stops_everything[<lambda>14]` |
+| overlap unchecked | `test_a_bad_request_is_refused[not_partner_data-['153a0aac4c940c990338bff6646fb73fee1053]` |
+| scan: md5-only objects trusted | `test_md5_is_enough_only_if_every_hash_has_one` |
+| state: remains not checked | `test_a_bucket_with_soft_delete_on_never_counts_as_clear` and 2 more |
+| private record not checked | `test_nothing_else_fits_in_a_tombstone[{'note': 'x'}]` and 16 more |
+| trace: C wins over B | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 62 more |
+| trace: a job naming the partner always counts | `test_a_job_that_names_the_partner_only_through_a_kept_model_keeps_its_files` |
+| trace: class delete ignored | `test_class_c_delete_takes_the_models_and_what_was_built_on_them` |
+| trace: not_partner_data ignored | `test_an_unexplained_input_must_be_settled[under their record]` and 1 more |
+| trace: one step only | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 41 more |
+| trace: record names ignored | `test_an_unexplained_input_must_be_settled[under their record]` and 1 more |
+| trace: kept model spreads the taint | `test_derived_objects_are_found_from_the_manifests_alone` and 3 more |
+| ledger: known claims not recognised | `test_it_can_read_the_real_ledger` |
+| manifest's md5 not used | `test_a_manifest_can_supply_the_md5_the_request_lacks` |
+| folder: hash not compared | `test_the_folder_adapter_finds_and_deletes_one_copy` and 3 more |
+| wrong bucket name | `test_class_c_delete_takes_the_models_and_what_was_built_on_them` and 201 more |
+| agreed fields renamed | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
+| missing files unchecked: agreement on classes | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
