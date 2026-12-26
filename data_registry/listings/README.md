@@ -15,9 +15,9 @@ the registry (plan Phase 0 step 3). Nothing from restricted data is here.
 
 | Where | Files | Size |
 |---|---|---|
-| Drive `01_raw_logs/public/` | 580 | 10.61 GB |
+| Drive `01_raw_logs/public/` | 404 | 10.35 GB |
 | Mac | 351 | 1.95 GB |
-| PC | 380 | 1.43 GB |
+| PC | 334 | 1.25 GB |
 
 **What is not in Git, and why.** Plan §2e (A-082) keeps partner file names, counts and hashes in the
 private record on the restricted volume, with only that record's SHA-256 in Git. Listing only the
@@ -32,16 +32,18 @@ it. So these are in the private record, not here:
 
 **Held, but not listed file by file here:**
 - **OOI REMUS** (plan §2e): its files are only inside a drive run folder (`03_runs/`), so they wait with the other derived folders. T0-04 records them from there.
-- **Converted copies** inside the raw folders (the DFKI tether data's `strathe_csv` and `strathe_csv_tether` folders): plan §2e lists converted copies under the raw file they came from, which T0-04 does.
+- **Converted copies** inside the raw folders: the DFKI tether data's `strathe_csv` and `strathe_csv_tether` folders, and `other_public_logs/px4/ulog2csv/` (made from the `.ulg` beside it). Plan §2e lists converted copies under the raw file they came from, which T0-04 does.
+- **Working folders** inside the raw folders: `gazebo_public_models/lab/` (an ingest report, fits, plots and reports of ours).
+- **The PC's `tryton/data/raw/`:** a copy of the reference dataset with Windows line endings, plus a small test subset, so not the files as published.
 
 The private record's SHA-256 is added to the registry once it is on the restricted volume (T0-02).
 
 **How files were classed.** By file and folder names only, never by opening restricted files. Every
-path here was scanned for partner, vehicle and site names; the only matches are words that contain
-them by chance (a library's "autumn" style, "mercurial", "heuristics", "SECURITY") and a public MOOS
-example log, `moos/alpha.alog`.
+path here was scanned for partner, vehicle and site names; the only match is a public MOOS example log,
+`moos/alpha.alog`.
 
 **The drive's `MANIFEST.sha256`** was brought up to date on 25 Dec 2026, and the old manifest is kept on
 the drive.
 
-**Not listed:** code checkouts and git worktrees; Python and Node environments (2,437 files of interpreters, libraries, package manifests and a .gitignore in the DDS peer folder `other_public_logs/dds_peers/`, whose recordings are listed); simulator environments; and personal files.
+**Not listed:** our own code checkouts and git worktrees, and every `.git` folder (a published repository, such as
+`gazebo_public_models/bluerov2_gz/`, is listed whole without it); Python and Node environments (2,437 files of interpreters, libraries, package manifests and a .gitignore in the DDS peer folder `other_public_logs/dds_peers/`, whose recordings are listed); simulator environments; and personal files.
