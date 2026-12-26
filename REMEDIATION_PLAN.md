@@ -1,7 +1,7 @@
-# Strathe remediation plan (v8.7): implementation specification
+# Strathe remediation plan (v8.8): implementation specification
 
 **Date:** 22 Dec 2026 · **Based on:** `STRATHE_EXTREME_AUDIT.md`, fourteen engineering reviews (v1–v8.3), two independent reviews (one technical, one challenging the plan's assumptions), your list of 25 external data sources, and checks against `main` at `5cfce2d`
-**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d).
+**Status:** the **implementation specification, frozen.** v8.4 was approved and committed on 22 Dec 2026. **v8.7 adds A-090 (25 Dec 2026): Google Cloud is used only within the $300 Free Trial credit, under no circumstances beyond it.** A kill switch on the whole billing account enforces it, and decisions #9, #17 and #22 are taken at their defaults (§14). The cost: the cloud copy of the archive lasts only as long as the credit (§2d). **v8.8 adds A-091 (26 Dec 2026): the working buckets stay in the compute projects, and `strathe-store` holds only the archive,** because the kill switch stops every project, `strathe-store` included (§2c).
 
 v8.6 added the fixes from two independent reviews, as amendments **A-086 to A-089** (§16). Nothing was cut and none of your decisions changed:
 - **Tests a correct method passes (A-086):** three statistical tests were sized so that even a perfect method would usually fail. They are resized.
@@ -405,7 +405,7 @@ A result is citable only when the manifest is complete (P-4.7).
   - So the watchdog bounds the **overshoot** past a deadline or ceiling. It is never described as an instantaneous cap.
 - **If the watchdog itself fails:** it writes a heartbeat metric, and Cloud Monitoring alerts when the heartbeat is missing for 15 minutes. While it is down, W still bounds each job (Batch's own timeouts and retry limits), and the monthly allowance bounds how many jobs can be open.
 - **Reconciliation:** when the billing export arrives, actual cost is compared with E and W. Actual > W means the bound itself is wrong; it is investigated before another job of that type runs (§12).
-- **The kill switch, if adopted (decision #22),** is a last resort; while on the Free Trial it is less needed, because the trial itself ends at its credit. Disabling billing stops every service in a project, so the buckets then move to a third project, `strathe-store`, with no compute, and cutting billing on compute can never put stored results at risk.
+- **The kill switch (decision #22, built under A-090)** is a last resort. It unlinks billing from **every** project on the account, `strathe-store` included, so no project is safe from it, and putting the working buckets in a separate project would protect nothing. **So the working buckets stay in the compute projects (A-091)** (Storage and integrity, below), and `strathe-store` holds only the archive (§2d). A result is protected against the kill switch only once it is in both archive copies (§2d).
 
 **The credential boundary between you and AI agents (A-048).** "Only your account can approve large jobs" is not a control if an agent running in your macOS session can use your Google Cloud credentials. So:
 - **Agents never have access to human credentials.**
@@ -460,6 +460,7 @@ A result is citable only when the manifest is complete (P-4.7).
   - `strathe-results-restricted` (A-071): the same, for any job that read partner or sealed data. The coordinator picks the bucket from the **most restrictive input**, never from the job's own claim, so partner-derived output can't land in the open bucket by mistake;
   - `strathe-checkpoints`: lifecycle deletion after 30 days. **Object versioning and soft delete are off here (A-068):** otherwise a deleted checkpoint would live on as a hidden version, and be billed. Checkpoints are create-only, so nothing needs versioning;
   - `strathe-sealed`: ciphertext only.
+- **Which project holds which bucket (A-091):** the open tier's buckets, `strathe-data-open` and `strathe-results`, are in `strathe-ci`, because `sa-ci-submit` reads `results/ci/` and may reach nothing in `strathe-studies`. The restricted ones, `strathe-data-partner`, `strathe-results-restricted` and `strathe-sealed`, and `strathe-checkpoints`, are in `strathe-studies`. `strathe-store` has no working bucket; only the archive accounts write there (§2d).
 - **Bucket settings:** uniform bucket-level access and public-access prevention enforced on every bucket. Object versioning on (except for checkpoints), and a retention policy on `strathe-results`, so authoritative results can't be deleted or replaced during the retention period.
 - **Retention never blocks a deletion we owe someone (A-072).**
 
@@ -510,6 +511,8 @@ A result is citable only when the manifest is complete (P-4.7).
 **One drive is a copy, not a guarantee.** Drives fail, get dropped, lost or stolen, and a mistaken delete reaches a plugged-in drive too. So the rule is:
 
 > **Data is safe only when two verified copies exist on separate devices, one of them kept somewhere else.** Until then the archive shows it as `ONE_COPY`, never as `SAFE`.
+
+- **The two copies are the drive and the `strathe-store` archive (A-091).** A working bucket never counts as one of them: jobs and agents can reach it, and the kill switch can cut it off at any moment. A result that is only in a working bucket is `ONE_COPY` at best.
 
 - **Copy 1:** the archive drive, plugged into the Mac.
 - **Copy 2 (A-084): an encrypted copy in Google Cloud Storage,** because this drive is the only one you have. Everything below that says "the second drive" or "both drives" means the drive and this cloud copy.
@@ -923,14 +926,14 @@ Today's reference model honestly reads:
 None of this depends on the open decisions in §14, except the merge gate (#9).
 
 - `proofs/LEDGER.md` (with tier and independence fields), with `prove_payload.py` and `prove_tether.py` registered. Hypothesis in dev dependencies; a `pytest -m proof` tier.
-- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-090; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
+- **The plan itself:** this document committed, with its SHA-256 in the ledger; `proofs/PLAN_AMENDMENTS.md` started with A-001 to A-091; **P-0.1** checks the manifest headings; **P-0.2** tests `nearest_rank()` against hand-computed order statistics (n = 1, ties, q·n an exact integer, q = 0 and q = 1) **and its input contract** (empty input, q outside [0, 1], NaN, ±∞, booleans and strings are all rejected), plus the banned-API lint rule.
 - **Appendix A's script committed as `proofs/plan_calcs/coverage_power.py`**, with the other plan calculations alongside.
 - **`CLEAN_REFERENCE_B` (A-079):** the same frozen procedure on the KTH recordings, so the reference can be replaced if its owners don't give permission. It may wait until the first outside use is planned (A-085).
 - `LEGACY_REFERENCE` hashed. `CLEAN_REFERENCE` produced **as a Cloud Batch job** (`jobs/clean_reference.yaml`) from a tagged, pushed commit, in the pinned image.
 - **The data-use ledger**, for every recording: automated fits and scores, **human inspection** (plots, summaries, notebooks), and model-selection, bound and threshold decisions. Only an empty history is confirmatory-eligible; uncertain history counts as *used*.
 - `jobs/`, the merge gate, the resource-gate template.
 - **The cloud foundation (§2c):**
-  - **Projects:** `strathe-ci` and `strathe-studies`, with billing budgets, regional CPU quotas, the concurrent-job limit and the allowance: trial-lifetime while on the Free Trial (decision #17); `strathe-store` too if the kill switch is adopted (decision #22).
+  - **Projects:** `strathe-ci` and `strathe-studies`, with billing budgets, regional CPU quotas, the concurrent-job limit and the allowance: trial-lifetime while on the Free Trial (decision #17); and `strathe-store`, which holds the archive only. The working buckets are in the two compute projects (A-091).
   - **Spending enforcement:** the coordinators (Cloud Run with Firestore budget documents and atomic reservations), the dated price table, the watchdog (Cloud Scheduler, Cloud Run, `sa-watchdog`, heartbeat alert), the spend records, VMs without external IPs, and the measured L_watch.
   - **The pinned toolchain:** `toolchain.lock`, and the lint that refuses unpinned images.
   - **The credential boundary:** the `strathe-agent` macOS user (or the no-human-credentials rule), the agent identity, and the approval-required studies trigger.
@@ -2224,6 +2227,7 @@ Otherwise it is exploratory. Completion test: fleet results show an independentl
   - A-087: Phase 0;
   - A-088, A-089: now;
   - A-090: now; the kill switch is already built.
+  - A-091: now, with Phase 0 step 6.
 
 **What may start when (A-070):**
 
@@ -2327,6 +2331,11 @@ New log formats and vehicle types that only an external dataset needs (§2e), ho
 ---
 
 ## 15. Changes by version
+
+### v8.7 → v8.8 (your decision of 26 Dec 2026): amendment A-091
+| Amendment | Prompted by | Change | Where |
+|---|---|---|---|
+| A-091 | Building step 6 (T0-07): §2c moved the working buckets to `strathe-store` so a kill switch on the compute projects couldn't touch stored results, but the switch built under A-090 stops **every** project, `strathe-store` included; and §2d lets only the archive accounts write in `strathe-store` | The working buckets stay in the compute projects: the open ones in `strathe-ci`, the restricted ones and the checkpoints in `strathe-studies`. `strathe-store` holds only the archive. A working bucket never counts as an archive copy; a result is protected only once it is on the drive and in the `strathe-store` archive | §0, §2c, §2d, Phase 0 |
 
 ### v8.6 → v8.7 (your decision of 25 Dec 2026): amendment A-090
 | Amendment | Your words | Change | Where |
@@ -2621,7 +2630,7 @@ An earlier v8.6 draft (the PC as an official runner, the $300 trial only) was wi
 
 ## 16. Plan change control
 
-The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-090 above. Each amendment records:
+The plan is frozen as the implementation specification. Changes are made only by **numbered amendments** in `proofs/PLAN_AMENDMENTS.md`, starting with A-001 to A-091 above. Each amendment records:
 - what changes, and why;
 - what evidence prompted it;
 - which ledger claims and preregistrations it affects;
@@ -2629,7 +2638,7 @@ The plan is frozen as the implementation specification. Changes are made only by
 
 This is the same discipline as preregistration amendments. Amendments may never relax a frozen tolerance, threshold, scope rule or preregistered analysis **after** the data it governs has been seen; such a change makes the affected result exploratory.
 
-When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, and v8.7 adds A-090), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6 and v8.7. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
+When amendments accumulate, they may be consolidated into a new edition (as v6 consolidates A-001 to A-014, v6.1 adds A-015 to A-029, v7 adds A-030 to A-037, v7.1 adds A-038 to A-044, v7.2 adds A-045 to A-050, v8 adds A-051 to A-057, v8.1 adds A-058 to A-063, v8.2 adds A-064 to A-070, v8.3 adds A-071 to A-078, v8.4 adds A-079 to A-083, v8.5 adds A-084 and A-085, v8.6 adds A-086 to A-089, v8.7 adds A-090, and v8.8 adds A-091), which changes no content beyond the amendments. Architectural rewrites need a new major version and an explicit reason why an amendment can't do. **v8 is the one exception:** its major number marks the freeze candidate at the owner's request, and it changes no architecture; it is a consolidation like v6.1, v7.1, v7.2, v8.1, v8.2, v8.3, v8.4, v8.5, v8.6, v8.7 and v8.8. The plan's SHA-256 in the ledger is updated with each amendment, and P-0.1 re-runs.
 
 ---
 
