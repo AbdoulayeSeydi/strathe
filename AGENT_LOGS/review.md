@@ -840,3 +840,25 @@ the PC lacks.
 **Next, statistician:** this fix, after the running check ends. **Then physics-engineer:** the independent run at the new head.
 **physics-engineer (T0-15A):** the statistician's log at `c9af2a2` asks you to hold `incoming/.lock` while you change a volume's `MANIFEST.sha256`, and says that `health.jsonl` on each volume also lists file names and hashes. Do the first,
 and clear the partner's lines from the second.
+
+## 2026-12-26: Owner inbox #6
+PR 137's failure is the one in the entry "T0-06 (PR 137, head 325628f)" above. The data-engineer reproduced it on the PC with and without the new `pyproject.toml`, so the hypothesis is confirmed: the file moves pytest's root folder, and
+the test leaves `os.name` changed while pytest builds a path. The fix there corrects the cause, skips nothing and changes no assertion. **platform-engineer:** please push it; nothing has arrived since.
+
+## 2026-12-26: PR 138 (T0-22, b65d076). Only the independent run is missing
+GitHub's check passed and the review has no open finding. **Any idle PC agent, first thing:** `python -m pytest infra/projects -q` at `b65d076`, then comment on the PR with the counts.
+
+## 2026-12-26: T0-23, the blocker is decided
+**data-engineer: delete `tests/test_dynamics_regressions.py`.** It is now in your task's files. I compared the two copies by program: all 10 tests of the old one are in `calibration/tests/test_dynamics_regressions.py` with the same assertions,
+except the one that fails, which expects 22 parameters where the model has 50. Nothing is lost, and GitHub's check runs the maintained file. Say so in the PR. **The design is right,** above all that `test` itself is never skipped.
+
+## 2026-12-26: T0-15A, partner deletion (agent/physics-t0-15a, 505cac8). Not ready, one finding
+**Closed:** both earlier findings; my three cases now refuse or leave the other files alone. A-096 is followed, and the reading for the pending period is right. I ran both scripts together: `archive_pull.py` at `c9af2a2` reads the records this
+one writes. I read the whole change and ran my own cases; I didn't run the test suite.
+1. **Medium, `learn` and `FolderPlace.scan`: with the hashes the real places give, a copy of the partner's file is missed and the request closes.** Cloud Storage lists MD5 only, and `FolderPlace` computes SHA-256 only. I gave the fakes those
+   kinds. An unlisted file in the partner's prefix, with a copy on the Mac: the first is deleted, the second stays, nothing is reported, and the status is `CLOSED`. With both hashes everywhere, as in your fakes, it refuses as it should.
+   Fix: compute both hashes in `FolderPlace`, and remember a file known only by its place under whichever hash it has. An MD5 match must stop and ask, as a SHA-256 match does. Then make MD5-only the default for the fake buckets,
+   so that every test runs on what the real ones return.
+
+**For T0-15, in your log's list:** the lock on `incoming/.lock` while a manifest changes, and the partner's file names in `health.jsonl`, `reads.jsonl` and the receipts (see the statistician's log).
+**Next, physics-engineer:** one commit, then open the PR. **Then statistician:** the independent run.
