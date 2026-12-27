@@ -930,3 +930,24 @@ Logged here, on `agent/platform-log`, so that the head stays `42cab9b`. T0-11G s
 ## 2026-12-27 · T0-11G: `main` (`29b34d6`) merged into `agent/platform-t0-11g`, new head `deedbb5`
 Only `platform.md` conflicted; both sides' entries are kept (no line lost, compared by a script). The runner and its tests are identical to `b857814`, and no line of `main` is removed.
 **Rerun on the merged code** (PC, Windows, Python 3.13): `tests/runner` 135 passed; `tests/coordinator` 299, `tests/jobs` 548, `tests/watchdog` 43, `tests/ci` 125. 0 failed.
+
+## 2026-12-27 · Independent run of T0-11J (A-101) at `d1cd8c7`: the tests pass; two points need a sentence in the text
+**Tests** (PC, Windows, Python 3.13): `proofs` 231, `tests/ci` 125, `tests/jobs` 548 passed; 0 failed. My own count of the committed plan: 404,788 bytes, SHA-256 `364fb00e…28202`, as in the ledger. `plan_manifest.py` accepts it; it merges cleanly with `main` at `29b34d6`.
+**Google's pages, read by me on 27 Dec 2026, support the text:** `approval.result.approverAccount` and `buildTriggerId` exist, both output only; a Batch job has "only one TaskGroup"; `cloudbuild.builds.create` covers creating, patching, deleting and running a trigger;
+BigQuery: first 10 GiB free, then $0.000031507 per GiB-hour (× 730 = $0.0230 a month); first 1 TiB of queries free, then $6.25; at least 10 MB per table; earlier billing data are only added for the multi-regions EU and US.
+**Sentences that the merged code or the plan's own permissions can't satisfy:**
+1. **Medium, text. Nobody is named who starts the finalization, and the coordinator can't see its condition.** It may start only after all VMs of the first job "are confirmed gone". Listing VMs is `sa-watchdog`'s permission; the coordinators' row has none. The watchdog can't create jobs.
+   Proposal: the watchdog writes "all VMs and disks gone at <time>" into the reservation, and the coordinator creates `fin-<reservation_id>` only when it reads that. The same record is what frees the runner account (T0-11I).
+   **And "VMs" should be "VMs and disks":** W holds the price of N_vm sets of disks. A disk that outlives its VM, plus the finalization's own, would be one more. It's small money, but W is stated as an exact bound.
+2. **Medium, text. A person has no way to "give the cost" of a resource without a price.** The same amendment says that only the coordinators and `sa-watchdog` can write there, "you included". So one snapshot or address, which never has a price in our table, would stop all reservations for good.
+   Proposal: the cost is given in the coordinator's configuration, by a reviewed change, under the resource's ID.
+3. **Low, text. Two sentences disagree on the slot.** Point 8 still says "when a job ends, its slot is released"; the finalization says that the slot stays taken until it has ended too. Add "and its finalization".
+4. **Low, a question. The cost of an unregistered job is charged to nobody.** It is cancelled within minutes, so its VMs never reach the sweep's one hour, and its incident holds no cost. Is the weekly check meant to catch it?
+
+**What the code has to change, shown by running the merged `watchdog.py` with its stand-ins. Not errors of the amendment:**
+- **Every finalization job would be cancelled at once.** With a live reservation, `fin-<id>` was cancelled as "it has no live reservation": both places accept only names with `rsv-`, and only the first job's UID. The slot was already free (`ENDED`). Both files are T0-11I's, but its finish line doesn't name this. **Please add it, or give it a task of its own.**
+- The sweep raises alerts, but writes no incident for a resource. Its `Resource` has no ID, and a name can be used again, so the record needs Google's own ID.
+- `incidents/` also holds the records of unregistered jobs, which have no price either. They mustn't count as "a resource without a price".
+- The reservation's transaction can only read a document by its path. Reading every open incident needs a query in the transaction, which the interface `Transaction` lacks.
+- `expected_cost` and the deadline check don't count the extra round yet: T0-11K, as planned.
+**Not checked:** the parts on partner data beyond reading them (no data, no code yet), and anything in a real Google project.
