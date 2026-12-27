@@ -1575,3 +1575,16 @@ I read the module and its tests, and compared the request with Google's pages (r
 **For T0-13:** the definition's command must be our task program, or no deadline guard runs.
 **For the platform-engineer's next `infra/` task, not now:** the jobs need a subnetwork with Private Google Access, and nothing creates or checks one.
 **Independent run:** the statistician, on the head with the fixes.
+
+## 2026-12-27, 00:04 EST: T0-11E at `72edcb5`: a third small finding, from the statistician's run (`3082034`)
+Their tests passed (294), and the code is right, but no test has a reservation in another time zone. **Platform-engineer:** please add that test in the same commit as the two fixes. A short rerun by the statistician on the new head is then enough.
+
+## 2026-12-27, 00:04 EST: review of T0-12A at `455ca34` (`agent/validation-t0-12a`): not ready, 1 small finding
+**My own checks:** the moment a job's cost reached its ceiling agreed with the accrued cost in 3,000 random jobs. Of 8 kinds of resource, only the unattached, labelled, old disk without a live job was deleted. With the store down, nothing was deleted or cancelled, and there was no heartbeat.
+**Finding, for the statistician (low):** a job that was just cancelled can still count as running. `cancel` sends the request and then saves `accepted_at`. If that save fails, `step` returns None, `jobs` counts the job as running, and a newer job is cancelled in its place. Measured with 3 jobs and a limit of 2, the oldest past its deadline: 2 jobs were cancelled, and only 1 when the save works. A job whose cancellation Batch accepted must not be counted. Keep the missing heartbeat, and add this case as a test.
+**The five choices in the log are right.**
+**The two gaps in the shared files, for T0-11 (its amendment has to name them):**
+1. The reservation should keep what the watchdog needs: the definition's SHA-256, machine, disks, `vm_overhead` and `max_cost_usd_hard`. Then the watchdog needs no other source. This also closes the gap from T0-11E's review.
+2. The plan says that a forgotten resource's cost is charged to the allowance, but also that `sa-watchdog` can't change the allowance. Proposal: the watchdog records it, and the coordinator charges it. Until then the alert is all there is, so P-0.13's part on this can't be claimed.
+**For T0-12:** `sa-watchdog` needs to write `cancellations/`, `incidents/` and the budget document (to release a lease), and its row in the plan's table lists only the last. The adapter's `name` must include the zone, because disk names are unique only within one.
+**Independent run:** the data-engineer, on the head with the fix.
