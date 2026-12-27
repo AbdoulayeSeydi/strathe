@@ -53,7 +53,8 @@ Anything not listed here fails, by name. A later task that adds an account or a 
   ([its list](https://cloud.google.com/service-usage/docs/enabled-service)). An API that Google switches on along
   with another one isn't on that list, so it fails by name until it is reviewed, then goes in
   `services_enabled_with` under the service that brings it. **Compute Engine** brings `backupdr`, `oslogin` and
-  `servicenetworking` (T0-22): they pass only in a project with Compute Engine, never in `strathe-store`.
+  `servicenetworking` (T0-22): they pass only in a project with Compute Engine, never in `strathe-store`. **Cloud Build**
+  brings `containerregistry`, `iamcredentials` and `pubsub`, and two more service agents (T0-28): only in `strathe-ci`.
 - **Sources:** every entry in `google_agents` and `services_enabled_with` has a line in `sources` saying where it comes
   from, a Google page or a dated observation of the live projects. `config.json` is refused without one.
 - **Google's own API service agent** (`{number}@cloudservices.gserviceaccount.com`) gets
@@ -68,7 +69,8 @@ Anything not listed here fails, by name. A later task that adds an account or a 
   the account has a key, or if anyone was given access to the account itself.
 - **Conditions:** a role with a condition that isn't in `config.json` fails, whoever has it.
 - **The older Cloud Build account** (`{number}@cloudbuild.gserviceaccount.com`): in some projects Google also gives it
-  `roles/cloudbuild.builds.builder`. The plan doesn't allow it, so the check fails and names it. See below.
+  `roles/cloudbuild.builds.builder`, and it did in `strathe-ci` (26 Dec 2026). Triggers need this account to create a build, so `apply.py` gives it our own
+  role `stratheBuildStarter`, which can only create builds, reads it back, and then removes Google's role (A-098). Don't do this by hand.
 - **The kill switch's stop amounts:** above $0, at most $250 before credits and $0.01 after them (A-090).
   Its budgets must be in US dollars and count from the trial's first day, 25 Dec 2026 (`trial_start_date`,
   given by the owner on 26 Dec 2026).
@@ -92,8 +94,10 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **"config.json is refused":** a value would switch a protection off. Nothing was run.
 - **`only allowed roles` or `only known services` fails on something Google added:** don't remove it; send the
   line to the platform engineer.
-- **`roles/cloudbuild.builds.builder` fails in `strathe-ci`:** Google switched the older account on. Send the line to the
-  platform engineer before creating the trigger; don't add it to the config to make the check pass.
+- **`roles/cloudbuild.builds.builder` fails in `strathe-ci`:** Google switched the older account on. Run `apply.py --apply` again:
+  it swaps the role (A-098). Create the trigger only once `check.py` passes, and never add Google's role to the config.
+- **`roles/cloudbuild.builds.builder was not removed`:** our role couldn't be read back as it should be, so Google's stayed and
+  triggers still work. The line says what is wrong. Send it to the platform engineer; don't edit the role by hand.
 - **A role for `sa-build` is refused because the account doesn't exist:** it was made seconds ago. Run `apply.py --apply` again.
 - **An API isn't enabled in `strathe-remediation-plan`:** the budget commands need
   `billingbudgets.googleapis.com` there. The error names the API.
