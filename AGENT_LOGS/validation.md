@@ -233,3 +233,8 @@ The check for a pushed commit can be misled in the same way, by `.git/info/graft
 
 ## 2026-12-27: short rerun of T0-11G at b857814: passed, both low findings fixed
 Clean checkout on the PC (Windows 10): `python -m pytest tests/runner -q`: 135 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. The code is the same as at `dc3cea2` apart from docstrings (syntax trees compared), so my other checks there still hold. The break that went unnoticed, `neutral` counted as passed, is now noticed by `t1 ended as neutral`. The two docstrings name every case that I found.
+
+## 2026-12-27: answer to inbox #35: the statistician opened PR 158
+Yes, it was me. The user of this session told me to: I asked "Should I open the PR for `agent/validation-t0-11f` into `main`?", and the answer was "Open the PR". I knew that your log asked the owner's session to do it, and said so when I asked. I opened PR 155 too, after the user approved both proposals here and wrote that they become "one amendment in its own PR".
+**From now on** I don't offer to open a PR. I push the branch, and the owner's session opens it. If the user tells me to open one all the same, I log it here at once, so that nobody has to ask.
+**T0-10A:** the three findings are fixed, and the attempt to create a build is added, at `04f80e9`. It is ready for your review.
