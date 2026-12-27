@@ -1,0 +1,361 @@
+"""T0-11E: the Batch request (plan section 2c; the offline part of P-0.13 d). It shows what we ask for, not what Batch does with it. BREAKS,
+at the end, breaks each rule on purpose and checks that its test notices."""
+import copy
+import dataclasses
+import datetime as dt
+import json
+import random
+import re
+import sys
+import types
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests" / "jobs"), str(Path(__file__).parent)]
+from jobs.schema import validate  # noqa: E402
+from services.coordinator import cost, reservations  # noqa: E402
+from test_job_schema import definition as example  # noqa: E402
+
+SOURCE = (ROOT / "services" / "coordinator" / "render.py").read_text(encoding="utf-8")
+PRICES = cost.load_prices((ROOT / "jobs" / "prices.yaml").read_text(encoding="utf-8"))
+KEEP, L, GIB = cost.Storage(365, 0), 1800, 2**30
+RID = "0123456789abcdef" * 2
+START = dt.datetime(2027, 1, 10, 12, 0, 0, 999_999, tzinfo=dt.timezone.utc)
+AT = {"project": "strathe-ci", "runner": "sa-runner-03@strathe-ci.iam.gserviceaccount.com", "network": "jobs", "subnetwork": "jobs-1"}
+
+
+def module(source):
+    m = types.ModuleType("render_under_test")
+    sys.modules[m.__name__] = m                 # dataclasses look their module up
+    exec(compile(source, "render.py", "exec"), m.__dict__)
+    return m
+
+
+s = module(SOURCE)
+
+
+def definition(**changes):
+    d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}}
+    return {**d, **changes}
+
+
+def small(**changes):
+    """No retries, no new disk, no checkpoint, not Spot."""
+    return definition(provisioning="STANDARD", max_retry_count=0, retry_exit_codes=[], checkpoint=None, max_checkpoint_bytes=0,
+                      disks=[{"kind": "boot", "type": "pd-standard", "size_bytes": 30 * GIB}], resources=["cpu_vm", "boot_disk"], **changes)
+
+
+def reservation(d, **changes):
+    return {"state": "RESERVED", "job_id": d["labels"]["job_id"], "w": str(cost.worst_case_cost(d, PRICES, KEEP, L).total), "l_watch_s": L,
+            "approval": None, "reserved_at": START.isoformat(),
+            "deadline": (START + dt.timedelta(seconds=d["max_wall_clock"])).isoformat(), **changes}
+
+
+def render(d, r=None, rid=RID, **at):
+    return s.batch_request(d, rid, reservation(d) if r is None else r, s.Place(**{**AT, **at}), PRICES, KEEP)
+
+
+def refused(because, *args, **kw):
+    with pytest.raises(cost.Refused, match=because):
+        render(*args, **kw)
+
+
+# ---------------------------------------------------------------- what is asked for
+
+def test_the_whole_request():
+    """Written by hand from Google's reference. 4 vCPUs are 4,000 milliCPU, and 16 GiB are 16,384 MiB."""
+    d = definition()
+    before = copy.deepcopy(d)
+    labels = {"job_id": "pilot-1", "tier": "t2", "ledger_claim": "p-2_12"}
+    assert render(d) == {
+        "parent": "projects/strathe-ci/locations/us-central1", "jobId": f"rsv-{RID}",
+        "job": {
+            "taskGroups": [{
+                "taskSpec": {
+                    "runnables": [{"container": {
+                        "imageUri": "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:" + "a" * 64,
+                        "entrypoint": "python", "commands": ["-m", "study"]}}],
+                    "computeResource": {"cpuMilli": "4000", "memoryMib": "16384"},
+                    "maxRunDuration": "1200s", "maxRetryCount": 3,
+                    "lifecyclePolicies": [{"action": "RETRY_TASK", "actionCondition": {"exitCodes": [50001, 50003]}}],
+                    "environment": {"variables": {
+                        "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "OPENBLAS_CORETYPE": "Haswell",
+                        "STRATHE_JOB_ID": "pilot-1", "STRATHE_RESERVATION_ID": RID, "STRATHE_WORK_DIR": "/mnt/disks/work",
+                        "STRATHE_DEADLINE": "2027-01-10T13:15:00Z"}},           # 4,500 s = 1 h 15 min later, without the 0.999999 s
+                    "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work"}]},
+                "taskCount": "10", "parallelism": "4", "taskCountPerNode": "1"}],
+            "allocationPolicy": {
+                "location": {"allowedLocations": ["regions/us-central1"]},
+                "instances": [{"policy": {
+                    "machineType": "n2-standard-4", "minCpuPlatform": "Intel Ice Lake", "provisioningModel": "SPOT",
+                    "bootDisk": {"type": "pd-balanced", "sizeGb": "50", "image": "batch-cos"}, "reservation": "NO_RESERVATION",
+                    "disks": [{"deviceName": "work", "newDisk": {"type": "pd-ssd", "sizeGb": "100"}}]}}],
+                "serviceAccount": {"email": "sa-runner-03@strathe-ci.iam.gserviceaccount.com"}, "labels": labels,
+                "network": {"networkInterfaces": [{
+                    "network": "projects/strathe-ci/global/networks/jobs",
+                    "subnetwork": "projects/strathe-ci/regions/us-central1/subnetworks/jobs-1", "noExternalIpAddress": True}]}},
+            "labels": labels, "logsPolicy": {"destination": "CLOUD_LOGGING"}}}
+    assert d == before
+
+
+def test_a_small_job_asks_for_no_more():
+    job = render(small())["job"]
+    task, policy = job["taskGroups"][0]["taskSpec"], job["allocationPolicy"]["instances"][0]["policy"]
+    assert task["maxRetryCount"] == 0 and "lifecyclePolicies" not in task and "volumes" not in task
+    assert "STRATHE_WORK_DIR" not in task["environment"]["variables"]
+    assert "disks" not in policy and policy["bootDisk"]["sizeGb"] == "30" and policy["provisioningModel"] == "STANDARD"
+
+
+def test_the_deadline_is_in_utc_whatever_the_reservations_time_zone():
+    """13:15 UTC is 18:45 at +05:30 and 08:15 at -05:00."""
+    d = definition()
+    for hours, start, end in ((5.5, "17:30:00+05:30", "18:45:00+05:30"), (-5, "07:00:00-05:00", "08:15:00-05:00")):
+        r = reservation(d, reserved_at=f"2027-01-10T{start}", deadline=f"2027-01-10T{end}")
+        assert dt.datetime.fromisoformat(r["deadline"]).utcoffset() == dt.timedelta(hours=hours)
+        got = render(d, r=r)["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]["STRATHE_DEADLINE"]
+        assert got == "2027-01-10T13:15:00Z"
+    refused("max_wall_clock", d, r=reservation(d, reserved_at="2027-01-10T12:00:00+00:00", deadline="2027-01-10T13:15:00-05:00"))
+
+
+def test_threads_reach_the_task():
+    d = small(threads={"OMP_NUM_THREADS": 4, "OPENBLAS_NUM_THREADS": 2, "OPENBLAS_CORETYPE": "Zen", "MKL_CBWR": "COMPATIBLE"})
+    got = render(d)["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]
+    assert {k: got[k] for k in d["threads"]} == {
+        "OMP_NUM_THREADS": "4", "OPENBLAS_NUM_THREADS": "2", "OPENBLAS_CORETYPE": "Zen", "MKL_CBWR": "COMPATIBLE"}
+
+
+# Every place where a request may hold a value. [] is a list, * a label or variable. Anything else is refused by the test below
+FIELDS = set("""parent jobId job.labels.* job.logsPolicy.destination job.taskGroups[].taskCount job.taskGroups[].parallelism
+job.taskGroups[].taskCountPerNode""".split()) | {"job.taskGroups[].taskSpec." + f for f in """runnables[].container.imageUri
+runnables[].container.entrypoint runnables[].container.commands[] computeResource.cpuMilli computeResource.memoryMib maxRunDuration maxRetryCount
+lifecyclePolicies[].action lifecyclePolicies[].actionCondition.exitCodes[] environment.variables.* volumes[].deviceName
+volumes[].mountPath""".split()} | {"job.allocationPolicy." + f for f in """location.allowedLocations[] serviceAccount.email labels.*
+network.networkInterfaces[].network network.networkInterfaces[].subnetwork network.networkInterfaces[].noExternalIpAddress
+instances[].policy.machineType instances[].policy.minCpuPlatform instances[].policy.provisioningModel instances[].policy.reservation
+instances[].policy.bootDisk.type instances[].policy.bootDisk.sizeGb instances[].policy.bootDisk.image instances[].policy.disks[].deviceName
+instances[].policy.disks[].newDisk.type instances[].policy.disks[].newDisk.sizeGb""".split()}
+
+
+def leaves(x, at=""):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield from leaves(v, f"{at}.{'*' if at.endswith(('labels', 'variables')) else k}".lstrip("."))
+    elif isinstance(x, list):
+        for v in x:
+            yield from leaves(v, at + "[]")
+    else:
+        yield at, x
+
+
+def random_definition(rng):
+    approved = validate.load_approved()["machines"]
+    kind = rng.choice(sorted(approved))
+    m = approved[kind]
+    d = definition() if rng.random() < 0.5 else small()
+    d["machine"] = {"type": kind, "vcpu": m["vcpu"], "memory_bytes": m["memory_bytes"], "min_cpu_platform": rng.choice(m["min_cpu_platforms"])}
+    d["task_count"] = rng.choice([1, 2, 10, 999, 100_000])
+    d["parallelism"] = rng.randint(1, min(d["task_count"], 5000))
+    d["resource_gate"] = {"runtime_per_task": rng.randint(1, 30), "memory_bytes": GIB, "failure_rate": 0}
+    d["boot_allowance"] = rng.randint(0, 5)
+    planned = -(-d["task_count"] // d["parallelism"]) * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
+    if 3 * planned > 2 * 1_209_600:
+        d["parallelism"], planned = min(d["task_count"], 5000), 20 * 35
+    d["max_wall_clock"] = max(-(-3 * planned // 2), 1300) + rng.randint(0, 1000)
+    for x in d["disks"]:
+        x["type"], x["size_bytes"] = rng.choice(["pd-standard", "pd-balanced", "pd-ssd"]), rng.randint(30, 100) * GIB
+    return d
+
+
+def test_a_request_never_asks_for_more_than_w_prices():
+    """300 random definitions. The machines and disks are priced again from the request alone, with this test's own arithmetic, over the
+    reserved lifetime. That must be W's own terms, and no other field may be there."""
+    rng, seen = random.Random(11), set()
+    for _ in range(300):
+        d = random_definition(rng)
+        assert validate.check_definition(d) == []
+        q = render(d)
+        group, policy = q["job"]["taskGroups"][0], q["job"]["allocationPolicy"]["instances"][0]["policy"]
+        fields = dict(leaves(q))
+        assert set(fields) <= FIELDS
+        seen |= set(fields)
+        assert group["taskCountPerNode"] == "1" and policy["reservation"] == "NO_RESERVATION"
+        assert fields["job.allocationPolicy.network.networkInterfaces[].noExternalIpAddress"] is True
+        series, vcpu, gib = PRICES.machines[policy["machineType"]]
+        assert group["taskSpec"]["computeResource"] == {"cpuMilli": str(1000 * vcpu), "memoryMib": str(1024 * gib)}
+        hours = Fraction(min(int(group["taskCount"]), int(group["parallelism"])) * (d["max_wall_clock"] + L), 3600)
+        machine = vcpu * PRICES.price[f"cpu_{series}"] + gib * PRICES.price[f"memory_{series}"]
+        disks = [policy["bootDisk"], *(x["newDisk"] for x in policy.get("disks", []))]
+        per_hour = sum(int(x["sizeGb"]) * PRICES.price[f"disk_{x['type']}"] for x in disks) / 730
+        terms = cost.worst_case_cost(d, PRICES, KEEP, L).terms
+        assert terms["vms"] == cost.round_up(hours * machine, 6) and terms["disks"] == cost.round_up(hours * per_hour, 6)
+    assert seen == FIELDS                       # so the list above holds nothing that is never used
+
+
+# ---------------------------------------------------------------- what can't be asked for
+
+def test_no_raw_batch_json_gets_in():
+    """Batch's own fields, at the top of a definition and inside each of its parts."""
+    for name, value in {
+            "allocationPolicy": {}, "taskGroups": [], "instances": [], "instanceTemplate": "x", "accelerators": [{"type": "nvidia-tesla-t4"}],
+            "installGpuDrivers": True, "existingDisk": "x", "volumes": [{"nfs": {}}], "gcs": {"remotePath": "b"}, "reservation": "x",
+            "options": "--privileged", "username": "x", "password": "x", "secretVariables": {}, "environment": {}, "notifications": [],
+            "instanceFlexibilityPolicy": {}, "placement": {}, "tags": [], "serviceAccount": {}, "priority": "99", "taskCountPerNode": "8"}.items():
+        refused(f"definition: {name}: not a known field", small(**{name: value}), r=reservation(small()))
+        for part in ("machine", "network", "resource_gate", "labels", "threads"):
+            d = small()
+            d[part] = {**d[part], name: value}
+            refused(f"definition: {part}.{name}: not a known field", d, r=reservation(small()))
+        d = small()
+        d["disks"][0][name] = value
+        refused("not a known field", d, r=reservation(small()))
+
+
+@pytest.mark.parametrize("changes", [
+    {"machine": {"type": "a2-highgpu-1g", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}},
+    {"disks": [{"kind": "boot", "type": "local-ssd", "size_bytes": 375 * GIB}]}, {"disks": []},
+    {"disks": [{"kind": "boot", "type": "pd-ssd", "size_bytes": 50 * GIB}, {"kind": "existing", "type": "pd-ssd", "size_bytes": GIB}]},
+    {"resources": ["cpu_vm", "boot_disk", "gpu"]}, {"network": {"external_ip": True, "private_google_access": True, "region_only": True}},
+    {"tasks_per_vm": 2}, {"region": "europe-west1"}, {"provisioning": "FLEX_START"}, {"max_retry_count": 11, "retry_exit_codes": [50001]},
+    {"max_retry_count": 1, "retry_exit_codes": [1]}])
+def test_what_w_has_no_price_for_is_refused(changes):
+    refused("definition: ", {**small(), **changes}, r=reservation(small()))
+
+
+def test_a_boot_disk_that_batch_would_enlarge_is_refused():
+    d = small()
+    d["disks"][0]["size_bytes"] = 29 * GIB
+    refused("at least 30 GiB", d)
+
+
+def test_an_image_from_another_region_is_refused():
+    for host in ("europe-west1", "us", "us-central10", "xus-central1"):
+        refused("image: ", small(image=f"{host}-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:{'a' * 64}"))
+
+
+def test_the_reservation_must_be_this_jobs_and_unused():
+    d = small()
+    for because, changes in [
+            ("not RESERVED", {"state": "RECOVERING"}), ("not RESERVED", {"state": "RELEASED"}), ("not RESERVED", {"state": "SUBMITTED"}),
+            ("another job's", {"job_id": "pilot-2"}), ("max_wall_clock", {"deadline": (START + dt.timedelta(seconds=4501)).isoformat()}),
+            ("max_wall_clock", {"deadline": (START + dt.timedelta(seconds=4499)).isoformat()}), ("deadline isn't a time", {"deadline": None}),
+            ("deadline isn't a time", {"deadline": "2027-01-10T13:15:00"}), ("reserved_at isn't a time", {"reserved_at": "yesterday"}),
+            ("holds W", {"w": "0.01"}), ("holds W", {"w": None}), ("L_watch", {"l_watch_s": None}), ("holds W", {"l_watch_s": 3600})]:
+        refused(because, d, r=reservation(d, **changes))
+    refused("reservation: missing", d, r="x")
+    for rid in ("", RID[:-1], RID + "0", RID.upper(), RID + "\n", None, "../" + RID):
+        refused("malformed ID", d, rid=rid)
+
+
+def test_a_definition_that_grew_after_the_reservation_is_refused():
+    r = reservation(small())
+    for bigger in ({"parallelism": 5}, {"max_log_bytes": 2 * GIB, "max_output_bytes": 2 * GIB},
+                   {"machine": {"type": "n2-standard-8", "vcpu": 8, "memory_bytes": 32 * GIB, "min_cpu_platform": "Intel Ice Lake"}},
+                   {"disks": [{"kind": "boot", "type": "pd-ssd", "size_bytes": 100 * GIB}]}):
+        refused("holds W", small() | bigger, r=r)
+
+
+def test_a_job_that_needs_a_person_isnt_rendered_without_one():
+    d = small(approval="human")
+    refused("approval: ", d)
+    assert render(d, r=reservation(d, approval={"approver": "a person", "time": "t", "build_id": "b"}))
+
+
+def test_the_place_is_checked():
+    for because, at in [
+            ("^project:", {"project": "Strathe"}), ("^project:", {"project": "x/y"}), ("^project:", {"project": None}), ("runner", {"runner": None}),
+            ("runner", {"runner": "sa-runner-03@strathe-studies.iam.gserviceaccount.com"}),
+            ("runner", {"runner": "sa-build@strathe-ci.iam.gserviceaccount.com"}), ("runner", {"runner": AT["runner"] + "\n"}),
+            ("runner", {"runner": "123-compute@developer.gserviceaccount.com"}), ("^network", {"network": ""}),
+            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None})]:
+        refused(because, small(), **at)
+    assert [f.name for f in dataclasses.fields(s.Place)] == list(AT)    # nothing else can be passed in
+
+
+@pytest.mark.parametrize("secret", [
+    "ya29." + "a" * 30, "AIza" + "b" * 35, "GOCSPX-" + "c" * 10, "eyJhbGciOi.eyJzdWIi.sig", "-----BEGIN PRIVATE" + " KEY-----",
+    "-----BEGIN RSA PRIVATE" + " KEY-----", "ghp_" + "d" * 36, "github_pat_" + "e" * 20, "AKIA" + "F" * 16, "GOOG1" + "G" * 20])
+def test_a_credential_is_refused_wherever_it_is(secret):
+    refused("looks like a credential", small(args=["--token", f"x={secret}"]))
+    refused("looks like a credential", small(command=secret))
+
+
+def test_ordinary_arguments_are_passed_as_they_are():
+    args = ["-c", 'print("é $HOME ${X} \'q\'")', "a" * 64, "--sha=" + "0f" * 20, "gs://strathe-data-open/x", "AIzawa", ""]
+    d = small(args=[a for a in args if a])
+    assert render(d)["job"]["taskGroups"][0]["taskSpec"]["runnables"][0]["container"]["commands"] == args[:-1]
+
+
+def test_a_real_reservation_can_be_rendered():
+    """The documents of reservations.py and this module fit together, from the reservation to the create request."""
+    import test_reservations as t
+    store, batch, d, sent = t.FakeStore(), t.FakeBatch(), definition(max_estimated_cost_usd="9.00"), []
+    settings = reservations.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN)
+    t.r.open_budget(store)
+    rid = t.r.reserve(store, d, PRICES, KEEP, L, settings, lambda: START).reservation_id
+    request = render(d, r=store.docs[f"reservations/{rid}"], rid=rid)
+    batch.create = lambda name, spec: sent.append((name, spec)) or "uid"
+    assert t.r.submit(store, batch, rid, request, lambda: START) == "SUBMITTED"
+    assert sent == [(request["jobId"], request)] and json.loads(json.dumps(request)) == request
+    refused("not RESERVED", d, r=store.docs[f"reservations/{rid}"], rid=rid)
+
+
+# ---------------------------------------------------------------- each rule, broken on purpose
+
+W = test_the_whole_request
+MORE = test_a_request_never_asks_for_more_than_w_prices
+OURS = test_the_reservation_must_be_this_jobs_and_unused
+BREAKS = [
+    ("    _need(not wrong,", "    _need(True,", test_no_raw_batch_json_gets_in),
+    ("MIN_BOOT_GIB = 30 ", "MIN_BOOT_GIB = 29 ", test_a_boot_disk_that_batch_would_enlarge_is_refused),
+    ("MIN_BOOT_GIB = 30 ", "MIN_BOOT_GIB = 31 ", test_a_small_job_asks_for_no_more),
+    ('d["region"] + "-docker.pkg.dev/"', '""', test_an_image_from_another_region_is_refused),
+    ('d["region"] + "-docker.pkg.dev/"', 'd["region"]', test_an_image_from_another_region_is_refused),
+    ('r"[0-9a-f]{32}"', 'r"(?s).*"', OURS), ("    _need(isinstance(r, dict),", "    _need(True,", OURS),
+    ('r.get("state") == RESERVED,', "True,", OURS), ('r.get("job_id") == d["labels"]["job_id"],', "True,", OURS),
+    ('deadline - start == dt', "deadline - start <= dt", OURS), ('deadline - start == dt', "deadline - start >= dt", OURS),
+    (" and t.tzinfo is not None", "", OURS), ('r.get("w") == str(w.total),', "True,", OURS),
+    ('r.get("w") == str(w.total),', "True,", test_a_definition_that_grew_after_the_reservation_is_refused),
+    ('keep, r.get("l_watch_s"))', "keep, 1800)", OURS),
+    ('d["approval"] == "none" or r.get("approval")', "True", test_a_job_that_needs_a_person_isnt_rendered_without_one),
+    ('r"[a-z][a-z0-9-]{4,28}[a-z0-9]"', 'r".*"', test_the_place_is_checked),
+    ("sa-runner-[0-9]{{2}}@{at.project}", "sa-runner-[0-9]{{2}}@[a-z-]+", test_the_place_is_checked),
+    ("sa-runner-[0-9]{{2}}@{at.project}", "sa-[a-z0-9-]+@{at.project}", test_the_place_is_checked),
+    ("re.fullmatch(NAME, getattr(at, name))", "True", test_the_place_is_checked),
+    ('("network", "subnetwork"):', '("network",):', test_the_place_is_checked),
+    ('"entrypoint": d["command"], ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
+    ('m["vcpu"] * 1000', 'm["vcpu"] * 500', MORE), ('m["memory_bytes"] // MIB', 'm["memory_bytes"] // 10**6', MORE),
+    ("{d['timeout_per_task']}s", "{d['max_wall_clock']}s", W), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
+    ("    if retries:\n", "    if True:\n", test_a_small_job_asks_for_no_more), ("    if retries:\n", "    if False:\n", W),
+    ('"RETRY_TASK"', '"FAIL_TASK"', W), ('"provisioningModel": d["provisioning"],', "", W), ('"minCpuPlatform": m["min_cpu_platform"], ', "", W),
+    ('        "reservation": "NO_RESERVATION"}', "        }", MORE), ("    if new:", "    if False:", MORE),
+    ('"taskCountPerNode": "1"', '"taskCountPerNode": "2"', MORE), ('                        "taskCountPerNode": "1"}],', "                        }],", MORE),
+    ('"parallelism": str(d["parallelism"])', '"parallelism": str(d["task_count"])', MORE),
+    ("[f\"regions/{d['region']}\"]", '["regions/us-east1"]', W), ('            "serviceAccount": {"email": at.runner}, ', "            ", W),
+    ('            "labels": dict(d["labels"]),    #', "            #", W), ('        "labels": dict(d["labels"]),        #', "        #", W),
+    ('"noExternalIpAddress": True', '"noExternalIpAddress": False', MORE), ('"destination": "CLOUD_LOGGING"', '"destination": "PATH"', W),
+    ("deadline.astimezone(dt.timezone.utc)", "(deadline + dt.timedelta(seconds=1))", W),
+    ('dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")', "dt.timezone.utc).isoformat()", W),
+    ("deadline.astimezone(dt.timezone.utc)", "deadline", test_the_deadline_is_in_utc_whatever_the_reservations_time_zone),
+    ("**{k: str(v) for k, v in d[\"threads\"].items()}", "**{}", test_threads_reach_the_task),
+    ("**{k: str(v) for k", "**{k: v for k", test_threads_reach_the_task),
+    ("_need(not SECRETS.search(json.dumps(job)),", "_need(True,", lambda: test_a_credential_is_refused_wherever_it_is("GOCSPX-x")),
+    ("job_name(reservation_id)", 'd["name"]', test_a_real_reservation_can_be_rendered),
+]
+
+
+@pytest.mark.parametrize("n", range(len(BREAKS)))
+def test_a_broken_rule_is_noticed(n, monkeypatch):
+    old, new, test = BREAKS[n]
+    assert SOURCE.count(old) == 1, f"{old!r} is in render.py {SOURCE.count(old)} times"
+    test()                                      # passes on the real code
+    monkeypatch.setitem(globals(), "s", module(SOURCE.replace(old, new)))
+    try:
+        test()
+    except NameError:                           # the break itself is wrong, so it shows nothing
+        raise
+    except (Exception, pytest.fail.Exception):
+        return
+    pytest.fail(f"{test} doesn't notice {new!r}")

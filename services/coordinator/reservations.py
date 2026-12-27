@@ -188,9 +188,11 @@ def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Set
             len(b["holders"])), settings.project, now)
         if not d.admitted:
             return Answer(None, d.reasons)
-        if d.needs_approval and not (isinstance(approval, dict) and set(approval) == {"approver", "time", "build_id"}
-                                     and all(isinstance(v, str) and v for v in approval.values())):
-            return Answer(None, ("it is over the approval threshold and has no complete approval record",))
+        complete = (isinstance(approval, dict) and set(approval) == {"approver", "time", "build_id"}
+                    and all(isinstance(v, str) and v for v in approval.values()))
+        # Over the cost threshold, or because the definition says so, as it must for partner data whatever the cost
+        if (d.needs_approval or job.get("approval") != "none") and not complete:
+            return Answer(None, ("it needs a person's approval and has no complete approval record",))
         new = secrets.token_hex(16)
         if tx.get(_path(new)) is not None:
             raise Broken("a new reservation ID exists already")
