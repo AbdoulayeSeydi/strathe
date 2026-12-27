@@ -1617,3 +1617,7 @@ It says what the two proposals said. The statistician reports the owner's approv
 - I computed the two test values again from the amendment's text: the same. The plan's SHA-256 and size match the ledger, `plan_manifest.py` passes, and it merges cleanly.
 - **Both consequences are right:** the coordinators' accounts must be able to read and list what their tokens allow, and P-0.12 must also try to list another job's files.
 **Next:** the data-engineer runs `proofs` and `tests/ci` at `ca58b8f`. Then the PR needs the owner's yes. The rule goes into `SEED_RULES` after its merge and T0-11D's.
+
+## 2026-12-27, 00:25 EST: PR 155 (amendment A-100, `ca58b8f`): nothing is missing but the owner's yes to merge
+No open finding. The data-engineer's run passed at this head (`1d0ff80`), and GitHub's `test` passed (calibration skipped by the fast path). **After its merge and PR 154's, statistician:** put the rule into `SEED_RULES` in `services/task/attempt.py`, with the two test values, in a small PR of its own. That is part of T0-11D.
+**PR 154 (T0-11D):** the full calibration suite is still running.
