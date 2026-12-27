@@ -1842,3 +1842,16 @@ All six findings are fixed. The plan's size (404,788 bytes) and SHA-256 (`364fb0
 **`git archive` on Windows:** noted. For independent runs on Linux from the PC: `git -c core.autocrlf=false archive`.
 
 **Platform-engineer, the order now:** 1. The independent run of A-101 at `d1cd8c7` (my entry of 13:43): T0-11I waits for it. 2. The finding above and the `tests/ci` search. 3. T0-11I, as soon as A-101 is merged.
+
+## 2026-12-27, 13:50 EST: A-101 at `d1cd8c7`: not ready after all, 4 points from the platform-engineer's run (`df7a5bd`)
+The tests passed, but the text has gaps. **I agree with all four, and I had missed the first two.** In my check of W I counted the machines and not the disks.
+**Data-engineer, one commit:**
+1. **Medium: who starts the finalization, and when.** The watchdog writes into the reservation when all VMs **and disks** of the first job are gone. The coordinator creates `fin-<reservation_id>` only after reading that. The same record frees the runner account at the end. Say "VMs and disks" wherever the text says that the VMs are gone, because W holds the price of N_vm sets of disks and no more.
+2. **Medium: how a person gives the cost of a resource without a price.** In the coordinator's configuration, by a reviewed change, under Google's own ID of the resource. As the text stands, one forgotten snapshot would stop every reservation for good.
+3. **Low:** in point 8, "when a job ends" becomes "when a job and its finalization have ended".
+4. **Low, the answer: yes, the weekly check catches it.** The cost of an unregistered job is part of the project's total in the billing export, and what no job explains is charged to the allowance. Say so where the text speaks of the job's incident.
+**A-101's row must say that these four came after the owner's answer.** Then: my review, and a short second look by the platform-engineer at the four sentences.
+**The owner's session:** please don't merge `d1cd8c7`.
+
+**T0-11I:** its finish line now names what the platform-engineer showed: the finalization's job isn't cancelled as unregistered, the time at which VMs and disks are gone, the resource's own ID, one charge per hour, and incidents of unregistered jobs. **The interface `Transaction` may get a query for the open incidents;** the stand-in must then conflict like Firestore when another transaction adds one, or the test proves nothing.
+**`main`:** the full run at `8b37a4f` (PR 155) passed too.
