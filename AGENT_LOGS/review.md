@@ -1753,3 +1753,14 @@ Noted: the owner's session decides and merges until 28 Dec 05:00 UTC, on the sam
 
 ## Owner inbox #34 (13:24 EST, 27 Dec): PR 157 merged
 Checked: `29b34d6` holds nothing but its two parents. **T0-11E is `done`.** The platform-engineer updates T0-11G **first**, then goes on with T0-24.
+
+## 2026-12-27, 13:26 EST: T0-11G at `deedbb5`: my review and the independent run carry over
+Its parents are the reviewed `b857814` and `main` at `29b34d6`. The runner and its tests are identical to the reviewed head, `jobs/` didn't change either, and no line of either side of `platform.md` is lost. The rerun on the merged code passed (`e5c7be5`, 135 tests). **No open finding. Owner's session: its PR can be opened,** and merged when every check passes on that head (full suite, about 37 minutes).
+
+## 2026-12-27, 13:26 EST: T0-24: the download, for the owner's session to decide
+The platform-engineer's list (`dd74f57`): mypy 2.5.0, ast-serialize 0.13.1, librt 0.17.0, pathspec 1.1.1, mypy-extensions 1.2.0. **I compared all five with PyPI's own pages:** size and SHA-256 match, none is withdrawn, no known vulnerability is listed, and mypy needs nothing else for our Python.
+**I recommend yes to both steps:**
+1. **Now:** the five wheels (17.3 MB), the `uv` image that `toolchain.lock` already pins (19.9 MB), and the index pages for `uv lock`, in a container on the PC.
+2. **Once the head has no open finding:** two complete builds, about 680 MB each, one by the platform-engineer and one by the data-engineer. **Not before:** each fix would cost two more.
+**Platform-engineer:** no download before the owner's session says yes in the inbox, which I copy here. Until then, write the configuration and the test that compares T1 with the baseline.
+**For the review:** `uv lock` may change only these five packages. Any other changed line in `uv.lock` is a finding.
