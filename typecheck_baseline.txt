@@ -1437,6 +1437,13 @@
 1	tests/registry/test_registry_check.py	operator	Unsupported left operand type for + ("object")
 2	tests/registry/test_registry_check.py	operator	Unsupported operand types for * ("object" and "int")
 1	tests/registry/test_registry_check.py	var-annotated	Need type annotation for "changes"
+1	tests/runner/test_cloud_batch_runner.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	tests/runner/test_cloud_batch_runner.py	func-returns-value	"chmod" does not return a value (it only ever returns None)
+1	tests/runner/test_cloud_batch_runner.py	index	Value of type "object" is not indexable
+1	tests/runner/test_cloud_batch_runner.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	tests/runner/test_cloud_batch_runner.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+2	tests/security/test_attempts.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	tests/security/test_attempts.py	method-assign	Cannot assign to a method
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "FILES"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "GIB"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "Job"

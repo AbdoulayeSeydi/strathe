@@ -973,6 +973,41 @@ mechanical changes again, on both modules: 193 of 193, and 115 of 116; the last 
 3. **Third finding, from the statistician's run (`3082034`): fixed.** A test now has reservations at +05:30 and -05:00; the task's deadline must be the same moment in UTC. Its break, leaving out the conversion, is
    noticed. The code is unchanged. The coordinator's tests: 299 passed on the PC and on Linux; 50 breaks for `render.py`.
 
+## 2026-12-27 · T0-11G · The job runner's checks before anything is submitted (branch `agent/platform-t0-11g`)
+**Files:** `scripts/cloud_batch_runner.py`, `tests/runner/test_cloud_batch_runner.py`. **No P-check is claimed:** GitHub's checks, the registry and the coordinator are stand-ins. Nothing was submitted, and nothing can be:
+until T0-11 connects the adapters, the command refuses every job.
+
+**What it refuses,** each with its reason, all reasons at once:
+- **A dirty tree.** An untracked file counts, unless Git ignores it. The local settings that hide changes don't help: `status.showUntrackedFiles`, a submodule's `ignore`, a file monitor, `assume-unchanged` and `skip-worktree`.
+  So a sparse checkout is refused too.
+- **A commit that isn't pushed.** The remote is asked now (`git ls-remote` on the repository's address, not on `origin`). Only branches count, not tags or pull requests. A branch whose last commit isn't in this clone can't be
+  searched: the reason then says to run `git fetch`. The runner itself fetches nothing and changes nothing; every case compares all files of `.git` before and after.
+- **A commit without a green `strathe-t1`:** the check's name, app 10529, this commit, `completed` and `success`, for every run in a complete answer. The same rule as `scripts/merge.sh` (T0-08).
+- **An image** whose `org.opencontainers.image.revision` isn't the full SHA.
+- **A definition** that `validate.py` refuses. It is read from the commit, because the file on disk can differ from it in line ends.
+- **A failed lookup,** whatever its error. The coordinator is called once, never again after a lost answer.
+
+**A choice to confirm (reviewer): which commit.** A file can't hold the SHA of its own commit, so the committed definition leaves out `git_sha`, `image` and `labels.job_id`, and the runner fills them in, as the data-engineer's
+log proposes. It also fills in `outputs.prefix` and `checkpoint.uri_prefix`, which `validate.py` ties to the job's ID. A file that sets one of the five is refused. So one commit counts everywhere, HEAD, as section 2c says.
+
+**Domain:** Git 2.55 (Windows, Python 3.13) and 2.47.3 (Linux, Python 3.14). Whoever controls the computer can go around all of this; the coordinator repeats what it can, and the docstring says so.
+**For T0-11, not checked here:** the label proves nothing if anybody else can push the image, and `validate.py` accepts any Artifact Registry address. The coordinator should accept images from our own repository only.
+**Not tested:** `GIT_TERMINAL_PROMPT=0` (no password question) needs a remote that asks for one.
+
+**Tests:** 112 passed on Windows and on Linux (in the image of T0-08, without a network). `tests/jobs` 548, `tests/ci` 125, `proofs` 231, `tests/coordinator/test_cost.py` 92 passed. `ruff` (E9, F) is clean.
+**Rule 7:** 43 broken copies in `BREAKS`, each noticed by its named case. A second check changed every condition, filter and result by a script: 79 of 80 noticed; the last replaces `[]` by `[]`.
+**Failures on the way:** a definition that is only a list got misleading reasons (fixed in the code). The first run on Linux used an image without Git: all tests ended in errors, so its "78 noticed" was worthless and I
+repeated it. The first valid run missed 9 of 80; new tests cover them.
+
+### T0-11G, after the statistician's run (`a9412b5`): two low findings fixed (27 Dec 2026)
+1. **The docstring of `tree_errors` promised too much.** It said "every difference, whatever the local settings say", and so did my entry above in effect. It now names what can't hide a change and what still can: a clean filter,
+   `core.worktree`, an unchanged size and date, a rename by case only with `core.ignorecase=true`, and a hidden file mode. The docstring of `pushed_errors` now names `.git/info/grafts` and `url.*.insteadOf`. Nothing depends on
+   these: the job runs the image, and the coordinator asks GitHub itself.
+2. **No test had a check that ended as `neutral`.** Now every conclusion and status on GitHub's page has a case and a break: 7 conclusions other than `success`, 5 statuses other than `completed`
+   (<https://docs.github.com/en/rest/checks/runs>, read 27 Dec 2026).
+
+**The code is unchanged:** without docstrings, the syntax tree is the same as at `dc3cea2` (compared by a script). **Tests:** `tests/runner` 135 passed on Windows and on Linux (12 new cases; 54 breaks, 11 more than before, all noticed).
+
 ## 2026-12-27 · T0-24 · The type checker: what has to be downloaded (nothing is downloaded yet; branch `agent/platform-t0-24`)
 **Proposal: `mypy==2.5.0`** (MIT), in the group `test` of `pyproject.toml`. It is the newest version before the lock's cut-off date (19 Dec 2026); it came out on 16 Dec. All from PyPI (`files.pythonhosted.org`), the wheels for the image
 (CPython 3.14, Linux x86_64, glibc). Versions, sizes and hashes from PyPI's JSON pages, read 27 Dec 2026. `uv lock` decides the final versions; I compare them with this list.
@@ -1023,3 +1058,24 @@ Two separate runs wrote the same baseline, byte for byte. The total agrees with 
 and the test's `git clone` fails. With the setting there was one failure in each of 11 runs (I read this test's name in 7 of them; the other 4 logs only showed "1 failed" before I overwrote them); without it it passed 3 out of 3. The very first failure had the setting too, but its name is lost. So "passed 8 times out of 8" above was a different shell, not luck.
 **The 20 runs under load, without the setting:** 20 of 20 passed, 125 tests each, in 32 to 71 s, beside three containers and two other suites. The setting is mine to avoid: it now stands only on the Docker commands. The gate runs on Linux, where it doesn't exist.
 **Next:** wait for T0-11G, T0-11F, A-101 and T0-10A on `main`; then merge `main` once, fix what the check finds, and ask for the complete build.
+
+## 2026-12-27 · T0-24: `main` merged with T0-10A in it (`539f2d1`), and the check run on it
+All four branches of the agreed order are on `main`. The check found **16 new entries (18 errors)** in code that was merged before it existed. None is a defect in behaviour.
+**Fixed here, 9 entries, as agreed in the review of 13:48:** `scripts/cloud_batch_runner.py` (one `assert` that the module's file was found) and `security/attempts.py` (four `staticmethod` calls written out, and `or 0` for an error without a number, which gives "an unknown error" as before).
+**Listed, 7 entries (9 errors), all in tests.** The baseline has 2,224 errors now, and its new SHA-256 stands in `typecheck.py`. **For the reviewer to accept or refuse:**
+
+| File | Error | Why it is listed |
+|---|---|---|
+| `tests/security/test_attempts.py:279,313` | a method is replaced | a stand-in for Google |
+| `tests/security/test_attempts.py:387,388` | `append` used in a `lambda` | a stand-in for `os.open` and `os.close` |
+| `tests/runner/test_cloud_batch_runner.py:85` | `object` can't be indexed | GitHub's made-up answer |
+| `tests/runner/test_cloud_batch_runner.py:425` | `chmod` used in a `lambda` | a helper that deletes a folder on Windows |
+| `tests/runner/test_cloud_batch_runner.py:21,22` (3 entries) | a module's file may be missing | **not a stand-in:** the test loads another test's samples. One `assert` would fix it, but the file isn't in this task |
+
+**Through T1 itself, in the image `e3ccc83d…` plus the five wheels, no network:** the code as it is passes (2,224 errors in 405 files, 0 new, 88 s); one new error in `render.py` fails and is named.
+**Tests:** in the image, `tests/cloudbuild` and `tests/packaging` 201 passed. On the PC: `tests/security` 158, `tests/runner` 135, `tests/ci` 125, `proofs` 231 passed. `calibration/` isn't touched.
+**For the merge order: T0-11M and T0-11I bring their own type errors.** I ran the check on this head with both on top.
+- T0-11I: fixed in T0-11I itself.
+- **T0-11M: five errors, in `jobs/schema/validate.py` (2) and `tests/jobs/test_job_rules.py` (3).** Four annotations fix them (`contents: dict`, `out: list` and `has: dict` on two lines, `DEFINITIONS: dict`, `ALL: dict`); tried in a scratch copy, the check then passes.
+  I haven't pushed them, because `ac16e18` is reviewed and waits for its independent run. **Please decide:** I add them to T0-11M after that run, or T0-24 is merged after T0-11M and takes them.
+**Next:** the review of this head. The two complete builds (about 680 MB each) start only when it has no open finding, and mine only after a new yes from the user in this chat.

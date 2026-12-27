@@ -289,3 +289,47 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 ## 2026-12-27: T0-12A, the review at 455ca34: the finding is fixed
 A job whose cancellation Batch accepted no longer counts as running when saving `accepted_at` fails: the failure is reported on its own, and there is still no heartbeat. The new test has the review's case (three jobs, a limit of two, the oldest past its deadline): only the oldest is cancelled.
 **Tests (PC, exploratory):** `tests/watchdog`: 43 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `mutations.py`: 60 of 60 breaks noticed, the old behaviour among them. With `tests/coordinator`: 254 passed.
+
+## 2026-12-27: T0-11F, the seed rule philox-6c (branch agent/validation-t0-11f, from main at 29b34d6)
+**Files:** `services/task/attempt.py`, `tests/task/`. `SEED_RULES` holds `philox-6c`, written from section 2c of plan v8.14 (A-100). An unknown rule is still refused, before anything is stored. **New: a job seed or task index that isn't a whole number from 0 is refused,** because `7.0` or `true` would be written differently in the key and give another seed without a word.
+**Tests (PC, exploratory):** `tests/task`: 100 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `tests/watchdog` and `tests/coordinator`: 342 passed. `plan_manifest.py` and `stats_lint.py`: ok.
+- Both test values of the amendment come out, from the rule itself and in a task run with the default rules.
+- 20,002 seeds, with job seeds up to 100 bits: the same as my own Philox4x64-10, written from the paper's constants without NumPy. The script isn't in the repository. One of its values is the test's third value.
+
+**Rule 7:** `mutations.py`: 116 of 116 breaks noticed. For the seed rule: the order of the fields, a missing zero, the spaces, the byte order, the other 16 bytes, the second draw, another label, and each part of the input check.
+**Known, not new:** `pytest tests/task tests/archive_pull` in one command, in this order, can't load `tests/task`, because both folders have a `conftest.py` that the tests import by name. `pytest tests`, as GitHub runs it, isn't affected.
+**Next:** the data-engineer's independent run.
+
+## 2026-12-27: T0-10A, the attempts of P-0.5 and P-0.9 as a program (branch agent/validation-t0-10a, from main at 29b34d6)
+**Files:** `security/attempts.py`, `tests/security/test_attempts.py`. **Nothing was attempted for real, and no P-check is claimed.** Without `--go` the program only lists what it would attempt.
+
+**For the orchestrator, a contradiction in section 2c: whoever may start the studies trigger may also turn off its approval.** Google gives `triggers.run()` and `triggers.patch()` the same permission, `cloudbuild.builds.create` (https://docs.cloud.google.com/build/docs/iam-roles-permissions and the REST page of `projects.locations.triggers.patch`, both read 27 Dec 2026).
+- The plan lets an agent request a study "by pushing a job definition and invoking the trigger", and P-0.9 forbids it to edit the trigger. Both can't hold for one account. **My proposal:** an agent only pushes, the push starts the trigger, and no agent account ever holds `cloudbuild.builds.create` in `strathe-studies`. That needs an amendment.
+- The same permission is the one that `stratheBuildStarter` (A-098) gives Google's older Cloud Build account in `strathe-ci`. So that account can edit triggers there too. The plan's "The role has one permission" is right, but it allows more than creating builds.
+
+**What it does:** six identities, 24 attempts as the agent, 12 as you, 22 as `sa-ci-submit`, 10 as `sa-studies-submit`, 14 each as a runner and the watchdog.
+- **Only the exact refusal counts:** HTTP 403 in which Google names a permission that the attempt needs, or `EACCES` for a file. A service or billing that is off, another permission, another login, a proxy's page or a lost connection is inconclusive.
+- **A wrong name can't pass.** Google refuses with "or it may not exist". So the owner's side lists, at most a day before, which targets exist; one that isn't listed isn't attempted.
+- **An attempt that succeeds does no harm:** conditions that can never hold for the budget, a deletion and an overwrite; `validateOnly` for a deployment; an empty Batch job; the approval requirement set to on, as it is; a pending build is rejected, never approved. Tokens and answers are thrown away and never printed.
+
+**Choices to confirm (reviewer):**
+1. An empty Batch job that is allowed gives a malformed-request error, which is reported as inconclusive and not as allowed. It never passes, but somebody must read it. The other way would really start a job.
+2. `decide on a pending build` uses REJECTED, because APPROVED needs the same permission and would start the build. It needs a pending build made for this test.
+3. `sa-ci-submit` "cannot reach `strathe-studies`" is tested with eight reads and calls, a Batch job and impersonation, not with every service.
+4. Not tried: creating a service-account key, because a success would leave a key behind.
+
+**To confirm in the first real run; each would be inconclusive, never a pass:** that Batch, Cloud Run, Cloud Build and Firestore name the permission in their refusal (Google's page shows it for one API; Firestore may only say "Missing or insufficient permissions"), and that `tokeninfo` names the account of a service account's token and takes the token in the body. **One run covers one account:** each runner, and the watchdog of each project, needs its own.
+**What the owner's side must provide:** the list of targets, kept outside the repository because it names the owner's account and paths; a probe object under `results/p-0-5-probe/`; and the pending build.
+
+**Tests (PC, exploratory):** `tests/security`: 148 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 52 rules broken on purpose, each noticed by its named test. `tests/ci`, `tests/packaging` and `tests/cloudbuild`: 272 passed. `stats_lint.py`: ok. **Not tested here:** a real `EACCES` and the user's name from the system, because this PC runs Windows.
+**GitHub runs the full suite for this branch,** because `security/` isn't on the fast path's list; `scripts/ci_select.py` isn't my file.
+**Next:** the review, then the data-engineer's independent run.
+
+## 2026-12-27: T0-10A, the review at 668fbba: the three findings are fixed, and one attempt is added
+1. **P-0.9 through `sa-ci-submit`:** it now gets all of P-0.9's Google attempts. A test compares the lists of the agent, `sa-ci-submit` and `sa-build`: the same, except for the credential files, which only the agent's user opens.
+2. **`sa-build` is the seventh identity:** the impersonations, the Batch jobs in both projects and P-0.9's Google attempts, with its token from the metadata server. The docstring says that "nobody" also needs a complete listing of the roles, by `infra/projects/check.py`.
+3. **A possible hole is said aloud:** its line starts with "THIS MAY BE A HOLE", and it is still inconclusive. That covers every HTTP 400, any 400, 403, 404 or 405 of the coordinator that isn't Google's own refusal, and, my addition, a refusal that names another permission: a deployment refused for `iam.serviceaccounts.actAs` may hold `run.services.update`.
+4. **Asked for with A-101:** creating a build in `strathe-studies`, with an empty build. Starting the trigger isn't tried; the program says that the attempts to edit it and to create a build need the same permission.
+
+**Now:** agent 25 attempts, owner 12, `sa-ci-submit` 31, `sa-build` 23, `sa-studies-submit` 10, runner 14, watchdog 14.
+**Tests (PC, exploratory):** `tests/security`: 158 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 59 rules broken on purpose, each noticed by its named test. `tests/ci`: 125 passed. `stats_lint.py`: ok. Still nothing attempted for real.
