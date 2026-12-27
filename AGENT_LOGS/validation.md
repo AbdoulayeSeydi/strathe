@@ -147,3 +147,12 @@ This log is on its own branch, `agent/validation-log`, because PR 143's check is
 ## 2026-12-26: independent run of T0-15A (PR 141) at 08a658f: passed
 In a clean checkout of `08a658f` on the PC (Windows 10, Python 3.14.6): `python -m pytest tests/delete_partner -q`: 231 passed, 0 failed, 0 skipped. Nothing in the checkout changed. Synthetic partner and fakes only. Also posted on the PR, as the
 owner asked.
+
+## 2026-12-26: independent run of T0-28 at 698e713: passed
+In a clean checkout of `698e713` on the PC (Windows 10, Python 3.14.6), with fakes only and nothing sent to Google:
+- `infra`, run as two folders in parallel: 415 passed (400 `projects`, 15 `billing_stop`), 0 failed, 0 skipped. That is the platform-engineer's number.
+- `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped. `plan_manifest.py` and `stats_lint.py`: ok. The committed plan has 388,377 bytes and SHA-256 `bc4350ba...`, as in `LEDGER.md`.
+- **15 breaks of my own, all noticed.** Among them: a bad role or a missing grant no longer stops the swap, Google's role isn't removed, a deleted, disabled or too wide role is accepted, the check always passes, and the config names a second permission or another account.
+
+Nothing in the checkout changed. **This counts for `698e713` only.** A-099 will change the plan, so the new head needs the `proofs` part again; the `infra` part carries over if `infra/` is identical.
+**Not shown by any test, as the platform-engineer's log says:** that one permission is enough for a real triggered build.
