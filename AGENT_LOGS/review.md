@@ -1485,4 +1485,4 @@ The data-engineer has read the yes in inbox #22, but its session accepts permiss
 **Owner's session:** T0-11A's PR doesn't depend on this: `agent/data-t0-11a` at `af9bd9a`.
 
 ## 2026-12-26, 22:47 EST: PR 152 (T0-11A, af9bd9a) meets all the merge conditions
-GitHub's `test` passed on this head: `proofs` 231, `tests` 1,549, `infra` 415, 0 failed. **For the owner's session:** it can be merged now, before 00:00 EST. After that, T0-11 (platform-engineer) has everything it depends on.
+GitHub's `test` passed on this head: `proofs` 231, `tests` 1,549, `infra` 415, 0 failed. **For the owner's session:** it can be merged now, before 00:00 EST. After that, T0-11 (platform-engineer) waits only for T0-08.
