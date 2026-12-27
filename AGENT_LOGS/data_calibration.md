@@ -762,3 +762,9 @@ In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/de
 In a clean checkout on the PC (Windows, Python 3.13): `python -m pytest tests/coordinator -q`: 92 passed, 0 failed, 0 skipped, as expected.
 **Prices:** I looked up all 12 entries of `jobs/prices.yaml` on <https://cloud.google.com/skus/> (USD), by SKU ID, on 26 Dec 2026. Name, price, unit and region match for every one. Where Google has a free tier, the table has the first paid price, as it says.
 Not checked: the machine sizes in `machines`. The branch's head was still `54e4a50` after the run.
+
+## 2026-12-26 · Independent run of T0-29 at `21a3edb`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC (Windows, Python 3.13): `tests/archive_pull`, its three files run separately: **216 passed** (120 + 82 + 14), 0 failed, 0 skipped. `mutations.py`: **166 of 166** breaks noticed, in 46 seconds.
+**Two earlier tries of `test_archive_transport.py` failed because of my own temp folder, not the code.** First its name was so long that an image's path passed Windows' limit of 260 characters (1 failed, 13 passed). Then I pointed it at an existing file (8 errors). With a new, short name all 14 pass.
+**Worth knowing:** the first failure can also happen on a real drive. Image folders have a 71-character name (`sha256-` and the hash) below `incoming\tmp_...\06_images\`. With a drive at `E:\` there is plenty of room; under a deep folder the export stops with an error. I didn't look at what is left behind then.
+The branch's head was still `21a3edb` after the run.
