@@ -833,3 +833,7 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 - **Domain:** two complete builds on one PC, `linux/amd64`, BuildKit v0.35.2, on the same day. Not shown: a build in Google Cloud (T0-09), another machine, or a later day.
 - **With the tests in `412b5d6`** (`tests/packaging` 55, `tests/cloudbuild` 92, 0 failed, 0 skipped), my independent run of T0-08 at this head has passed. The branch's head is still `5076da6`.
 **Removed:** my builders, their caches and my four Docker volumes, the image of the withdrawn commit among them. Nothing of the platform-engineer's.
+
+## 2026-12-27 · T0-12A at `8192090`, the merge of `main`: my independent run holds
+- **Only the merge:** `services/watchdog/` and `tests/watchdog/` are identical to `82cfe59`, the head of my run. Against `main` (`748eac2`) the branch adds only T0-12A's three files and its log entries. No log line of either side is lost.
+- **Repeated on the merged code** (clean checkout, PC, Windows, Python 3.13.5): `tests/watchdog` and `tests/task` 136 passed, `tests/coordinator` and `tests/jobs` 759 passed, 0 failed, 0 skipped; `tests/watchdog/mutations.py` 60 of 60 breaks noticed.
