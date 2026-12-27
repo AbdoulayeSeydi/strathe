@@ -1,7 +1,11 @@
 """T0-11C: P-0.11 (a) to (g), offline. Firestore and Batch are stand-ins here, so this shows that the logic is right, not that the real
 services behave as assumed: no P-check is claimed. BREAKS, at the end, breaks each rule on purpose and checks that its test notices."""
 import copy
+import dataclasses
 import datetime as dt
+import hashlib
+import json
+import math
 import random
 import re
 import secrets
@@ -34,13 +38,14 @@ START = dt.datetime(2027, 1, 10, 12, tzinfo=dt.timezone.utc)
 MIN = dt.timedelta(minutes=1)
 W = Fraction("39.18")                           # Appendix A's job, worked out by hand in test_cost.py
 PRICES, KEEP, L = cost.load_prices(TABLE), cost.Storage(365, 0), 1800
+RUNNERS = tuple(f"sa-runner-{i:02}@strathe-studies.iam.gserviceaccount.com" for i in range(1, 41))
 APPROVAL = {"approver": "a person", "time": "2027-01-10T11:00:00Z", "build_id": "b-1"}
 
 
 # ---------------------------------------------------------------- the stand-ins
 
-class Crash(Exception):
-    """The process is killed here."""
+class Crash(BaseException):
+    """The process is killed here. No `except Exception` can catch that."""
 
 
 class Steps:
@@ -166,7 +171,8 @@ class World:
     def __init__(self, allowance="200.00", slots=10, contingency="20.00", threshold="100.00", store=FakeStore, attempts=50):
         self.now, self.steps = START, Steps()
         self.store, self.batch = store(self.steps, attempts), FakeBatch(self.steps)
-        self.settings = r.Settings("strathe-studies", allowance, contingency, threshold, slots, MIN, 2 * MIN)
+        self.settings = r.Settings("strathe-studies", allowance, contingency, threshold, slots, MIN, 2 * MIN, RUNNERS)
+        self.left, self.lists = set(), 0                        # the job_ids that still have a VM or a disk; None: the list fails
         r.open_budget(self.store)
 
     def clock(self):
@@ -182,6 +188,33 @@ class World:
     def recover(self):
         return r.recover(self.store, self.batch, self.settings, self.clock)
 
+    def remaining(self):
+        self.steps()
+        self.lists += 1
+        if self.left is None:
+            raise ConnectionError("no answer")
+        return set(self.left)
+
+    def follow(self):
+        return r.follow(self.store, self.batch, self.settings, self.remaining, self.clock)
+
+    def finalize(self, rid):
+        return r.start_finalization(self.store, self.batch, rid, "spec", self.clock)
+
+    def token(self, rid, runner=None):
+        return r.grant_token(self.store, rid, runner or self.doc(rid)["runner"], self.settings, self.clock)
+
+    def end(self, rid, state="SUCCEEDED"):
+        """The job and its finalization end, and nothing is left of them."""
+        self.batch.turn(f"rsv-{rid}", state)
+        self.follow()
+        assert self.finalize(rid) == "STARTED"
+        self.batch.turn(f"fin-{rid}", "SUCCEEDED")
+        return self.follow()
+
+    def doc(self, rid):
+        return self.store.docs[f"reservations/{rid}"]
+
     def state(self, rid):
         return self.store.docs[f"reservations/{rid}"]["state"]
 
@@ -193,15 +226,22 @@ class World:
         """What must hold at every moment, whatever failed. Worked out from the reservations, not from the code's own sums."""
         rs = {p.split("/")[1]: d for p, d in self.store.docs.items() if p.startswith("reservations/")}
         b = self.store.docs["budget/current"]
-        assert Fraction(b["committed"]) == sum(
+        forgotten = sum(math.ceil(Fraction(d["cost_usd"]) * 100) for d in self.store.docs.values() if "cost_usd" in d)      # cents, rounded up
+        assert Fraction(b["committed"]) == Fraction(forgotten, 100) + sum(
             (Fraction(d["actual"] if d["state"] == "RECONCILED" else d["w"]) for d in rs.values() if d["state"] != "RELEASED"), Fraction(0))
         assert sorted(b["holders"]) == sorted(i for i, d in rs.items() if d["state"] in ("RESERVED", "RECOVERING", "SUBMITTED"))
         assert Fraction(b["committed"]) + Fraction(self.settings.contingency) <= Fraction(self.settings.allowance)
         assert len(b["holders"]) <= self.settings.max_concurrent_jobs
+        leased = {i: d["runner"] for i, d in rs.items() if not d["runner_returned_at"]}
+        assert b["runners"] == {a: i for i, a in leased.items()} and set(b["holders"]) <= set(leased)       # one job for each account
+        for i, d in rs.items():
+            if d["runner_returned_at"]:                     # nothing of it runs, and no token of it is valid
+                assert not d["token_expires"] or d["runner_returned_at"] > d["token_expires"]
+                assert all(self.batch.all.get(f"{x}-{i}", (0, "FAILED"))[1] in r.FINAL for x in ("rsv", "fin")) or self.now > r._when(d["deadline"])
         assert len(self.batch.made) == len(set(self.batch.made))
         for name, (uid, _) in self.batch.all.items():       # no job without its money
-            d = rs[name.removeprefix("rsv-")]
-            assert d["state"] != "RELEASED" and d["uid"] in (None, uid)
+            d, first = rs[name[4:]], name.startswith("rsv-")
+            assert d["state"] != "RELEASED" and d["uid" if first else "fin_uid"] in (None, uid) and (first or d["job_gone_at"])
 
 
 # ---------------------------------------------------------------- (a) concurrent submissions
@@ -266,11 +306,18 @@ def test_a_reservation_records_what_was_decided():
     world = World()
     rid = world.reserve(approval=APPROVAL).reservation_id
     assert re.fullmatch("[0-9a-f]{32}", rid)
+    assert world.budget() == (W, 1) and world.store.docs["budget/current"]["runners"] == {RUNNERS[0]: rid}
+    text = json.dumps({**JOB, "approval": "none", "labels": {"job_id": "job-1"}}, sort_keys=True).replace(": ", ":").replace(", ", ",")
     assert world.store.docs[f"reservations/{rid}"] == {
         "state": "RESERVED", "job_id": "job-1", "e": "81.66", "w": "39.18", "l_watch_s": 1800, "approval": APPROVAL,
         "reserved_at": "2027-01-10T12:00:00+00:00", "lease_expires": "2027-01-10T12:10:00+00:00",
         "deadline": "2027-01-11T04:30:00+00:00",                        # 59,400 s = 16.5 h later
-        "create_requests": 0, "uid": None, "absent_since": None}
+        "create_requests": 0, "uid": None, "absent_since": None,
+        "definition_sha256": hashlib.sha256(text.encode()).hexdigest(), "machine": JOB["machine"], "disks": JOB["disks"],
+        "vm_overhead": JOB["vm_overhead"], "max_cost_usd_hard": JOB["max_cost_usd_hard"],
+        "runner": RUNNERS[0], "token_expires": None, "runner_returned_at": None,
+        "job_ended_at": None, "job_gone_at": None, "fin_requests": 0, "fin_uid": None, "fin_ended_at": None, "fin_gone_at": None,
+        "no_finalization": False}
 
 
 def test_the_last_cent_and_the_last_slot_can_be_used():
@@ -308,32 +355,39 @@ def test_a_definition_that_asks_for_a_person_needs_one_whatever_it_costs():
     assert world.reserve("job-2").reservation_id
 
 
-def test_a_job_id_can_be_used_again_only_after_a_release():
+def test_a_job_id_can_be_used_again_only_if_nothing_was_ever_sent_for_it():
     world = World()
     rid = world.reserve().reservation_id
     assert rid in world.reserve().reasons[0]
-    world.batch.fault = "refused"
-    assert world.submit(rid) == "RELEASED"
+    settle(world)                               # nobody submitted it, so its account needn't wait
+    assert world.state(rid) == "RELEASED" and world.doc(rid)["runner_returned_at"] and not world.store.docs["budget/current"]["runners"]
     again = world.reserve().reservation_id
     assert again not in (None, rid)
     world.submit(again)
-    world.batch.turn(f"rsv-{again}", "SUCCEEDED")
-    r.follow(world.store, world.batch)
-    r.reconcile(world.store, again, "1.00")
+    world.end(again)
+    r.reconcile(world.store, again, "1.00", "manifest.json")
     assert again in world.reserve().reasons[0]                          # its results exist, for good
+    for i, fault in enumerate(("refused", "never")):
+        sent = world.reserve(f"sent-{i}").reservation_id
+        world.batch.fault = fault
+        world.submit(sent)
+        settle(world)
+        assert world.state(sent) == "RELEASED" and sent in world.reserve(f"sent-{i}").reasons[0]
 
 
 @pytest.mark.parametrize("bad", [
-    None, {}, {"committed": "0.00"}, {"committed": 0, "holders": []}, {"committed": "-1.00", "holders": []},
-    {"committed": "0.00", "holders": None}, {"committed": "0.00", "holders": ["a", "a"]},
-    {"committed": "0.00", "holders": [], "more": 1}])
+    None, {}, {"committed": "0.00"}, {"committed": "0.00", "holders": []}, {"committed": 0, "holders": [], "runners": {}},
+    {"committed": "-1.00", "holders": [], "runners": {}}, {"committed": "0.00", "holders": None, "runners": {}},
+    {"committed": "0.00", "holders": ["a", "a"], "runners": {"x": "a"}}, {"committed": "0.00", "holders": [], "runners": {}, "more": 1},
+    {"committed": "0.00", "holders": [], "runners": []}, {"committed": "0.00", "holders": [], "runners": {"x": "a", "y": "a"}},
+    {"committed": "0.00", "holders": ["a"], "runners": {}}])
 def test_a_missing_or_malformed_budget_stops_everything(bad):
     world = World()
     world.store.docs.pop("budget/current")
     if bad is not None:
         world.store.docs["budget/current"] = bad
     before = copy.deepcopy(world.store.docs)
-    for act in (world.reserve, world.recover, lambda: r.follow(world.store, world.batch)):
+    for act in (world.reserve, world.recover, world.follow):
         with pytest.raises(r.Broken):
             act()
     assert world.store.docs == before
@@ -364,7 +418,13 @@ def test_the_settings_and_the_clock_are_checked():
     zero = 0 * MIN
     for timeout, grace in ((MIN, MIN), (2 * MIN, MIN), (zero, MIN), (-MIN, MIN)):
         with pytest.raises(ValueError):
-            r.Settings("p", "1", "0", "1", 1, timeout, grace)
+            r.Settings("strathe-studies", "1", "0", "1", 1, timeout, grace, RUNNERS)
+    for slots, runners, prices in ((1, RUNNERS[:1], {}), (2, RUNNERS[:3], {}), (1, RUNNERS[:1] * 2, {}), (1, (RUNNERS[0], RUNNERS[1].replace("studies", "ci")), {}),
+                                   (1, (RUNNERS[0], "sa-build@strathe-studies.iam.gserviceaccount.com"), {}), (1, RUNNERS, {"disk-1": "0.10"}),
+                                   (1, RUNNERS, {"7": 0.1}), (1, RUNNERS, {"7": "-1"})):
+        with pytest.raises((ValueError, cost.Refused)):
+            r.Settings("strathe-studies", "1", "0", "1", slots, MIN, 2 * MIN, runners, prices)
+    assert r.Settings("strathe-studies", "1", "0", "1", 2, MIN, 2 * MIN, RUNNERS[:4], {"7": "0.10"})
     world = World()
     world.now = START.replace(tzinfo=None)
     with pytest.raises(ValueError):
@@ -566,7 +626,7 @@ def test_an_answer_that_comes_after_the_job_ended_changes_nothing():
         world.now += 10 * MIN
         assert world.recover() == {rid: "SUBMITTED"}
         world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
-        assert r.follow(world.store, world.batch) == {rid: "ENDED"}
+        assert world.end(rid) == {rid: "ENDED"}
     meanwhile(world, "create", all_of_it)
     assert world.submit(rid) == "ENDED" == world.state(rid)
     world.audit()
@@ -621,18 +681,23 @@ def test_an_absence_that_is_out_of_date_counts_for_nothing():
 
 
 def test_two_watchdogs_free_a_slot_once():
-    world = World()
-    rid = world.reserve().reservation_id
-    world.submit(rid)
+    world, rid = running()
     world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
-    meanwhile(world, "get", lambda: r.follow(world.store, world.batch))
-    assert r.follow(world.store, world.batch) == {rid: "ENDED"}
+    meanwhile(world, "get", world.follow)
+    assert world.follow() == {rid: "SUBMITTED"} and world.doc(rid)["job_gone_at"]
+    world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.token(rid)                            # so that the account is still leased when the first one looks again
+    meanwhile(world, "get", world.follow)
+    assert world.follow() == {rid: "ENDED"}
     world.audit()
 
 
-def test_a_busy_reservation_doesnt_hold_up_the_others():
+@pytest.mark.parametrize("error,answer", [("busy", "busy"), ("missing", "broken: Broken: there is no reservation"), ("bug", "broken: KeyError")])
+def test_one_reservation_that_fails_doesnt_hold_up_the_others(error, answer):
     world = World()
     a, b = (world.reserve(j).reservation_id for j in ("job-a", "job-b"))
+    lost = world.reserve("job-c").reservation_id
     for rid in (a, b):
         world.submit(rid)
         world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
@@ -640,11 +705,21 @@ def test_a_busy_reservation_doesnt_hold_up_the_others():
 
     def busy(change):
         calls.append(1)
-        if len(calls) == 2:                     # the list of holders is the first
+        if len(calls) == 2:                     # the list of reservations is the first
             raise r.Contention
         return run(change)
-    world.store.run = busy
-    assert r.follow(world.store, world.batch) == {a: "busy", b: "ENDED"}
+    if error == "busy":
+        world.store.run = busy
+    elif error == "missing":
+        del world.store.docs[f"reservations/{a}"]
+    else:
+        del world.store.docs[f"reservations/{a}"]["state"]
+    got = world.follow()
+    assert got[a].startswith(answer) and got[b] == "SUBMITTED" and world.doc(b)["job_gone_at"]
+    if error != "busy":
+        world.now += 11 * MIN
+        got = world.recover()
+        assert got[a].startswith(answer) and got[lost] == "RECOVERING"
 
 
 # ---------------------------------------------------------------- (f) a job that shouldn't exist
@@ -679,6 +754,20 @@ def test_only_jobs_without_a_live_reservation_are_cancelled():
     assert r.cancel_unregistered(world.store, world.batch)[f"rsv-{good}"] == "cancelled"
 
 
+def test_a_job_that_cant_be_cancelled_doesnt_protect_the_others():
+    world = World()
+    for name in ("one", "two", "three"):
+        world.batch._make(name)
+    real = world.batch.cancel
+
+    def cancel(name):
+        if name == "one":
+            raise PermissionError("403")
+        real(name)
+    world.batch.cancel = cancel
+    assert r.cancel_unregistered(world.store, world.batch) == {"one": "not cancelled: PermissionError", "two": "cancelled", "three": "cancelled"}
+
+
 def test_a_cancellation_that_fails_is_reported_and_tried_again():
     world = World()
     world.batch._make("stray")
@@ -700,91 +789,685 @@ def running(**limits):
     return world, rid
 
 
+GOING = ("STATE_UNSPECIFIED", "QUEUED", "SCHEDULED", "RUNNING", "CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS")
+
+
 @pytest.mark.parametrize("state", ["SUCCEEDED", "FAILED", "CANCELLED"])
 def test_an_ended_job_frees_its_slot_and_keeps_its_money(state):
+    """Only once its finalization has ended too."""
     world, rid = running(slots=1)
-    for going in ("STATE_UNSPECIFIED", "QUEUED", "SCHEDULED", "RUNNING", "CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"):
+    for going in GOING:
         world.batch.turn(f"rsv-{rid}", going)
-        assert r.follow(world.store, world.batch) == {rid: "SUBMITTED"} and world.budget() == (W, 1)
+        assert world.follow() == {rid: "SUBMITTED"} and world.doc(rid)["job_ended_at"] is None
     world.batch.turn(f"rsv-{rid}", state)
-    assert r.follow(world.store, world.batch) == {rid: "ENDED"} and world.budget() == (W, 0)
-    assert world.store.docs[f"reservations/{rid}"]["batch_state"] == state
+    assert world.follow() == {rid: "SUBMITTED"} and world.budget() == (W, 1)
+    assert world.doc(rid)["batch_state"] == state and world.doc(rid)["job_ended_at"] == world.doc(rid)["job_gone_at"] == world.now.isoformat()
+    assert world.finalize(rid) == "STARTED"
+    for going in GOING:
+        world.batch.turn(f"fin-{rid}", going)
+        assert world.follow() == {rid: "SUBMITTED"} and world.budget() == (W, 1) and world.reserve("job-2").reservation_id is None
+    world.batch.turn(f"fin-{rid}", state)
+    assert world.follow() == {rid: "ENDED"} and world.budget() == (W, 0) and world.doc(rid)["fin_batch_state"] == state
     assert world.reserve("job-2").reservation_id
 
 
 def test_a_job_that_cant_be_seen_keeps_its_slot():
     world, rid = running()
     world.batch.down = True
-    assert r.follow(world.store, world.batch) == {rid: "lookup failed"}
+    assert world.follow() == {rid: "lookup failed"}
     world.batch.down = False
     world.batch.all[f"rsv-{rid}"] = ("uid-other", "SUCCEEDED")
-    assert r.follow(world.store, world.batch) == {rid: "job missing"}
+    assert world.follow() == {rid: "job missing"}
     world.batch.all.clear()
-    assert r.follow(world.store, world.batch) == {rid: "job missing"} and world.budget() == (W, 1)
+    assert world.follow() == {rid: "job missing"} and world.budget() == (W, 1)
     settle(world)                               # its UID is known, so recovery has no say in it
     assert world.state(rid) == "SUBMITTED" and world.budget() == (W, 1)
     fresh = world.reserve("job-2").reservation_id
-    assert r.follow(world.store, world.batch) == {rid: "job missing", fresh: "RESERVED"}
+    assert world.follow() == {rid: "job missing", fresh: "RESERVED"} and world.lists == 0      # nothing has ended, so nothing is listed
 
 
 def test_the_actual_cost_replaces_w():
     world, rid = running()
     world.reserve("job-2")
     with pytest.raises(r.Broken):
-        r.reconcile(world.store, rid, "12.345")                         # it is still running
-    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
-    r.follow(world.store, world.batch)
+        r.reconcile(world.store, rid, "12.345", "manifest.json")        # it is still running
+    world.end(rid)
     for bad in ("-1", "", "1e3", 12.34, None):
         with pytest.raises(cost.Refused):
-            r.reconcile(world.store, rid, bad)
+            r.reconcile(world.store, rid, bad, "manifest.json")
+    for bad in (None, "", "COMPLETE.json"):     # no job is closed without a record
+        with pytest.raises(ValueError):
+            r.reconcile(world.store, rid, "12.34", bad)
     assert world.budget() == (2 * W, 1)
-    assert r.reconcile(world.store, rid, "12.341") is False
+    assert r.reconcile(world.store, rid, "12.341", "manifest.json") is False and world.doc(rid)["record"] == "manifest.json"
     assert world.budget() == (W + Fraction("12.35"), 1)                 # rounded up to the cent
-    assert r.reconcile(world.store, rid, "12.341") is False             # asked twice, counted once
+    assert r.reconcile(world.store, rid, "12.341", "manifest.json") is False             # asked twice, counted once
     assert world.budget() == (W + Fraction("12.35"), 1)
     with pytest.raises(r.Broken):
-        r.reconcile(world.store, rid, "13.00")
+        r.reconcile(world.store, rid, "13.00", "manifest.json")
     world.audit()
 
 
 def test_a_cost_above_w_is_counted_and_reported():
     for actual, above in (("39.18", False), ("39.181", True)):
         world, rid = running()
-        world.batch.turn(f"rsv-{rid}", "FAILED")
-        r.follow(world.store, world.batch)
-        assert r.reconcile(world.store, rid, actual) is above
+        world.end(rid, "FAILED")
+        assert r.reconcile(world.store, rid, actual, "manifest.json") is above
         assert world.store.docs[f"reservations/{rid}"]["above_w"] is above
         assert world.budget()[0] == (Fraction("39.19") if above else W)
 
 
 def test_documents_that_contradict_each_other_stop_the_change():
     world, rid = running()
-    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
-    r.follow(world.store, world.batch)
+    world.end(rid)
     world.store.docs["budget/current"]["committed"] = "39.17"           # less than the reservation holds
     with pytest.raises(r.Broken):
-        r.reconcile(world.store, rid, "1.00")
+        r.reconcile(world.store, rid, "1.00", "manifest.json")
     with pytest.raises(r.Broken):
         world.submit("0" * 32)                                          # no such reservation
     world = World()
     rid = world.reserve().reservation_id
-    world.store.docs["budget/current"]["holders"] = []
+    full = world.store.docs["budget/current"]
     world.batch.fault = "refused"
+    for changes in ({"holders": []}, {"runners": {RUNNERS[1]: rid}}):
+        world.store.docs["budget/current"] = {**full, **changes}
+        world.batch.fault, world.doc(rid)["create_requests"] = "refused", 0
+        with pytest.raises(r.Broken):
+            world.submit(rid)
+        assert world.state(rid) == "RESERVED"
+
+
+# ---------------------------------------------------------------- the finalization, and the runner accounts (A-067, A-101)
+
+LIFE = dt.timedelta(seconds=JOB["max_wall_clock"])
+SECOND = dt.timedelta(seconds=1)
+
+
+def ended(**limits):
+    """A job that has ended, with nothing left of it."""
+    world, rid = running(**limits)
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    assert world.follow() == {rid: "SUBMITTED"}
+    return world, rid
+
+
+def test_the_finalization_waits_until_the_vms_and_disks_are_gone():
+    world, rid = running()
+    assert world.finalize(rid) == "NOT YET"
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    world.left = {"job-1"}
+    world.follow()
+    assert world.doc(rid)["job_ended_at"] and world.doc(rid)["job_gone_at"] is None and world.finalize(rid) == "NOT YET"
+    world.left = None                           # the list fails
+    assert world.follow() == {rid: "lookup failed"} and world.finalize(rid) == "NOT YET"
+    world.left, world.now = {"job-2", None}, world.now + MIN
+    world.follow()
+    assert world.doc(rid)["job_gone_at"] == world.now.isoformat() and world.batch.made == [f"rsv-{rid}"]
+    assert world.finalize(rid) == "STARTED" == world.finalize(rid) and world.batch.made == [f"rsv-{rid}", f"fin-{rid}"]
+    assert world.doc(rid)["fin_uid"] == "uid-1" and world.doc(rid)["fin_requests"] == 1
+    assert r.cancel_unregistered(world.store, world.batch) == {}
+    world.audit()
+
+
+def test_the_list_is_asked_after_the_end():
+    """What was gone before the job ended proves nothing: it could still make more."""
+    world, rid = running()
+    order, get, left = [], world.batch.get, world.remaining
+    world.batch.get = lambda name: (order.append("batch"), get(name))[1]
+    world.remaining = lambda: (order.append("list"), left())[1]
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    world.follow()
+    assert order == ["batch", "list"]
+
+
+def test_a_finalization_starts_only_before_the_deadline():
+    world, rid = ended()
+    world.now = START + LIFE - SECOND
+    world.batch.fault = "never"
+    assert world.finalize(rid) == "UNKNOWN"
+    world.now = START + LIFE
+    assert world.finalize(rid) == "TOO LATE" and world.batch.made == [f"rsv-{rid}"]
+    settle_late(world)
+    assert world.state(rid) == "ENDED" and world.finalize(rid) == "TOO LATE"
+
+
+def settle_late(world):
+    """Past the deadline and the longest request."""
+    world.now = START + LIFE + MIN + SECOND
+    return world.follow()
+
+
+@pytest.mark.parametrize("fault,answer", [("lost", "UNKNOWN"), ("refused", "REFUSED")])
+def test_a_finalization_can_be_asked_for_again(fault, answer):
+    world, rid = ended()
+    world.batch.fault = fault
+    assert world.finalize(rid) == answer and world.doc(rid)["fin_uid"] is None
+    assert world.finalize(rid) == "STARTED" and world.batch.made.count(f"fin-{rid}") == 1
+    world.audit()
+
+
+def test_a_finalization_whose_answer_was_lost_is_found():
+    world, rid = ended()
+    world.batch.fault = "lost"
+    world.finalize(rid)
+    assert r.cancel_unregistered(world.store, world.batch) == {}       # it is ours, though its UID isn't saved
+    assert world.follow() == {rid: "SUBMITTED"} and world.doc(rid)["fin_uid"] == "uid-1"
+
+
+def test_a_lookup_of_the_finalization_that_fails():
+    world, rid = ended()
+    world.batch.fault = "lost"
+    world.finalize(rid)
+    world.batch.down = True
+    assert world.finalize(rid) == "UNKNOWN"
+    world.batch.down, world.batch.get = False, lambda name: None
+    assert world.finalize(rid) == "UNKNOWN" and world.doc(rid)["fin_uid"] is None
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_without_a_finalization_the_slot_waits_until_none_can_start(asked):
+    world, rid = ended()
+    if asked:
+        world.batch.fault = "never"
+        world.finalize(rid)
+    world.now = START + LIFE + MIN              # exactly the longest request: it may arrive just now
+    assert world.follow() == {rid: "SUBMITTED"} and world.budget() == (W, 1)
+    world.now += SECOND
+    world.batch.down = True
+    assert world.follow() == {rid: "lookup failed"} and world.budget() == (W, 1)
+    world.batch.down = False
+    assert world.follow() == {rid: "ENDED"} and world.budget() == (W, 0) and world.doc(rid)["no_finalization"]
+    assert world.doc(rid)["runner_returned_at"] and r.all_gone(world.doc(rid))
+    world.audit()
+
+
+def test_a_finalization_that_arrives_in_the_last_minute_is_followed():
+    world, rid = ended()
+    world.batch.fault = "late"
+    world.finalize(rid)
+    world.batch.arrive()
+    settle_late(world)
+    assert world.state(rid) == "SUBMITTED" and world.doc(rid)["fin_uid"] == "uid-1" and r.cancel_unregistered(world.store, world.batch) == {}
+    world.batch.turn(f"fin-{rid}", "FAILED")
+    assert world.follow() == {rid: "ENDED"} and not world.doc(rid)["no_finalization"]
+
+
+def test_a_finalization_that_arrives_after_all_that_is_cancelled():
+    world, rid = ended()
+    world.batch.fault = "late"
+    world.finalize(rid)
+    settle_late(world)
+    assert world.state(rid) == "ENDED"
+    world.batch.arrive()                        # far later than any request may take
+    assert r.cancel_unregistered(world.store, world.batch) == {f"fin-{rid}": "cancelled"}
+    assert world.store.docs["incidents/uid-1"]["reservation_state"] == "ENDED" and world.store.docs["sweep/open"] == {"resources": []}
+
+
+def test_a_start_that_is_answered_after_the_end_registers_nothing():
+    world, rid = ended()
+
+    def over():
+        there = world.batch.all.pop(f"fin-{rid}")
+        settle_late(world)
+        world.batch.all[f"fin-{rid}"] = there
+    meanwhile(world, "create", over)
+    assert world.finalize(rid) == "TOO LATE" and world.doc(rid)["fin_uid"] is None
+    assert r.cancel_unregistered(world.store, world.batch) == {f"fin-{rid}": "cancelled"}
+
+
+def test_a_request_during_the_last_lookup_keeps_the_slot():
+    """The lookup that found nothing is older than the request."""
+    world, rid = ended()
+    world.now = START + LIFE + MIN + SECOND
+
+    def another_clock():
+        now, world.now = world.now, START + LIFE - SECOND
+        world.finalize(rid)
+        world.now = now
+    meanwhile(world, "get", another_clock)
+    assert world.follow() == {rid: "SUBMITTED"} and world.budget() == (W, 1)
+    world.audit()
+
+
+def test_a_finalization_that_nobody_asked_for_is_unregistered():
+    world, rid = running()
+    world.batch._make(f"fin-{rid}")             # before the record
+    assert r.cancel_unregistered(world.store, world.batch) == {f"fin-{rid}": "cancelled"}
+    world, rid = ended()
+    world.batch._make(f"fin-{rid}")             # after it, but not by the coordinator
+    settle_late(world)
+    assert world.state(rid) == "SUBMITTED"      # while it runs, it keeps the slot
+    assert r.cancel_unregistered(world.store, world.batch) == {f"fin-{rid}": "cancelled"}
+    assert world.follow() == {rid: "ENDED"} and world.doc(rid)["fin_uid"] is None
+
+
+def test_another_finalizations_uid_is_never_accepted():
+    world, rid = ended()
+    meanwhile(world, "create", lambda: world.doc(rid).update(fin_uid="uid-other"))
     with pytest.raises(r.Broken):
+        world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    assert world.follow() == {rid: "job missing"} and world.budget() == (W, 1)
+    assert r.cancel_unregistered(world.store, world.batch) == {f"fin-{rid}": "ended"}
+
+
+def test_a_runner_account_comes_back_only_when_all_is_gone():
+    world, rid = ended()
+    world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.left = {"job-1"}
+    assert world.follow() == {rid: "ENDED"} and world.budget() == (W, 0)
+    assert world.store.docs["budget/current"]["runners"] == {RUNNERS[0]: rid} and not r.all_gone(world.doc(rid))
+    assert world.doc(world.reserve("job-2").reservation_id)["runner"] == RUNNERS[1]
+    world.left = None
+    assert world.follow()[rid] == "lookup failed" and world.doc(rid)["fin_gone_at"] is None
+    world.left = set()
+    world.follow()
+    assert world.doc(rid)["fin_gone_at"] == world.doc(rid)["runner_returned_at"] == world.now.isoformat() and r.all_gone(world.doc(rid))
+    assert world.doc(world.reserve("job-3").reservation_id)["runner"] == RUNNERS[0]
+    world.audit()
+
+
+def test_a_runner_account_waits_for_its_last_token():
+    world, rid = ended()
+    world.finalize(rid)
+    assert world.token(rid)
+    until = world.now + 16 * MIN                # 15 min, and at most 1 min for making it
+    assert world.doc(rid)["token_expires"] == until.isoformat()
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.now = until
+    assert world.follow() == {rid: "ENDED"} and world.doc(rid)["fin_gone_at"] and not world.doc(rid)["runner_returned_at"]
+    assert r.reconcile(world.store, rid, "1.00", "manifest.json") is False      # closing it changes nothing about the account
+    world.now += SECOND
+    assert world.follow() == {rid: "RECONCILED"} and world.doc(rid)["runner_returned_at"] == world.now.isoformat() and world.follow() == {}
+
+
+def test_a_token_is_only_for_the_running_job_and_its_own_account():
+    world = World()
+    rid = world.reserve().reservation_id
+    assert not world.token(rid)                 # nothing was sent yet
+    world.batch.fault = "lost"
+    world.submit(rid)
+    assert world.token(rid) and not world.token(rid, RUNNERS[1])        # it runs, though its UID isn't saved
+    world.submit(rid)
+    assert world.token(rid)
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    world.follow()
+    assert not world.token(rid)
+    world.finalize(rid)
+    assert world.token(rid)
+    world.now = START + LIFE - SECOND
+    assert world.token(rid)
+    world.now = START + LIFE
+    assert not world.token(rid)
+    world.now = START
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.follow()
+    assert not world.token(rid)
+
+
+def test_a_list_from_before_the_finalization_proves_nothing_about_it():
+    """While this watchdog's list is under way, the finalization starts and ends."""
+    world, rid = running()
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    real = world.remaining
+
+    def slow():
+        before = real()
+        world.remaining = real
+        world.follow()
+        world.finalize(rid)
+        world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+        world.left = {"job-1"}
+        world.follow()
+        return before
+    world.remaining = slow
+    assert world.follow() == {rid: "ENDED"} and world.doc(rid)["fin_gone_at"] is None and world.doc(rid)["runner_returned_at"] is None
+
+
+def test_a_token_during_the_return_keeps_the_account():
+    world, rid = ended()
+    world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    real, seen = world.remaining, []
+
+    def left():
+        seen.append(world.doc(rid)["fin_ended_at"])
+        world.doc(rid)["token_expires"] = (world.now + MIN).isoformat()
+        return real()
+    world.remaining = left
+    world.follow()
+    assert seen[0] and world.doc(rid)["runner_returned_at"] is None
+
+
+def test_the_account_of_a_job_that_may_still_appear_is_kept_until_it_could_do_nothing():
+    world = World()
+    rid = world.reserve().reservation_id
+    world.batch.fault = "late"
+    world.submit(rid)
+    settle(world)
+    assert world.state(rid) == "RELEASED" and world.budget() == (0, 0) and rid in world.store.docs["budget/current"]["runners"].values()
+    world.now = START + LIFE + MIN
+    world.follow()
+    assert not world.doc(rid)["runner_returned_at"]
+    world.now += SECOND
+    world.batch.arrive()
+    assert world.follow() == {rid: "job running after its release"} and not world.doc(rid)["runner_returned_at"]
+    r.cancel_unregistered(world.store, world.batch)
+    world.left = {"job-1"}
+    world.follow()
+    assert not world.doc(rid)["runner_returned_at"]
+    world.left = set()
+    assert world.follow() == {rid: "RELEASED"} and world.doc(rid)["runner_returned_at"] and world.follow() == {}
+
+
+def test_no_job_starts_without_a_free_account():
+    world = World(slots=1)
+    world.settings = r.Settings("strathe-studies", "200.00", "20.00", "100.00", 1, MIN, 2 * MIN, RUNNERS[:2])
+    for n, job in enumerate(("a", "b")):
+        rid = world.reserve(job).reservation_id
         world.submit(rid)
-    assert world.state(rid) == "RESERVED"
+        world.left = {"a", "b"} if n else {"a"}
+        world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+        world.left -= {job}
+        world.follow()
+        world.finalize(rid)
+        world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+        world.left |= {job}
+        world.follow()
+    assert world.budget()[1] == 0 and world.reserve("c").reasons == ("every runner account is still leased",)
+    world.left = {"b"}
+    world.follow()
+    assert world.doc(world.reserve("c").reservation_id)["runner"] == RUNNERS[0]
+
+
+def test_twenty_at_once_get_twenty_accounts():
+    world = World(allowance="10000.00", slots=20)
+    twenty(world, 20)
+    assert len(world.store.docs["budget/current"]["runners"]) == 20
+    with pytest.raises(AssertionError):         # the race is real
+        twenty(World(allowance="10000.00", slots=20, store=Careless), 20)
+
+
+def test_there_is_no_manifest_only_once_nothing_can_run():
+    world, rid = ended()
+    world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "FAILED")
+    world.left = {"job-1"}
+    world.follow()
+    with pytest.raises(r.Broken):
+        r.reconcile(world.store, rid, "1.00", "NO_MANIFEST.json")
+    world.left = set()
+    world.follow()
+    assert r.reconcile(world.store, rid, "1.00", "NO_MANIFEST.json") is False
+
+
+def test_until_when_w_pays_for_the_vms_and_disks():
+    """L is 30 minutes."""
+    world, rid = running()
+    half = 30 * MIN
+    assert r.accounted_until(world.doc(rid)) == START + LIFE + half
+    world.now = START + MIN
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    world.follow()
+    assert r.accounted_until(world.doc(rid)) == START + MIN + half
+    world.finalize(rid)
+    assert r.accounted_until(world.doc(rid)) == START + LIFE + half
+    world.now = START + 2 * MIN
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.follow()
+    assert r.accounted_until(world.doc(rid)) == START + 2 * MIN + half
+    assert r.accounted_until({**world.doc(rid), "fin_ended_at": (START + 2 * LIFE).isoformat()}) == START + LIFE + half
+    assert r.accounted_until({**world.doc(rid), "state": "RELEASED"}) is None
+
+
+def test_the_definitions_hash():
+    assert r.definition_sha256({"b": "é", "a": [1, None]}) == hashlib.sha256(b'{"a":[1,null],"b":"\\u00e9"}').hexdigest()
+    world = World()
+    before = copy.deepcopy(world.store.docs)
+    for bad in (float("nan"), {1, 2}):
+        assert "can't be written as JSON" in world.reserve(purpose=bad).reasons[0] and world.store.docs == before
+
+
+def test_a_disk_that_stays_beyond_the_deadline_keeps_the_slot():
+    world, rid = running()
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    world.left = {"job-1"}
+    world.follow()
+    assert settle_late(world) == {rid: "SUBMITTED"} and world.budget() == (W, 1) and not world.doc(rid)["no_finalization"]
+    world.left = set()
+    world.follow()
+    assert world.follow() == {rid: "ENDED"} and world.budget() == (W, 0)
+
+
+def test_no_finalization_starts_after_the_end_even_if_the_clock_goes_back():
+    world, rid = ended()
+    settle_late(world)
+    world.now = START
+    assert world.finalize(rid) == "TOO LATE" and world.batch.made == [f"rsv-{rid}"]
+
+
+def test_the_first_jobs_times_stay():
+    world, rid = ended()
+    before = world.doc(rid)["job_ended_at"], world.doc(rid)["job_gone_at"]
+    world.finalize(rid)
+    world.now += MIN
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.follow()
+    assert (world.doc(rid)["job_ended_at"], world.doc(rid)["job_gone_at"]) == before != (world.now.isoformat(),) * 2
+    assert not r.all_gone({**world.doc(rid), "fin_gone_at": None}) and not r.all_gone({"fin_gone_at": None, "no_finalization": True, "job_gone_at": None})
+
+
+def test_a_list_that_nobody_needs_isnt_asked_for():
+    """So a list that fails says nothing about a job that is running."""
+    world, rid = running()
+    world.left = None
+    assert world.follow() == {rid: "SUBMITTED"} and world.lists == 0
+    world.left = set()
+    world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    world.follow()
+    world.left, asked = None, world.lists
+    assert world.follow() == {rid: "SUBMITTED"} and world.lists == asked       # it waits for its finalization, not for a disk
+
+
+def test_a_reservation_that_is_busy_at_the_second_reading_doesnt_hold_up_the_others():
+    world = World()
+    a, b = (world.reserve(j).reservation_id for j in ("job-a", "job-b"))
+    for rid in (a, b):
+        world.submit(rid)
+        world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
+    run, calls = world.store.run, []
+
+    def busy(change):
+        calls.append(1)
+        if len(calls) == 6:                     # the list, then a read and a write for each, and then the second reading
+            raise r.Contention
+        return run(change)
+    world.store.run = busy
+    world.follow()
+    assert world.doc(a)["job_ended_at"] and not world.doc(a)["job_gone_at"] and world.doc(b)["job_gone_at"]
+
+
+def test_the_account_of_a_request_that_never_arrived_comes_back():
+    world = World()
+    rid = world.reserve().reservation_id
+    world.batch.fault = "never"
+    world.submit(rid)
+    settle(world)
+    assert world.follow() == {rid: "released; its runner account waits"}
+    settle_late(world)
+    assert world.doc(rid)["runner_returned_at"] and world.store.docs["budget/current"]["runners"] == {}
+
+
+def test_a_token_after_the_release_or_the_end_is_refused():
+    world = World()
+    rid = world.reserve().reservation_id
+    world.batch.fault = "never"
+    world.submit(rid)
+    settle(world)
+    assert world.state(rid) == "RELEASED" and not world.token(rid)
+    world, rid = ended()
+    assert not world.token(rid)                 # between the two jobs
+    world.finalize(rid)
+    world.doc(rid)["fin_ended_at"] = world.now.isoformat()
+    assert not world.token(rid)
+
+
+def test_a_finalization_needs_the_record_and_a_request():
+    world, rid = ended()
+    world.finalize(rid)
+    world.doc(rid)["job_gone_at"] = None
+    assert r.cancel_unregistered(world.store, world.batch) == {f"fin-{rid}": "cancelled"}
+
+
+def test_a_charge_never_goes_backwards():
+    """The watchdog's list was older than the coordinator's last charge."""
+    world = World(allowance="900.00")
+    seen(world)
+    world.now = START + 3 * HOUR
+    world.reserve("a")
+    r.resources_gone(world.store, set(), START + 2 * HOUR)
+    world.reserve("b")
+    assert world.budget()[0] == 2 * W + Fraction("0.30") and world.store.docs["incidents/7"]["charged_until"] == world.now.isoformat()
+
+
+# ---------------------------------------------------------------- resources that nothing accounts for (A-068, A-101)
+
+HOUR = 60 * MIN
+
+
+def seen(world, resource_id="7", rate="0.10", created=START, what="disk d"):
+    r.record_resource(world.store, resource_id, what, created, None if rate is None else Fraction(rate))
+
+
+def test_a_forgotten_resource_is_charged_once_for_each_hour():
+    world = World(allowance="900.00")
+    seen(world)
+    world.now = START + 3 * HOUR
+    world.reserve("a")
+    assert world.budget()[0] == W + Fraction("0.30")
+    i = world.store.docs["incidents/7"]
+    assert (i["charged_until"], i["cost_usd"]) == (world.now.isoformat(), "0.300000000")
+    world.reserve("b")
+    assert world.budget()[0] == 2 * W + Fraction("0.30")                # no time has passed
+    world.now += HOUR
+    seen(world)
+    world.reserve("c")
+    assert world.budget()[0] == 3 * W + Fraction("0.40")
+    world.now += 2 * HOUR
+    assert r.resources_gone(world.store, set(), world.now) == {}
+    world.now += 5 * HOUR
+    assert r.resources_gone(world.store, set(), world.now) == {}        # the first time stays
+    world.reserve("d")
+    assert world.budget()[0] == 4 * W + Fraction("0.60") and world.store.docs["sweep/open"] == {"resources": []}
+    world.reserve("e")
+    assert world.budget()[0] == 5 * W + Fraction("0.60")
+    seen(world)                                 # Google lists it again after all: the time in between counts
+    world.reserve("f")
+    assert world.budget()[0] == 6 * W + Fraction("1.10") and world.store.docs["incidents/7"]["gone_at"] is None
+
+
+def test_many_reservations_dont_round_up_many_times():
+    world = World(allowance="9000.00", slots=20)
+    seen(world, rate="0.001")
+    for n in range(20):
+        world.now += HOUR
+        world.reserve(f"j{n}")
+    assert world.budget()[0] == 20 * W + Fraction("0.02")
+
+
+def test_what_is_charged_counts_towards_the_allowance():
+    for allowance, fits in (("59.68", True), ("59.67", False)):          # 20 + 39.18 + 5 x 0.10
+        world = World(allowance=allowance)
+        seen(world)
+        world.now += 5 * HOUR
+        before = copy.deepcopy(world.store.docs)
+        assert (world.reserve().reservation_id is not None) == fits
+        assert fits or world.store.docs == before                       # a refusal writes nothing, so the hours are still to be charged
+
+
+def test_a_resource_without_a_price_stops_every_reservation_until_a_person_gives_one():
+    world = World(allowance="900.00")
+    seen(world, rate=None, what="snapshot s")
+    before = copy.deepcopy(world.store.docs)
+    for prices in ({}, {"8": "0.10"}):
+        world.settings = dataclasses.replace(world.settings, given_prices=prices)
+        assert "snapshot s, ID 7, has no price" in world.reserve().reasons[0] and world.store.docs == before
+    r.resources_gone(world.store, set(), START + HOUR)
+    assert world.reserve().reservation_id is None                       # also once it is gone: it did cost something
+    world.settings = dataclasses.replace(world.settings, given_prices={"7": "0.25"})
+    world.now += 2 * HOUR
+    assert world.reserve().reservation_id and world.budget()[0] == W + Fraction("0.25")
+
+
+def test_an_unregistered_job_doesnt_stop_reservations():
+    world = World()
+    world.batch._make("stray")
+    r.cancel_unregistered(world.store, world.batch)
+    assert "incidents/uid-0" in world.store.docs and world.reserve().reservation_id and world.budget()[0] == W
+
+
+def test_a_higher_price_counts_and_a_lower_one_doesnt():
+    world = World()
+    seen(world, rate=None)
+    for rate, want in (("0.10", "0.100000000"), ("0.20", "0.200000000"), ("0.10", "0.200000000"), (None, "0.200000000")):
+        seen(world, rate=rate)
+        assert world.store.docs["incidents/7"]["usd_per_hour"] == want
+    assert world.store.docs["sweep/open"] == {"resources": ["7"]}
+
+
+def test_one_id_is_one_resource():
+    world = World()
+    seen(world)
+    for changes in ({"what": "vm d"}, {"created": START + MIN}):
+        with pytest.raises(r.Broken):
+            seen(world, **changes)
+    for bad in ("", "d", "7/8", "7" * 21, 7, None, "7\n"):
+        with pytest.raises(ValueError):
+            seen(world, bad)
+
+
+def test_an_incident_that_is_missing_stops_reservations_and_not_the_others():
+    world = World()
+    seen(world)
+    seen(world, "8")
+    del world.store.docs["incidents/7"]
+    assert list(r.resources_gone(world.store, set(), START + HOUR)) == ["7"] and world.store.docs["incidents/8"]["gone_at"]
+    with pytest.raises(r.Broken):
+        world.reserve()
+    for bad in (None, {}, {"resources": None}):
+        world.store.docs["sweep/open"] = bad
+        with pytest.raises(r.Broken):
+            world.reserve()
+
+
+def test_a_resource_that_is_found_during_a_reservation_isnt_missed():
+    """As in Firestore, the reservation runs again, because the list that it read has changed."""
+    world = World()
+    real, first = r.cost.decide, []
+
+    def decide(*args):
+        if not first:
+            first.append(1)
+            seen(world, rate=None)
+        return real(*args)
+    r.cost.decide = decide
+    try:
+        assert "has no price" in world.reserve().reasons[0]
+    finally:
+        r.cost.decide = real
 
 
 # ---------------------------------------------------------------- everything together
 
 def walk(seed):
-    """Forty actions in random order. Requests get lost, late or refused, lookups fail, and the process is killed at random steps. A
+    """A hundred actions in random order. Requests get lost, late or refused, lookups fail, and the process is killed at random steps. A
     request arrives within the request timeout or never, as Settings assumes."""
     rng, world, seen = random.Random(seed), World(allowance="150.00", slots=2), set()
 
     def forward():
         world.batch.arrive()
-        world.now += rng.choice([MIN, 3 * MIN, 11 * MIN])
+        world.now += rng.choice([MIN, 3 * MIN, 11 * MIN, 11 * MIN, LIFE / 2])
 
     def any_reservation(state=None):
         ids = [p.split("/")[1] for p, d in world.store.docs.items() if p.startswith("reservations/") and state in (None, d["state"])]
@@ -797,14 +1480,26 @@ def walk(seed):
 
     def end():
         if world.batch.all:
-            world.batch.turn(rng.choice(sorted(world.batch.all)), rng.choice(["SUCCEEDED", "FAILED"]))
+            name = rng.choice(sorted(world.batch.all))
+            world.batch.turn(name, rng.choice(["SUCCEEDED", "FAILED"]))
+            if rng.random() < 0.3:              # its VMs and disks take a while
+                world.left.add(world.doc(name[4:])["job_id"])
 
     def settle_cost():
         if rid := any_reservation("ENDED"):
-            r.reconcile(world.store, rid, rng.choice(["0", "7.77", "39.18"]))
-    acts = [lambda: world.reserve(f"job-{rng.randrange(6)}"), submit, submit, world.recover, end,
-            lambda: r.follow(world.store, world.batch), settle_cost, lambda: r.cancel_unregistered(world.store, world.batch)]
-    for _ in range(40):
+            r.reconcile(world.store, rid, rng.choice(["0", "7.77", "39.18"]), "manifest.json")
+
+    def finalize():
+        if rid := any_reservation("SUBMITTED"):
+            world.batch.fault = rng.choice([None, None, "lost", "late", "never", "refused"])
+            world.finalize(rid)
+
+    def token():
+        if rid := any_reservation():
+            world.token(rid)
+    acts = [lambda: world.reserve(f"job-{rng.randrange(60)}"), submit, submit, world.recover, end,
+            world.follow, world.follow, finalize, token, settle_cost, world.left.clear, lambda: r.cancel_unregistered(world.store, world.batch)]
+    for _ in range(100):
         if rng.random() < 0.3:
             forward()
         world.batch.down = rng.random() < 0.2
@@ -815,21 +1510,41 @@ def walk(seed):
     world.batch.down = False
     world.batch.arrive()
     settle(world)
+    world.follow()
     world.audit()
+    returned = sum(bool(d.get("runner_returned_at")) for d in world.store.docs.values())
     r.cancel_unregistered(world.store, world.batch)
     assert not world.batch.cancelled and not any(p.startswith("incidents/") for p in world.store.docs)
     assert all(d["state"] not in ("RESERVED", "RECOVERING") for p, d in world.store.docs.items() if p.startswith("reservations/"))
-    return seen
+    return seen, returned
 
 
 def test_random_faults_in_random_order():
-    seen = set()
+    seen, returned = set(), 0
     for seed in range(400):
-        seen |= walk(seed)
+        states, accounts = walk(seed)
+        seen, returned = seen | states, returned + accounts
+    assert returned > 200
     assert seen == {"RESERVED", "RECOVERING", "SUBMITTED", "ENDED", "RECONCILED", "RELEASED"}
 
 
 # ---------------------------------------------------------------- each rule, broken on purpose
+
+AGAIN = test_a_job_id_can_be_used_again_only_if_nothing_was_ever_sent_for_it
+OTHERS, SETTINGS = test_one_reservation_that_fails_doesnt_hold_up_the_others, test_the_settings_and_the_clock_are_checked
+LATE_JOB = test_the_account_of_a_job_that_may_still_appear_is_kept_until_it_could_do_nothing
+RETURN, LAST_TOKEN = test_a_runner_account_comes_back_only_when_all_is_gone, test_a_runner_account_waits_for_its_last_token
+TOKEN = test_a_token_is_only_for_the_running_job_and_its_own_account
+ONCE, PRICELESS = test_a_forgotten_resource_is_charged_once_for_each_hour, test_a_resource_without_a_price_stops_every_reservation_until_a_person_gives_one
+
+
+def FREE():
+    test_an_ended_job_frees_its_slot_and_keeps_its_money("FAILED")
+
+
+def MALFORMED(budget):
+    return lambda: test_a_missing_or_malformed_budget_stops_everything(budget)
+
 
 BREAKS = [
     ("dt.timedelta(minutes=10)  ", "dt.timedelta(minutes=9)  ", test_it_is_released_only_after_two_absences_a_grace_period_apart),
@@ -841,42 +1556,42 @@ BREAKS = [
     ("dt.timedelta(0) < self.request", "dt.timedelta(0) <= self.request", test_the_settings_and_the_clock_are_checked),
     ("if now.tzinfo is None:", "if False:", test_the_settings_and_the_clock_are_checked),
     ('return f"rsv-{reservation_id}"', 'return f"rsv-{secrets.token_hex(16)}"', test_a_lost_answer_is_settled_by_asking_again),
-    ('        raise Broken("the budget document is missing")', '        b = {"committed": "0.00", "holders": []}',
+    ('        raise Broken("the budget document is missing")', '        b = {"committed": "0.00", "holders": [], "runners": {}}',
      lambda: test_a_missing_or_malformed_budget_stops_everything(None)),
     ('len(set(b["holders"])) != len(b["holders"])', "False",
-     lambda: test_a_missing_or_malformed_budget_stops_everything({"committed": "0.00", "holders": ["a", "a"]})),
+     lambda: test_a_missing_or_malformed_budget_stops_everything({"committed": "0.00", "holders": ["a", "a"], "runners": {"x": "a"}})),
     ("    if left < 0:", "    if False:", test_documents_that_contradict_each_other_stop_the_change),
     ("    if reservation_id not in b[\"holders\"]:", "    if False:", test_documents_that_contradict_each_other_stop_the_change),
     ("        if tx.get(BUDGET) is not None:", "        if False:", test_the_budget_is_opened_once),
     ("    if not (isinstance(job_id, str) and", "    if False and not (isinstance(job_id, str) and", test_a_refusal_writes_nothing),
-    ("        if earlier and", "        if False and", test_twenty_at_once_with_one_job_id),
-    ('["state"] != RELEASED:\n            return Answer', '["state"] in (RESERVED, SUBMITTED):\n            return Answer',
-     test_a_job_id_can_be_used_again_only_after_a_release),
-    ('["state"] != RELEASED:\n            return Answer', '["state"]:\n            return Answer',
-     test_a_job_id_can_be_used_again_only_after_a_release),
+    ("        if earlier:", "        if False:", test_twenty_at_once_with_one_job_id),
+    ('e["state"] != RELEASED or e["create_requests"]:', 'e["create_requests"]:', AGAIN),
+    ('e["state"] != RELEASED or e["create_requests"]:', 'e["state"] != RELEASED:', AGAIN),
+    ('e["state"] != RELEASED or e["create_requests"]:', "True:", AGAIN),
     ("        if not d.admitted:", "        if False:", test_twenty_at_once_never_pass_the_allowance),
     ("            len(b[\"holders\"])), settings", "            0), settings", test_twenty_at_once_never_pass_the_slots),
-    ('settings.contingency, b["committed"]', '"0.00", b["committed"]', test_the_last_cent_and_the_last_slot_can_be_used),
+    ('settings.contingency, committed', '"0.00", committed', test_the_last_cent_and_the_last_slot_can_be_used),
     ('(d.needs_approval or job.get("approval") != "none")', "d.needs_approval", test_a_definition_that_asks_for_a_person_needs_one_whatever_it_costs),
     ('(d.needs_approval or job.get("approval") != "none")', 'job.get("approval") != "none"',
      test_a_job_over_the_threshold_needs_a_complete_approval),
     ('job.get("approval") != "none"', 'job.get("approval") == "human"', test_a_definition_that_asks_for_a_person_needs_one_whatever_it_costs),
     ("isinstance(v, str) and v for v", "isinstance(v, str) for v", test_a_job_over_the_threshold_needs_a_complete_approval),
-    ('_swap(b, "0.00", w), "holders": [*b["holders"], new]', '_swap(b, "0.00", w), "holders": b["holders"]',
+    ('"0.00", w), "holders": [*b["holders"], new]', '"0.00", w), "holders": b["holders"]',
      lambda: running()[0].audit()),
-    ('"committed": _swap(b, "0.00", w)', '"committed": b["committed"]', test_twenty_at_once_never_pass_the_allowance),
+    ('"committed": _swap({**b, "committed": committed}, "0.00", w)', '"committed": committed', test_twenty_at_once_never_pass_the_allowance),
     ('dt.timedelta(seconds=job["max_wall_clock"])', "LEASE", test_a_reservation_records_what_was_decided),
     ('if r["state"] != RESERVED or _time(clock) >= dt', 'if _time(clock) >= dt', test_nothing_is_created_once_the_lease_is_over_or_recovery_began),
     ('RESERVED or _time(clock) >= dt.datetime.fromisoformat(r["lease_expires"]):', "RESERVED:",
      test_nothing_is_created_once_the_lease_is_over_or_recovery_began),
     ('or r["create_requests"] != 1', "", test_a_refusal_after_an_unanswered_request_releases_nothing),
-    ('return _release(tx, reservation_id, r, "Batch refused the job")', 'return r["state"]', test_a_refused_job_gives_its_money_back),
+    ('return _release(tx, reservation_id, r, "Batch refused the job", True, _time(clock))', 'return r["state"]', test_a_refused_job_gives_its_money_back),
     ("    except Unavailable:\n        return RESERVED\n    except AlreadyExists", "    except Unavailable:\n        return store.run(refused)\n    except AlreadyExists",
      test_a_lost_answer_is_settled_by_asking_again),
     ('if r["state"] in (RESERVED, RECOVERING):', 'if r["state"] == RESERVED:', test_a_refusal_after_an_unanswered_request_releases_nothing),
     ('            tx.set(_path(reservation_id), {**r, "state": SUBMITTED, "uid": uid})', "            pass", test_an_ordinary_job),
-    ("    except Contention:\n            out[reservation_id]", "    except AlreadyExists:\n            out[reservation_id]",
-     test_a_busy_reservation_doesnt_hold_up_the_others),
+    ("        except Contention:\n            out[x]", "        except AlreadyExists:\n            out[x]", lambda: OTHERS("busy", "busy")),
+    ("        except Exception as e:\n            out[x]", "        except Contention as e:\n            out[x]", lambda: OTHERS("missing", "broken: Broken")),
+    ("        except Exception as e:\n            out[x]", "        except Broken as e:\n            out[x]", lambda: OTHERS("bug", "broken: KeyError")),
     ('if r["state"] == RESERVED and _time(clock) >=', 'if r["state"] == RESERVED or _time(clock) >=',
      test_it_is_released_only_after_two_absences_a_grace_period_apart),
     ('            return "lookup failed"\n        if found is not None:', '            found = None\n        if found is not None:',
@@ -888,30 +1603,26 @@ BREAKS = [
     ("<= settings.grace:", "<= settings.grace * 0:", test_it_is_released_only_after_two_absences_a_grace_period_apart),
     ("            if asked - dt", "            if _time(clock) - dt", test_the_grace_period_runs_from_answer_to_question),
     ('"absent_since": answered.isoformat()', '"absent_since": asked.isoformat()', test_the_grace_period_runs_from_answer_to_question),
-    ('found.uid != r["uid"]:', "False:", test_a_job_that_cant_be_seen_keeps_its_slot),
-    ('            return "job missing"  ', '            return store.run(lambda tx: _release(tx, reservation_id, r, ""))  ',
-     test_a_job_that_cant_be_seen_keeps_its_slot),
-    ('tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})', 'tx.set(BUDGET, {"committed": _swap(b, r["w"], "0.00"), "holders": _without(b, reservation_id)})',
-     lambda: test_an_ended_job_frees_its_slot_and_keeps_its_money("FAILED")),
-    ('            tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})\n', "",
-     lambda: test_an_ended_job_frees_its_slot_and_keeps_its_money("FAILED")),
+    ("found is None or found.uid != uid:", "found is None:", test_a_job_that_cant_be_seen_keeps_its_slot),
+    ('            return "job missing"  ', "            return update(reservation_id, r, slot=True, state=ENDED)  ", test_a_job_that_cant_be_seen_keeps_its_slot),
+    ('tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})', 'tx.set(BUDGET, {**b, "committed": _swap(b, r["w"], "0.00"), "holders": _without(b, reservation_id)})', FREE),
+    ('tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})', "pass", FREE),
     ('if r["state"] == RECONCILED and r["actual"] == actual:', "if False:", test_the_actual_cost_replaces_w),
     ('if r["state"] == RECONCILED and r["actual"] == actual:', 'if r["state"] == RECONCILED:', test_the_actual_cost_replaces_w),
     ('        if r["state"] != ENDED:', "        if False:", test_the_actual_cost_replaces_w),
     ('"committed": _swap(b, r["w"], actual)', '"committed": b["committed"]', test_the_actual_cost_replaces_w),
     ("cost.money(actual) > cost.money(r", "cost.money(actual) >= cost.money(r", test_a_cost_above_w_is_counted_and_reported),
-    ('r["state"] != RELEASED and r["uid"] in (None, job.uid)', 'r["uid"] in (None, job.uid)',
-     test_a_job_that_appears_after_the_release_is_cancelled),
-    ('r["uid"] in (None, job.uid):', 'r["uid"] == job.uid:', test_only_jobs_without_a_live_reservation_are_cancelled),
-    (' and r["uid"] in (None, job.uid):', ":", test_only_jobs_without_a_live_reservation_are_cancelled),
-    ("re.fullmatch(r\"rsv-", "re.match(r\"rsv-", test_only_jobs_without_a_live_reservation_are_cancelled),
+    ('if r is None or r["state"] == RELEASED:', "if r is None:", test_a_job_that_appears_after_the_release_is_cancelled),
+    ('if r["uid"] in (None, job.uid) else None', 'if r["uid"] == job.uid else None', test_only_jobs_without_a_live_reservation_are_cancelled),
+    ('if r["uid"] in (None, job.uid) else None', "if True else None", test_only_jobs_without_a_live_reservation_are_cancelled),
+    ('re.fullmatch(r"(rsv|fin)-', 're.match(r"(rsv|fin)-', test_only_jobs_without_a_live_reservation_are_cancelled),
     ("                    batch.cancel(job.name)", "                    pass", test_a_job_that_appears_after_the_release_is_cancelled),
     ("                if job.state not in FINAL:", "                if True:", test_a_job_that_appears_after_the_release_is_cancelled),
-    ("except (Contention, Unavailable) as e:", "except Contention as e:", test_a_cancellation_that_fails_is_reported_and_tried_again),
-    ("            if tx.get(path) is None:", "            if True:", test_a_cancellation_that_fails_is_reported_and_tried_again),
+    ("        except Exception as e:                          #", "        except (Contention, Unavailable) as e:  #", test_a_job_that_cant_be_cancelled_doesnt_protect_the_others),
+    ("            if known is None:", "            if True:", test_a_cancellation_that_fails_is_reported_and_tried_again),
     ("isinstance(v, str) and v for v", "v for v", test_a_job_over_the_threshold_needs_a_complete_approval),
     ("        if tx.get(_path(new)) is not None:", "        if False:", test_an_id_that_exists_already_is_never_used_again),
-    ('r["state"] != RESERVED or r["create_requests"]', 'r["create_requests"]',
+    ('r["state"] != RESERVED or r["create_requests"] !=', 'r["create_requests"] !=',
      test_a_refusal_that_comes_after_the_release_gives_nothing_back_twice),
     ("        if found is None:\n            return RESERVED\n", "", test_a_lookup_that_fails_after_already_exists),
     ('if r["state"] in (RESERVED, RECOVERING):', "if True:", test_an_answer_that_comes_after_the_job_ended_changes_nothing),
@@ -920,8 +1631,81 @@ BREAKS = [
     ('r["state"] != RELEASED and r["uid"] != uid:', 'r["uid"] != uid:', test_an_answer_that_comes_after_the_release_registers_nothing),
     ('if r["state"] == RESERVED and _time(clock) >=', "if _time(clock) >=", test_a_job_that_cant_be_seen_keeps_its_slot),
     ('            if r["state"] != RECOVERING:', "            if False:", test_an_absence_that_is_out_of_date_counts_for_nothing),
-    ('        if r["state"] != SUBMITTED:', "        if False:", test_a_job_that_cant_be_seen_keeps_its_slot),
-    ('            if now_r["state"] != SUBMITTED:', "            if False:", test_two_watchdogs_free_a_slot_once),
+    ('            if r["state"] != SUBMITTED or r["job_ended_at"] and', '            if r["job_ended_at"] and', test_a_job_that_cant_be_seen_keeps_its_slot),
+    ("            if r != seen:\n", "            if False:\n", test_two_watchdogs_free_a_slot_once),
+    ("            if r != seen:\n", "            if False:\n", test_a_request_during_the_last_lookup_keeps_the_slot),
+    # the settings and the definition
+    ("len(set(self.runners)) != len(self.runners) or", "", SETTINGS), ("or not all(re.fullmatch(account, x) for x in self.runners)", "", SETTINGS),
+    ("< 2 * self.max_concurrent_jobs", "< 2 * self.max_concurrent_jobs - 1", SETTINGS), ("< 2 * self.max_concurrent_jobs", "<= 2 * self.max_concurrent_jobs", SETTINGS),
+    ("            _google_id(resource_id)\n", "", SETTINGS), ('            cost.money(price, f"the price of {resource_id}")', "            pass", SETTINGS),
+    ("sort_keys=True, ", "", test_the_definitions_hash), (", allow_nan=False", "", test_the_definitions_hash),
+    ("except (TypeError, ValueError) as why:", "except TypeError as why:", test_the_definitions_hash),
+    ("except (TypeError, ValueError) as why:", "except ValueError as why:", test_the_definitions_hash),
+    ('            or type(b["runners"]) is not dict', "", MALFORMED({"committed": "0.00", "holders": [], "runners": []})),
+    ('or len(set(b["runners"].values())) != len(b["runners"])', "", MALFORMED({"committed": "0.00", "holders": [], "runners": {"x": "a", "y": "a"}})),
+    ('            or not set(b["holders"]) <= set(b["runners"].values())', "", MALFORMED({"committed": "0.00", "holders": ["a"], "runners": {}})),
+    ('"definition_sha256": sha256', '"definition_sha256": ""', test_a_reservation_records_what_was_decided),
+    # the runner accounts
+    ("if x not in b[\"runners\"]]", "]", test_twenty_at_once_get_twenty_accounts),
+    ('        if not free:\n            return Answer(None, ("every runner account is still leased",))\n', "", test_no_job_starts_without_a_free_account),
+    ('if b["runners"].get(r["runner"]) != reservation_id:', "if False:", test_documents_that_contradict_each_other_stop_the_change),
+    ("if no_job else b[\"runners\"]", "", LATE_JOB), ('"two confirmed absences", r["create_requests"] == 0,', '"two confirmed absences", True,', LATE_JOB),
+    ('"two confirmed absences", r["create_requests"] == 0,', '"two confirmed absences", False,', AGAIN),
+    ("                if not over:", "                if False:", LATE_JOB), ("over = now > _when", "over = now >= _when", LATE_JOB),
+    ('if found and found.state not in FINAL else RELEASED', "if False else RELEASED", LATE_JOB),
+    ('or r["job_id"] in left:', ":", RETURN), ('or r["job_id"] in left:', ":", LATE_JOB),
+    ('        return out | dict.fromkeys(seen, "lookup failed")', "        left = set()", RETURN),
+    ("now <= _when(r[\"token_expires\"])", "now < _when(r[\"token_expires\"])", LAST_TOKEN), ('not (r["token_expires"] and now <=', "not (False and now <=", LAST_TOKEN),
+    ('if r["state"] != SUBMITTED and not (r["token', 'if not (r["token', test_the_finalization_waits_until_the_vms_and_disks_are_gone),
+    ("            if r != seen[reservation_id] or", "            if", test_a_list_from_before_the_finalization_proves_nothing_about_it),
+    # the tokens
+    ('r["runner"] != runner or r["state"] not in', 'r["state"] not in', TOKEN), ('r["create_requests"] > 0 and r["job_ended_at"] is None', 'r["job_ended_at"] is None', TOKEN),
+    ('r["create_requests"] > 0 and r["job_ended_at"] is None', 'r["create_requests"] > 0', TOKEN), ('and r["fin_ended_at"] is None', "", lambda: test_a_token_after_the_release_or_the_end_is_refused()),
+    ('or r["state"] not in (RESERVED, RECOVERING, SUBMITTED)', "", lambda: test_a_token_after_the_release_or_the_end_is_refused()),
+    ('r["fin_requests"] > 0 and', "True and", lambda: test_a_token_after_the_release_or_the_end_is_refused()),
+    ('or now >= _when(r["deadline"]):', "or now > _when(r[\"deadline\"]):", TOKEN), ("now + settings.request_timeout + TOKEN_LIFE", "now + TOKEN_LIFE", LAST_TOKEN),
+    ("dt.timedelta(minutes=15)  ", "dt.timedelta(minutes=14)  ", LAST_TOKEN),
+    # the finalization
+    ('or r["job_gone_at"] is None:', ":", test_the_finalization_waits_until_the_vms_and_disks_are_gone),
+    ('if _time(clock) >= _when(r["deadline"]):\n            return "TOO', 'if _time(clock) > _when(r["deadline"]):\n            return "TOO', test_a_finalization_starts_only_before_the_deadline),
+    ('        if r["fin_uid"]:\n            return "STARTED"\n', "", test_the_finalization_waits_until_the_vms_and_disks_are_gone),
+    ('if r["fin_uid"] not in (None, uid):', "if False:", test_another_finalizations_uid_is_never_accepted),
+    ('if r["fin_uid"] is None and not r["no_finalization"]:', 'if r["fin_uid"] is None:', test_a_start_that_is_answered_after_the_end_registers_nothing),
+    ('        return not r["no_finalization"]\n', "        return True\n", test_a_start_that_is_answered_after_the_end_registers_nothing),
+    ('if found and r["fin_requests"]:', "if found:", test_a_finalization_that_nobody_asked_for_is_unregistered),
+    ("(found is None or found.state in FINAL)", "True", test_a_finalization_that_nobody_asked_for_is_unregistered),
+    ("(found is None or found.state in FINAL)", "found is None", test_a_finalization_that_nobody_asked_for_is_unregistered),
+    ("            elif over and", "            elif", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(True)),
+    ("over = now > _when", "over = now >= _when", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(False)),
+    ("    late = settings.request_timeout  ", "    late = dt.timedelta(0)  ", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(True)),
+    ("slot=True, state=ENDED, fin_ended_at", "slot=False, state=ENDED, fin_ended_at", FREE), ("slot=True, state=ENDED, no_finalization", "slot=False, state=ENDED, no_finalization",
+     lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(False)),
+    ('started = r["job_gone_at"] and r["fin_requests"] and', 'started = r["fin_requests"] and', lambda: test_a_finalization_needs_the_record_and_a_request()),
+    ('started = r["job_gone_at"] and r["fin_requests"] and', 'started = r["job_gone_at"] and', test_a_finalization_that_nobody_asked_for_is_unregistered),
+    (' and not r["no_finalization"]\n    return (m[2]', "\n    return (m[2]", test_a_finalization_that_arrives_after_all_that_is_cancelled),
+    ('if started and r["fin_uid"] in (None, job.uid)', "if started", test_another_finalizations_uid_is_never_accepted),
+    ('if started and r["fin_uid"] in (None, job.uid)', 'if started and r["fin_uid"] == job.uid', test_a_finalization_whose_answer_was_lost_is_found),
+    ("    if record not in RECORDS:", "    if False:", test_the_actual_cost_replaces_w),
+    ('if record == "NO_MANIFEST.json" and not all_gone(r):', "if False:", test_there_is_no_manifest_only_once_nothing_can_run),
+    ('or r["no_finalization"] and r["job_gone_at"])', ")", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(False)),
+    ('r["fin_ended_at"] if r["fin_requests"] else r["job_ended_at"]', 'r["job_ended_at"]', test_until_when_w_pays_for_the_vms_and_disks),
+    ('for x in (r["deadline"], ended) if x', 'for x in (r["deadline"],) if x', test_until_when_w_pays_for_the_vms_and_disks),
+    ('for x in (r["deadline"], ended) if x', 'for x in (ended or r["deadline"],) if x', test_until_when_w_pays_for_the_vms_and_disks),
+    # forgotten resources
+    ('since = _when(i["charged_until"] or i["created"])', 'since = _when(i["created"])', ONCE), ('since = _when(i["charged_until"] or i["created"])', 'since = _when(i["charged_until"] or now.isoformat())', ONCE),
+    ("until = max(since, ", "until = (lambda a, b: b)(since, ", lambda: test_a_charge_never_goes_backwards()),
+    ('_when(i["gone_at"]) if i["gone_at"] else now)', "now)", ONCE), ('            if i["gone_at"] is None:', "            if True:", ONCE),
+    ('        if not i["gone_at"]:\n            still', "        if True:\n            still", ONCE), ('        new = {**new, "gone_at": None, ', "        new = {**new, ", ONCE),
+    ("        if resource_id not in ids:", "        if False:", ONCE), ("        if resource_id not in ids:", "        if True:", test_a_higher_price_counts_and_a_lower_one_doesnt),
+    ("        if rate is None:\n            unpriced", "        if False:\n            unpriced", PRICELESS), ("        if unpriced:", "        if False:", PRICELESS),
+    ("or settings.given_prices.get(resource_id)", "", PRICELESS), ("- cost.money(cost.round_up(old))", "- old", test_many_reservations_dont_round_up_many_times),
+    ("cost.money(cost.round_up(old + hours * cost.money(rate), 9))", "cost.money(cost.round_up(old + hours * cost.money(rate)))", test_many_reservations_dont_round_up_many_times),
+    ('cost.money(b["committed"]) + add)', 'cost.money(b["committed"]))', test_what_is_charged_counts_towards_the_allowance),
+    ("rate and cost.money(rate) > cost.money(known)", "rate", test_a_higher_price_counts_and_a_lower_one_doesnt), ("rate and cost.money(rate) > cost.money(known)", "False", test_a_higher_price_counts_and_a_lower_one_doesnt),
+    ('if (new.get("what"), new.get("created")) != (what, created.isoformat()):', "if False:", test_one_id_is_one_resource), ('r"[0-9]{1,20}"', 'r"[0-9]+"', test_one_id_is_one_resource),
+    ('            if i is None:\n                raise Broken(f"there is no incident {resource_id}")\n', "            i = i or {'gone_at': 1}\n", test_an_incident_that_is_missing_stops_reservations_and_not_the_others),
+    ('        if i is None:\n            raise Broken(f"there is no incident {resource_id}")\n        rate', "        if i is None:\n            continue\n        rate", test_an_incident_that_is_missing_stops_reservations_and_not_the_others),
+    ('if o is None or type(o.get("resources")) is not list:\n        raise Broken("the list of open incidents is missing or malformed")', "if not o or not o.get('resources'):\n        return []", test_an_incident_that_is_missing_stops_reservations_and_not_the_others),
 ]
 
 

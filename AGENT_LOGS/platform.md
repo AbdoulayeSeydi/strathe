@@ -1056,3 +1056,50 @@ No attempt ends after the job, and no approval comes after the start, with 60 s 
 - The sweep over every changed check, condition and edge: 117 changes, all noticed.
 - On `8c5782d`, four of the new cases and the class test fail.
 **No P-check is claimed.**
+
+## 2026-12-27 · T0-11I: reservations, runner accounts, the finalization's job, forgotten resources, and the watchdog (plan section 2c; A-067, A-068, A-101, A-102 b)
+Branch `agent/platform-t0-11i`, on top of T0-11M (`ac16e18`), so **T0-11M merges first**. Files: `reservations.py`, `render.py`, `watchdog.py`, their three test files and `tests/watchdog/mutations.py`.
+**Domain:** the decisions, with stand-ins for Firestore, Batch and Compute Engine. Nothing here shows how Google's services behave. **No P-check is claimed.**
+
+**The reservation**
+- **A job ID is used again only if its reservation was released and no create request was ever sent for it.** Before, a refusal by Batch or two absences were enough. The old test for that asserted a reuse after a refusal, which A-101 forbids, so it was rewritten.
+- It holds the definition's SHA-256 (JSON in ASCII, sorted keys, no spaces), machine, disks, overhead, hard ceiling and runner account. `render.py` refuses another definition and another account.
+- **Runner accounts are leased in the reservation's own transaction.** `Settings` lists them: this project's only, each once, and at least twice as many as job slots (plan section 2c).
+  An account returns only when Batch says that the job has ended, a list of VMs and disks **asked for after that** shows none with its job_id, and the last token has expired. A released reservation whose create request may still arrive keeps its account until its deadline and the longest request have passed.
+- `grant_token()` saves the token's end before the token is made: 15 minutes (A-067) and one request timeout. It refuses another account, a job that has ended, and anything from the deadline on.
+
+**The finalization, `fin-<id>`**
+- `follow()` records when the job ended and when its VMs and disks were gone. `start_finalization()` works only after that and before the same deadline, and can be repeated.
+- The slot is free once the finalization has ended, or once none can start any more: the deadline and the longest request have passed and Batch shows no such job. One that still appears later is cancelled as unregistered.
+- `reconcile()` needs to be told which record closes the job, `manifest.json` or `NO_MANIFEST.json`, and refuses the second while something may still run. **It doesn't look into the bucket;** that is T0-11H's.
+
+**Forgotten resources** are recorded under Google's ID (a uint64 in digits, [Compute Engine](https://docs.cloud.google.com/compute/docs/reference/rest/v1/instances)). `reserve()` charges each hour once, from the resource's creation, and only if it accepts the job. Cents are rounded up on each resource's total, not at each charge.
+One without a price stops every reservation until a person gives its price in `Settings.given_prices`. An unregistered job is another kind of incident and stops nothing.
+
+**One failure doesn't stop the others:** any error with one reservation or one job is reported for that one, and the rest are still cancelled, recovered and followed. The sweep is different on purpose: if any leased reservation can't be read, it deletes nothing in that run.
+
+**The watchdog**
+- It works out costs from the reservation, so the `definition` adapter is gone, and with it the test that a definition was another job's. The first job and its finalization share one ceiling and one deadline.
+- W pays for a job's VMs and disks until L_watch after its end, or after its deadline if that is earlier. Then they are swept, **whether or not the slot is free**. The order of the sweep and the settling therefore no longer matters, and the break that swapped them is gone.
+- **The setting for a test (A-102 b)** names one job and one amount. It can only lower the ceiling. Outside `strathe-ci`, or if it is incomplete, it is reported and ignored, the rules go on, and there is no heartbeat.
+
+**The four findings of 7d77f6c are fixed.** Replayed as four small tests: all four fail on `ac16e18` and pass here.
+| Finding | Now |
+|---|---|
+| A cancellation that the watchdog didn't ask for | gets a record, so "slow cancellation" is raised |
+| Two resources with one name | Google's ID in the alert's key and in the report |
+| A disk of size 0 cost $0.00 | it has no price |
+| A resource from the future | more than 5 minutes ahead is an error (5 minutes is our choice) |
+
+**Tests** (PC, Windows, Python 3.13): coordinator 442 (297 before), watchdog 70 (43 before), jobs 745, runner 135, task 100, proofs 231, packaging 55, cloudbuild 92, delete_partner 231, registry 306, ci 125, archive_pull 216: all passed. `calibration/` isn't touched, so its tests weren't run.
+- **Named breaks, each noticed by its test:** 161 of the reservations, 50 of `render.py`, 88 of the watchdog. `mutations.py` now first runs every test in a copy without a break and checks that each named test exists.
+- **A sweep** over every new or changed condition, part of a condition, edge and bare call: 238 changes in `reservations.py` and 60 in `watchdog.py`. The first run found 15 that no test noticed. New tests cover ten of them.
+  Five remain, and none changes a result: two only save a needless write, one saves the same UID again, one compares two equal prices, one changes only the text of an error.
+- **At random:** 400 runs of 100 actions on the reservations and 60 runs of 16 steps on the watchdog, with lost, late and refused requests, failed lookups and disks that stay. After every step the sum, the slots and the accounts are worked out again from the documents.
+- The new test files can't run as a whole on the old code, because `Settings` has a new field: there, 344 of the coordinator's 436 tests at that time fail, which says little. The named breaks are the evidence for each rule.
+
+**For others**
+- **T0-11H:** the request for `fin-<id>`, the check that the record is in the bucket, calling `grant_token()` before a token is made, `all_gone()` before `NO_MANIFEST.json`.
+- **The owner's scripts:** `infra/projects/` doesn't make the `sa-runner-NN` accounts yet. Each project needs at least twice its job slots.
+- **T0-12's adapters:** `attempts` must also answer for a job that has ended; `Resource.id` is Google's `id`; a list that isn't complete must raise.
+Independent run: the statistician.

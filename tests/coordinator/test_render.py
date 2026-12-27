@@ -50,7 +50,7 @@ def small(**changes):
 
 def reservation(d, **changes):
     return {"state": "RESERVED", "job_id": d["labels"]["job_id"], "w": str(cost.worst_case_cost(d, PRICES, KEEP, L).total), "l_watch_s": L,
-            "approval": None, "reserved_at": START.isoformat(),
+            "definition_sha256": reservations.definition_sha256(d), "runner": AT["runner"], "approval": None, "reserved_at": START.isoformat(),
             "deadline": (START + dt.timedelta(seconds=d["max_wall_clock"])).isoformat(), **changes}
 
 
@@ -257,6 +257,29 @@ def test_a_definition_that_grew_after_the_reservation_is_refused():
         refused("holds W", small() | bigger, r=r)
 
 
+def test_a_definition_that_was_changed_after_the_reservation_is_refused():
+    """Whatever it is, even if W stays the same."""
+    r = reservation(small())
+    same_w = {"image": f"us-central1-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:{'b' * 64}", "args": ["-m", "other"], "command": "sh",
+              "timeout_per_task": 1201, "git_sha": "2" * 40, "vm_overhead": "0.20", "purpose": "Another one", "max_cost_usd_hard": "10.00",
+              "seeds": {"job_seed": 8, "task_seed_rule": "philox-6c"}}
+    for name, value in same_w.items():
+        d = small(**{name: value})
+        assert d[name] != small()[name] and reservation(d)["w"] == r["w"]
+        refused("isn't the one that was reserved", d, r=r)
+    d = small()
+    assert render({k: d[k] for k in reversed(d)}, r=r)                  # the order of the fields means nothing
+    for bad in (None, "", "0" * 64):
+        refused("isn't the one that was reserved", d, r={**r, "definition_sha256": bad})
+
+
+def test_only_the_leased_runner_account_is_used():
+    d = small()
+    for other in ("sa-runner-04@strathe-ci.iam.gserviceaccount.com", None):
+        refused("isn't the one that is leased", d, r=reservation(d, runner=other))
+    refused("isn't the one that is leased", d, runner="sa-runner-04@strathe-ci.iam.gserviceaccount.com")
+
+
 def test_a_job_that_needs_a_person_isnt_rendered_without_one():
     d = small(approval="human")
     refused("approval: ", d)
@@ -270,7 +293,7 @@ def test_the_place_is_checked():
             ("runner", {"runner": "sa-build@strathe-ci.iam.gserviceaccount.com"}), ("runner", {"runner": AT["runner"] + "\n"}),
             ("runner", {"runner": "123-compute@developer.gserviceaccount.com"}), ("^network", {"network": ""}),
             ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None})]:
-        refused(because, small(), **at)
+        refused(because, small(), r=reservation(small(), runner=at.get("runner", AT["runner"])), **at)     # even if it is the leased one
     assert [f.name for f in dataclasses.fields(s.Place)] == list(AT)    # nothing else can be passed in
 
 
@@ -292,7 +315,8 @@ def test_a_real_reservation_can_be_rendered():
     """The documents of reservations.py and this module fit together, from the reservation to the create request."""
     import test_reservations as t
     store, batch, d, sent = t.FakeStore(), t.FakeBatch(), definition(max_estimated_cost_usd="9.00"), []
-    settings = reservations.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN)
+    runners = tuple(f"sa-runner-{i:02}@strathe-ci.iam.gserviceaccount.com" for i in (3, 1, 2, 4))
+    settings = reservations.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN, runners)
     t.r.open_budget(store)
     rid = t.r.reserve(store, d, PRICES, KEEP, L, settings, lambda: START).reservation_id
     request = render(d, r=store.docs[f"reservations/{rid}"], rid=rid)
@@ -317,6 +341,8 @@ BREAKS = [
     (" and t.tzinfo is not None", "", OURS), ('r.get("w") == str(w.total),', "True,", OURS),
     ('r.get("w") == str(w.total),', "True,", test_a_definition_that_grew_after_the_reservation_is_refused),
     ('keep, r.get("l_watch_s"))', "keep, 1800)", OURS),
+    ('r.get("definition_sha256") == definition_sha256(d)', "True", test_a_definition_that_was_changed_after_the_reservation_is_refused),
+    ('at.runner == r.get("runner")', "True", test_only_the_leased_runner_account_is_used),
     ('d["approval"] == "none" or r.get("approval")', "True", test_a_job_that_needs_a_person_isnt_rendered_without_one),
     ('r"[a-z][a-z0-9-]{4,28}[a-z0-9]"', 'r".*"', test_the_place_is_checked),
     ("sa-runner-[0-9]{{2}}@{at.project}", "sa-runner-[0-9]{{2}}@[a-z-]+", test_the_place_is_checked),

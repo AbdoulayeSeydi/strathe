@@ -4,7 +4,6 @@ run() applies every rule once, on what the adapters show it; Cloud Scheduler sta
 
     store, batch       as in services/coordinator/reservations.py
     attempts(job)      [Attempt], from Batch's task records
-    definition(job_id) the job's definition
     compute.list()     [Resource]: every disk, snapshot, VM and reserved IP address of the project; raises if any part is missing
     compute.delete(r)  deletes that disk
     alert(key, text)   the same key means the same trouble as in an earlier run
@@ -15,12 +14,12 @@ A rule that can't be applied to something, because a lookup or a cancellation fa
 the other rules go on. Then there is no heartbeat, and the coordinator accepts no new jobs once it is stale. A failed lookup never
 cancels, deletes or releases anything.
 
-Recovery, slots and unregistered jobs are reservations.py's, and prices are cost.py's."""
+Recovery, slots, runner accounts and unregistered jobs are reservations.py's, and prices are cost.py's. What a job may cost comes from the
+facts in its reservation (A-101), so no definition is read. Its finalization, fin-<id>, counts as the same job: one deadline, one ceiling."""
 from __future__ import annotations
 
 import datetime as dt
 import math
-import re
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -30,7 +29,19 @@ from services.coordinator import reservations as rs
 GRACE_AGE = dt.timedelta(hours=1)                       # of a resource that nothing accounts for (A-068)
 # Batch is already stopping these: https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs (State)
 STOPPING = frozenset({"CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"})
-NOT_DONE = ("lookup failed", "busy")                    # answers of reservations.py that settle nothing
+NOT_DONE = ("lookup failed", "busy", "broken")          # how an answer of reservations.py begins that settles nothing
+CI = "strathe-ci"
+
+
+@dataclass(frozen=True)
+class Options:
+    """The watchdog's own settings. Like the coordinator's, they change only in a reviewed PR."""
+    # Google's clock and this one are both kept to well under a second, so a resource made "in 5 minutes" is a mistake, not a clock. 5 minutes
+    # is our choice: one interval between two runs.
+    clock_ahead: dt.timedelta = dt.timedelta(minutes=5)
+    # For P-0.10, in strathe-ci only: one test job is cancelled at this ceiling, if it is below the job's own (A-102 b)
+    test_job_id: str | None = None
+    test_ceiling_usd: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,19 +54,20 @@ class Attempt:
 @dataclass(frozen=True)
 class Resource:
     kind: str                                           # disk, snapshot, vm or address
+    id: str                                             # Google's own: a name is unique only in its zone, and can be used again
     name: str
     created: dt.datetime
     labels: dict
     users: tuple | None = None                          # what a disk is attached to; () only if Google says nothing, None if unknown
     type: str = ""                                      # of a disk or a machine, for its price
-    size_bytes: int = 0
+    size_bytes: int = 0                                 # 0: not known, so it has no price
 
 
 @dataclass
 class Report:
     cancelled: dict = field(default_factory=dict)       # job name -> reason
     deleted: list = field(default_factory=list)
-    unaccounted: dict = field(default_factory=dict)     # "kind name" -> dollars per hour, or None without a price
+    unaccounted: dict = field(default_factory=dict)     # "kind ID" -> dollars per hour, or None without a price
     problems: list = field(default_factory=list)        # rules that couldn't be applied
     heartbeat: bool = False
 
@@ -63,7 +75,7 @@ class Report:
 # ---------------------------------------------------------------- the accrued cost
 
 def _rate(job: dict, prices) -> Fraction:
-    """Dollars for a second of one VM with its disks, on demand, with the overhead."""
+    """Dollars for a second of one VM with its disks, on demand, with the overhead. `job` is a reservation, with the job's facts."""
     hour = cost.machine_per_hour(job["machine"]["type"], prices) + cost.disks_per_hour(job["disks"], prices)
     return hour * (1 + cost.money(job["vm_overhead"], "vm_overhead")) / cost.HOUR
 
@@ -118,8 +130,8 @@ def measured_l_watch(cancellations) -> int:
 # ---------------------------------------------------------------- one run
 
 class _Run:
-    def __init__(self, settings, store, batch, attempts, definition, compute, prices, alert, clock):
-        self.settings, self.store, self.batch, self.attempts, self.definition = settings, store, batch, attempts, definition
+    def __init__(self, settings, options, store, batch, attempts, compute, prices, alert, clock):
+        self.settings, self.options, self.store, self.batch, self.attempts = settings, options, store, batch, attempts
         self.compute, self.prices, self.sink, self.now, self.report = compute, prices, alert, clock, Report()
 
     def alert(self, key: str, text: str) -> None:
@@ -160,25 +172,40 @@ class _Run:
         self.report.cancelled[job.name] = reason
         self.step(f"saving that {job.name} is cancelled", self.store.run, accept)     # if this fails, the job is on its way out all the same
 
-    def reservation(self, job: rs.Job) -> dict | None:
-        """The one that this job belongs to. None: cancel_unregistered() deals with the job."""
-        m = re.fullmatch(r"rsv-([0-9a-f]{32})", job.name)
-        r = m and self.store.run(lambda tx: tx.get(rs._path(m[1])))
-        return r if r and r["state"] != rs.RELEASED and r["uid"] in (None, job.uid) else None
+    def reservation(self, job: rs.Job) -> tuple[str, dict] | None:
+        """(ID, reservation) that this job belongs to. None: cancel_unregistered() deals with the job."""
+        return self.store.run(lambda tx: rs.owner(tx, job))
 
-    def judge(self, job: rs.Job, r: dict) -> bool:
+    def ceiling(self, r: dict) -> str:
+        """The job's hard ceiling. The setting for a test can only lower it."""
+        own, test = r["max_cost_usd_hard"], self.options
+        return own if r["job_id"] != test.test_job_id else min(own, test.test_ceiling_usd, key=cost.money)
+
+    def not_ours(self, job: rs.Job, r: dict) -> None:
+        """A job that is stopping, though nobody saved a reason: a person did it, or another program. With a record, slow() watches it too."""
+        path, now = f"cancellations/{job.uid}", self.now()
+        crossed = min(now, dt.datetime.fromisoformat(r["deadline"]))
+
+        def record(tx):
+            if tx.get(path) is None:
+                tx.set(path, {"job": job.name, "uid": job.uid, "reason": f"not asked for by the watchdog; first seen as {job.state}",
+                              "crossed": crossed.isoformat(), "asked_at": None, "accepted_at": None})
+        self.store.run(record)
+
+    def judge(self, job: rs.Job, reservation_id: str, r: dict) -> bool:
         """Cancels the job past its deadline or at its cost ceiling. True if it was."""
         deadline = dt.datetime.fromisoformat(r["deadline"])
         if self.now() >= deadline:
             self.cancel(job, f"past its deadline, {r['deadline']}", deadline)
             return True
-        d = self.definition(r["job_id"])
-        if d["labels"]["job_id"] != r["job_id"]:
-            raise ValueError(f"the definition is {d['labels']['job_id']}'s, not {r['job_id']}'s")
-        crossed = reached(d, self.attempts(job), self.prices, self.now())
+        tries, ceiling, first = self.attempts(job), self.ceiling(r), rs.job_name(reservation_id)
+        if job.name != first:                           # the finalization goes on where the first job's cost stopped
+            tries = [*tries, *self.attempts(rs.Job(first, r["uid"], r["batch_state"]))]
+        crossed = reached({**r, "max_cost_usd_hard": ceiling}, tries, self.prices, self.now())
         if crossed is None:
             return False
-        self.cancel(job, f"its accrued cost reached max_cost_usd_hard, ${d['max_cost_usd_hard']}", crossed)
+        lowered = "" if ceiling == r["max_cost_usd_hard"] else ", lowered for a test"
+        self.cancel(job, f"its accrued cost reached max_cost_usd_hard, ${ceiling}{lowered}", crossed)
         return True
 
     def slow(self, job: rs.Job, r: dict) -> None:
@@ -195,15 +222,18 @@ class _Run:
         for job in listed:
             if job.state in rs.FINAL:
                 continue
-            r = self.step(f"reading the reservation of {job.name}", self.reservation, job)
-            if r is None:
+            found = self.step(f"reading the reservation of {job.name}", self.reservation, job)
+            if found is None:
                 continue
+            reservation_id, r = found
+            if job.state in STOPPING:
+                self.step(f"recording the cancellation of {job.name}", self.not_ours, job, r)
             self.step(f"checking the cancellation of {job.name}", self.slow, job, r)
             if job.state in STOPPING:
                 continue
-            if r["state"] in (rs.ENDED, rs.RECONCILED):
-                self.alert(f"running after its end: {job.name}", f"{job.name} is {job.state}, but its reservation is {r['state']}")
-            if not self.step(f"checking {job.name}", self.judge, job, r):
+            if ended := r["job_ended_at" if job.name == rs.job_name(reservation_id) else "fin_ended_at"]:
+                self.alert(f"running after its end: {job.name}", f"{job.name} is {job.state}, but it had ended by {ended}")
+            if not self.step(f"checking {job.name}", self.judge, job, reservation_id, r):
                 since = self.step(f"reading the age of {job.name}", lambda r=r: dt.datetime.fromisoformat(r["reserved_at"]))
                 if since is not None:
                     running.append((since, job.name, job))
@@ -225,24 +255,31 @@ class _Run:
 
     def leases(self) -> None:
         for what, answers in (("recovering", rs.recover(self.store, self.batch, self.settings, self.now)),
-                              ("following", rs.follow(self.store, self.batch))):
+                              ("following", rs.follow(self.store, self.batch, self.settings, self.remaining, self.now))):
             for reservation_id, answer in answers.items():
-                if answer in NOT_DONE:
+                if answer.startswith(NOT_DONE):
                     self.problem(f"{what} reservation {reservation_id}", answer)
                 elif answer == "job missing":
                     self.alert(f"job missing: {reservation_id}", f"Batch no longer shows the job of reservation {reservation_id}; its money and slot stay")
 
+    def remaining(self) -> set:
+        """The job_ids that still have a VM or a disk."""
+        return {x.labels.get("job_id") for x in self.compute.list() if x.kind in ("vm", "disk")}
+
     # -------------------------------------------- the sweep
 
-    def live_job_ids(self) -> set:
-        """Of the reservations with a slot: their jobs may still have resources."""
+    def paid_for(self) -> dict:
+        """{job_id: until when its W pays for its VMs and disks}, of every reservation that may have some."""
         def read(tx):
-            return {rs._reservation(tx, h)["job_id"] for h in rs._budget(tx)["holders"]}
+            found = [rs._reservation(tx, x) for x in rs._budget(tx)["runners"].values()]
+            return {r["job_id"]: rs.accounted_until(r) for r in found if r["state"] != rs.RELEASED}
         return self.store.run(read)
 
     def per_hour(self, r: Resource) -> Fraction | None:
         """What it costs, or None if the price table has no such price."""
         try:
+            if r.kind == "disk" and r.size_bytes <= 0:
+                return None
             if r.kind == "disk":
                 return Fraction(r.size_bytes, cost.GIB) * self.prices.of(f"disk_{r.type}") / cost.HOURS_PER_MONTH
             return cost.machine_per_hour(r.type, self.prices) if r.kind == "vm" else None
@@ -251,35 +288,53 @@ class _Run:
 
     def sweep(self) -> None:
         found = self.compute.list()                     # before the reservations: a job's resources come after its reservation
-        live, now = self.live_job_ids(), self.now()
+        now = self.now()
+        for x, why in (self.step("closing the incidents of resources that are gone", rs.resources_gone, self.store, {r.id for r in found}, now) or {}).items():
+            self.problem(f"closing the incident of {x}", why)
+        paid = self.paid_for()
         for r in found:
-            self.step(f"judging {r.kind} {r.name}", self.sweep_one, r, live, now)
+            self.step(f"judging {r.kind} {r.name}, ID {r.id}", self.sweep_one, r, paid, now)
 
-    def sweep_one(self, r: Resource, live: set, now: dt.datetime) -> None:
+    def sweep_one(self, r: Resource, paid: dict, now: dt.datetime) -> None:
         job_id = r.labels.get("job_id")
-        if job_id in live or now - r.created <= GRACE_AGE:
+        if r.created - now > self.options.clock_ahead:
+            raise ValueError(f"it was created at {r.created.isoformat()}, which is still to come")
+        if now - r.created <= GRACE_AGE or job_id in paid and now <= paid[job_id]:
             return
-        rate, name = self.per_hour(r), f"{r.kind} {r.name}"
-        self.report.unaccounted[name] = rate
+        rate, name = self.per_hour(r), f"{r.kind} {r.name}, ID {r.id}"
+        self.report.unaccounted[f"{r.kind} {r.id}"] = rate
         price = "without a price in the table" if rate is None else f"${cost.round_up(rate * cost.HOURS_PER_MONTH)} a month"
         delete = r.kind == "disk" and bool(job_id) and r.users == ()
-        self.alert(f"unaccounted: {name}", f"{name}, created {r.created.isoformat()}, job {job_id}, {price}: no live reservation accounts for it. "
+        self.alert(f"unaccounted: {r.kind} {r.id}", f"{name}, created {r.created.isoformat()}, job {job_id}, {price}: no live reservation accounts for it. "
                    + ("It will be deleted" if delete else "Please decide what to do with it"))      # first, so that no failure is silent
+        rs.record_resource(self.store, r.id, f"{r.kind} {r.name}", r.created, rate)     # the coordinator charges it to the allowance
         if not delete:
             return
         try:
             self.compute.delete(r)
-            self.report.deleted.append(r.name)
+            self.report.deleted.append(r.id)
         except Exception as e:
-            self.alert(f"not deleted: {name}", f"{name} couldn't be deleted: {type(e).__name__}: {e}")
+            self.alert(f"not deleted: {r.kind} {r.id}", f"{name} couldn't be deleted: {type(e).__name__}: {e}")
 
 
-def run(*, settings: rs.Settings, store, batch, attempts, definition, compute, prices, alert, heartbeat, clock) -> Report:
+def _check_test(settings: rs.Settings, options: Options) -> None:
+    if settings.project != CI:
+        raise ValueError(f"it is refused for {settings.project}: a test ceiling is only for {CI}")
+    if None in (options.test_job_id, options.test_ceiling_usd):
+        raise ValueError("it needs both a job_id and an amount")
+    cost.money(options.test_ceiling_usd, "test_ceiling_usd")
+
+
+def run(*, settings: rs.Settings, options: Options = Options(), store, batch, attempts, compute, prices, alert, heartbeat, clock) -> Report:
     """Every rule, once. A failed deletion doesn't make a run incomplete: it has its own alert, and no limit depends on it."""
-    r = _Run(settings, store, batch, attempts, definition, compute, prices, alert, clock)
+    r = _Run(settings, options, store, batch, attempts, compute, prices, alert, clock)
+    if (options.test_job_id, options.test_ceiling_usd) != (None, None):
+        r.step("reading the test ceiling", _check_test, settings, options)
+        if r.report.problems:                           # it is refused, but the rules must go on
+            r.options = Options(options.clock_ahead)
     r.step("checking the jobs", r.jobs)
     r.step("cancelling unregistered jobs", r.unregistered)
-    r.step("the sweep", r.sweep)                        # before the slots are freed: a job that has just ended has until the next run
+    r.step("the sweep", r.sweep)
     r.step("settling the reservations", r.leases)
     if not r.report.problems:
         r.step("the heartbeat", lambda: heartbeat(r.now()))
