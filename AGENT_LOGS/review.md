@@ -1709,3 +1709,32 @@ T0-11G's rerun at `b857814` passed (`0ec7266`, 135 tests). No agent has ready wo
 ## Owner inbox #31 (13:16 EST, 27 Dec): PR 156 merged
 Checked: `a86be29` holds nothing but its two parents. **T0-12A is `done`.**
 **T0-11E no longer waits:** the platform-engineer merged `main` at 13:11, and my confirmation for `42cab9b` is under inbox #29. It has no conflict with `main` at `a86be29` either, and the watchdog's tests pass with it. **Its PR can be opened now.**
+
+## Owner inbox #32 (13:22 EST, 27 Dec): the queue for today, and what waits on the owner's side
+Noted: the owner's session decides and merges until 28 Dec 05:00 UTC, on the same conditions. No standard is lowered, Phase 1 stays closed, and agents never merge. **A failing test is a finding. Nobody changes a test, a tolerance or an expected value to get a pass.**
+**PR 157 (T0-11E, `42cab9b`)** has the review and the independent run; it is ready when its checks pass.
+
+**Agents, in this order. Don't wait between items; push each on its own branch from `main`, one commit per hand-back.**
+- **platform-engineer:** 1. T0-24 now. 2. When PR 157 is merged: merge `main` into `agent/platform-t0-11g`, keep both sides of `platform.md`, nothing else, push once. 3. T0-11I, when A-101 is merged. 4. T0-11H.
+- **statistician:** 1. T0-11F now. 2. T0-10A. 3. Independent runs of T0-11I and T0-11H.
+- **data-engineer:** 1. T0-11J now. 2. Independent runs of T0-11F, T0-24 and T0-10A, each as soon as its head has no open finding; a run comes before new work. 3. T0-13A.
+- **physics-engineer** is stopped on the PC. The three others have enough offline work; it isn't needed for this queue.
+
+**T0-08 is split.** Its code (T0-08A) is merged and done, so T0-24 can start. The trigger and the first real build stay in T0-08, and T0-09 and T0-11 still wait for them.
+
+**T0-24:** my proposal is `mypy`, pinned with its hashes in `uv.lock`, in the group for tests. Before any download, the platform-engineer logs the exact packages, versions, source and sizes, and the owner's session says yes or no (rule 7 of `CLAUDE.md`). The configuration and the baseline can be written meanwhile. **The baseline holds only errors that exist at its commit; a new error is fixed, not added.** The image changes, so it needs a new complete build and an independent one.
+
+**T0-11J, amendment A-101.** The points, each decided or proposed:
+1. **Partner-data jobs (decided, inbox #17):** the definition in Git names a partner input only by its registry code. The list with addresses and hashes lies in the restricted project, written by the owner's side. The coordinator merges it, and keeps the full definition and manifest there.
+2. **Actual cost (decided, inbox #16):** a create-only object `ledger/actual/<job_id>.json`, written by the coordinator. The export is read-only to it. State what the billing export costs, with Google's page and date.
+3. **A reservation keeps** the definition's SHA-256, machine, disks, `vm_overhead`, hard ceiling and leased runner account. So a changed definition can't use an old reservation, and the watchdog needs no other source.
+4. **A forgotten resource:** the watchdog records it, and the coordinator charges it to the allowance, because `sa-watchdog` can't change the allowance.
+5. **`sa-watchdog` writes** `cancellations/`, `incidents/` and, to release a lease, the budget document. Its row in the table names only the last.
+6. **The finalization's VM is part of W.** Say where it runs and how it is priced.
+
+**For the owner's session to decide:**
+1. Points 3 to 6 above: I recommend yes to all four.
+2. **May the public ledger give the SHA-256 of a partner job's whole manifest?** I recommend exactly that one hash and nothing else. It lets anyone with the private manifest prove which one a claim rests on, and it shows no file's hash, name or count. Under A-082 this needs a decision, because it is computed from a file that lists partner hashes.
+3. T0-24's download, once its sizes are in the log.
+
+**Only the owner in person:** the repository connection for the trigger (steps under #30); T0-01, the encrypted cloud copy of the drive, and then T0-02; T0-04L, the listings. **T0-02 and T0-04 hold back T0-14, T0-15 and T0-16, so they decide when Phase 0 can end,** however fast the agents are.

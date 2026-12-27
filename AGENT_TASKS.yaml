@@ -71,11 +71,19 @@ tasks:
     files: [infra/projects/]
     done_when: A-091 on main (PR 127) and recorded (T0-17); settings match plan 2c, checked by script; every project grants sa-billing-stop Project Billing Manager
     status: done   # check.py on the live projects: 48 passed, 0 failed, 2 not checked (owner's session, with T0-22)
+  - id: T0-08A
+    title: The code of T0-08 - build file, image, merge script (PR 151); the trigger and the first real build stay in T0-08
+    owner: platform
+    machine: pc
+    depends_on: [T0-06, T0-07]
+    files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
+    done_when: Merged after two complete builds with one digest and T1 passing inside the image (exploratory, PC); no P-check is claimed
+    status: done
   - id: T0-08
     title: Cloud Build trigger, strathe-t1, merge script (step 7)
     owner: platform
     machine: pc
-    depends_on: [T0-06, T0-07]
+    depends_on: [T0-06, T0-07, T0-08A]
     decisions: ["#9"]
     files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
@@ -88,11 +96,19 @@ tasks:
     files: [tests/proofs/test_p0_8.py]
     done_when: Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
     status: pending
+  - id: T0-10A
+    title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10
+    owner: statistician
+    machine: pc
+    depends_on: [T0-07]
+    files: [security/, tests/security/]
+    done_when: Every attempt that P-0.5 and P-0.9 name is in the program, with the exact refusal that counts; any other error (no network, no login, a missing resource, a wrong name) is inconclusive and never a pass; an attempt that succeeds is a failure and does no harm; tested on stand-ins; each rule shown to fail when it is broken; nothing is attempted for real; no P-check is claimed
+    status: ready
   - id: T0-10
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
     machine: mac
-    depends_on: [T0-07]
+    depends_on: [T0-07, T0-10A]
     files: [security/]
     done_when: P-0.5 and P-0.9 pass, run as strathe-agent
     status: pending
@@ -152,11 +168,35 @@ tasks:
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: Offline tests on real temporary Git repositories show every refusal of P-0.3, each with its reason; a lookup that fails is a refusal; nothing is submitted; each rule shown to fail when it is broken; no P-check is claimed
     status: review
+  - id: T0-11J
+    title: Plan amendment A-101 - partner-data jobs, the actual cost, what a reservation keeps, forgotten resources, sa-watchdog's writes
+    owner: data
+    machine: pc
+    depends_on: [T0-11D]
+    files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py, CLAUDE.md]
+    done_when: The amendment holds only what the owner's side decided, each with its reason; the plan's manifest and P-0.1 pass
+    status: ready
+  - id: T0-11I
+    title: The reservation keeps the job's facts and leases a runner account in the same transaction (plan section 2c, A-067) - offline, split from T0-11
+    owner: platform
+    machine: pc
+    depends_on: [T0-11E, T0-11J]
+    files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/watchdog/, tests/watchdog/]
+    done_when: The definition's SHA-256, machine, disks, overhead and hard ceiling are written with the reservation and a changed definition is refused; no account is ever leased to two jobs, also with concurrent submissions; an account returns only when its VMs are confirmed gone and its last token has expired; a failed lookup returns nothing; each rule shown to fail when it is broken; no P-check is claimed
+    status: pending
+  - id: T0-11H
+    title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
+    owner: platform
+    machine: pc
+    depends_on: [T0-11G, T0-11I]
+    files: [services/coordinator/submission.py, tests/coordinator/test_submission.py]
+    done_when: Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a stale heartbeat refuses; a crash after any step never loses or doubles a job or its money; each rule shown to fail when it is broken; no P-check is claimed
+    status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
     machine: pc
-    depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D, T0-11E, T0-11F, T0-11G]
+    depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D, T0-11E, T0-11F, T0-11G, T0-11H, T0-11I, T0-11J]
     files: [services/coordinator/, scripts/cloud_batch_runner.py, tests/coordinator/]
     done_when: P-0.3, P-0.4, P-0.6 and P-0.11 pass
     status: pending
@@ -176,11 +216,19 @@ tasks:
     files: [services/watchdog/]
     done_when: P-0.10 and P-0.13 pass, and L_watch is measured
     status: pending
+  - id: T0-13A
+    title: Which token a runner gets (plan section 2c, A-060, A-067, A-100) - offline, split from T0-13
+    owner: data
+    machine: pc
+    depends_on: [T0-11I]
+    files: [services/coordinator/tokens.py, tests/coordinator/test_tokens.py]
+    done_when: The access boundary of a job holds exactly the declared inputs and the job's own prefixes, in at most 10 rules, for at most 15 minutes; a job without a live lease, another job's account and a definition without our task program get none; the CI coordinator gives none beyond the open tier; no token reaches a log; each rule shown to fail when it is broken; no P-check is claimed
+    status: pending
   - id: T0-13
     title: Per-job runner accounts and tokens (step 12)
     owner: platform
     machine: pc
-    depends_on: [T0-11]
+    depends_on: [T0-11, T0-13A]
     files: [infra/runner_accounts/]
     done_when: P-0.7 and P-0.12 pass
     status: pending
@@ -268,10 +316,10 @@ tasks:
     title: Type checks in T1 (plan section 2c, pipeline step 4) - pin a type checker and refuse new errors
     owner: platform
     machine: pc
-    depends_on: [T0-08]
+    depends_on: [T0-08A]
     files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt]
     done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline
-    status: pending
+    status: ready
   - id: T0-25
     title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
     owner: platform
