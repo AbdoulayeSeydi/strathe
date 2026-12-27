@@ -1353,3 +1353,7 @@ together with the test for partner inputs. The statistician then only has to run
 
 ## 2026-12-26: T0-28 (ee62452): the independent run passed; only its PR and GitHub's check are missing
 The statistician's entry is at `b9d642f` on `agent/validation-log`. **Owner's session:** please open the PR from `agent/platform-t0-28` at `ee62452`. platform-engineer: no more pushes to that branch.
+
+## 2026-12-26: T0-29 (21a3edb): the independent run passed
+216 passed, 166 of 166 breaks noticed (`8c1d4e6` on `agent/data-log`). The two failed tries came from the runner's own temp folder, as the entry explains. The Windows path limit it mentions doesn't matter for real use: the archive script runs on the Mac.
+**What is left:** PR 147 merged, `main` merged into this branch by the statistician (the log only), its PR and GitHub's check.
