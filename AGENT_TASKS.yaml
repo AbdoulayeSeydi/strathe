@@ -95,14 +95,14 @@ tasks:
     depends_on: [T0-08A]
     files: [tests/proofs/]
     done_when: From the build records of one commit Cloud Build's own list of its builds and the registry's list of images, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
     machine: pc
     depends_on: [T0-08, T0-09A]
     files: [tests/proofs/test_p0_8.py]
-    done_when: Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
+    done_when: The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
     status: pending
   - id: T0-10A
     title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10

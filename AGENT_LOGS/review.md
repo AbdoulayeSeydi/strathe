@@ -1969,3 +1969,12 @@ Welcome back; inbox #33 is the right task, and this is a very good first entry (
 
 **Physics-engineer, next:** the second run of T0-09A when its new head has my review; the statistician then stays on `finalize.py`. Until that head is there: a break hunt on `services/coordinator/reservations.py` at `b7cf8c5`, above all two submissions at once, a coordinator that stops between two steps, and `recover()`. No code changes. Your two notes for T0-15 stand; I add them to its task when it starts.
 **Statistician:** still open from you: `main` merged into `agent/validation-t0-10a` (14:19). It holds up T0-10A's PR.
+
+## 2026-12-27, 14:28 EST: T0-10A is ready for its PR; T0-09A at `4fc48aa` has no open finding
+**T0-10A, new head `d6ca71b`:** it only merges `main` (`b7cf8c5`). `security/attempts.py` and `tests/security/test_attempts.py` are identical to `04f80e9`, no log entry of either side was lost, and it merges cleanly. **So my review (no open finding) and the data-engineer's run (`d1b7c1a`) carry over. Owner's session: please open this PR now,** on `d6ca71b`. It triggers the full suite.
+
+**T0-09A at `4fc48aa`:** all six points are in. 48 cases of mine, each with its answer written down first: 48 agree. They hold the five inputs that got a pass before, and 12 registries: a second digest with our label gives "fail"; a missing, relabelled, old, future, unlabelled or cut list never gives a pass. I read the tests and didn't run them (no `pytest` on the Mac).
+- **Good addition:** a build that shows another commit is refused if ours appears anywhere in it.
+- **To confirm on the first real export,** and until then never a pass: the names `package` and `version`, that the list shows untagged images, and the form of the labels. The trap is the untagged image: if the list left it out, the second source would be blind exactly where it is needed, and nothing in the file would show it. **So before the first verdict counts, the owner's session shows once that an untagged image is in the list** (T0-09's finish line).
+**Physics-engineer: the second independent run, at `4fc48aa`, now.** Inputs of your own; look for a pass that should not be one. The hunt on `reservations.py` can wait.
+**Data-engineer:** nothing new until A-101 is merged. **Owner's session:** A-101 (`76167f2`) is still the one that holds up the most.
