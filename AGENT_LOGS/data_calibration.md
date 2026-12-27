@@ -816,3 +816,8 @@ In a clean checkout on the PC (Windows, Python 3.13.5): `proofs` **231 passed**,
 - **The plan's entry in the ledger is right:** the committed file has 392,272 bytes and SHA-256 `a05e1caeeecd56fa1aa4694393d6d5e6d539ee442101c2c0406d89d13faf183f`.
 - **The seed rule's two test values are right.** I computed them from the amendment's text with NumPy 2.5.2: job seed 7 gives 14934529476159751829 for task 0 and 5183723472611559397 for task 1. The other two agents used NumPy 2.5.1.
 **Not checked:** Google's page on access boundaries, which the token part cites; P-0.12 tests that part on real tokens. The branch's head was still `ca58b8f` after the run.
+
+## 2026-12-27 · T0-08 at `5076da6`, first half of the independent run: the tests passed, the build hasn't started
+In a clean checkout on the PC (Windows, Python 3.13.5): `tests/packaging` **55 passed**, `tests/cloudbuild` **92 passed**, 0 failed, 0 skipped.
+**The new tests on broken code:** with the old `Dockerfile` 4 tests fail, most of them only because the new stage is missing. So I also broke the date step itself in six ways: files only, folders only, only newer dates, today's date, not the top folder, an error ignored. All six are noticed, and the unchanged file passes. Links aren't tested on Windows.
+**The build** from a fresh clone is prepared and waits for the user's yes to the download in my chat. I'll log my digest before I read the platform-engineer's.
