@@ -5,7 +5,7 @@
 Runs every part below, even after one fails, from a copy of the code that it can write to (the image's own is read-only).
 Exit 0 only if every part passes. A test part that collects nothing, or leaves no report, fails.
 Writes t1.json (the commit, and for each part the result, times, counts and the reason of every skipped test) and junit/*.xml.
-Not here yet: type checks (no type checker is in uv.lock) and the golden stand_in subset (Phase 4). Tests that need a
+Not here yet: the golden stand_in subset (Phase 4). Tests that need a
 downloaded dataset or a simulator skip in the image; t1.json names each.
 """
 import argparse
@@ -42,6 +42,7 @@ COMMANDS = {
     "archive": (".", ["scripts/archive/test_archive_copy.py"]),       # it has its own runner and prints what it skips
     # Code that can't be right: syntax errors, wrong comparisons and formats, undefined names.
     "ruff": (".", ["-m", "ruff", "check", "--no-cache", "--select", "E9,F63,F7,F82", "."]),
+    "typecheck": (".", ["tests/cloudbuild/typecheck.py"]),           # mypy; only the errors in typecheck_baseline.txt are allowed
     "smoke_default": (CAL, ["run_fleet_experiment.py", "--config", "ci_smoke_experiment.yaml"]),
     "smoke_noisy": (CAL, [*SMOKE, "--mode", "both", "--buoyancy", "-2", "2", "--name", "ci_noisy_smoke"]),
     "smoke_open_water": (CAL, [*SMOKE, "--mode", "noisy", "--noise", "open_water", "--start-fix-error", "0",

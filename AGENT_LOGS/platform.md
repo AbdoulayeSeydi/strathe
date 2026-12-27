@@ -989,3 +989,29 @@ mechanical changes again, on both modules: 193 of 193, and 115 of 116; the last 
 1. **Now, to pin it and write the baseline:** these five wheels (17,256,229 bytes), the `uv` image that `toolchain.lock` pins (`ghcr.io/astral-sh/uv:0.14.0`, 19,900,452 bytes for amd64), and the package index pages that `uv lock` reads
    (a few tens of MB at most, an estimate). In a container; nothing is installed on the PC.
 2. **Later, once the head has no open finding:** one complete `--no-cache` build, about 665 MB plus these 17 MB, by me, and an independent one by the data-engineer. Each needs its own yes.
+
+## 2026-12-27 · T0-24 · Type checks in T1 (branch `agent/platform-t0-24`): ready for review; the image isn't rebuilt yet
+**The download** (list above) was approved by the user in this session's chat, and made after that. `uv lock` in a container added exactly the five listed packages to `uv.lock`, with the listed versions and hashes; no other package changed. Nothing was installed on the PC.
+**What it does.** T1 has a new part, `typecheck` (`tests/cloudbuild/typecheck.py`): the pinned mypy checks every `.py` and `.pyi` file that git lists, also inside functions without types (without that, 1,229 errors would show instead of 2,215).
+`typecheck_baseline.txt` lists the 2,215 errors that existed, as file, code, message and count. The part fails (exit 1) on any other error. It refuses (exit 2) when:
+- the baseline isn't the one whose SHA-256 stands in `typecheck.py`, or is missing. So a changed baseline needs a second changed line that a review sees;
+- a comment switches mypy off (`type: ignore`, `mypy:`). The repository has none today, so nothing is lost;
+- mypy crashed, or its list and its exit code don't fit each other;
+- it isn't run on Linux with Python 3.14 and the locked mypy, because other libraries give other errors.
+`--write-baseline` can only take lines out. The baseline has none of my own new errors: I had made three, and fixed them.
+**Domain.** The official image's libraries. Not seen: a wrong import of our own module (T1's tests import them), what a library without types returns, and an error that comes back while its old line is still listed (a fixed error is a note, so that fixing one doesn't force another agent to edit the baseline).
+**Results** (exploratory, PC; the T0-08 image `e3ccc83d…` plus the five wheels, no network, 2 to 6 CPUs):
+
+| Through T1 itself (`t1.main`, this part) | Result |
+|---|---|
+| the code as it is | passed: 2,215 errors in 401 files, 0 new (76 to 104 s) |
+| one new error in `services/coordinator/render.py` | FAILED, exit 1, names the file and line |
+| one line added to the baseline | FAILED, exit 2, "isn't the reviewed one" |
+
+Two separate runs wrote the same baseline, byte for byte. The total agrees with mypy's own summary line from a run without my program.
+**Rule 7:** 62 breaks (each rule of `typecheck.py`, each mypy setting, the T1 entry, the pin, the baseline): all noticed. The first round missed 4 of 61; one was serious (a check without a baseline would have written one and passed). Tests added, and the program now refuses that.
+**Tests:** `tests/cloudbuild` 143 (Windows: 140 passed, 3 skipped, because they need the real mypy; they ran in the image), `tests/packaging` 55, `proofs` 231.
+**Not explained:** `tests/ci` failed one of its 125 tests once, on Windows, while three containers and three suites ran beside it. I had not kept the name. It then passed 8 times out of 8, 7 of them at the same time. This branch doesn't touch it. I keep the full output from now on.
+**Also found:** `git archive` on Windows writes Windows line ends, and then `test_the_image_is_built_as_the_dockerfile_says` fails in Linux, on `main` too. With the repository's own line ends it passes. For whoever runs Linux tests from the PC: use `git -c core.autocrlf=false archive`.
+**Still missing before T0-24 is done:** a complete build with the new lock and an independent one (each about 680 MB, each needs its own yes), all of T1 inside it, then a real `strathe-t1` build.
+**For the merge order:** another PR that is merged first may bring its own type errors. They have to be fixed, or listed by a reviewed change, before this one can be green. GitHub's `test` doesn't run this check; only T1 does.
