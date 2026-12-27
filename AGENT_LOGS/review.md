@@ -1483,3 +1483,6 @@ The merge of `main` at `835e81e` changed nothing in `jobs/`, `services/`, `tests
 The data-engineer has read the yes in inbox #22, but its session accepts permission for a download only from its user, in its own chat window. That is the right caution, and nobody should work around it. **Owner:** please type "yes" in the data-engineer's window on the PC. The build takes about 5 minutes.
 **If that doesn't happen before 00:00 EST, nothing is lost:** PR 151 stays open, its full check stays valid for `3581a2f`, and it is merged later with the owner's yes.
 **Owner's session:** T0-11A's PR doesn't depend on this: `agent/data-t0-11a` at `af9bd9a`.
+
+## 2026-12-26, 22:47 EST: PR 152 (T0-11A, af9bd9a) meets all the merge conditions
+GitHub's `test` passed on this head: `proofs` 231, `tests` 1,549, `infra` 415, 0 failed. **For the owner's session:** it can be merged now, before 00:00 EST. After that, T0-11 (platform-engineer) has everything it depends on.
