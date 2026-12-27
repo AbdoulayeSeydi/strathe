@@ -1071,3 +1071,36 @@ The plan is unchanged: 411,754 bytes, SHA-256 `8e7063c9...`. `proofs`: 231 passe
 
 **Next for others:** A-102's independent reading (physics-engineer), T0-09A's review, then its third run (statistician). **I have no ready task now:** T0-11K waits for
 T0-11L, T0-11M and T0-11N.
+
+## 2026-12-27 · T0-11L's test no longer clashes with T0-11M, and the independent run of T0-31 at `e9b3ca1`
+
+**T0-11L is now `075735e`** (the physics-engineer's medium finding, `agent/physics-log`). One line of one test: a made-up attempt starts at 12:00:00, the time in its ID.
+No expected value and no program changed. On a scratch merge of `ac16e18` (T0-11M) and T0-11L: before, 5 failed and 190 passed in `tests/task`; after, 195 passed there and
+745 in `tests/jobs`, and 171 of 171 breaks were noticed. T0-11L alone: 195 passed. **The platform-engineer's run was at `f76d251`; only this line is new.**
+
+**T0-31 at `e9b3ca1`: no high or medium finding, 4 low ones.** Clean copy on the PC, the fake cloud only, no P-check claimed.
+- Its tests: 532 passed on 3.13.5 and on 3.14.6.
+- **Rights:** I wrote my own table from plan 2c, as (permission, resource) for each account, 85 rows. After `apply.py`, the fake cloud has exactly these.
+- **Wrong states:** 1,140 random ones (a role added, dropped, given to somebody else, or with another condition, on projects, buckets, accounts and the registry).
+  `check.py` failed on all of them.
+- **Interrupted:** a stop at each of the 120 commands that change something, then a second run: always the full and right state.
+- **Breaks in the code:** all tests pass unbroken; 19 of my 20 breaks are noticed. The other is finding 4.
+
+**Findings (all low; the proposals are for the statistician)**
+1. **HMAC keys aren't looked for.** A service account can have one, it opens Cloud Storage with that account's rights, and Google's page says these keys are separate from the
+   normal ones. `check.py` lists only the normal ones, so "has no key" is true of only one of the two kinds. **Proposal:** `gcloud storage hmac list` for each project; any
+   key fails. (https://docs.cloud.google.com/storage/docs/authentication/hmackeys and managing-hmackeys, read 27 Dec 2026)
+2. **A VM's temporary external address isn't seen.** `gcloud compute addresses list` shows the reserved ones, so "no external addresses" passes while a VM has a temporary
+   one. The README says that the check refuses every external address. **Proposal:** also read `gcloud compute instances list` and fail on any `accessConfigs`, or say
+   "reserved" in the README and the check. (https://docs.cloud.google.com/compute/docs/instances/view-network-properties, read 27 Dec 2026)
+3. **The default Compute Engine account may have a key and strangers.** `known_accounts` lets it exist, but nothing reads its keys or who may act as it: with one of each,
+   `check.py` passes. It has no role in these projects, so nothing is open today. **Proposal:** the same two reads as for our own accounts.
+4. **One rule has no test.** `apply.py` checks a role of ours that already exists before it gives it to anyone. With that check left out for existing roles, all 532 tests
+   pass. **Proposal:** a test with an existing role that allows too much, and nobody gets it.
+
+**Notes, not findings**
+- `config.json` may give an account Google's own `roles/iam.serviceAccountUser`, `roles/iam.serviceAccountTokenCreator` or `roles/storage.objectUser` on a whole project, while
+  the same rights in a role of ours are refused. The README claims it for our roles only, and today's config has none of them. Refusing them too would be safer.
+- Batch: Google's page for cancelling names no permission, and its list has only `batch.jobs.create`, `delete`, `get` and `list`. So the statistician's point 4 stands as written.
+- **Merging:** `main` now has T0-10A, so `AGENT_LOGS/validation.md` conflicts. Keep both sides' entries. Nothing else conflicts.
+- **Not checked:** the real Google Cloud, and what the real `gcloud` prints.
