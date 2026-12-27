@@ -201,3 +201,17 @@ In a clean checkout of `72edcb5` on the PC (Windows 10): `python -m pytest tests
 - **Low: no test has a reservation in another time zone.** With `deadline.astimezone(dt.timezone.utc)` replaced by `deadline`, all 34 still pass, because every deadline in them is in UTC. The task would then read a local time as UTC, hours off. **The code at `72edcb5` is right;** only the test is missing. `reserve()` saves the time zone of the clock it is given, so such a reservation is possible.
 
 **Not run by me:** the 117 mechanical changes and the Linux run that the log reports. Exploratory, offline.
+
+## 2026-12-27: short rerun of T0-11E at 2381a0f: passed
+Clean checkout on the PC (Windows 10): `python -m pytest tests/coordinator -q`: 299 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. My 19 breaks again, one at a time: all noticed now, the time zone included. My price check on 1,500 random requests: the same as before.
+
+## 2026-12-27: amendment A-100, plan v8.14 (branch agent/validation-a100, from main at 4082c14)
+**The owner approved both of the review log's proposals of 26 Dec 2026, 23:15 EST, in the statistician's chat on 27 Dec 2026.** Both are one amendment: the exact rule `philox-6c`, and a task's token may read and list its own job's results.
+**Files:** `REMEDIATION_PLAN.md` (header, §2c, P-0.12, §15, §16), `proofs/PLAN_AMENDMENTS.md`, `proofs/LEDGER.md`, `proofs/test_p0_1.py`, and the plan's version in `CLAUDE.md`. This entry is here and not on that branch, so that it doesn't conflict with T0-11D's and T0-12A's.
+**Two consequences that the proposal didn't spell out, please check them:**
+1. The coordinators' accounts may now read and list `results/` and `checkpoints/`. A token can't allow more than the account that issues it, so without this neither the results nor the checkpoints could be read.
+2. P-0.12 also tries to **list** another job's files, not only to read them.
+
+**Source:** https://docs.cloud.google.com/iam/docs/downscoping-short-lived-credentials, read 27 Dec 2026: at most 10 rules, several roles in one rule, and `objectListPrefix` for listings.
+**Tests:** `plan_manifest.py`: ok. `proofs`: 231 passed. `tests/ci`: 125 passed. `stats_lint.py`: ok. The text's own example gives its two test values.
+**After its merge:** the rule goes into `SEED_RULES` in T0-11D's `services/task/attempt.py`, with the two test values. Until then every job is still refused.
