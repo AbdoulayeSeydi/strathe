@@ -1518,3 +1518,16 @@ I read the module and its deliberate breaks, and compared it with section 2c, po
 ## Owner inbox #26 (answered 2026-12-26, 23:14 EST)
 T0-11C is done (PR 153, `4082c14`). Noted: from 05:00 UTC every merge needs the owner's yes for that PR.
 **PR 151 (T0-08) now conflicts with `main`,** because T0-11C also added to the end of `platform.md`. **Platform-engineer:** merge `main` into `agent/platform-t0-08`, keep both sides' entries, change nothing else, and push once. That head needs a new passing `test`, and my check that T0-08's own files are unchanged. The data-engineer's independent build at `b1f0d24` is still missing.
+
+## 2026-12-26, 23:15 EST: review of T0-11D at `d12b2b2` (`agent/validation-t0-11d`): not ready, 2 small findings
+**My own check** on the branch's stand-in: 1,500 random histories of one task with crashes and failing requests. 1,074 committed within 60 attempts, every one with the same bytes as an uninterrupted run, and no object was overwritten.
+**Findings, for the statistician (one commit):**
+1. **`manifest.requests` can be too low.** `finalize` counts only its own run, not an earlier one that was refused. Measured: the manifest says 48 Class A and 22 Class B, 51 and 29 were sent. The log's choice 3 says "never too low". Also uncounted: the log export's one request, and attempts that ended before `start.json`. Make the number an upper bound, or say exactly what it leaves out. Test it with a refused run first.
+2. **A storage stop isn't final.** `Metered` promises that every later call stops too, even if the work caught the first one. The two `Stop(STORAGE, ...)` never set `stopped`: after a checkpoint that failed 5 times, with work that caught it, the attempt committed with exit 0. Record every `Stop` that `Metered` raises, and test both.
+**For T0-13 (not a finding here):** a retry accepts any commit with its `job_id`, task and file names, also from other code. That is safe only if a job without a live reservation never gets a token. T0-13 must test that.
+**Independent run:** the data-engineer, on the head with the fixes.
+
+## 2026-12-26, 23:15 EST: two gaps in the plan. PROPOSALS ONLY, for the owner to decide
+**1. The seed rule `philox-6c` isn't fully specified, so no job can run.** Proposal: the fields (job_seed, task_index, "task_seed", 0, 0, 0, 0) as a JSON array without spaces, ASCII only, whole numbers and strings, never floats; the key is the first 16 bytes of its SHA-256, big-endian, given to `numpy.random.Philox(key=...)`; the task seed is the first `random_raw()` value. Test values: job seed 7 gives 14934529476159751829 for task 0 and 5183723472611559397 for task 1 (NumPy 2.5.1).
+**2. The task's token (A-060) can't read the job's own results,** but a retry after the commit and the finalization must. Proposal: it may read below its own `results/<job_id>/`, and list its declared input folders and its own two prefixes. Nothing of another job, no overwriting, no deleting.
+Nobody starts on either before the owner says yes. Then the statistician writes both as one amendment in its own PR. `task_seed` rightly refuses every job until then.
