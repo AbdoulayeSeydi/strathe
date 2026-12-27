@@ -924,3 +924,17 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 
 **Not shown here, as the statistician's log says too:** how Google really answers, a real `EACCES` on macOS, and the user's name from the system. The first real run has to show them; the program calls anything unexpected inconclusive and never a pass.
 **The head was unchanged after the run, and it merges cleanly with `main` at `29b34d6`.**
+
+## 2026-12-27 · T0-09A · the judgement of P-0.8 as a program (branch `agent/data-t0-09a`, `09b5332`, from `main` at `29b34d6`)
+**Files:** `tests/proofs/image_builds.py` and `tests/proofs/test_image_builds.py`. The name `test_p0_8.py` is left for T0-09. **Stand-ins only: no real build was judged, and no P-check is claimed.**
+**What it says:** pass, fail or not enough evidence (exit 0, 1, 2), by the rules of the review log's entry of 14:02. A failure is shown even when other input is refused.
+**What I added:**
+1. **A list that may be cut off is refused.** `gcloud builds list` gives 50 builds if no limit is named, and those of `global` if no region is (Google's reference page, read 27 Dec 2026). The build that is missing could be the one that disproves P-0.8. So the export names its region and its limit, isn't filtered, and has fewer builds than the limit.
+2. **"Uncached" is checked too:** the commit's own `cloudbuild.yaml` must have exactly one build command, with `--no-cache` and without `--cache-from`. This assumes that the trigger uses that file.
+3. **An explanation gives the digest that the build's log shows, or says that there is none.** Such a digest can disprove P-0.8, but never counts as one of the two builds. A person writes it; the program can't check it against the log.
+4. **T1's result doesn't change the verdict:** a build whose T1 failed still counts for its digest. The verdict's text says that only digests are judged, not "the image contains no build-time values".
+**On the 12 hours: I see no reason against it.** The time is that of the builds' start.
+**To confirm on the first real list; until then each ends in "not enough evidence", never in a pass:** that a build in the list shows its commit under `substitutions.COMMIT_SHA` (Google's pages don't say), that `serviceAccount` holds the e-mail address and not the number, and that `options.machineType` is there.
+**For the owner's session, the form of the export:** `{"project": "strathe-ci", "region": …, "trigger_id": …, "listed_at": …, "limit": 1000, "builds": [the whole answer of gcloud builds list --region=… --limit=1000 --format=json]}`.
+**Tests (PC, exploratory), 0 failed, 0 skipped:** `tests/proofs` 138 passed on Python 3.13.5 and on 3.14.6. They hold 67 named cases, all 12,800 combinations of three builds' states and start times against the rule written a second time, and 59 rules broken on purpose. Apart from that, I removed each of the 32 checks once: 30 were noticed by a case, and the two in the command got a test that fails without them. `tests/ci` 125, `tests/cloudbuild` and `tests/packaging` 147, `test_p0_1.py` and `test_p0_2.py` 228; `stats_lint.py` ok. `calibration/` isn't touched.
+**Next:** the review, then the platform-engineer's independent run.
