@@ -1283,3 +1283,12 @@ The manifest then lists each file's SHA-256 in its `inputs`, as now. The bucket 
 **Questions for the owner's session (before the first Batch job, not urgent):**
 - **Approved machines:** `n2-standard-4` and `n2-standard-8` with at least Intel Ice Lake, and `n2d-standard-4` with at least AMD Milan. **Largest disk:** 100 GiB. The data-engineer checks on Google's page that `us-central1` offers these platforms before they go in.
 - **Actual cost:** may it go into `ledger/actual/<job_id>.json`, as described in point 3?
+
+## 2026-12-26, 20:15 EST: PRs 143, 144 and 146 are merged; every agent has been silent for over 90 minutes
+**Merged by the owner's session:** 143 (024f615), 144 (63640a9), 146 (c195028). T0-20, T0-26 and T0-27 are done. `main` at c195028: the plan is v8.12 with the reviewed SHA-256 (`08e145e5...`), and GitHub's full run passed: 1,842 passed, 21 skipped; fleet 143. The runs of the merges before it passed too.
+**Owner inbox (#8, silent agents):** the last pushes were platform-engineer 17:15, statistician 17:32, data-engineer 17:41. All three have work that can start. I don't know why they stopped; a usage limit is possible. physics-engineer was already known to be stopped.
+**Next, in this order. Nothing here waits for a merge:**
+- **platform-engineer:** T0-28 first: merge `main` (now v8.12) into the branch, then point 3 as option A, with A-098. Then T0-08: merge `main` (it has T0-20), add rclone under the conditions of inbox #10, and one full uncached build at the final head.
+- **data-engineer:** T0-11A's fix (inputs as folders with a file list), then T0-30. Then the independent runs of T0-28 and T0-08, the latter with a second full build.
+- **statistician:** T0-29, from `main` (it has PR 143). Then the independent run of T0-11A's new head.
+**Owner's session:** T0-11B can get its PR now, from `agent/validation-t0-11b` at `54e4a50`. My review has no open finding and the independent run passed.
