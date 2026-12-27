@@ -1060,3 +1060,16 @@ No code was changed. PC, Windows, Python 3.13, the tests' stand-in for storage, 
 
 **What I didn't check:** the YAML and JSON readers against odd text, which T0-11A's tests cover; real Batch and real disks; whether the image and commit exist.
 **No P-check is claimed.** My tools are in my scratchpad, not in the repository.
+
+## 2026-12-27 · Independent run of T0-11L at `f76d251`: no finding
+**Domain:** stand-ins for storage and the clock, on the PC (Windows, Python 3.13). Nothing here shows how Cloud Storage or Batch behaves, so no P-check is claimed.
+- **Its own tests:** 195 passed, and 171 of 171 breaks noticed. The list first checks that its tests pass without a break.
+- **One fault in one attempt, all 5,110 schedules:** each request lost, failed, killed or dead from then on, with a whole second attempt at each moment, with the same or other bytes, and a clean attempt at the end. No false commit, no exit 0 without a commit, and no request that wasn't reported. 20 schedules end with 45 although the task is committed: the docstring says so.
+- **Two faults in one attempt:** 10,000 schedules at random. The same result, with 43 such ends.
+- **The finalization, new:** 6,572 schedules with one or two faults and a second finalization at each request, over a job with one attempt that failed and one that left no trace. One manifest each time, accepted by `check_manifest`, equal to what is stored, and never fewer requests than were sent.
+  The reported count also equals the one I worked out by hand from the definition and the end.json records.
+- **The searches see something:** eight broken copies, five of the attempt and three of the finalization, and each was noticed. Two of the three were noticed only after I added the exact count.
+- **My seven findings on `b7cf8c5`, replayed:** closed. A retry after the commit now gives 0 with 1, 2 and 5 outputs at the smallest share, a definition with too small a share is refused before it computes, and folders of 1,001 and 2,500 files are read.
+
+**A mistake of mine on the way:** my search first gave 1,202 failures. It ran two live attempts on one disk, and the new code removes the other's folder there. In Batch two live attempts are on two VMs, because a VM runs one task. With a disk for each, all of them were gone. If two ever did share a disk, one would end with 1 or 45, and nothing false would be committed.
+**Not closed, and known:** if `say` fails after the commit, `run_task` raises. The task stays committed.
