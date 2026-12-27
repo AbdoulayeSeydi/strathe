@@ -17,7 +17,7 @@ from services.task import storage as s  # noqa: E402
 GIB, RESULTS, OPEN = 2**30, "strathe-results", "strathe-data-open"
 FILES = ["fit.json", "tables/a.csv", "tables/b.csv", "trace.bin"]
 T0 = dt.datetime(2027, 1, 10, 12, tzinfo=dt.timezone.utc)
-RULES = {"philox-6c": lambda job_seed, index: 1000 * job_seed + index}      # for the tests only: the real rule isn't specified yet
+RULES = {"philox-6c": lambda job_seed, index: 1000 * job_seed + index}      # for the tests only, so that a seed is easy to read
 
 
 def sha(b):
