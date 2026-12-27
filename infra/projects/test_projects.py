@@ -35,6 +35,8 @@ class FakeCloud:
         host = KILL["project"]
         self.log, self.fail_on = [], None
         self.drop_grants = False
+        self.drop_role = self.wrong_role = self.drop_role_grant = False      # what Google might do without an error
+        self.roles = {}
         self.projects = {host: self.new_project(host, 1)}
         self.projects[host]["policy"].append({"role": KILL["role"], "members": [MEMBER]})
         self.bucket_policy, self.repo_policy = {}, {}
@@ -108,7 +110,8 @@ class FakeCloud:
         elif pos[:2] == ["projects", "add-iam-policy-binding"]:
             assert self.f("condition") == "None"
             b = {"role": self.f("role"), "members": [self.f("member")]}
-            if not self.drop_grants:
+            assert not b["role"].startswith("projects/") or b["role"] in self.roles or self.drop_role
+            if not self.drop_grants and not (self.drop_role_grant and b["role"].startswith("projects/")):
                 self.projects[pos[2]]["policy"].append(b)
         elif pos[:2] == ["projects", "remove-iam-policy-binding"]:
             role, member = self.f("role"), self.f("member")
@@ -146,9 +149,14 @@ class FakeCloud:
             if "artifactregistry.googleapis.com" in pos:
                 p["policy"].append({"role": "roles/artifactregistry.serviceAgent", "members": [
                     f"serviceAccount:service-{p['projectNumber']}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]})
-            if "cloudbuild.googleapis.com" in pos:
-                p["policy"].append({"role": "roles/cloudbuild.serviceAgent", "members": [
-                    f"serviceAccount:service-{p['projectNumber']}@gcp-sa-cloudbuild.iam.gserviceaccount.com"]})
+            if "cloudbuild.googleapis.com" in pos:      # what Google did in strathe-ci, 26 Dec 2026
+                p["policy"].append({"role": "roles/cloudbuild.builds.builder", "members": [
+                    f"serviceAccount:{p['projectNumber']}@cloudbuild.gserviceaccount.com"]})
+                p["services"] |= {"containerregistry.googleapis.com", "iamcredentials.googleapis.com", "pubsub.googleapis.com"}
+                for role, agent in (("cloudbuild.serviceAgent", "gcp-sa-cloudbuild"), ("containerregistry.ServiceAgent", "containerregistry"),
+                                    ("pubsub.serviceAgent", "gcp-sa-pubsub")):
+                    p["policy"].append({"role": f"roles/{role}", "members": [
+                        f"serviceAccount:service-{p['projectNumber']}@{agent}.iam.gserviceaccount.com"]})
             if "compute.googleapis.com" in pos:      # what Google did in strathe-ci and strathe-studies, 26 Dec 2026
                 p["services"] |= {"backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"}
                 p["policy"].append({"role": "roles/compute.serviceAgent", "members": [
@@ -232,6 +240,26 @@ class FakeCloud:
             expression, title = text[11:].split(",title=")
             self.bucket_policy[pos[3][5:]].append({"role": self.f("role"), "members": [self.f("member")],
                                                   "condition": {"expression": expression, "title": title}})
+        elif pos[:3] == ["iam", "roles", "list"]:
+            assert self.f("show-deleted") == ""
+            p = self.f("project")
+            if "iam.googleapis.com" not in self.projects.get(p, {"services": ()})["services"]:
+                raise c.GcloudError("API [iam.googleapis.com] not enabled")
+            return [{k: v for k, v in r.items() if k != "includedPermissions"} for n, r in self.roles.items() if n.split("/")[1] == p]
+        elif pos[:3] == ["iam", "roles", "describe"]:
+            name = f"projects/{self.f('project')}/roles/{pos[3]}"
+            if name not in self.roles:
+                raise c.GcloudError("NOT_FOUND")
+            return self.roles[name]
+        elif pos[:3] == ["iam", "roles", "create"]:
+            name = f"projects/{self.f('project')}/roles/{pos[3]}"
+            assert name not in self.roles and "iam.googleapis.com" in self.proj()["services"]
+            role = {"name": name, "title": self.f("title"), "stage": self.f("stage"), "etag": "x",
+                    "includedPermissions": self.f("permissions").split(",")}
+            if self.wrong_role:
+                role["includedPermissions"].append("storage.objects.delete")
+            if not self.drop_role:
+                self.roles[name] = role
         elif pos[:3] == ["iam", "service-accounts", "list"]:
             p = self.f("project")
             if "iam.googleapis.com" not in self.projects[p]["services"]:
@@ -1059,3 +1087,180 @@ def test_config_refuses_a_registry_role_without_a_registry():
     del cfg["projects"]["strathe-ci"]["registry"]
     with pytest.raises(SystemExit, match="the project has no registry"):
         c.validate(cfg)
+
+
+# ---- what Google adds with Cloud Build (T0-28) ----
+
+WITH_BUILD = ["containerregistry.googleapis.com", "iamcredentials.googleapis.com", "pubsub.googleapis.com"]
+BUILD_AGENTS = {"roles/containerregistry.ServiceAgent": "containerregistry", "roles/pubsub.serviceAgent": "gcp-sa-pubsub"}
+
+
+def test_what_google_added_with_cloud_build_passes(cloud):
+    """The names are written out here, as the live check gave them on 26 Dec 2026."""
+    p = cloud.projects["strathe-ci"]
+    assert set(WITH_BUILD) <= p["services"]
+    for role, agent in BUILD_AGENTS.items():
+        assert {"role": role, "members": [f"serviceAccount:service-{p['projectNumber']}@{agent}.iam.gserviceaccount.com"]} in p["policy"]
+    assert failures(cloud) == []
+
+
+@pytest.mark.parametrize("project", ["strathe-studies", "strathe-store"])
+@pytest.mark.parametrize("service", WITH_BUILD)
+def test_cloud_builds_services_fail_in_a_project_without_it(cloud, project, service):
+    cloud.projects[project]["services"].add(service)
+    assert failures(cloud) == [f"{project}: only known services (not in config.json: {service})"]
+
+
+@pytest.mark.parametrize("project", ["strathe-studies", "strathe-store"])
+@pytest.mark.parametrize("role", BUILD_AGENTS)
+def test_cloud_builds_agents_fail_in_a_project_without_it(cloud, project, role):
+    member = f"serviceAccount:service-{cloud.projects[project]['projectNumber']}@{BUILD_AGENTS[role]}.iam.gserviceaccount.com"
+    _add(project, role, member)(cloud)
+    assert failures(cloud) == [f"{project}: only allowed roles ({role}: {member})"]
+
+
+@pytest.mark.parametrize("role", BUILD_AGENTS)
+def test_cloud_builds_agents_of_another_project_fail(cloud, role):
+    member = f"serviceAccount:service-{cloud.projects['strathe-studies']['projectNumber']}@{BUILD_AGENTS[role]}.iam.gserviceaccount.com"
+    _add("strathe-ci", role, member)(cloud)
+    assert failures(cloud) == [f"strathe-ci: only allowed roles ({role}: {member})"]
+
+
+# ---- the older Cloud Build account: our role with one permission, in place of Google's (T0-28, plan A-098) ----
+
+STARTER, BUILDER = "projects/strathe-ci/roles/stratheBuildStarter", "roles/cloudbuild.builds.builder"
+
+
+def _older(cloud, project="strathe-ci"):
+    return f"serviceAccount:{cloud.projects[project]['projectNumber']}@cloudbuild.gserviceaccount.com"
+
+
+def _roles_of_older(cloud):
+    return sorted(b["role"] for b in _policy(cloud, "strathe-ci") if _older(cloud) in b["members"])
+
+
+def _live_today(cloud):
+    """strathe-ci as Google left it on 26 Dec 2026: the builder role is there, ours isn't."""
+    cloud.roles.clear()
+    policy = _policy(cloud, "strathe-ci")
+    policy[:] = [b for b in policy if b["role"] not in (STARTER, BUILDER)]
+    policy.append({"role": BUILDER, "members": [_older(cloud)]})
+    cloud.log.clear()
+
+
+def test_the_older_account_gets_one_permission_and_nothing_else(cloud):
+    """The expected values are written out here, not taken from config.json."""
+    assert _roles_of_older(cloud) == [STARTER]
+    assert set(cloud.roles) == {STARTER} and cloud.roles[STARTER]["includedPermissions"] == ["cloudbuild.builds.create"]
+    assert [b["members"] for b in _policy(cloud, "strathe-ci") if b["role"] == STARTER] == [[_older(cloud)]]
+
+
+def test_the_swap_on_the_live_project_of_today(cloud):
+    _live_today(cloud)
+    bad = failures(cloud)
+    assert len(bad) == 2 and any(BUILDER in line for line in bad) and any("custom role stratheBuildStarter" in line for line in bad)
+    cloud.log.clear()
+    do_apply(cloud)
+    assert [" ".join(a[:3]) for a in writes(cloud)] == [
+        "iam roles create", "projects add-iam-policy-binding strathe-ci", "projects remove-iam-policy-binding strathe-ci"]
+    remove = next(i for i, a in enumerate(cloud.log) if a[1] == "remove-iam-policy-binding")
+    create = next(i for i, a in enumerate(cloud.log) if a[:3] == ["iam", "roles", "create"])
+    grant = next(i for i, a in enumerate(cloud.log) if a[1] == "add-iam-policy-binding")
+    assert any(a[:3] == ["iam", "roles", "describe"] for a in cloud.log[create:grant])
+    assert any(a[1] == "get-iam-policy" for a in cloud.log[grant:remove])
+    assert failures(cloud) == []
+    cloud.log.clear()
+    do_apply(cloud)
+    assert writes(cloud) == []
+
+
+@pytest.mark.parametrize("fault, message", [
+    ("drop_role", None), ("wrong_role", "also allows storage.objects.delete"), ("drop_role_grant", "isn't in the policy")])
+def test_the_old_role_stays_if_the_read_back_fails(cloud, fault, message):
+    _live_today(cloud)
+    setattr(cloud, fault, True)
+    with pytest.raises(SystemExit if message else c.GcloudError, match=message or "NOT_FOUND"):
+        do_apply(cloud)
+    assert BUILDER in _roles_of_older(cloud)
+    assert not any(a[1] == "remove-iam-policy-binding" for a in cloud.log)
+
+
+@pytest.mark.parametrize("stop", ["iam roles list", "iam roles create", "iam roles describe", "projects add-iam-policy-binding strathe-ci",
+                                  "projects remove-iam-policy-binding strathe-ci"])
+def test_the_swap_is_finished_after_a_failure_at_any_step(cloud, stop):
+    _live_today(cloud)
+    cloud.fail_on = stop
+    with pytest.raises(c.GcloudError):
+        do_apply(cloud)
+    assert BUILDER in _roles_of_older(cloud)
+    cloud.fail_on = None
+    do_apply(cloud)
+    assert _roles_of_older(cloud) == [STARTER] and failures(cloud) == []
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"includedPermissions": ["cloudbuild.builds.create", "storage.objects.delete"]}, "also allows storage.objects.delete"),
+    ({"includedPermissions": ["cloudbuild.builds.get"]}, "doesn't allow cloudbuild.builds.create"),
+    ({"includedPermissions": []}, "doesn't allow cloudbuild.builds.create"),
+    ({"deleted": True}, "is deleted"), ({"stage": "DISABLED"}, "not GA"), ({"stage": None}, "not GA"),
+    ({"name": "roles/stratheBuildStarter"}, "is roles/")])
+def test_another_role_under_that_name_is_refused_by_both(cloud, change, message):
+    _live_today(cloud)
+    cloud.roles[STARTER] = {"name": STARTER, "stage": "GA", "includedPermissions": ["cloudbuild.builds.create"], **change}
+    if "name" in change:
+        assert c.live_role_problems(cloud, "strathe-ci", "stratheBuildStarter", ["cloudbuild.builds.create"]) == [f"is {change['name']}"]
+        return
+    with pytest.raises(SystemExit, match=message):
+        do_apply(cloud)
+    assert _roles_of_older(cloud) == [BUILDER] and writes(cloud) == []
+    assert any("custom role stratheBuildStarter" in line and message in line for line in failures(cloud))
+
+
+@pytest.mark.parametrize("change", [
+    lambda cl: _policy(cl, "strathe-ci").append({"role": BUILDER, "members": [_older(cl)]}),
+    lambda cl: _policy(cl, "strathe-ci").append({"role": STARTER, "members": ["user:x@example.com"]}),
+    lambda cl: _policy(cl, "strathe-ci").append({"role": STARTER, "members": [_older(cl, "strathe-studies")]}),
+    lambda cl: _policy(cl, "strathe-ci").append({"role": STARTER, "members": [BUILD]}),
+    lambda cl: _policy(cl, "strathe-ci").append({"role": "projects/strathe-ci/roles/other", "members": [_older(cl)]}),
+    lambda cl: [b.update(condition={"expression": "true"}) for b in _policy(cl, "strathe-ci") if b["role"] == STARTER],
+    lambda cl: [b["members"].clear() for b in _policy(cl, "strathe-ci") if b["role"] == STARTER]])
+def test_check_catches_any_other_access_for_the_older_account(cloud, change):
+    assert failures(cloud) == []
+    change(cloud)
+    bad = failures(cloud)
+    assert len(bad) == 1 and bad[0].startswith("strathe-ci: only allowed roles")
+
+
+def test_the_role_fails_in_another_project(cloud):
+    _add("strathe-studies", STARTER, _older(cloud))(cloud)
+    assert failures(cloud) == [f"strathe-studies: only allowed roles ({STARTER}: {_older(cloud)})"]
+
+
+def test_the_dry_run_shows_the_swap_and_changes_nothing(cloud):
+    _live_today(cloud)
+    shown = [line for line in do_apply(cloud, execute=False) if line.startswith("WOULD ")]
+    assert writes(cloud) == [] and len(shown) == 3
+    for line, want in zip(shown, ("roles create stratheBuildStarter", "add-iam-policy-binding", f"--role={BUILDER}")):
+        assert want in line
+    new = "\n".join(do_apply(FakeCloud(), execute=False))
+    assert f"WOULD remove {BUILDER} from serviceAccount:PROJECT_NUMBER@cloudbuild" in new
+
+
+@pytest.mark.parametrize("key, value", [
+    ("permissions", []), ("permissions", "cloudbuild.builds.create"), ("permissions", ["cloudbuild.builds.*"]), ("permissions", ["*"]),
+    ("permissions", ["cloudbuild.builds.create"] * 2), ("permissions", [None]), ("member", "allUsers"), ("member", None),
+    ("member", "serviceAccount:101@cloudbuild.gserviceaccount.com"), ("member", "user:x@example.com"),
+    ("replaces", "roles/owner"), ("replaces", None), ("extra", 1)])
+def test_config_refuses_an_unclear_custom_role(key, value):
+    cfg = copy.deepcopy(CFG)
+    cfg["projects"]["strathe-ci"]["custom_roles"]["stratheBuildStarter"][key] = value
+    with pytest.raises(SystemExit, match="stratheBuildStarter needs"):
+        c.validate(cfg)
+
+
+def test_config_refuses_a_custom_role_without_a_source_or_with_a_bad_id():
+    cfg = copy.deepcopy(CFG)
+    del cfg["sources"]["custom_roles strathe-ci stratheBuildStarter"]
+    with pytest.raises(SystemExit, match="has no entry in sources"):
+        c.validate(cfg)
+    assert c.custom_role_problems("no/slash", {}) == c.custom_role_problems("ab", {}) == ["isn't a custom role ID"]

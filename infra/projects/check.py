@@ -87,6 +87,8 @@ class Checker:
             self.section(name, "image registry", self.registry, name, spec["registry"])
         for sa in spec.get("service_accounts", {}):
             self.section(name, f"service account {sa}", self.service_account, name, sa)
+        for role_id, r in spec.get("custom_roles", {}).items():
+            self.section(name, f"custom role {role_id}", self.custom_role, name, role_id, r)
         if spec.get("archive_region"):
             self.section(name, "archive buckets", self.archive, name, number, spec)
 
@@ -120,6 +122,8 @@ class Checker:
         for roles in others:
             ok |= {(role, m.format(number=number), None) for role, members in roles.items() for m in members}
         ours = c.our_access(name, self.cfg["projects"][name])["project"] if name in self.cfg["projects"] else set()
+        ours = ours | {(c.custom_role(name, i), r["member"].format(number=number), None)
+                       for i, r in self.cfg["projects"].get(name, {}).get("custom_roles", {}).items()}
         bad = c.differences(c.bindings(c.iam_policy(self.g, name)), ok | ours, ours, extra="")
         self.add(name, "only allowed roles", not bad, "; ".join(bad))
 
@@ -139,6 +143,10 @@ class Checker:
         bad += c.differences(c.bindings(self.g.read(
             ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"])), set(), set())
         self.add(name, f"service account {sa}", not bad, "; ".join(bad))
+
+    def custom_role(self, name, role_id, r):
+        bad = c.live_role_problems(self.g, name, role_id, r["permissions"])
+        self.add(name, f"custom role {role_id}", not bad, "; ".join(bad))
 
     def known_buckets(self, name, spec):
         have = {b["name"] for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"])}

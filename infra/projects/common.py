@@ -74,6 +74,10 @@ def validate(cfg):
     for name, spec in cfg["projects"].items():
         for sa, access in spec.get("service_accounts", {}).items():
             bad += [f"{name}: {sa} {p}" for p in account_problems(sa, access, spec)]
+        for role_id, r in spec.get("custom_roles", {}).items():
+            bad += [f"{name}: {role_id} {p}" for p in custom_role_problems(role_id, r)]
+            if f"custom_roles {name} {role_id}" not in cfg.get("sources", {}):
+                bad.append(f"custom_roles {name} {role_id} has no entry in sources")
     if bad:
         raise SystemExit("config.json is refused:\n- " + "\n- ".join(bad))
     return cfg
@@ -102,6 +106,46 @@ def account_problems(sa, access, spec):
             bad.append(f"needs a folder that ends with / in {bucket}")
     if access["registry_roles"] and not spec.get("registry"):
         bad.append("has a registry role, but the project has no registry")
+    return bad
+
+
+def custom_role_problems(role_id, r):
+    """What is wrong with one of our own roles in config.json: named permissions, for one Google account of this
+    project, in place of one of Google's roles."""
+    if not re.fullmatch(r"[A-Za-z0-9_.]{3,64}", role_id):       # Google's rule for the ID
+        return ["isn't a custom role ID"]
+    if type(r) is not dict or set(r) != {"permissions", "member", "replaces"}:
+        return ["needs exactly permissions, member and replaces"]
+    p, bad = r["permissions"], []
+    if type(p) is not list or not p or len(set(map(str, p))) < len(p) or not all(
+            type(x) is str and re.fullmatch(r"[a-z]+\.[A-Za-z]+\.[A-Za-z]+", x) for x in p):
+        bad.append("needs a list of different permissions, like cloudbuild.builds.create")
+    if type(r["member"]) is not str or not re.fullmatch(r"serviceAccount:\{number\}@[a-z-]+\.gserviceaccount\.com", r["member"]):
+        bad.append("needs one Google account of this project as its member, like serviceAccount:{number}@...")
+    if type(r["replaces"]) is not str or not re.fullmatch(r"roles/[a-z]+\.[A-Za-z.]+", r["replaces"]):
+        bad.append("needs the Google role that it replaces")
+    return bad
+
+
+def custom_role(project, role_id):
+    return f"projects/{project}/roles/{role_id}"
+
+
+def live_role_problems(g, project, role_id, permissions):
+    """What keeps our live role from giving exactly these permissions. A deleted or disabled role gives none
+    (IAM API, projects.roles)."""
+    live, bad = g.read(["iam", "roles", "describe", role_id, f"--project={project}"]), []
+    have, want = set(live.get("includedPermissions", [])), set(permissions)
+    if live["name"] != custom_role(project, role_id):
+        bad.append(f"is {live['name']}")
+    if live.get("deleted"):
+        bad.append("is deleted")
+    if live.get("stage") != "GA":
+        bad.append(f"has the stage {live.get('stage')}, not GA")
+    if have - want:
+        bad.append("also allows " + ", ".join(sorted(have - want)))
+    if want - have:
+        bad.append("doesn't allow " + ", ".join(sorted(want - have)))
     return bad
 
 
