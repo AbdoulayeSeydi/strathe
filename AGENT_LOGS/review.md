@@ -1650,3 +1650,11 @@ The new head only merges `main` (`748eac2`). The task's own files are identical 
 
 ## 2026-12-27, 01:15 EST: T1 passes inside T0-08's image; T0-12A's run holds at `8192090`
 All 16 parts of T1 passed in the image of `5076da6`, without a network (`767a46d`, PC, exploratory). 58 calibration tests are skipped there, against 21 on GitHub: 39 of them need a dataset that isn't in the image. **So GitHub's `test` stays necessary for the calibration suite, also after `strathe-t1` runs.** The data-engineer repeated T0-12A's tests on the merged code: passed (`84909d0`).
+
+## 2026-12-27, 01:57 EST: quiet, nothing broken; one new task
+`main` at `748eac2` passed its full run. PR 151, PR 155, T0-12A and T0-11E wait for the owner. The agents aren't silent: they had no ready work.
+**T0-11G, platform-engineer, `ready`** (`agent/platform-t0-11g`, from `main` at `748eac2`): the runner's own checks, P-0.3. It refuses a dirty tree, a commit that isn't pushed, a commit without a green `strathe-t1`, an image whose revision label is another commit, and a definition that `validate.py` refuses.
+- GitHub, the registry and the coordinator are interfaces with stand-ins. No Google login, no network in the tests, no new package.
+- The coordinator repeats every check it can, so the runner is a convenience and not the protection. Say so in the docstring.
+- An untracked file counts as dirty, unless Git ignores it. "Pushed" means that the remote has the commit now, not that a local copy of the remote branch does.
+**Independent run:** the statistician.
