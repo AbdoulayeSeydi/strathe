@@ -53,7 +53,7 @@ def definition():
 
 
 def attempt(n, outcome="committed", code=0):
-    return {"attempt_id": f"20261226T120000Z-{UUID}{n}", "started_at": "2026-12-26T12:00:00Z", "ended_at": "2026-12-26T12:10:00Z",
+    return {"attempt_id": attempt_id(n), "started_at": "2026-12-26T12:00:00Z", "ended_at": "2026-12-26T12:10:00Z",
             "exit_code": code, "preempted": code == 50001, "outcome": outcome}
 
 
@@ -61,7 +61,12 @@ def file(path, sha, **more):
     return {"path": path, "sha256": sha, "md5": sha[:32], "size_bytes": 10, **more}
 
 
+def attempt_id(n):
+    return f"20261226T120000Z-{UUID}{n}"
+
+
 def manifest():
+    paths = [f"tasks/{i}/attempts/{attempt_id(n)}/_attempt/{x}.json" for i, n in ((0, 0), (0, 1), (1, 2)) for x in ("start", "end")]
     return {
         "job_id": "pilot-1", "project": "strathe-studies", "git_sha": "1" * 40,
         "image": f"us-central1-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:{A}", "job_definition_sha256": A, "uv_lock_sha256": B,
@@ -70,11 +75,12 @@ def manifest():
         "machine": {"type": "n9-standard-4", "series": "n9", "cpu_models": ["Test CPU @ 2 GHz"], "region": "us-central1", "provisioning": "SPOT",
                     "threads": {"OMP_NUM_THREADS": 1, "OPENBLAS_NUM_THREADS": 1, "OPENBLAS_CORETYPE": "Haswell", "MKL_CBWR": "COMPATIBLE"}},
         "seeds": {"job_seed": 7, "task_seed_rule": "philox-6c"},
-        "started_at": "2026-12-26T11:59:00Z", "ended_at": "2026-12-26T12:30:00Z",
+        "started_at": "2026-12-26T12:00:00Z", "ended_at": "2026-12-26T12:30:00Z",
         "tasks": [{"index": 0, "seed": 11, "attempts": [attempt(0, "orphaned", 50001), attempt(1)]}, {"index": 1, "seed": 12, "attempts": [attempt(2)]}],
         "cancellation": None, "approval": {"account": "owner", "at": "2026-12-26T11:00:00Z", "build_id": "b-1"},
         "outputs": [file("tasks/0/COMPLETE.json", "d" * 64, **{"class": "B"}), file("tasks/1/COMPLETE.json", "e" * 64, **{"class": "B"}),
-                    file("summary.json", C, **{"class": "C"})],
+                    file(f"tasks/0/attempts/{attempt_id(1)}/summary.json", C, **{"class": "C"}), file(f"tasks/1/attempts/{attempt_id(2)}/summary.json", "9" * 64, **{"class": "C"}),
+                    *(file(x, f"{i}" * 64, **{"class": "B"}) for i, x in enumerate(paths))],
         "logs": [file("logs/batch.jsonl", "f" * 64)],
         "requests": {"class_a_ops": 12, "class_b_ops": 3},
         "cost": {"e_usd": "2.10", "w_usd": "8.70", "w_wall_usd": "8.00", "deadline": "2026-12-26T13:14:00Z", "accrued_usd": "1.02",
@@ -116,7 +122,7 @@ def fields(schema, doc, path=""):
 
 def cancelled():
     m = change(manifest(), "cancellation", {"at": "2026-12-26T12:20:00Z", "reason": "deadline"})
-    return change(change(m, "tasks.1.attempts", []), "outputs", m["outputs"][:1])
+    return change(change(m, "tasks.1.attempts", []), "outputs", [x for x in m["outputs"] if x["path"].startswith("tasks/0/")])
 
 
 FOLDER = {"uri": "gs://strathe-data-open/dives/", "files": [{"path": "s1.csv", "sha256": A}, {"path": "s1.CSV", "sha256": B}, {"path": "more/s1.csv", "sha256": A}],
@@ -163,7 +169,7 @@ def test_the_buckets_are_the_projects_buckets():
 OWNERS_LIST = {("n2-standard-4", 4, 16, "Intel Ice Lake"), ("n2-standard-8", 8, 32, "Intel Ice Lake"), ("n2d-standard-4", 4, 16, "AMD Milan")}
 
 
-def on(kind, vcpu, gib, platform, disk=GIB):
+def on(kind, vcpu, gib, platform, disk=10 * GIB):
     """The example on this machine, with a new disk of this size, checked against the real approved.json."""
     d = definition()
     d["machine"] = {"type": kind, "vcpu": vcpu, "memory_bytes": gib * GIB, "min_cpu_platform": platform}
@@ -364,8 +370,8 @@ def test_each_field_refuses_values_it_doesnt_allow(kind, path, schema, required)
 
 # ---------------------------------------------------------------- the definition's rules. (field, its new value, the refusal's field)
 
-NEW = {"kind": "new", "type": "pd-ssd", "size_bytes": GIB}
-BOOT = {**NEW, "kind": "boot"}
+NEW = {"kind": "new", "type": "pd-ssd", "size_bytes": 10 * GIB}
+BOOT = {**NEW, "kind": "boot", "size_bytes": 30 * GIB}
 INPUT = definition()["inputs"][0]
 IMAGE = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
 
@@ -405,7 +411,7 @@ REFUSED = [
     ("tasks_per_vm", 2, "tasks_per_vm"), ("tasks_per_vm", 0, "tasks_per_vm"),
     ("disks", [NEW], "disks"), ("disks", [BOOT, BOOT], "disks"), ("disks", [BOOT, NEW, NEW], "disks"), ("disks", [NEW, NEW], "disks"),
     ("disks.1.kind", "existing", "disks[1].kind"), ("disks.1.type", "local-ssd", "disks[1].type"), ("disks.1.type", "pd-extreme", "disks[1].type"),
-    ("disks.1.size_bytes", 101 * GIB, "disks[1].size_bytes"), ("disks.0.size_bytes", 101 * GIB, "disks[0].size_bytes"), ("disks.1.size_bytes", GIB + 1, "disks[1].size_bytes"),
+    ("disks.1.size_bytes", 101 * GIB, "disks[1].size_bytes"), ("disks.0.size_bytes", 101 * GIB, "disks[0].size_bytes"), ("disks.1.size_bytes", 20 * GIB + 1, "disks[1].size_bytes"),
     ("resources", ["cpu_vm", "boot_disk"], "resources"), ("resources", ["boot_disk", "new_disk"], "resources"), ("resources", ["cpu_vm", "boot_disk", "gpu"], "resources[2]"),
     *[("resources", ["cpu_vm", "boot_disk", "new_disk", x], "resources[3]") for x in ("tpu", "local_ssd", "nfs", "bucket_mount", "external_ip", "reservation", "instance_template")],
     ("max_output_bytes", 0, "max_output_bytes"), ("max_output_bytes", GIB - 1, "max_output_bytes"), ("max_checkpoint_bytes", -1, "max_checkpoint_bytes"), ("max_objects", 0, "max_objects"), ("max_class_a_ops", 0, "max_class_a_ops"),
@@ -501,7 +507,7 @@ MANIFEST_REFUSED = [
     ("started_at", "2026-02-30T00:00:00Z", "started_at"), ("started_at", "2026-12-26 11:59", "started_at"), ("ended_at", "2026-12-26T11:58:59Z", "ended_at"), ("cost.deadline", "2026-12-26T24:00:00Z", "cost.deadline"),
     ("inputs.0.rights_record", "other", "inputs[0].rights_record"), ("data_use_entries", [], "data_use_entries"), ("data_rights_record_ids", ["ntnu_ariel", "ntnu_ariel"], "data_rights_record_ids"),
     ("outputs.0.md5", None, "outputs[0].md5"), ("logs.0.md5", "x", "logs[0].md5"), ("outputs.0.class", "D", "outputs[0].class"), ("outputs.0.size_bytes", -1, "outputs[0].size_bytes"),
-    ("outputs.2.path", "manifest.json", "outputs[2].path"), ("outputs.2.path", "../x", "outputs[2].path"), ("logs.0.path", "summary.json", "logs[0].path"), ("logs.0.path", "SUMMARY.json", "logs[0].path"), ("logs", [], "logs"),
+    ("outputs.2.path", "manifest.json", "outputs[2].path"), ("outputs.2.path", "../x", "outputs[2].path"), ("logs.0.path", f"tasks/0/attempts/{attempt_id(1)}/summary.json", "logs[0].path"), ("logs.0.path", f"tasks/0/attempts/{attempt_id(1)}/SUMMARY.json", "logs[0].path"), ("logs", [], "logs"),
     ("tasks", [], "tasks"), ("tasks.1.index", 2, "tasks"), ("tasks.1.index", 0, "tasks"),
     ("tasks.1.attempts.0.attempt_id", f"20261226T120000Z-{UUID}1", "tasks[1].attempts[0].attempt_id"), ("tasks.1.attempts.0.attempt_id", "1", "tasks[1].attempts[0].attempt_id"),
     ("tasks.1.attempts.0.ended_at", "2026-12-26T11:00:00Z", "tasks[1].attempts[0].ended_at"), ("tasks.1.attempts.0.started_at", "2026-13-26T11:00:00Z", "tasks[1].attempts[0].started_at"),

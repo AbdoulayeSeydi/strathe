@@ -1,0 +1,320 @@
+"""Definitions that can't run and manifests that contradict themselves are refused (T0-11M: the break hunt in AGENT_LOGS/platform.md,
+27 Dec 2026). Each case is one change to an example that is accepted; BREAKS shows that each rule is needed for its case."""
+import json
+import sys
+import types
+
+import pytest
+from test_job_schema import A, B, BOOT, C, FOLDER, GIB, INPUT, NEW, ROOT, UUID, attempt_id, change, definition, manifest, v
+
+N2 = {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}
+N2D = {**N2, "type": "n2d-standard-4", "min_cpu_platform": "AMD Milan"}
+OWN = f"tasks/0/attempts/{attempt_id(1)}/"
+JOB = "strathe-results/results/pilot-1/"
+LONGEST = 1024 - len(f"results/pilot-1/tasks/9/attempts/{attempt_id(1)}/")          # what is left for an output's path; 10 tasks
+
+
+def of(make, *changes):
+    doc = make()
+    for path, value in changes:
+        doc = change(doc, path, value)
+    return doc
+
+
+def on_n2(*changes):
+    return of(definition, ("machine", N2), *changes)
+
+
+def folder(*paths, uri="gs://strathe-data-open/dives/"):
+    return ("inputs", [{**FOLDER, "uri": uri, "files": [{"path": p, "sha256": A} for p in paths]}])
+
+
+def one(uri, **more):
+    return ("inputs", [{**INPUT, "uri": f"gs://{uri}", **more}])
+
+
+def long(n):
+    """A path of n bytes, in parts of at most 200."""
+    return "/".join(["x" * 200] * (n // 201) + ["y" * (n % 201)])
+
+
+NULL = {"rights_record": None, "data_use_entry": None}
+FINGERPRINT, FILES, THREADS = "checkpoint.fingerprint_fields", "outputs.files", "threads.OPENBLAS_CORETYPE"
+# name: (changes to the definition on an approved machine, the field that is refused, or None if it is accepted)
+DEFINITIONS = {
+    "as it is": ([], None),
+    "no checkpoint": ([("checkpoint", None), ("max_checkpoint_bytes", 0), ("provisioning", "STANDARD")], None),
+    "fingerprint: two real fields": ([(FINGERPRINT, ["inputs", "vm_overhead"])], None),
+    "fingerprint: no such field": ([(FINGERPRINT, ["inputs", "input"])], f"{FINGERPRINT}[1]"),
+    "own records": ([(FILES, ["a", "_attempt/x.json"])], f"{FILES}[1]"),
+    "own records, other case": ([(FILES, ["_Attempt/x.json"])], f"{FILES}[0]"),
+    "a name that only starts like them": ([(FILES, ["_attempts/x.json", "x/_attempt"])], None),
+    "output is a folder": ([(FILES, ["a", "a/b"])], f"{FILES}[0]"),
+    "output is a folder, deeper and later": ([(FILES, ["a/b/c", "x", "a/B"])], f"{FILES}[2]"),
+    "output is a folder, other case": ([(FILES, ["A/b", "a"])], f"{FILES}[1]"),
+    "outputs side by side": ([(FILES, ["a/b", "a/c", "a.b"])], None),
+    "input file is a folder": ([folder("a", "a/b")], "inputs[0].files[0].path"),
+    "input files that differ by case": ([folder("a", "A/b")], None),
+    "part of 255 bytes": ([(FILES, ["x/" + "é" * 127 + "x"])], None),
+    "part of 256 bytes": ([(FILES, ["x/" + "é" * 128])], f"{FILES}[0]"),
+    "input part of 256 bytes": ([folder("ok", "x" * 256)], "inputs[0].files[1].path"),
+    "input name part of 256 bytes": ([one("strathe-data-open/" + "x" * 256)], "inputs[0].uri"),
+    "longest output": ([(FILES, [long(LONGEST)])], None),
+    "output one byte too long": ([(FILES, [long(LONGEST + 1)])], f"{FILES}[0]"),
+    "output too long for the last task only": ([(FILES, [long(LONGEST)]), ("task_count", 11)], f"{FILES}[0]"),
+    "longest input": ([one("strathe-data-open/" + long(1024))], None),
+    "input one byte too long": ([one("strathe-data-open/" + long(1025))], "inputs[0].uri"),
+    "longest input file": ([folder(long(1024 - 6))], None),
+    "input file one byte too long": ([folder(long(1024 - 5))], "inputs[0].files[0].path"),
+    "own results": ([one(f"{JOB}x.json", **NULL)], "inputs[0].uri"),
+    "own results, the folder": ([folder("x", uri=f"gs://{JOB}")], "inputs[0].uri"),
+    "own results, a folder above": ([folder("x", uri="gs://strathe-results/results/")], "inputs[0].uri"),
+    "own results, restricted": ([one("strathe-results-restricted/results/pilot-1/x"), ("approval", "human")], "inputs[0].uri"),
+    "own prefix in the open data": ([one("strathe-data-open/results/pilot-1/x")], None),
+    "an object named like the own folder": ([one("strathe-results/results/pilot-1", **NULL)], None),
+    "another job's folder": ([folder("x", uri="gs://strathe-results/results/old/")], None),
+    "another job's results": ([one("strathe-results/results/pilot-10/x.json", **NULL)], None),
+    "largest seed": ([("seeds.job_seed", 2**64 - 1)], None),
+    "seed over 64 bits": ([("seeds.job_seed", 2**64)], "seeds.job_seed"),
+    "seed of 5,001 digits": ([("seeds.job_seed", 10**5000)], "seeds.job_seed"),
+    "smallest disks": ([("disks", [BOOT, NEW])], None),
+    **{f"smallest {k}": ([("disks", [{**BOOT, "type": k}, {**NEW, "type": k}])], None) for k in ("pd-standard", "pd-balanced", "pd-ssd")},
+    **{f"new {k} of 9 GiB": ([("disks.1", {**NEW, "type": k, "size_bytes": 9 * GIB})], "disks[1].size_bytes") for k in ("pd-standard", "pd-balanced", "pd-ssd")},
+    "boot disk of 29 GiB": ([("disks.0", {**BOOT, "size_bytes": 29 * GIB})], "disks[0].size_bytes"),
+    "image from another region": ([("image", f"europe-west1-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:{A}")], "image"),
+    "image from another project": ([("image", f"us-central1-docker.pkg.dev/strathe-ci2/strathe/strathe@sha256:{A}")], "image"),
+    "image from another repository": ([("image", f"us-central1-docker.pkg.dev/strathe-ci/strathe2/strathe@sha256:{A}")], "image"),
+    "as many threads as vCPUs": ([("threads.OMP_NUM_THREADS", 4), ("threads.OPENBLAS_NUM_THREADS", 4)], None),
+    "OMP over the vCPUs": ([("threads.OMP_NUM_THREADS", 5)], "threads.OMP_NUM_THREADS"),
+    "OpenBLAS over the vCPUs": ([("threads.OPENBLAS_NUM_THREADS", 5)], "threads.OPENBLAS_NUM_THREADS"),
+    **{f"core type {k}": ([(THREADS, k)], THREADS) for k in ("Zen", "SkylakeX", "Banana", "haswell", "Haswell ")},
+    "core type SkylakeX on AMD": ([("machine", N2D), (THREADS, "SkylakeX")], THREADS),
+    "AMD": ([("machine", N2D)], None),
+    "a checkpoint just before the time limit": ([("checkpoint.interval", 1199)], None),
+    "a checkpoint at the time limit": ([("checkpoint.interval", 1200)], "checkpoint.interval"),
+    "restricted, with its record": ([one("strathe-results-restricted/results/old/x", data_use_entry=None), ("approval", "human")], None),
+    "restricted, no record": ([one("strathe-results-restricted/results/old/x", **NULL), ("approval", "human")], "inputs[0].rights_record"),
+    "open own results, no record": ([one("strathe-results/results/old/x", **NULL)], None),
+}
+
+
+def without(*ends):
+    return ("outputs", [x for x in manifest()["outputs"] if not x["path"].endswith(ends)])
+
+
+def plus(path, **more):
+    return ("outputs", [*manifest()["outputs"], {**manifest()["outputs"][0], "path": path, "sha256": "ab" * 32, **more}])
+
+
+def lasting(start, end):
+    return [(f"tasks.0.attempts.1.{k}", x) for k, x in (("started_at", start), ("ended_at", end))]
+
+
+CODE, END, APPROVED_AT = "tasks.0.attempts.1.exit_code", "tasks.0.attempts.1.ended_at", "approval.at"
+RECORD = f"tasks/1/attempts/{attempt_id(2)}/_attempt/"
+MANIFESTS = {
+    "as it is": ([], None),
+    "only its records": ([without("summary.json")], "outputs"),
+    "no result of a committed attempt": ([without(f"{attempt_id(1)}/summary.json")], "outputs"),
+    "committed attempts with other files": ([plus(f"{OWN}more.json")], "outputs"),
+    "a result under the attempt that wasn't committed": ([("outputs.2.path", f"tasks/0/attempts/{attempt_id(0)}/summary.json")], "outputs", "outputs[2].path"),
+    "a file of an attempt that isn't listed": ([plus(f"tasks/0/attempts/{attempt_id(7)}/summary.json")], "outputs[10].path"),
+    "a file of an attempt of another task": ([plus(f"tasks/1/attempts/{attempt_id(1)}/summary.json")], "outputs[10].path"),
+    "a file outside every task": ([plus("summary.json")], "outputs[10].path"),
+    "a commit of a task that isn't there": ([plus("tasks/77/COMPLETE.json")], "outputs[10].path"),
+    "a file beside the commit": ([plus("tasks/0/other.json")], "outputs[10].path"),
+    "a file below the commit": ([plus("tasks/0/COMPLETE.json/x")], "outputs[0].path", "outputs[10].path"),
+    "a commit in another folder": ([plus("jobs/0/COMPLETE.json")], "outputs[10].path"),
+    "an attempt in another folder": ([plus(f"jobs/0/attempts/{attempt_id(1)}/summary.json")], "outputs[10].path"),
+    "cancelled before any attempt": ([("cancellation", {"at": "2026-12-26T12:00:00Z", "reason": "x"}), ("tasks.0.attempts", []), ("tasks.1.attempts", []), ("outputs", [])], None),
+    "no start.json": ([without(f"{RECORD}start.json")], "outputs"),
+    "no end.json: the VM vanished": ([without(f"{RECORD}end.json")], None),
+    "a file and a folder": ([("logs.0.path", "tasks/0/attempts")], "logs[0].path"),
+    "starts before its first attempt": ([("started_at", "2026-12-26T11:59:59Z")], "started_at"),
+    "starts after its first attempt": ([("started_at", "2026-12-26T12:00:01Z")], "started_at"),
+    "an ID of another second": (lasting("2026-12-26T12:00:01Z", "2026-12-26T12:10:00Z"), "tasks[0].attempts[1].attempt_id"),
+    "an attempt ends 60 s after the job": ([(END, "2026-12-26T12:31:00Z")], None),
+    "an attempt ends 61 s after the job": ([(END, "2026-12-26T12:31:01Z")], "tasks[0].attempts[1].ended_at"),
+    "approved 60 s after the start": ([(APPROVED_AT, "2026-12-26T12:01:00Z")], None),
+    "approved 61 s after the start": ([(APPROVED_AT, "2026-12-26T12:01:01Z")], "approval.at"),
+    "a deadline at the start": ([("cost.deadline", "2026-12-26T12:00:00Z")], None),
+    "a deadline before the start": ([("cost.deadline", "2026-12-26T11:59:59Z")], "cost.deadline"),
+    "cancelled before the first attempt started": ([("cancellation", {"at": "2026-12-26T11:00:00Z", "reason": "x"})], None),
+    "one request for each object": ([("requests.class_a_ops", 10)], None),
+    "one request too few": ([("requests.class_a_ops", 9)], "requests.class_a_ops"),
+    "one hash, two sizes": ([("outputs.3.sha256", C), ("outputs.3.md5", C[:32]), ("outputs.3.size_bytes", 11)], "outputs[3]"),
+    "one hash, two MD5s": ([("outputs.3.sha256", C)], "outputs[3]"),
+    "one hash, twice the same": ([("outputs.3.sha256", C), ("outputs.3.md5", C[:32])], None),
+    "a log with a result's hash and another size": ([("logs.0.sha256", C), ("logs.0.md5", C[:32]), ("logs.0.size_bytes", 11)], "logs[0]"),
+    "a record that may come through an own result": ([("data_rights_record_ids", ["ntnu_ariel", "other"])], None),
+    "a record that no input has": ([("data_rights_record_ids", ["ntnu_ariel", "other"]), ("inputs", manifest()["inputs"][:1])], "data_rights_record_ids[1]"),
+    "W_wall is W": ([("cost.w_wall_usd", "8.70")], None),
+    "W_wall over W": ([("cost.w_wall_usd", "8.71")], "cost.w_wall_usd"),
+    "W_wall over W, not as text": ([("cost.w_usd", "10.00"), ("cost.w_wall_usd", "9.00")], None),
+    "W below E": ([("cost.e_usd", "50.00")], None),                         # E holds a safety factor and the overhead, W doesn't
+    "committed, though storage failed afterwards": ([(CODE, 45)], None),
+    "committed, how it ended isn't known": ([(CODE, None), (END, None)], None),
+    "committed, though it disagreed": ([(CODE, 43)], CODE.replace(".0.", "[0].").replace(".1.", "[1].")),
+    "an orphan that disagreed": ([("tasks.0.attempts.0.exit_code", 43)], None),
+    "seed over 64 bits": ([("seeds.job_seed", 2**64)], "seeds.job_seed"),
+}
+ALL = {("definition", k): (on_n2, x[0], x[1:]) for k, x in DEFINITIONS.items()} | {("manifest", k): (lambda *c: of(manifest, *c), x[0], x[1:]) for k, x in MANIFESTS.items()}
+
+
+def verdict(kind, name, module=v):
+    make, changes, _ = ALL[kind, name]
+    errors = {"definition": module.check_definition, "manifest": module.check_manifest}[kind](make(*changes))
+    return sorted({e.split(": ")[0] for e in errors})
+
+
+@pytest.mark.parametrize("kind,name", ALL, ids=lambda x: x)
+def test_case(kind, name):
+    assert verdict(kind, name) == [f for f in ALL[kind, name][2] if f]
+
+
+@pytest.mark.parametrize("text", ["\ud800", "x\udfff/y"])
+def test_half_a_character_is_refused_and_doesnt_stop_the_check(text):
+    for changes in ([(FILES, [text])], [one(f"strathe-data-open/{text}")], [folder(text)], [folder("x", uri=f"gs://strathe-data-open/{text}/")], [(FINGERPRINT, [text])]):
+        assert v.check_definition(on_n2(*changes))
+    assert v.check_manifest(of(manifest, plus(text)))
+
+
+def test_times_at_the_ends_of_the_calendar_dont_stop_the_check():
+    for t in ("0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "0000-01-01T00:00:00Z"):
+        for path in ("started_at", "ended_at", "approval.at", "cost.deadline", "tasks.0.attempts.1.started_at", END):
+            assert isinstance(v.check_manifest(of(manifest, (path, t))), list)
+
+
+def test_the_constants_are_those_of_the_code_that_uses_them():
+    sys.path.insert(0, str(ROOT))
+    from services.task import attempt, storage
+    assert (v.OWN, v.DISAGREE) == (attempt.OWN, storage.DISAGREE)
+    assert v.ATTEMPT_ID_LENGTH == len(attempt_id(0)) == len(f"20261226T120000Z-{UUID}0")
+    projects = json.loads((ROOT / "infra/projects/config.json").read_text(encoding="utf-8"))
+    ours = {f"{projects['compute_region']}-docker.pkg.dev/{p}/{s['registry']}/" for p, s in projects["projects"].items() if s.get("registry")}
+    assert ours == {v.REGISTRY}
+
+
+def test_the_approved_disks_and_core_types():
+    """Google's tables, read on 27 Dec 2026: 10 GiB for a zonal disk of each type. 30 GB is Batch's smallest boot disk."""
+    approved = v.load_approved()
+    types_ = v.load_schema("job.schema.json")["properties"]["disks"]["items"]["properties"]["type"]["enum"]
+    assert approved["min_disk_bytes"] == dict.fromkeys(types_, 10 * GIB) and approved["min_boot_bytes"] == 30 * GIB
+    assert {k: m["core_types"] for k, m in approved["machines"].items()} == dict.fromkeys(approved["machines"], ["Haswell"])
+
+
+def test_an_approved_list_that_leaves_something_out_is_no_way_around_it():
+    short = {"machines": {k: {x: y for x, y in m.items() if x != "core_types"} for k, m in v.load_approved()["machines"].items()}, "max_disk_bytes": 100 * GIB}
+    assert v.check_definition(on_n2(), short) == []
+    for name in ("core type Zen", "new pd-ssd of 9 GiB", "boot disk of 29 GiB"):
+        assert v.check_definition(on_n2(*DEFINITIONS[name][0]), short)
+
+
+def calls_for(tasks):
+    """How many function calls the check of a manifest with this many tasks takes."""
+    m = manifest()
+    m["tasks"], m["outputs"] = [], []
+    for i in range(tasks):
+        name = f"20261226T120000Z-01234567-89ab-4cde-8f01-{i:012x}"
+        m["tasks"].append({"index": i, "seed": i, "attempts": [{**manifest()["tasks"][1]["attempts"][0], "attempt_id": name}]})
+        m["outputs"] += [{"path": f"tasks/{i}/{x}", "sha256": B, "md5": B[:32], "size_bytes": 10, "class": "B"}
+                         for x in ("COMPLETE.json", f"attempts/{name}/a", f"attempts/{name}/_attempt/start.json")]
+    m["requests"]["class_a_ops"] = 3 * tasks
+    m["logs"][0].update(sha256=A, md5=A[:32])
+    steps = [0]
+
+    def count(frame, event, arg):
+        steps[0] += 1
+
+    sys.setprofile(count)
+    try:
+        errors = v._manifest_rules(m, "pilot-1")
+    finally:
+        sys.setprofile(None)
+    assert errors == []
+    return steps[0]
+
+
+def test_ten_times_the_tasks_take_ten_times_the_work():
+    """A rule that looks through all tasks for each file would take a hundred times. Batch allows 100,000 tasks."""
+    assert 9 < calls_for(2000) / calls_for(200) < 11
+
+
+# ---------------------------------------------------------------- each rule is needed: (the text in validate.py, broken, the case that shows it)
+
+D, M = "definition", "manifest"
+BREAKS = [
+    ("need(x in d, f\"checkpoint", "need(True, f\"checkpoint", D, "fingerprint: no such field"),
+    ("need(p.casefold().split(\"/\")[0] != OWN,", "need(True,", D, "own records"),
+    ("need(p.casefold().split(\"/\")[0] != OWN,", "need(p.split(\"/\")[0] != OWN,", D, "own records, other case"),
+    ("need(p.casefold().split(\"/\")[0] != OWN,", "need(not p.startswith(OWN),", D, "a name that only starts like them"),
+    ("\"is also a folder\" if p.casefold() in within else None", "None", D, "output is a folder"),
+    ("within = [], set(), folders(p.casefold() for p in paths)", "within = [], set(), folders(paths)", D, "output is a folder, other case"),
+    ("\"is also a folder\" if p.casefold() in within else None", "None", M, "a file and a folder"),
+    ("for n in range(1, len(parts))", "for n in range(1, 2)", D, "output is a folder, deeper and later"),
+    ("for n in range(1, len(parts))", "for n in range(1, len(parts) + 1)", D, "outputs side by side"),
+    ("need(p not in within,", "need(True,", D, "input file is a folder"),
+    ("    if long_part(path):", "    if False:", D, "part of 256 bytes"),
+    ("MAX_PART = 255", "MAX_PART = 254", D, "part of 255 bytes"), ("MAX_PART = 255", "MAX_PART = 256", D, "part of 256 bytes"),
+    ("return len(text.encode(\"utf-8\", \"surrogatepass\"))", "return len(text)", D, "part of 256 bytes"),
+    ("not long_part(p) and size(name + p)", "size(name + p)", D, "input part of 256 bytes"),
+    ("need(not long_part(name) and size(name)", "need(size(name)", D, "input name part of 256 bytes"),
+    ("MAX_NAME = 1024", "MAX_NAME = 1023", D, "longest output"), ("MAX_NAME = 1024", "MAX_NAME = 1025", D, "output one byte too long"),
+    ("need(longest + size(p) <= MAX_NAME,", "need(True,", D, "output one byte too long"),
+    ("{d['task_count'] - 1}/attempts//", "0/attempts//", D, "output too long for the last task only"),
+    ("ATTEMPT_ID_LENGTH = 53", "ATTEMPT_ID_LENGTH = 52", D, "output one byte too long"),
+    ("not long_part(name) and size(name) <= MAX_NAME", "not long_part(name)", D, "input one byte too long"),
+    ("size(name + p) <= MAX_NAME", "size(p) <= MAX_NAME", D, "input file one byte too long"),
+    ("name.startswith(own) or folder and own.startswith(name)", "folder and own.startswith(name)", D, "own results"),
+    ("name.startswith(own) or folder and own.startswith(name)", "name.startswith(own)", D, "own results, a folder above"),
+    ("need(bucket not in OWN_RESULTS or", "need(bucket != 'strathe-results' or", D, "own results, restricted"),
+    ("own = f\"results/{job}/\"", "own = f\"results/{job}\"", D, "another job's results"),
+    ("need(x[\"size_bytes\"] >= least,", "need(True,", D, "new pd-ssd of 9 GiB"),
+    ("approved[\"min_boot_bytes\"] if x[\"kind\"] == \"boot\" else 0", "0", D, "boot disk of 29 GiB"),
+    ("approved[\"min_boot_bytes\"] if x[\"kind\"] == \"boot\" else 0", "approved[\"min_boot_bytes\"]", D, "smallest disks"),
+    ("need(d[\"image\"].startswith(REGISTRY),", "need(True,", D, "image from another project"),
+    ("strathe-ci/strathe/\"", "strathe-ci/strathe\"", D, "image from another repository"),
+    ("strathe-ci/strathe/\"", "strathe-ci\"", D, "image from another project"),
+    ("(\"OMP_NUM_THREADS\", \"OPENBLAS_NUM_THREADS\"):", "(\"OPENBLAS_NUM_THREADS\",):", D, "OMP over the vCPUs"),
+    ("(\"OMP_NUM_THREADS\", \"OPENBLAS_NUM_THREADS\"):", "(\"OMP_NUM_THREADS\",):", D, "OpenBLAS over the vCPUs"),
+    ("need(d[\"threads\"][k] <= m[\"vcpu\"],", "need(d[\"threads\"][k] < m[\"vcpu\"],", D, "as many threads as vCPUs"),
+    ("need(core in spec", "need(True or core in spec", D, "core type Zen"), ("need(core in spec", "need(core.capitalize() in spec", D, "core type haswell"),
+    ("need(cp[\"interval\"] < d", "need(True or d", D, "a checkpoint at the time limit"),
+    ("need(cp[\"interval\"] < d", "need(cp[\"interval\"] <= d", D, "a checkpoint at the time limit"),
+    ("need(cp[\"interval\"] < d", "need(cp[\"interval\"] + 1 < d", D, "a checkpoint just before the time limit"),
+    ("OWN_RESULTS - RESTRICTED_BUCKETS", "OWN_RESULTS", D, "restricted, no record"), ("OWN_RESULTS - RESTRICTED_BUCKETS", "set()", D, "open own results, no record"),
+    ("(\"data_use_entry\", OWN_RESULTS)", "(\"data_use_entry\", OWN_RESULTS - RESTRICTED_BUCKETS)", D, "restricted, with its record"),
+    # the manifest
+    ("    out += _files_of_attempts(m)\n", "", M, "a file outside every task"),
+    ("        if key not in has:", "        if key is None:\n            continue\n        if key not in has:", M, "a file outside every task"),
+    (" and parts[1] in indices:", ":", M, "a commit of a task that isn't there"), (" and parts[2] == \"COMPLETE.json\"", "", M, "a file beside the commit"),
+    ("elif key not in done and parts[4] not in RECORDS:", "elif False:", M, "a result under the attempt that wasn't committed"),
+    ("elif key not in done and parts[4] not in RECORDS:", "elif key not in done:", M, "as it is"),
+    ("{(str(t[\"index\"]), x[\"attempt_id\"]): set()", "{(i, x[\"attempt_id\"]): set() for i in \"01\"", M, "a file of an attempt of another task"),
+    ("if f\"{OWN}/start.json\" not in files:", "if False:", M, "no start.json"), ("if f\"{OWN}/start.json\" not in files:", "if not RECORDS <= files:", M, "no end.json: the VM vanished"),
+    ("            if not results:", "            if False:", M, "only its records"), ("elif results != first:", "elif False:", M, "committed attempts with other files"),
+    ("m[\"started_at\"] == min(starts)", "True", M, "starts after its first attempt"), ("m[\"started_at\"] == min(starts)", "m[\"started_at\"] <= min(starts)", M, "starts before its first attempt"),
+    ("need(x[\"attempt_id\"][:16] ==", "need(True or", M, "an ID of another second"),
+    ("or stop - end <= CLOCKS", "or True", M, "an attempt ends 61 s after the job"), ("or stop - end <= CLOCKS", "or stop <= end", M, "an attempt ends 60 s after the job"),
+    ("or at - begin <= CLOCKS", "or True", M, "approved 61 s after the start"), ("or at - begin <= CLOCKS", "or at <= begin", M, "approved 60 s after the start"),
+    ("or begin <= deadline", "or True", M, "a deadline before the start"), ("or begin <= deadline", "or begin < deadline", M, "a deadline at the start"),
+    ("need(m[\"requests\"][\"class_a_ops\"] >= len", "need(True or len", M, "one request too few"), ("[\"class_a_ops\"] >= len", "[\"class_a_ops\"] > len", M, "one request for each object"),
+    ("(x[\"md5\"], x[\"size_bytes\"])) == (x[\"md5\"], x[\"size_bytes\"])", "x[\"md5\"]) == x[\"md5\"]", M, "one hash, two sizes"),
+    ("(x[\"md5\"], x[\"size_bytes\"])) == (x[\"md5\"], x[\"size_bytes\"])", "x[\"size_bytes\"]) == x[\"size_bytes\"]", M, "one hash, two MD5s"),
+    ("need(x in named or None in named,", "need(True,", M, "a record that no input has"), ("need(x in named or None in named,", "need(x in named,", M, "a record that may come through an own result"),
+    ("need(decimal.Decimal(m[\"cost\"][\"w_wall_usd\"]) <=", "need(True or", M, "W_wall over W"),
+    ("need(decimal.Decimal(m[\"cost\"][\"w_wall_usd\"]) <= decimal.Decimal(m[\"cost\"][\"w_usd\"])", "need(m[\"cost\"][\"w_wall_usd\"] <= m[\"cost\"][\"w_usd\"]", M, "W_wall over W, not as text"),
+    ("(x[\"outcome\"], x[\"exit_code\"]) != (\"committed\", DISAGREE)", "True", M, "committed, though it disagreed"),
+    ("(x[\"outcome\"], x[\"exit_code\"]) != (\"committed\", DISAGREE)", "x[\"exit_code\"] != DISAGREE", M, "an orphan that disagreed"),
+]
+SOURCE = (ROOT / "jobs/schema/validate.py").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("n", range(len(BREAKS)), ids=lambda n: f"{n}-{BREAKS[n][3]}")
+def test_a_broken_rule_is_noticed(n):
+    old, new, kind, name = BREAKS[n]
+    assert SOURCE.count(old) == 1, f"{old!r} is in validate.py {SOURCE.count(old)} times"
+    broken = types.ModuleType("broken_validate")
+    broken.__file__ = v.__file__                    # it finds its schemas beside it
+    exec(compile(SOURCE.replace(old, new), "validate.py", "exec"), broken.__dict__)
+    assert verdict(kind, name) != verdict(kind, name, broken)
