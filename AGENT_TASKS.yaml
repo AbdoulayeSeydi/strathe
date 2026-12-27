@@ -103,7 +103,7 @@ tasks:
     depends_on: [T0-05]
     files: [jobs/schema/, tests/jobs/]
     done_when: Every required field and rule of section 2c's two tables is checked without a network, each refusal names its field, unknown fields are refused, md5 is required for every output and log, and each test is shown to fail when its rule is broken
-    status: review
+    status: done
   - id: T0-11B
     title: Cost of a job - E, W, r_max and the admission rules as pure functions, and the dated price table (plan section 2c, A-055, A-062, A-068, A-076), split from T0-11
     owner: statistician
@@ -112,11 +112,27 @@ tasks:
     files: [services/coordinator/cost.py, jobs/prices.yaml, tests/coordinator/test_cost.py]
     done_when: Hand-worked cases for every term of E and W agree; a stale, missing or wrong-region price is refused; the refusals of P-0.4 that need only numbers are tested, each shown to fail when its rule is broken; every price has its SKU, region, source and date
     status: done
+  - id: T0-11C
+    title: Reservations and their recovery (plan section 2c, point 8) - the logic, offline on a stand-in for Firestore and Batch; split from T0-11
+    owner: platform
+    machine: pc
+    depends_on: [T0-11A, T0-11B]
+    files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
+    done_when: Every case (a) to (g) of P-0.11 is tested offline, with real concurrency in (a) and a stop injected at every step between the reservation and the saved UID; the cost decision is cost.py's; each rule shown to fail when it is broken; no P-check is claimed
+    status: ready
+  - id: T0-11D
+    title: What runs inside a task (plan section 2c) - input check, write-once attempts, checkpoints, deadline guard, request limits; offline, split from T0-11 and T0-13
+    owner: statistician
+    machine: pc
+    depends_on: [T0-11A]
+    files: [services/task/, tests/task/]
+    done_when: P-0.6 and every case (a) to (e) of P-0.7 are tested offline on a stand-in for Cloud Storage; a task past its deadline or over an object or request limit stops with an exit code that is never retried; the manifest it writes passes jobs/schema/validate.py and archive_pull.py reads it; each rule shown to fail when it is broken; no P-check is claimed
+    status: ready
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
     machine: pc
-    depends_on: [T0-07, T0-08, T0-11A, T0-11B]
+    depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D]
     files: [services/coordinator/, scripts/cloud_batch_runner.py, tests/coordinator/]
     done_when: P-0.3, P-0.4, P-0.6 and P-0.11 pass
     status: pending

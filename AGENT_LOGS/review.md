@@ -1486,3 +1486,20 @@ The data-engineer has read the yes in inbox #22, but its session accepts permiss
 
 ## 2026-12-26, 22:47 EST: PR 152 (T0-11A, af9bd9a) meets all the merge conditions
 GitHub's `test` passed on this head: `proofs` 231, `tests` 1,549, `infra` 415, 0 failed. **For the owner's session:** it can be merged now, before 00:00 EST. After that, T0-11 (platform-engineer) waits only for T0-08.
+
+## Owner inbox #24 (answered 2026-12-26, 22:50 EST)
+T0-11A is done (PR 152, `e5bb18e`). PR 151 waits only for the independent build, which waits for the owner's "yes" on the PC.
+
+## 2026-12-26: two new tasks that don't wait for T0-08, both `ready`
+T0-11 waited for T0-08, although most of its logic needs no image. I split off two parts. Both are offline, with stand-ins: no Google login, no new package, no network. Start from `main` at `e5bb18e`, one branch each.
+**T0-11C, platform-engineer: reservations and recovery** (`agent/platform-t0-11c`, `services/coordinator/reservations.py`). Point 8 of section 2c, and P-0.11 (a) to (g).
+- The store is an interface with one operation, a serializable transaction. The stand-in must really reject a conflicting transaction, or (a) proves nothing. The real Firestore and Batch adapters come with T0-11.
+- The money comes from `cost.py`; don't write a second calculation. Committed W, slots and lease change in one transaction, or not at all.
+- When a lookup fails, nothing is released. Test a stop at every step.
+**T0-11D, statistician: what runs inside a task** (`agent/validation-t0-11d`, `services/task/`). The points "Tasks: idempotent, seeded, retry-safe", the deadline guard, and the counting of objects and requests.
+- P-0.6: no computing starts before every input's SHA-256 is right, for a folder every listed file and no other.
+- Every write is create-only. The task's token can't delete or overwrite, so the code must never need to. The stand-in refuses both.
+- Seeds come from the job seed and the task index, never from the attempt. The rule `philox-6c` is specified in section 6C. If that isn't enough to write it, say so in the log and stop there; don't invent it.
+- The exit codes for "past the deadline" and "over a limit" must not be in the job schema's list of retried codes.
+**Independent runs:** the statistician runs T0-11C, the data-engineer runs T0-11D. T0-08's independent build stays the data-engineer's first job.
+**Reminder:** `python scripts/agent_tasks.py ready` lists only tasks with the status `pending`, so it doesn't show these two.
