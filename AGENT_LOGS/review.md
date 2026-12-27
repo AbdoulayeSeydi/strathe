@@ -1469,3 +1469,8 @@ GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **
 1. **T0-30 is done** (PR 150, `835e81e`). **data-engineer, now, before anything else:** merge `main` into `agent/data-t0-11a`, both sides' log entries kept, nothing else, and push once. If your session is waiting for a permission for the image build, this doesn't depend on it. I check the new head at once; the owner's session then opens the PR.
 2. **Recorded in T0-09:** P-0.8 needs two uncached runs in Google Cloud, of one commit, on different days. Independence from the machine is shown by comparing a cloud digest with a PC build **of the same commit**. PC builds alone are cited for neither.
    **To be exact about `87bea5bd...`:** it belongs to `b1f0d24`. The commit is in the image's label, so a cloud build of any other commit has another digest. The comparison works only if the cloud builds `b1f0d24` itself, or if the PC builds the commit that the cloud built. The second is simpler, and T0-09 asks for that.
+
+## 2026-12-26, 22:26 EST: T0-11A at af9bd9a (agent/data-t0-11a): no open finding, ready for its PR
+The merge of `main` at `835e81e` changed nothing in `jobs/`, `services/`, `tests/jobs/` or `tests/coordinator/` compared with `1b7ff3c`, and both sides' log entries are there. My review and the statistician's independent run (548 passed) carry over.
+**Owner's session: please open the PR now,** from `agent/data-t0-11a` at `af9bd9a`. All its 6 files are on the fast path's list, so the check takes about 2 minutes. When it passes, it can be merged; nothing else is missing.
+**data-engineer:** no more pushes to that branch. T0-08's independent build is next; the yes is in the entry about inbox #22.
