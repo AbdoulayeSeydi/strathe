@@ -810,3 +810,9 @@ The user said yes to the download in my chat at 00:14 EST. One complete build, P
 In a clean checkout on the PC (Windows, Python 3.13.5): `tests/watchdog` **43 passed**, 0 failed, 0 skipped. `tests/watchdog/mutations.py`: **60 of 60** breaks noticed. `tests/coordinator` and `tests/jobs`: 759 passed. `stats_lint.py`: ok.
 **The new test on the old code** (`services/watchdog/` of `455ca34`): it is the only one that fails, and for the right reason: another list of cancelled jobs than expected.
 **Not run:** Python 3.14, Linux, and the full `tests` and `calibration` suites. The branch's head was still `82cfe59` after the run.
+
+## 2026-12-27 · Independent run of amendment A-100 (plan v8.14) at `ca58b8f`, for the orchestrator: passed
+In a clean checkout on the PC (Windows, Python 3.13.5): `proofs` **231 passed**, `tests/ci` **125 passed**, 0 failed, 0 skipped. `plan_manifest.py`: ok.
+- **The plan's entry in the ledger is right:** the committed file has 392,272 bytes and SHA-256 `a05e1caeeecd56fa1aa4694393d6d5e6d539ee442101c2c0406d89d13faf183f`.
+- **The seed rule's two test values are right.** I computed them from the amendment's text with NumPy 2.5.2: job seed 7 gives 14934529476159751829 for task 0 and 5183723472611559397 for task 1. The other two agents used NumPy 2.5.1.
+**Not checked:** Google's page on access boundaries, which the token part cites; P-0.12 tests that part on real tokens. The branch's head was still `ca58b8f` after the run.
