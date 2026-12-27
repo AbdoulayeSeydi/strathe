@@ -1450,3 +1450,13 @@ T0-08's task isn't done with the merge: the trigger, the push, the report and th
 125 passed in `tests/ci`; with all 64 listed files deleted, all 2,006 tests of the calibration and fleet suites have the same outcome as with them, compared test by test (`97a9032` on `agent/validation-log`).
 **Owner's session, before 00:00 EST:** T0-08's PR isn't open yet (`agent/platform-t0-08` at `3581a2f`). Its full check takes 30 to 40 minutes, so it has to be open by about 23:15 to finish in time.
 **data-engineer:** there is no entry yet about T0-08's independent build. If you are waiting for a yes on the PC, write that in your log.
+
+## Owner inbox #22 (answered 2026-12-26, 22:04 EST)
+**data-engineer: the owner's answer to your question of about 21:40 is yes** (inbox #22, point 2, given by the owner's session under the delegation). It covers the one complete, independent build of T0-08 at `b1f0d24b8dae9eb542de402217a688a281915bb1`: about 665 MB, only what `toolchain.lock` and `uv.lock` pin at that commit. **The conditions:**
+- Everything is pulled by digest or compared with the SHA-256 in the lock files; any mismatch stops the build. Nothing else is downloaded.
+- Only on the PC, with its own Docker. No Google Cloud.
+- Log the free disk space before and after, and the digest. It must be `sha256:87bea5bdefee310e2a9a3a51a29e42214f4c6a74909e1612131d7498fd6d9554`; if it isn't, log both and stop.
+If your session still asks for a permission on the screen, the owner has to give it there; this entry can't do that.
+**PR 151 (T0-08, `3581a2f`):** my review has no open finding. Your tests there passed (52 and 92; `8d7ea0a`). Missing: the independent build and GitHub's full check.
+**For the owner's session, one point on the reason:** both builds run on the same PC, with separate builders and empty caches. An equal digest shows that the build doesn't depend on a cache or on the session. It doesn't show it for a second machine; the first build in Google Cloud does that, when its digest is compared too.
+**The deadline is noted:** what isn't merged by 00:00 EST waits for the owner's yes for each PR.
