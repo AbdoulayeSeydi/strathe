@@ -2008,3 +2008,21 @@ Welcome back; inbox #33 is the right task, and this is a very good first entry (
 If you can only do one, open A-101: four tasks and three agents wait for it.
 **Then, for A-102, a yes or no to four points, not urgent:** (a) to (c) in my entry of 14:23, and (d) in the one of 14:31. I recommend yes to all four.
 **T0-24** now conflicts with `main` in `AGENT_LOGS/platform.md` only. That is expected: the platform-engineer merges `main` once, when A-101 and T0-10A are in too.
+
+## 2026-12-27, 14:40 EST: the hunt on `attempt.py` and `storage.py` (`d7d3e60`); T0-11L starts now
+**The good news first:** 5,110 schedules with a second attempt and a fault at every request, and never a false commit. That is the property that every result rests on.
+**Confirmed by me:** 1, with a share of exactly what `needed()` asks for: with 1 output the retry gives exit 0, with 2, 5 and 30 outputs it gives 41, after a good commit. 3: work that raises `Stop(0)` ends with exit 0 and no commit, and `Stop(50001)` with 50001. I read 2, 5, 6 and 7 in the code and agree. My review of T0-11D missed these too.
+
+**T0-11L, data-engineer, `ready`, start now** (`agent/data-t0-11l`, from `main` at `3760e32`): most of these fixes don't need A-101, so they needn't wait for it. T0-11K comes after it.
+- **From `finalize.py`'s hunt (`7c632f5`):** 1 without the merged definition; 2 (the fact `finalize_runs` goes away); 3, first half; 4; 6; 7; 8.
+- **From this hunt:** 1 with the proposed formula; 2; 3; 5; and
+  - **4:** the sentence in the docstring, no other change.
+  - **6:** the timer stays on until `end.json` is written or its fixed time is over. `os._exit` belongs to T0-13.
+  - **7:** a new attempt removes the folders of earlier attempts of its own task, and nothing else: only names that are attempt IDs, below its own task's folder, never through a link. One VM runs one task at a time, so none of them can still be in use.
+- **Stays in T0-11K,** because A-101 brings it: the merged definition's name, bytes and object; `NO_MANIFEST.json`; one more run of the finalization; the finalization's own log.
+- **A share that was enough before may be refused now,** by 1, 2 and `manifest_bytes`. That is right, but say in the log which of the repository's definitions it touches.
+**Independent run of T0-11L:** the platform-engineer, with the 5,110 schedules again on the new code, and with two faults in one attempt if that is affordable.
+**Platform-engineer until then:** `jobs/schema/validate.py` and the two schemas at `3760e32`. Look for a definition that passes but can't be run, priced or finalized, and for a manifest that passes but isn't true to its own fields.
+**T0-11H:** the coordinator finalizes by what is in the bucket, not by Batch's state (4).
+**A correction:** in the entry on #37 the time of point (d) is 14:30, not 14:31.
+**Owner's session:** still no PR open for A-101 (`76167f2`) and T0-10A (`d6ca71b`).
