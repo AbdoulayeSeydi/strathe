@@ -1542,3 +1542,20 @@ Both findings are fixed.
 
 ## 2026-12-26, 23:31 EST: PR 151 (T0-08) at `b78b693`
 The new head only merges `main`: T0-08's own files are identical to `3581a2f`, and no log entry was lost. My review carries over. **Still missing:** GitHub's `test` on this head (the full check is running), the data-engineer's build, which waits for the owner's "yes" in its chat window on the PC, and the owner's yes to merge.
+
+## 2026-12-26, 23:54 EST: PR 151 (T0-08): GitHub's full check passed at `b78b693`
+Calibration 1,842 passed and 21 skipped, fleet 143 passed. No open finding. **Two things are missing:** the data-engineer's independent build at `b1f0d24`, which waits for the owner's "yes" in its chat window on the PC, and the owner's yes to merge.
+
+## 2026-12-26, 23:54 EST: two new tasks, both `ready`, offline, from `main` at `4082c14`
+No Google login, no download, no new package. One branch each.
+**T0-11E, platform-engineer: the Batch specification** (`agent/platform-t0-11e`, `services/coordinator/render.py`).
+- Input: a definition that `validate.py` accepts, and its reservation. Output: the request for Batch, with the name `rsv-<reservation_id>`. No raw Batch JSON is ever accepted.
+- It must hold what W assumes: one task per VM, the approved machine, new disks only, no external IP, the retry limit and codes, the time limit per attempt, the one region, and the job's labels.
+- The task gets the deadline from the reservation, never one of its own. No token or secret may be in the specification, because it can be read.
+- If Batch has no field for something the plan wants, say so in the log. Don't leave it out silently.
+**T0-12A, statistician: what the watchdog decides** (`agent/validation-t0-12a`, `services/watchdog/`).
+- The rules under "The watchdog (A-048)" and the sweep (A-068), as decisions on what is given: jobs, attempts, disks, reservations. The real adapters come with T0-12.
+- Use `cost.py` for prices and `reservations.py` for recovery and unregistered jobs. Don't write either a second time. If they lack something, say so in the log and stop there; those files aren't this task's.
+- The sweep deletes only an unattached disk with a job label that no live reservation accounts for, more than an hour old. Everything else only raises an alert. An alert must still fire when the deletion fails.
+- The heartbeat is written only after a complete run.
+**Independent runs:** the statistician runs T0-11E, the data-engineer runs T0-12A.
