@@ -908,3 +908,20 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 **Rule 7:** 18 broken copies of the `Dockerfile` (no dates set, files only, folders only, links followed, only newer dates, an error ignored, the old `COPY` back, and others), all noticed on Linux.
 
 **Still to do, on this commit:** my complete build and its digest, GitHub's full check, the orchestrator's review, and a new independent build. The two complete builds must start from a fresh clone and from an older checkout.
+
+## 2026-12-27 · T0-24 · The type checker: what has to be downloaded (nothing is downloaded yet; branch `agent/platform-t0-24`)
+**Proposal: `mypy==2.5.0`** (MIT), in the group `test` of `pyproject.toml`. It is the newest version before the lock's cut-off date (19 Dec 2026); it came out on 16 Dec. All from PyPI (`files.pythonhosted.org`), the wheels for the image
+(CPython 3.14, Linux x86_64, glibc). Versions, sizes and hashes from PyPI's JSON pages, read 27 Dec 2026. `uv lock` decides the final versions; I compare them with this list.
+
+| New package | Version | Bytes | SHA-256 of the wheel |
+|---|---|---|---|
+| mypy | 2.5.0 | 15,266,867 | `605d38296399a280a6cd59a9adcaa5d07559895b165b097ba38a5aa2dc9ea1ca` |
+| ast-serialize | 0.13.1 | 1,313,260 | `9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226` |
+| librt | 0.17.0 | 613,660 | `de7dd4d3ec15cf15299cd30839773f58d6dc109a057cb2c797bb11fba478721b` |
+| pathspec | 1.1.1 | 57,328 | `a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189` |
+| mypy-extensions | 1.2.0 | 5,114 | `993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768` |
+
+`typing-extensions` 4.16.0, which mypy also needs, is in the lock already; `tomli` is only for Python below 3.11. No stub packages: a library without types is treated as unknown.
+1. **Now, to pin it and write the baseline:** these five wheels (17,256,229 bytes), the `uv` image that `toolchain.lock` pins (`ghcr.io/astral-sh/uv:0.14.0`, 19,900,452 bytes for amd64), and the package index pages that `uv lock` reads
+   (a few tens of MB at most, an estimate). In a container; nothing is installed on the PC.
+2. **Later, once the head has no open finding:** one complete `--no-cache` build, about 665 MB plus these 17 MB, by me, and an independent one by the data-engineer. Each needs its own yes.
