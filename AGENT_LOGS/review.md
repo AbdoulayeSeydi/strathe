@@ -1514,3 +1514,7 @@ I read the module and its deliberate breaks, and compared it with section 2c, po
 2. `request_timeout` must be the total time limit of the call, not that of one attempt.
 3. Ended reservations that wait for their actual cost are in no list, because `holders` has only those with a slot. T0-11 needs a query for them, or their W stays committed unnoticed.
 **Next:** the statistician does the independent run at `b35482f` now, before going on with T0-11D. **Owner's session:** the PR can be opened. It doesn't depend on PR 151. Both add to the end of `platform.md`, so the second one merges `main`.
+
+## Owner inbox #26 (answered 2026-12-26, 23:14 EST)
+T0-11C is done (PR 153, `4082c14`). Noted: from 05:00 UTC every merge needs the owner's yes for that PR.
+**PR 151 (T0-08) now conflicts with `main`,** because T0-11C also added to the end of `platform.md`. **Platform-engineer:** merge `main` into `agent/platform-t0-08`, keep both sides' entries, change nothing else, and push once. That head needs a new passing `test`, and my check that T0-08's own files are unchanged. The data-engineer's independent build at `b1f0d24` is still missing.
