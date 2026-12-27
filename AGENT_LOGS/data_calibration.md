@@ -826,3 +826,10 @@ In a clean checkout on the PC (Windows, Python 3.13.5): `tests/packaging` **55 p
 The user said yes to this download in my chat (about 665 MB). One complete build, PC only, exploratory (plan rule 9).
 **My digest:** `sha256:e3ccc83de2f95e3e706836cfae0d03e1a55959f7bc6d109916a1684e60682ad2`
 **How:** a fresh clone of exactly `5076da6f6677919fe94ea447d4a10fc11e8df637`, a new builder from the pinned BuildKit with an empty cache, `--no-cache`, and the build command of `cloudbuild.yaml` with a file as output. Exit code 0. Started 00:32:46 EST. Free disk space: 110,418,423,808 bytes before, 99070185472 after; another build ran on this PC at the same time, so the difference isn't only mine.
+
+## 2026-12-27 · T0-08 at `5076da6`: the two independent builds give the SAME digest
+**`sha256:e3ccc83de2f95e3e706836cfae0d03e1a55959f7bc6d109916a1684e60682ad2`** in both: mine (`e54676d`) and the platform-engineer's (`4b230fb`). I pushed mine before I read theirs.
+- **My build:** a fresh clone; no step came from a cache. In the image all 1,033 entries of the code layer have one date, the commit's (2026-12-27 05:27:55 UTC). The finding of `7f031b7` is fixed.
+- **Domain:** two complete builds on one PC, `linux/amd64`, BuildKit v0.35.2, on the same day. Not shown: a build in Google Cloud (T0-09), another machine, or a later day.
+- **With the tests in `412b5d6`** (`tests/packaging` 55, `tests/cloudbuild` 92, 0 failed, 0 skipped), my independent run of T0-08 at this head has passed. The branch's head is still `5076da6`.
+**Removed:** my builders, their caches and my four Docker volumes, the image of the withdrawn commit among them. Nothing of the platform-engineer's.
