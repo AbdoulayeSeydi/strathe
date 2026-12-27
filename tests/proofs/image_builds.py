@@ -34,6 +34,7 @@ ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
 MACHINE = "E2_HIGHCPU_8"
 APART = dt.timedelta(hours=12)                          # the orchestrator's choice: two builds around midnight aren't two days
 DIGEST = r"sha256:[0-9a-f]{64}"
+COMMIT = "[0-9a-f]{40}"
 # https://docs.cloud.google.com/build/docs/api/reference/rest/v1/projects.builds (read 27 Dec 2026). STATUS_UNKNOWN is refused.
 ENDED = ("SUCCESS", "FAILURE", "INTERNAL_ERROR", "TIMEOUT", "CANCELLED", "EXPIRED")
 NOT_ENDED = ("PENDING", "QUEUED", "WORKING")
@@ -64,10 +65,10 @@ def read(text, what):
 def time(value, what):
     try:
         t = dt.datetime.fromisoformat(value)
-    except (TypeError, ValueError):
+        need(t.tzinfo is not None, f"{what} has no time zone")
+        return t.astimezone(dt.timezone.utc)
+    except (TypeError, ValueError, OverflowError):      # the last one: at the edge of the calendar, UTC has no such time
         raise Refused(f"{what} isn't a time") from None
-    need(t.tzinfo is not None, f"{what} has no time zone")
-    return t.astimezone(dt.timezone.utc)
 
 
 def uncached(cloudbuild):
@@ -79,28 +80,34 @@ def uncached(cloudbuild):
 
 
 def read_list(text, commit, now):
-    """({id: build} of this commit, the time of the list). Builds of other commits are left out."""
+    """({id: build} of this commit, the IDs of the builds that name no commit, the time of the list). Builds of other commits are left out."""
     t = read(text, "the list")
     need(set(t) == {"project", "region", "trigger_id", "listed_at", "limit", "builds"}, "the list doesn't have exactly its six fields")
     need(t["project"] == PROJECT, f"the list isn't of the project {PROJECT}")
-    need(all(isinstance(t[k], str) and t[k] for k in ("region", "trigger_id")), "the list doesn't name its region and trigger")
+    need(isinstance(t["region"], str) and re.fullmatch(r"global|[a-z]+-[a-z]+\d+", t["region"]), "the list doesn't name its region")
+    need(isinstance(t["trigger_id"], str) and t["trigger_id"].strip(), "the list doesn't name its trigger")
     need(type(t["limit"]) is int and isinstance(t["builds"], list), "the list has no limit or no builds")
     need(len(t["builds"]) < t["limit"], "the list reached its limit, so builds may be missing")
-    listed, builds, seen = time(t["listed_at"], "listed_at"), {}, set()
+    listed, builds, nameless, seen = time(t["listed_at"], "listed_at"), {}, [], set()
     need(listed <= now, "the list is from the future")
     for b in t["builds"]:
-        need(isinstance(b, dict) and isinstance(b.get("id"), str) and b["id"], "the list has a build without an ID")
+        need(isinstance(b, dict) and isinstance(b.get("id"), str) and re.fullmatch("[A-Za-z0-9-]+", b["id"]), "the list has a build without an ID")
         need(b["id"] not in seen, f"the list has the build {b['id']} twice")
         seen.add(b["id"])
-        given = b.get("substitutions")
-        its = given.get("COMMIT_SHA") if isinstance(given, dict) else None
+        given = {} if b.get("substitutions") is None else b["substitutions"]
+        need(isinstance(given, dict), f"the substitutions of the build {b['id']} aren't an object")
+        its = given.get("COMMIT_SHA")
+        its = None if its == "" else its                # Google's page: a value that is missing becomes an empty text
         ours = b.get("buildTriggerId") == t["trigger_id"]
         # Google's pages don't say that the list shows this value. Until a real list does, its absence is never a pass.
-        need(its or not ours, f"the list doesn't say which commit the build {b['id']} is of")
-        if its == commit:
+        need(its is not None or not ours, f"the list doesn't say which commit the build {b['id']} is of")
+        need(its is None or isinstance(its, str) and re.fullmatch(COMMIT, its), f"the build {b['id']} names a malformed commit")
+        if its is None:                                 # not the trigger's, and then cloudbuild.yaml refuses to run
+            nameless.append(b["id"])
+        elif its == commit:
             need(ours, f"the build {b['id']} of this commit wasn't started by the trigger")
             builds[b["id"]] = b
-    return builds, listed
+    return builds, nameless, listed
 
 
 def read_build(b, listed):
@@ -137,9 +144,9 @@ def judge(commit, records, listing, cloudbuild, explained="{}", *, now):
     """(verdict, reasons). records: {folder name: text of build.json, or None if the folder has none}."""
     refused, failed, missing, digests, starts = [], [], [], {}, []
     try:
-        need(re.fullmatch("[0-9a-f]{40}", commit), "the commit isn't a full commit ID")
+        need(re.fullmatch(COMMIT, commit), "the commit isn't a full commit ID")
         uncached(cloudbuild)
-        builds, listed = read_list(listing, commit, now)
+        builds, nameless, listed = read_list(listing, commit, now)
         why = read(explained, "the explanations")
     except Refused as e:
         return NOT_ENOUGH, [f"refused: {e}"]
@@ -172,10 +179,11 @@ def judge(commit, records, listing, cloudbuild, explained="{}", *, now):
     elif min(starts).date() == max(starts).date() or max(starts) - min(starts) < APART:
         missing.append(f"the first and the last build started {max(starts) - min(starts)} apart, not on two UTC dates and {APART} apart")
     reasons = failed + [f"refused: {x}" for x in refused] + missing
+    notes = [f"left out, because the trigger didn't start them and they name no commit: {', '.join(nameless)}"] if nameless else []
     if reasons:
-        return FAIL if failed else NOT_ENOUGH, reasons
+        return FAIL if failed else NOT_ENOUGH, reasons + notes
     return PASS, [f"{len(starts)} builds, from {min(starts):%Y-%m-%d %H:%M} to {max(starts):%Y-%m-%d %H:%M} UTC, all gave {next(iter(digests.values()))}",
-                  f"as Cloud Build's list of {listed:%Y-%m-%d %H:%M} UTC shows"]
+                  f"as Cloud Build's list of {listed:%Y-%m-%d %H:%M} UTC shows"] + notes
 
 
 def about_pc(pc, records):
@@ -187,6 +195,15 @@ def about_pc(pc, records):
 
 
 def main(argv=None, now=None):
+    """The exit code. A crash is no judgement, and Python's own exit code for one is 1, so it becomes 2 here."""
+    try:
+        return command(argv, now)
+    except Exception as e:
+        print(f"{NOT_ENOUGH}: the program stopped with {type(e).__name__}")
+        return 2
+
+
+def command(argv, now):
     p = argparse.ArgumentParser(description="Judge P-0.8's digests from the build records and Cloud Build's own list.")
     p.add_argument("commit")
     p.add_argument("records", type=Path)
@@ -196,7 +213,7 @@ def main(argv=None, now=None):
     p.add_argument("--repo", default=".", help="a clone that has the commit")
     a = p.parse_args(argv)
     try:
-        need(re.fullmatch("[0-9a-f]{40}", a.commit), "the commit isn't a full commit ID")
+        need(re.fullmatch(COMMIT, a.commit), "the commit isn't a full commit ID")
         folder = a.records / a.commit
         records = {f.name: (f / "build.json").read_text(encoding="utf-8") if (f / "build.json").exists() else None for f in folder.iterdir()}
         git = subprocess.run(["git", "-C", a.repo, "show", f"{a.commit}:cloudbuild.yaml"], capture_output=True, text=True, encoding="utf-8")

@@ -75,14 +75,16 @@ def put(path, value):
         at = getattr(w, first)
         for k in keys:
             at = at[int(k) if isinstance(at, list) else k]
+        last = int(last) if isinstance(at, list) else last
         if value is GONE:
             del at[last]
         else:
-            at[int(last) if isinstance(at, list) else last] = value
+            at[last] = value
     return change
 
 
 GONE = object()
+EDGE = "0001-01-01T00:00:00+23:00"                      # in UTC this is before the year 1
 OK, NO, OPEN = REAL.PASS, REAL.FAIL, REAL.NOT_ENOUGH
 MIDNIGHT = dt.datetime(2027, 1, 11, tzinfo=dt.timezone.utc)
 
@@ -140,7 +142,8 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a failed build, explained": (explain(None), OK, "2 builds"),
     "a failed build with the same digest": (explain(A), OK, "2 builds"),
     "another trigger's build of another commit": (put("list builds 2 buildTriggerId", "t-2"), OK, A),
-    "another trigger's build of no commit": (lambda w: w.list["builds"][2].update(buildTriggerId="t-2", substitutions={}), OK, A),
+    "another trigger's build of no commit": (lambda w: w.list["builds"][2].update(buildTriggerId="t-2", substitutions={}), OK, "they name no commit: x"),
+    "it is named beside a failure too": (lambda w: (w.add(), w.list["builds"][2].update(buildTriggerId="t-2", substitutions=None)), NO, "they name no commit: x"),
     # disproved
     "two digests": (put("records b2 image", record("b2", DAY1, B)["image"]), NO, "the digests differ"),
     "a third digest": (lambda w: w.add(digest=B), NO, "the digests differ"),
@@ -164,14 +167,26 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "no limit": (put("list limit", None), OPEN, "no limit"),
     "another field": (put("list filter", "status=SUCCESS"), OPEN, "six fields"),
     "another project's list": (put("list project", "strathe-studies"), OPEN, "isn't of the project"),
-    "no region": (put("list region", ""), OPEN, "region"),
+    "no region": (put("list region", ""), OPEN, "name its region"),
+    "a region that can't be": (put("list region", "x"), OPEN, "name its region"),
+    "no trigger": (put("list trigger_id", ""), OPEN, "name its trigger"),
     "a list older than a build": (put("list listed_at", (DAY1 + 24.6 * HOUR).isoformat()), OPEN, "after the list"),
     "a list from the future": (put("list listed_at", (NOW + HOUR).isoformat()), OPEN, "from the future"),
     "a list without a time zone": (put("list listed_at", "2027-01-13T09:00:00"), OPEN, "no time zone"),
     "a list without a time": (put("list listed_at", 5), OPEN, "isn't a time"),
     "a build twice": (twice, OPEN, "twice"),
     "a build without an ID": (put("list builds 2 id", GONE), OPEN, "without an ID"),
+    "a build with a blank ID": (put("list builds 2 id", " "), OPEN, "without an ID"),
     "a build of ours without a commit": (put("list builds 2 substitutions", GONE), OPEN, "doesn't say which commit"),
+    "a short commit in the list": (put("list builds 2 substitutions COMMIT_SHA", SHA[:7]), OPEN, "malformed commit"),
+    "a commit in capitals": (put("list builds 2 substitutions COMMIT_SHA", SHA.upper()), OPEN, "malformed commit"),
+    "a commit with a space": (put("list builds 2 substitutions COMMIT_SHA", SHA + " "), OPEN, "malformed commit"),
+    "a number as the commit": (put("list builds 2 substitutions COMMIT_SHA", 0), OPEN, "malformed commit"),
+    "an empty commit": (put("list builds 2 substitutions COMMIT_SHA", ""), OPEN, "doesn't say which commit"),
+    "another trigger's malformed commit": (lambda w: w.list["builds"][2].update(buildTriggerId="t-2", substitutions={"COMMIT_SHA": SHA[:7]}), OPEN, "malformed commit"),
+    "substitutions in another form": (put("list builds 2 substitutions", []), OPEN, "aren't an object"),
+    "a list from the edge of the calendar": (put("list listed_at", EDGE), OPEN, "listed_at isn't a time"),
+    "a build from the edge of the calendar": (put("list builds 0 startTime", EDGE), OPEN, "the start of the build b1 isn't a time"),
     "not JSON": (lambda w: setattr(w, "list", "[" * 100000), OPEN, "isn't JSON"),
     "not an object": (lambda w: setattr(w, "list", "[]"), OPEN, "isn't an object"),
     # a build can't be trusted
@@ -251,6 +266,31 @@ def test_every_combination_of_three_builds():
     assert n == 8 ** 3 * 25
 
 
+ODD = (None, True, -1, 0, 1.5, "", " ", "x", [], {}, [None], EDGE, "9999-12-31T23:59:59-23:00", SHA[:7], SHA.upper(), "\ud800")
+
+
+def leaves(value, path):
+    """Every place in the list or the records, the containers included."""
+    yield path
+    for k, v in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+        yield from leaves(v, f"{path} {k}")
+
+
+def test_no_odd_value_passes_or_stops_the_program():
+    """Every value of the input is taken away and replaced by each odd one. Only these don't matter: when a build was asked for, and what a build
+    of another commit says about itself beyond its trigger and commit, if it has an ID at all."""
+    also_an_id = [("list builds 2 id", v) for v in (SHA[:7], SHA.upper())]
+    paths = [p for at in ("list", "records") for p in leaves(getattr(World(), at), at) if " " in p]
+    free = re.compile(r"list builds \d createTime|list builds 2( (?!substitutions|id).*)?")
+    for path in paths:
+        for value in (GONE, *ODD):
+            w = World()
+            put(path, value)(w)
+            verdict, _ = w.judge()                      # no exception
+            assert verdict != OK or free.fullmatch(path) or (path, value) in also_an_id or w.records == World().records and w.list == World().list, (path, value)
+    assert len(paths) > 60
+
+
 def test_the_constants_are_those_of_the_build_file():
     assert REAL.PROJECT == "strathe-ci" and '[ "$PROJECT_ID" = strathe-ci ]' in CLOUDBUILD
     assert f'"$SERVICE_ACCOUNT_EMAIL" = {REAL.ACCOUNT} ]' in CLOUDBUILD
@@ -324,6 +364,13 @@ def test_missing_input(commit, tmp_path, capsys):
     assert REAL.main(good, NOW) == 2
 
 
+def test_a_crash_is_no_judgement(commit, tmp_path, capsys, monkeypatch):
+    """Python's own exit code for a crash is 1, which means "fail" here."""
+    monkeypatch.setitem(REAL.__dict__, "judge", lambda *a, **k: 1 // 0)
+    code, out = command(REAL, commit, tmp_path, capsys)
+    assert code == 2 and out == "not enough evidence: the program stopped with ZeroDivisionError\n"
+
+
 BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("the hours don't count", " or max(starts) - min(starts) < APART", "", "around midnight"),
     ("the date doesn't count", "min(starts).date() == max(starts).date() or ", "", "one day"),
@@ -342,14 +389,27 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("any limit", 'type(t["limit"]) is int and ', "", "no limit"),
     ("more fields", 'need(set(t) == {"project"', 'need(set(t) >= {"project"', "another field"),
     ("any project's list", 'need(t["project"] == PROJECT', 'need(True', "another project's list"),
-    ("no region", "need(all(isinstance(t[k], str) and t[k]", "need(all(isinstance(t[k], str)", "no region"),
+    ("no region", 'need(isinstance(t["region"], str) and re.fullmatch(r"global', 'need(isinstance(t["region"], str) and re.fullmatch(r"|global', "no region"),
+    ("any region", 'need(isinstance(t["region"], str) and re.fullmatch(', 'need(isinstance(t["region"], str) or re.fullmatch(', "a region that can't be"),
+    ("no trigger", 'need(isinstance(t["trigger_id"], str) and t["trigger_id"].strip()', "need(True", "no trigger"),
     ("an old list", "<= end <= listed", "<= end", "a list older than a build"),
     ("a future list", "need(listed <= now", "need(True", "a list from the future"),
     ("no time zone", "need(t.tzinfo is not None", "need(True", "a list without a time zone"),
     ("a build twice", 'need(b["id"] not in seen', "need(True", "a build twice"),
-    ("an unnamed build", 'and isinstance(b.get("id"), str) and b["id"], "the', 'and b.setdefault("id", "?"), "the', "a build without an ID"),
-    ("an unnamed commit", "need(its or not ours", "need(True", "a build of ours without a commit"),
-    ("other triggers' builds need a commit", "need(its or not ours", "need(its", "another trigger's build of no commit"),
+    ("an unnamed build", 'isinstance(b.get("id"), str) and re.fullmatch("[A-Za-z0-9-]+", b["id"])', 'b.setdefault("id", "?")', "a build without an ID"),
+    ("any ID", 're.fullmatch("[A-Za-z0-9-]+", b["id"])', 'b["id"]', "a build with a blank ID"),
+    ("an unnamed commit", "need(its is not None or not ours", "need(True", "a build of ours without a commit"),
+    ("other triggers' builds need a commit", "need(its is not None or not ours", "need(its is not None", "another trigger's build of no commit"),
+    ("any form of commit", "isinstance(its, str) and re.fullmatch(COMMIT, its)", "True", "a short commit in the list"),
+    ("capitals in a commit", "re.fullmatch(COMMIT, its)", "re.fullmatch(COMMIT, its.lower())", "a commit in capitals"),
+    ("spaces in a commit", "re.fullmatch(COMMIT, its)", "re.fullmatch(COMMIT, its.strip())", "a commit with a space"),
+    ("a commit of any type", "need(its is None or isinstance(its, str) and", "need(not isinstance(its, str) or", "a number as the commit"),
+    ("only the trigger's commits have a form", "need(its is None or isinstance", "need(not ours or its is None or isinstance", "another trigger's malformed commit"),
+    ("an empty commit is one", 'its = None if its == "" else its', "pass", "an empty commit"),
+    ("any form of substitutions", "need(isinstance(given, dict)", "given = given if isinstance(given, dict) else {}; need(True", "substitutions in another form"),
+    ("a build is left out silently", " if nameless else []", " if False else []", "another trigger's build of no commit"),
+    ("it isn't named beside a failure", "reasons + notes", "reasons", "it is named beside a failure too"),
+    ("the calendar's edge stops the program", "(TypeError, ValueError, OverflowError)", "(TypeError, ValueError)", "a build from the edge of the calendar"),
     ("any trigger", 'need(ours, f"the build', 'need(True, f"the build', "another trigger built this commit"),
     ("other commits count", "if its == commit:", "if its:", "two good builds"),
     ("any status", "need(status in ENDED + NOT_ENDED", "need(True", "an unknown status"),
@@ -379,7 +439,7 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("any digest in an explanation", 'isinstance(e["digest"], str) and re.fullmatch(DIGEST, e["digest"])', "True", "an explanation with a bad digest"),
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
-    ("a short commit", 'need(re.fullmatch("[0-9a-f]{40}", commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
+    ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
     ("a cache", 'need("--no-cache" in commands[0] and not', "need(not", "a build with a cache"),
     ("a named cache", ' and not any(w.startswith("--cache-from") for w in commands[0])', "", "a cache named"),
     ("comments count", ' if not x.lstrip().startswith("#")', "", "no cache only in a comment"),
@@ -388,7 +448,7 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
 
 
 STOPS = {("any limit", "TypeError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
-         ("odd JSON stops the program", "RecursionError")}
+         ("odd JSON stops the program", "RecursionError"), ("the calendar's edge stops the program", "OverflowError")}
 
 
 @pytest.mark.parametrize("why, old, new, name", BREAKS, ids=[b[0] for b in BREAKS])
@@ -397,6 +457,6 @@ def test_a_broken_rule_is_noticed(why, old, new, name):
     broken = module(SOURCE.replace(old, new))
     try:
         noticed = not as_expected(name, broken)
-    except (TypeError, KeyError, RecursionError, AttributeError) as e:
+    except (TypeError, KeyError, RecursionError, AttributeError, OverflowError) as e:
         noticed = (why, type(e).__name__) in STOPS      # the broken program stopped, and this is how
     assert noticed
