@@ -1588,3 +1588,8 @@ Their tests passed (294), and the code is right, but no test has a reservation i
 2. The plan says that a forgotten resource's cost is charged to the allowance, but also that `sa-watchdog` can't change the allowance. Proposal: the watchdog records it, and the coordinator charges it. Until then the alert is all there is, so P-0.13's part on this can't be claimed.
 **For T0-12:** `sa-watchdog` needs to write `cancellations/`, `incidents/` and the budget document (to release a lease), and its row in the plan's table lists only the last. The adapter's `name` must include the zone, because disk names are unique only within one.
 **Independent run:** the data-engineer, on the head with the fix.
+
+## 2026-12-27, 00:06 EST: T0-11E at `2381a0f`: no open finding
+All three findings are fixed. I repeated my check of the approval gap: `reserve` now refuses the job and commits $0.00. The new rule fits with T0-12A at `455ca34`: with both branches together, my watchdog checks give the same results, once the definition says `approval: none`.
+**Still missing:** the statistician's short rerun at `2381a0f` (`tests/coordinator`), because `reservations.py` changed; then the PR, GitHub's `test` and the owner's yes for each.
+**T0-12A** still needs its fix at a new head, and then the data-engineer's run.

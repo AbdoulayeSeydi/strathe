@@ -135,7 +135,7 @@ tasks:
     depends_on: [T0-11A, T0-11C]
     files: [services/coordinator/render.py, tests/coordinator/test_render.py, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: Every field of the specification comes from the definition, the reservation or a fixed rule, with Google's reference page and date; offline tests show that nothing W doesn't price can be asked for (P-0.13 d); each rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: review
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
