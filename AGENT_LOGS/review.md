@@ -1658,3 +1658,11 @@ All 16 parts of T1 passed in the image of `5076da6`, without a network (`767a46d
 - The coordinator repeats every check it can, so the runner is a convenience and not the protection. Say so in the docstring.
 - An untracked file counts as dirty, unless Git ignores it. "Pushed" means that the remote has the commit now, not that a local copy of the remote branch does.
 **Independent run:** the statistician.
+
+## 2026-12-27, 02:09 EST: review of T0-11G at `dc3cea2` (`agent/platform-t0-11g`): no open finding
+**My own check** on real temporary Git repositories: 26 cases, all as they should be. Among the refusals: a local copy of the remote branch that is wrong, a commit that only a tag has, a branch deleted since, a check of the same name from another app, and a short SHA as the label. A refused job never reached the coordinator. The check's name and app are the same as in T0-08's `merge.sh`.
+**The choice to confirm: yes.** One commit counts, HEAD, and the runner fills in the five fields that a file can't know about its own commit. The definition's SHA-256 is then that of the filled-in definition, which is the one submitted and kept.
+**Known limit, no change needed:** with `core.fileMode=false`, Git doesn't show a changed file mode. The job runs the image and not the working tree, so nothing depends on it.
+**For T0-11:** the coordinator accepts images only from our own repository in Artifact Registry. The label alone proves nothing.
+**Next, statistician:** the independent run at `dc3cea2`. Then the PR, on the owner's yes. GitHub will run the full suite (37 minutes), because the script isn't on the fast path's list.
+**Order:** it also adds to the end of `platform.md`, after PR 151 and T0-11E.
