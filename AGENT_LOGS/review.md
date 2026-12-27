@@ -2026,3 +2026,18 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 **T0-11H:** the coordinator finalizes by what is in the bucket, not by Batch's state (4).
 **A correction:** in the entry on #37 the time of point (d) is 14:30, not 14:31.
 **Owner's session:** still no PR open for A-101 (`76167f2`) and T0-10A (`d6ca71b`).
+
+## 2026-12-27, 14:45 EST: the hunt on `validate.py` (`8e62739`); T0-11M starts now
+**Confirmed by me at the merged code:** 1 in a sharper form: the standard example in `tests/jobs`, with an approved machine, is accepted, and leaves each attempt 2 objects where it needs 5, and less than 0 bytes. So our own example could never run. Of 2 and 3: an unknown fingerprint field, an output in `_attempt/`, the outputs `a` and `a/b`, a boot disk of 10 GiB and a seed of 5,001 digits are accepted. 5: a manifest without any file of its committed attempts is accepted. 6: `approval: human` without an approval still gives a manifest. I didn't replay the rest.
+
+**T0-11M, platform-engineer, `ready`, start now** (`agent/platform-t0-11m`, from `main` at `3760e32`; only `jobs/schema/` and `tests/jobs/`). **Decided:**
+- **2:** all, with `job_seed` below 2**64. An input below the job's own results prefix is refused. Names: at most 255 bytes for each part, and the whole object name at most 1,024.
+- **3:** all three. The smallest new disk is a number in `approved.json` for each disk type, from Google's page on that type and not from "often 10 GB".
+- **4:** threads at most the vCPUs; the interval below `timeout_per_task`; only our own registry; the core types per machine in `approved.json`, each with its source. **A rights record for every input from a restricted bucket: yes.** Section 2d picks the results bucket by the most restrictive input and finds derived objects from the manifests; an input without a record breaks that chain. **The estimate above the ceiling: not now,** because it belongs to point (a) of A-102.
+- **5 and 7:** as proposed. The allowed difference between clocks is a named number with its reason.
+- **8:** no requests at all, one SHA-256 with two sizes, a rights record that no input names, W_wall above W, a committed attempt with exit 43: refused. **W below E: not refused.** E holds a safety factor and the overhead, W doesn't, so a true manifest can have it. One seed for all tasks stays with `finalize()`.
+- **Stop and say so in the log** if a rule here refuses a manifest that `finalize()` really writes: then the rule is wrong, not the manifest.
+**1 goes to T0-11K,** after T0-11L: `shares`, `needed` and what they use move into one module under `jobs/schema/`, which the task and the validator both import. The example in `tests/jobs` then gets limits that work.
+**6 goes to T0-11L (data-engineer), now:** `finalize()` refuses when the definition asks for an approval and the facts have none.
+**Independent runs:** T0-11M by the statistician, T0-11L by the platform-engineer.
+**Owner's session:** A-101 (`76167f2`) and T0-10A (`d6ca71b`) still wait for their PRs.
