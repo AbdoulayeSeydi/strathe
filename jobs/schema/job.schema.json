@@ -185,12 +185,36 @@
         "type": "object",
         "properties": {
           "uri": {
+            "description": "One object, or a folder, which ends in /",
             "type": "string",
-            "pattern": "^gs://[a-z0-9][a-z0-9._-]*/[^\\s*?\\[\\]#]*[^\\s*?\\[\\]#/]$"
+            "pattern": "^gs://[a-z0-9][a-z0-9._-]*/[^\\s*?\\[\\]#]+$"
           },
           "sha256": {
+            "description": "Of one object. A folder has files instead",
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "files": {
+            "description": "Every file in the folder, by its path below it. The job may read these and no others. That the folder holds exactly these files is checked by the coordinator, before it gives a token",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
           },
           "rights_record": {
             "type": [
@@ -208,7 +232,6 @@
         },
         "required": [
           "uri",
-          "sha256",
           "rights_record",
           "data_use_entry"
         ],

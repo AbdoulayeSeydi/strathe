@@ -10,7 +10,7 @@ approved.json holds the approved machine types, {type: {"vcpu", "memory_bytes", 
 asks for both but gives neither, so it is empty and every definition is refused until they are decided.
 
 Not checked here, because it needs a network or the coordinator's records: that the image, commit, inputs and rights records exist and
-agree, prices, E, W, the approval threshold, the quota and the allowance.
+agree, that an input folder holds exactly the files listed for it, prices, E, W, the approval threshold, the quota and the allowance.
 """
 import datetime
 import json
@@ -170,9 +170,14 @@ def field_errors(value, schema, where=""):
     return out
 
 
+def plain(path):
+    """A relative path that stays in its folder, on any drive."""
+    return path.isprintable() and "\\" not in path and ":" not in path and not {"", ".", ".."} & set(path.split("/"))
+
+
 def path_error(path):
     """Why this can't be a file's path inside a job's folder, or None."""
-    if not path.isprintable() or "\\" in path or ":" in path or {"", ".", ".."} & set(path.split("/")):
+    if not plain(path):
         return "isn't a plain relative path"
     return "is the manifest itself" if path.casefold() == "manifest.json" else None
 
@@ -249,7 +254,17 @@ def _definition_rules(d, approved):
     for i, x in enumerate(d["inputs"]):
         at, (bucket, name) = f"inputs[{i}]", x["uri"][5:].split("/", 1)
         need(x["uri"] not in uris[:i], f"{at}.uri: appears twice")
-        need(path_error(name) != "isn't a plain relative path", f"{at}.uri: isn't a plain object name")
+        folder = name.endswith("/")
+        need(plain(name[:-1] if folder else name), f"{at}.uri: isn't a plain object or folder name")
+        need(not any(x["uri"].startswith(u) for u in uris if u.endswith("/") and u != x["uri"]), f"{at}.uri: is inside another input")
+        for k, wanted in (("files", folder), ("sha256", not folder)):
+            need(wanted or k not in x, f"{at}.{k}: only for {'one object' if folder else 'a folder, whose uri ends in /'}")
+            need(not wanted or k in x, f"{at}.{k}: missing")
+        seen = set()
+        for j, p in enumerate(f["path"] for f in x.get("files", [])):
+            need(plain(p), f"{at}.files[{j}].path: {show(p)} isn't a plain relative path")
+            need(p not in seen, f"{at}.files[{j}].path: appears twice")
+            seen.add(p)
         need(bucket in OPEN_BUCKETS | RESTRICTED_BUCKETS, f"{at}.uri: {bucket} isn't a data or results bucket")
         if bucket in RESTRICTED_BUCKETS:
             need(d["tier"] != "T1", f"{at}.uri: a T1 job may read the open tier only")

@@ -119,10 +119,18 @@ def cancelled():
     return change(change(m, "tasks.1.attempts", []), "outputs", m["outputs"][:1])
 
 
+FOLDER = {"uri": "gs://strathe-data-open/dives/", "files": [{"path": "s1.csv", "sha256": A}, {"path": "s1.CSV", "sha256": B}, {"path": "more/s1.csv", "sha256": A}],
+          "rights_record": "ntnu_ariel", "data_use_entry": "use-2"}
+
+
+def folder_definition():
+    return change(definition(), "inputs", [copy.deepcopy(FOLDER)])
+
+
 DOCS = {"definition": (JOB_SCHEMA, definition, check), "manifest": (MANIFEST_SCHEMA, manifest, v.check_manifest),
-        "cancelled": (MANIFEST_SCHEMA, cancelled, v.check_manifest)}
+        "cancelled": (MANIFEST_SCHEMA, cancelled, v.check_manifest), "folder": (JOB_SCHEMA, folder_definition, check)}
 FIELDS = [(kind, *f) for kind, (schema, make, _) in DOCS.items() for f in fields(schema, make())
-          if kind != "cancelled" or f[0].startswith("cancellation")]
+          if f[0].startswith({"cancelled": "cancellation", "folder": "inputs.0.files"}.get(kind, ""))]
 IDS = [f"{f[0]}-{f[1]}" for f in FIELDS]
 
 
@@ -164,6 +172,7 @@ def test_nothing_is_approved_until_it_is_decided():
 def test_each_field_is_needed_and_has_its_type(kind, path, schema, required):
     _, make, run = DOCS[kind]
     missing = run(change(make(), path, KeyError))
+    required = required or path in ("inputs.0.sha256", "inputs.0.files")        # one of the two, by the kind of input
     assert (missing == [f"{named(path)}: missing"]) if required else (missing == [])
     kinds = [schema["type"]] if isinstance(schema["type"], str) else schema["type"]
     for name, value in {"object": {}, "array": [], "string": "x", "boolean": True, "integer": 3, "number": 0.5, "null": None}.items():
@@ -179,7 +188,7 @@ def test_unknown_fields_are_refused_in_every_object(kind):
     schema, make, run = DOCS[kind]
     places = [""] + [f"{p}." for _, p, s, _ in (f for f in FIELDS if f[0] == kind) if "object" in s["type"] and (kind, p) != ("manifest", "cancellation")]
     places += [f"{p}.0." for _, p, s, _ in (f for f in FIELDS if f[0] == kind) if "array" in s["type"] and s["items"]["type"] == "object"]
-    assert len(places) == {"definition": 11, "manifest": 13, "cancelled": 2}[kind]          # every object of the two schemas
+    assert len(places) == {"definition": 11, "manifest": 13, "cancelled": 2, "folder": 2}[kind]          # every object of the two schemas
     for place in places:
         assert run(change(make(), f"{place}extra", 1)) == [f"{named(place + 'extra')}: not a known field"]
 
@@ -271,7 +280,8 @@ REFUSED = [
     ("checkpoint.uri_prefix", "gs://strathe-checkpoints/checkpoints/pilot-1", "checkpoint.uri_prefix"), ("checkpoint.fingerprint_fields", [], "checkpoint.fingerprint_fields"),
     ("max_checkpoint_bytes", 0, "max_checkpoint_bytes"),
     ("inputs", [{**INPUT, "uri": f"gs://strathe-data-open/f{i}"} for i in range(8)], "inputs"), ("inputs", [INPUT, INPUT], "inputs[1].uri"),
-    ("inputs.0.uri", "strathe-data-open/x", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/folder/", "inputs[0].uri"),
+    ("inputs.0.uri", "strathe-data-open/x", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/folder/", "inputs[0].files"), ("inputs.0.uri", "gs://strathe-data-open/folder/", "inputs[0].sha256"),
+    ("inputs.0.uri", "gs://strathe-data-open/a//", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/../", "inputs[0].uri"), ("inputs.0.files", FOLDER["files"], "inputs[0].files"),
     ("inputs.0.uri", "gs://strathe-data-open/*", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/a/../b", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-data-open/a//b", "inputs[0].uri"),
     ("inputs.0.uri", "gs://strathe-data-open/x#12", "inputs[0].uri"), ("inputs.0.uri", "gs://somewhere-else/x", "inputs[0].uri"), ("inputs.0.uri", "gs://strathe-checkpoints/x", "inputs[0].uri"),
     ("inputs.0.uri", "gs://strathe-data-partner/x", "approval"), ("inputs.0.uri", "gs://strathe-sealed/x", "approval"), ("inputs.0.uri", "gs://strathe-results-restricted/x", "approval"),
@@ -322,6 +332,41 @@ NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0}
 ], ids=str)
 def test_what_the_plan_allows_is_accepted(changes):
     assert check(edited(**changes)) == []
+
+
+def test_a_folder_may_hold_any_number_of_files():
+    files = [{"path": f"session{i:02}.csv", "sha256": A} for i in range(29)]
+    seven = [{**FOLDER, "uri": f"gs://strathe-data-open/f{i}/", "files": files} for i in range(7)]
+    assert check(folder_definition()) == check(edited(inputs=seven)) == []
+    assert [e.split(": ")[0] for e in check(edited(inputs=[*seven, FOLDER]))] == ["inputs"]
+
+
+def test_a_folder_with_no_files_is_refused():
+    assert [e.split(": ")[0] for e in check(edited(inputs=[{**FOLDER, "files": []}]))] == ["inputs[0].files"]
+
+
+@pytest.mark.parametrize("path", ["../x", "/x", "x/", "a//b", "./x", "a\\b", "a:b", "a\x07", "s1.csv"])
+def test_a_folders_files_are_plain_paths_listed_once(path):
+    d = folder_definition()
+    d["inputs"][0]["files"].append({"path": path, "sha256": C})
+    assert [e.split(": ")[0] for e in check(d)] == ["inputs[0].files[3].path"]
+
+
+@pytest.mark.parametrize("inside", ["dives/s1.csv", "dives/more/x"])
+def test_an_input_inside_another_is_refused_in_either_order(inside):
+    one = {**INPUT, "uri": f"gs://strathe-data-open/{inside}"}
+    sub = {**FOLDER, "uri": "gs://strathe-data-open/dives/more/"}
+    for other in (one, sub):
+        assert [e.split(": ")[0] for e in check(edited(inputs=[FOLDER, other]))] == ["inputs[1].uri"]
+        assert [e.split(": ")[0] for e in check(edited(inputs=[other, FOLDER]))] == ["inputs[0].uri"]
+    beside = [FOLDER, {**INPUT, "uri": "gs://strathe-data-open/dives2.csv"}, {**INPUT, "uri": "gs://strathe-data-open/dives"}]
+    assert check(edited(inputs=beside)) == []
+
+
+def test_a_folder_follows_its_buckets_rules():
+    partner = {**FOLDER, "uri": "gs://strathe-data-partner/x/"}
+    assert [e.split(": ")[0] for e in check(edited(inputs=[partner]))] == ["approval"]
+    assert [e.split(": ")[0] for e in check(edited(inputs=[{**FOLDER, "uri": "gs://elsewhere/x/"}]))] == ["inputs[0].uri"]
 
 
 @pytest.mark.parametrize("changes,where", [
