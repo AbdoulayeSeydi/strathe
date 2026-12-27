@@ -914,3 +914,10 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 - **How:** 00:30:08 to 00:35:07 EST, a new empty builder from the pinned BuildKit, `--no-cache`, 0 cached steps, the build command of `cloudbuild.yaml` with a file as output.
 - **From an old checkout, on purpose:** the clone of the withdrawn build, moved forward by git. 1,000 of its 1,032 files and folders were older than the commit (2026-12-27 05:27:55 UTC).
 - **In the image:** all 1,032 entries of the code have the commit's time, owner 0:0 and mode 0755. No entry in any layer is later than the commit.
+
+**The independent build gave the same digest** (the data-engineer's, from a fresh clone, `e54676d`). Domain: two builds on one PC on one day. Google Cloud, another machine and another day are P-0.8 (T0-09).
+
+**T1 inside this image: all 16 parts passed** (27 Dec 2026, 00:38 to 01:08 EST; `--network none`, no memory kill; exploratory, plan rule 9). T1's own `main()` ran in two containers at the same time, calibration in one (8 CPUs, 8 GB) and the other
+15 parts in the other (6 CPUs, 6 GB).
+- **Tests, 0 failed:** calibration 1,805 passed and 58 skipped of 1,863; repository 1,784; projects 400; proofs 231; fleet 143; billing_stop 15. The nine other parts (checks, archive and smoke runs) ended with exit code 0.
+- **The 58 skips:** 39 need a dataset that isn't in the image, 8 need `lcm`, 8 need Gazebo or Stonefish parts, 2 run only on macOS and 1 only on Windows. So T1 in the image shows nothing about those.
