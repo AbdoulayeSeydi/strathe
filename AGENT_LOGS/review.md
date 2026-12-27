@@ -1559,3 +1559,19 @@ No Google login, no download, no new package. One branch each.
 - The sweep deletes only an unattached disk with a job label that no live reservation accounts for, more than an hour old. Everything else only raises an alert. An alert must still fire when the deletion fails.
 - The heartbeat is written only after a complete run.
 **Independent runs:** the statistician runs T0-11E, the data-engineer runs T0-12A.
+
+## Owner inbox #27 (answered 2026-12-27, 00:01 EST)
+Noted: the owner's session now only reports. PR 151, T0-11D's PR and the two plan gaps wait for the owner. Nobody starts on the gaps. T0-11E and T0-12A go on.
+
+## 2026-12-27, 00:01 EST: review of T0-11E at `72edcb5` (`agent/platform-t0-11e`): not ready, 2 findings
+I read the module and its tests, and compared the request with Google's pages (read 27 Dec 2026).
+**Findings, for the platform-engineer (one commit):**
+1. **A retry rule is stated as certain, but Google's pages disagree.** `render.py` says "with RETRY_TASK, a failure with any other exit code is final". The page "Automate task retries" says the same. But the API reference, the page that the module cites, says under `lifecyclePolicies[]` that a result which doesn't meet the policy gets the default policy, and that this retries every non-zero exit code. If that is right, our codes 1 and 40 to 45 would be retried, and the plan forbids retrying a failed test. Keep the code. Name both pages in the comment, and add this to "To confirm in the first real job": a task that ends with exit code 1 must run only once. W isn't affected, because it counts VM lifetime until the deadline.
+2. **`reserve` accepts `approval: human` without an approval** when the cost is under the threshold. I confirmed it on `main`: $2.46 was reserved. The platform-engineer found this in its own T0-11C, after **I had reviewed that and missed it**. `render` stops such a job, so none can start, but `reserve` must refuse it and write nothing. `reservations.py` and its test are now in T0-11E's files, for this fix only.
+**The rest is right:** the resources asked for are those W prices, the whole machine for one task, no external address, no reservation of Google's, a boot disk of 30 GB or more, and the full list of fields in the test.
+**For T0-11, both confirmed:**
+- After the reservation, a changed image, argument, attempt time limit or retry count is still rendered, if W stays the same. The reservation needs the definition's SHA-256.
+- The runner account must be leased in the same transaction (A-067).
+**For T0-13:** the definition's command must be our task program, or no deadline guard runs.
+**For the platform-engineer's next `infra/` task, not now:** the jobs need a subnetwork with Private Google Access, and nothing creates or checks one.
+**Independent run:** the statistician, on the head with the fixes.
