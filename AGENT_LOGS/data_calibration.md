@@ -837,3 +837,12 @@ budgets, are the coordinator's. No P-check is claimed.
 **Tests: 533 passed, 1 skipped** in `tests/jobs`, both break sweeps complete again (176 of 176, 33 of 33). The test that nothing was approved is replaced by one that accepts exactly the owner's list, up to 100 GiB, and refuses other types, platforms and sizes.
 **The skipped test** compares the approved machines, disk types and region with T0-11B's `jobs/prices.yaml`. It runs by itself once `cost.py` is on the branch. I ran it in a scratch copy with PR 147 at `a4513c0`: `tests/jobs` and `tests/coordinator`, 626 passed, none skipped. Six breaks of `approved.json` and
 five of `prices.yaml` are all caught. **Best order:** PR 147 first, then I merge `main` here, so that GitHub's check runs this test too.
+
+## 2026-12-26 · T0-11A · Private inputs stay out of Git, and `results` isn't a job's name (branch `agent/data-t0-11a`)
+**Two tests, for owner inbox 17, point 3.** They are in `tests/jobs`, which GitHub's `short` part runs on every pull request, also when the calibration suite is skipped:
+- **`jobs/`:** no tracked YAML file has an address in one of the three private buckets, wherever it stands in the file. Comments don't count.
+- **Every tracked file:** none names one of those buckets and also holds a 64-digit hex value, capital letters included. In `AGENT_LOGS/*.md` they count as together within 3 lines.
+- **Shown to fail** on made-up files that I really added to Git (one in `infra/`, one in `AGENT_LOGS/`, one in `jobs/`), and on 10 breaks of the rule. The first run missed one break, a hash far above the bucket's name in a log; it has a case now.
+- **Measured:** nothing on this branch breaks the rule, nor any file that another branch on GitHub adds or changes. **Limits:** it can't see a hash that is cut or written another way, and it looks at the files as they are now, not at Git's history.
+
+**`results` is refused** as a job's name, beside `ci` and `ledger`, in the definition and in the manifest. Each of the three names has a test that fails without it.

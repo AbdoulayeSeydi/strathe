@@ -226,6 +226,44 @@ def test_a_made_up_definition_with_a_private_input_is_found(bucket):
     assert private_inputs(f"# never gs://{bucket}/\na: 1") == []
 
 
+BUCKET = re.compile("|".join(PRIVATE).encode(), re.I)
+SHA256 = re.compile(rb"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", re.I)
+NEAR = 3        # lines, in the agents' logs only: they name the buckets and quote public hashes (of the plan, of images) far apart
+
+
+def bucket_with_hash(name, data):
+    """Whether this file names a private bucket and also holds a SHA-256, in either case: a list of private files would."""
+    if not re.fullmatch(r"AGENT_LOGS/[^/]+\.md", name):
+        return bool(BUCKET.search(data) and SHA256.search(data))
+    lines = data.splitlines()
+    buckets, hashes = ([i for i, x in enumerate(lines) if rx.search(x)] for rx in (BUCKET, SHA256))
+    return any(abs(i - j) <= NEAR for i in buckets for j in hashes)
+
+
+def test_no_file_in_git_holds_a_private_bucket_with_a_hash():
+    """The owner's rule for the whole repository (AGENT_LOGS/review.md, owner inbox 17, point 3). tests/ runs on every pull request, also
+    when the calibration suite is skipped. It can't see a hash that is cut, or written another way than as 64 hex digits."""
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8")
+    files = [f for f in out.split("\0") if f and (ROOT / f).is_file()]
+    assert len(files) > 100 and "AGENT_LOGS/platform.md" in files
+    assert [f for f in files if bucket_with_hash(f, (ROOT / f).read_bytes())] == []
+
+
+@pytest.mark.parametrize("bucket", PRIVATE)
+@pytest.mark.parametrize("digits", ["0123456789abcdef" * 4, "0123456789ABCDEF" * 4])
+def test_a_made_up_list_of_private_files_is_found(bucket, digits):
+    def text(gap):
+        return f"gs://{bucket}/x\n".encode() + b"-\n" * (gap - 1) + digits.encode() + b"\n"
+    for name in ("a.txt", "jobs/x.yaml", "AGENT_LOGS/x.csv", "AGENT_LOGS/sub/x.md", "x/AGENT_LOGS/x.md", "AGENT_TASKS.yaml"):
+        assert bucket_with_hash(name, text(1)) and bucket_with_hash(name, text(500)), name
+    log = "AGENT_LOGS/x.md"
+    assert bucket_with_hash(log, text(1)) and bucket_with_hash(log, text(3)) and not bucket_with_hash(log, text(4))
+    assert bucket_with_hash(log, f"{digits}\r\n-\r\n-\r\n{bucket.upper()}".encode()) and bucket_with_hash(log, f"{bucket} {digits}".encode())
+    assert not bucket_with_hash(log, f"{digits}\n-\n-\n-\n{bucket}".encode())
+    assert not bucket_with_hash("a.txt", f"{bucket} {digits[1:]}".encode()) and not bucket_with_hash("a.txt", f"{bucket} {digits}0".encode())
+    assert not bucket_with_hash("a.txt", bucket.encode()) and not bucket_with_hash("a.txt", digits.encode())
+
+
 @pytest.mark.skipif(not (ROOT / "services/coordinator/cost.py").exists(), reason="T0-11B's cost.py and prices.yaml aren't on this branch yet")
 def test_every_approved_machine_and_disk_type_has_a_price_for_the_same_size():
     table = yaml.safe_load((ROOT / "jobs/prices.yaml").read_text(encoding="utf-8"))
