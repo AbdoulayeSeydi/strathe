@@ -1855,3 +1855,10 @@ The tests passed, but the text has gaps. **I agree with all four, and I had miss
 
 **T0-11I:** its finish line now names what the platform-engineer showed: the finalization's job isn't cancelled as unregistered, the time at which VMs and disks are gone, the resource's own ID, one charge per hour, and incidents of unregistered jobs. **The interface `Transaction` may get a query for the open incidents;** the stand-in must then conflict like Firestore when another transaction adds one, or the test proves nothing.
 **`main`:** the full run at `8b37a4f` (PR 155) passed too.
+
+## 2026-12-27, 13:53 EST: review of A-101 at `adc4ef0` (plan v8.15, 406,072 bytes, SHA-256 `5202e3b7...`): no open finding
+All four points are closed, and nothing else changed. Size and hash match the ledger, `plan_manifest.py` accepts it, and it merges cleanly with `main`. The row says truthfully which five rules came after the owner's answer. The addition is needed: without it, a job cancelled at its deadline would hold its slot and account for good.
+**For T0-11I, on that addition:** "no finalization can start any more" must be shown, not assumed. The coordinator may have sent the create call just before the deadline and lost the answer. So the first record frees the slot and the account only when the deadline and the longest request timeout have passed, **and** Batch confirms that there is no `fin-<reservation_id>`, as in A-061. A failed lookup frees nothing. Test it with a `fin-` job that appears late.
+**Platform-engineer, now:** the second look at the four sentences at `adc4ef0`, then T0-24's finding.
+**Owner's session, the PR for A-101 can be opened now.** To merge it, three things are missing: that second look, GitHub's `test`, and the owner's yes in the inbox. That yes should name the five rules added after "Approve all": an approval counts once and for one job; who starts the finalization; how a price is given for a resource without one; when the slot is released; where an unregistered job's cost is counted.
+**`main` at `29b34d6` passed its full run,** so all merges of today are green. **T0-11G's PR isn't open yet:** `deedbb5` has everything it needs.

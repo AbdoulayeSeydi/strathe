@@ -175,7 +175,7 @@ tasks:
     depends_on: [T0-11D]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py, CLAUDE.md]
     done_when: The amendment holds only what the owner's side decided, each with its reason; the plan's manifest and P-0.1 pass
-    status: in_progress
+    status: review
   - id: T0-11I
     title: The reservation keeps the job's facts and leases a runner account in the same transaction (plan section 2c, A-067) - offline, split from T0-11
     owner: platform
