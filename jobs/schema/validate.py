@@ -31,7 +31,7 @@ OPEN_BUCKETS = {"strathe-data-open", "strathe-results"}                 # plan s
 RESTRICTED_BUCKETS = {"strathe-data-partner", "strathe-results-restricted", "strathe-sealed"}
 OWN_RESULTS = {"strathe-results", "strathe-results-restricted"}
 CHECKPOINTS = "gs://strathe-checkpoints/checkpoints/"
-NOT_JOBS = {"ci", "ledger"}                                             # folders beside the jobs': T1 reports, receipts and spend records
+NOT_JOBS = {"ci", "ledger", "results"}   # other folders in the results bucket; scripts/archive_pull.py refuses the same names
 PREEMPTED = 50001                                                       # Batch's exit code for a preempted Spot VM (job.schema.json)
 
 

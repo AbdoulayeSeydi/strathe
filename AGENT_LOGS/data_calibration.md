@@ -836,4 +836,4 @@ budgets, are the coordinator's. No P-check is claimed.
 [all four zones of `us-central1`](https://docs.cloud.google.com/compute/docs/regions-zones) list N2, N2D, Ice Lake and Milan. That page lists series and platforms separately: it doesn't say how many Ice Lake N2 machines a zone has.
 **Tests: 533 passed, 1 skipped** in `tests/jobs`, both break sweeps complete again (176 of 176, 33 of 33). The test that nothing was approved is replaced by one that accepts exactly the owner's list, up to 100 GiB, and refuses other types, platforms and sizes.
 **The skipped test** compares the approved machines, disk types and region with T0-11B's `jobs/prices.yaml`. It runs by itself once `cost.py` is on the branch. I ran it in a scratch copy with PR 147 at `a4513c0`: `tests/jobs` and `tests/coordinator`, 626 passed, none skipped. Six breaks of `approved.json` and
-seven of `prices.yaml` are all caught. **Best order:** PR 147 first, then I merge `main` here, so that GitHub's check runs this test too.
+five of `prices.yaml` are all caught. **Best order:** PR 147 first, then I merge `main` here, so that GitHub's check runs this test too.

@@ -186,6 +186,46 @@ def test_only_what_the_owner_approved_is_accepted():
         assert on(other, 4, 16, "Intel Ice Lake") == ["machine.type"]
 
 
+def private_inputs(text):
+    """Every address in a private bucket, anywhere in a YAML file that isn't a comment. A file that can't be read as YAML is searched as it is."""
+    try:
+        docs = list(yaml.load_all(text, Loader=yaml.BaseLoader))
+    except yaml.YAMLError:
+        docs = [text]
+    found, todo = [], docs
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            todo += [*x.keys(), *x.values()]
+        elif isinstance(x, (list, tuple)):
+            todo += x
+        elif isinstance(x, str) and any(b in x.casefold() for b in PRIVATE):
+            found.append(x)
+    return found
+
+
+PRIVATE = ("strathe-data-partner", "strathe-results-restricted", "strathe-sealed")
+
+
+def test_no_job_definition_in_git_names_a_private_input():
+    """The repository is public, and a definition holds each input's address and SHA-256 (A-082, A-093)."""
+    assert set(PRIVATE) == v.RESTRICTED_BUCKETS
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "jobs"], capture_output=True, check=True).stdout.decode("utf-8")
+    files = [f for f in out.split("\0") if f.casefold().endswith((".yaml", ".yml"))]
+    assert {f: found for f in files if (found := private_inputs((ROOT / f).read_text(encoding="utf-8")))} == {}
+
+
+@pytest.mark.parametrize("bucket", PRIVATE)
+def test_a_made_up_definition_with_a_private_input_is_found(bucket):
+    one = f"gs://{bucket}/x/s1.csv"
+    d = yaml.safe_dump(edited(inputs=[{**INPUT, "uri": one}]))
+    assert private_inputs(d) == [one] and private_inputs(yaml.safe_dump(definition())) == []
+    assert private_inputs("a: 1\n---\n" + d) == [one]                                # a second document
+    assert private_inputs(f"inputs: [{{uri: gs://{bucket.upper()}/x}}]") and private_inputs(f"{one}: 1") and private_inputs(f"uri: [{one}")
+    assert private_inputs(f'uri: "gs://{bucket[:-1]}\\x{ord(bucket[-1]):x}/x"')       # one letter escaped
+    assert private_inputs(f"# never gs://{bucket}/\na: 1") == []
+
+
 @pytest.mark.skipif(not (ROOT / "services/coordinator/cost.py").exists(), reason="T0-11B's cost.py and prices.yaml aren't on this branch yet")
 def test_every_approved_machine_and_disk_type_has_a_price_for_the_same_size():
     table = yaml.safe_load((ROOT / "jobs/prices.yaml").read_text(encoding="utf-8"))
@@ -407,7 +447,7 @@ def test_a_folder_follows_its_buckets_rules():
     ({"tier": "T1", "labels__tier": "t1", "approval": "human", "inputs__0__uri": "gs://strathe-data-partner/x"}, "inputs[0].uri"),
     ({"task_count": 6000, "parallelism": 5001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
     ({"disks": []}, "disks"),
-    *[({"labels__job_id": j, "outputs__prefix": f"results/{j}/", "checkpoint__uri_prefix": f"gs://strathe-checkpoints/checkpoints/{j}/"}, "labels.job_id") for j in ("ci", "ledger")],
+    *[({"labels__job_id": j, "outputs__prefix": f"results/{j}/", "checkpoint__uri_prefix": f"gs://strathe-checkpoints/checkpoints/{j}/"}, "labels.job_id") for j in ("ci", "ledger", "results")],
 ], ids=str)
 def test_combinations_that_are_refused(changes, where):
     errors = [e.split(": ")[0] for e in check(edited(**changes))]
@@ -418,7 +458,7 @@ def test_combinations_that_are_refused(changes, where):
 
 
 MANIFEST_REFUSED = [
-    ("job_id", "ci", "job_id"), ("job_id", "Pilot", "job_id"), ("project", "strathe-store", "project"), ("approval", None, "approval"),
+    ("job_id", "ci", "job_id"), ("job_id", "ledger", "job_id"), ("job_id", "results", "job_id"), ("job_id", "Pilot", "job_id"), ("project", "strathe-store", "project"), ("approval", None, "approval"),
     ("machine.series", "n2", "machine.series"), ("machine.cpu_models", [], "machine.cpu_models"),
     ("started_at", "2026-02-30T00:00:00Z", "started_at"), ("started_at", "2026-12-26 11:59", "started_at"), ("ended_at", "2026-12-26T11:58:59Z", "ended_at"), ("cost.deadline", "2026-12-26T24:00:00Z", "cost.deadline"),
     ("inputs.0.rights_record", "other", "inputs[0].rights_record"), ("data_use_entries", [], "data_use_entries"), ("data_rights_record_ids", ["ntnu_ariel", "ntnu_ariel"], "data_rights_record_ids"),
