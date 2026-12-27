@@ -1672,3 +1672,6 @@ Their run passed (112 tests, and their own histories and answers without an erro
 1. **Correct the docstring of `tree_errors`.** It says "every difference ... whatever the local settings say". Say what it covers, and name what it doesn't: a clean filter, `core.worktree`, an unchanged size and date, a rename by case only with `core.ignorecase=true`, and a hidden file mode. The code can stay: the job runs the image, not the working tree.
 2. **Add a test for a check that ended as `neutral`,** and its break. While there, test every other conclusion that GitHub's page lists, not only that one.
 After that a short rerun of `tests/runner` by the statistician on the new head is enough, if only the docstring and the tests change.
+
+## 2026-12-27, 02:33 EST: T0-11G at `b857814`: no open finding
+Both low findings are fixed. The code is unchanged: I compared the syntax trees without the docstrings, and they are equal. **Statistician:** a short rerun of `tests/runner` at `b857814`. Then only the PR, GitHub's `test` and the owner's yes are missing.
