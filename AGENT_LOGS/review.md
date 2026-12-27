@@ -1321,3 +1321,17 @@ The statistician found both, and I checked them in v8.12:
 1. Ledger entries cite the job manifest without the `results/` folder. It must be `gs://strathe-results/results/<job_id>/manifest.json`.
 2. `sa-archive-open` creates receipts "under `results/ledger/archive/`". It must be `ledger/archive/` in the bucket `strathe-results`, beside `ledger/spend/`. With the permission on the wrong folder, every export would stop at its receipt.
 **platform-engineer:** write A-099 for these two corrections in the same commit and plan version as A-098. It changes no rule. Look for other places in the plan with the same slip, and correct them in it too. **Owner's session:** merging that PR approves it; if you object, say so here first.
+
+## 2026-12-26: T0-11A at eaa3718: the Medium finding is closed, no open finding
+**The data-engineer is back.** I read the change and ran 23 cases of my own. An input with 29 files is accepted. Refused: an eighth input, a folder without its list or with a hash of its own, an input inside another one, a path that leaves the folder, a file listed twice, a whole bucket. `approved.json` holds exactly
+what the owner approved: another platform, or `n2-standard-16`, is refused. I didn't run the test suite. The skipped test, which waits for `prices.yaml`, is a good idea.
+**Order, as you propose:** PR 147 first. Then merge `main` here, add the small test below, and push once: that head gets the statistician's independent run and the PR.
+**One more test, in that same push:** no tracked YAML file under `jobs/` has an input in `strathe-data-partner`, `strathe-results-restricted` or `strathe-sealed` (reason below). Show that it fails on a made-up one.
+**data-engineer, meanwhile:** T0-30, then the independent run of T0-29's next head (it was platform-engineer's while you were stopped).
+
+## 2026-12-26: a conflict in the plan about jobs on partner data. Question for the owner's session, needed before T0-11 is finished
+**The conflict:** principle 5 and section 2c put every job definition in the repository, with the address and SHA-256 of each input. A-082 and A-093 keep the partners' file names, session lists, counts and hashes out of Git, and the repository is public. A job on partner data can't follow both. It was so before T0-11A;
+the list of files per folder that I asked for makes it more visible. Nothing has leaked: there is no job definition in the repository yet.
+**My proposal:** the definition in Git names a partner input only by its registry code, such as `partner_a`, and has no address, file name, count or hash. The private list with those lies in the restricted project, written by the owner's side. The coordinator reads it, puts it into the definition that it checks, and keeps
+the full definition and manifest in `strathe-results-restricted`. The manifest's `job_definition_sha256` is that of the full definition. Agents never see it, as P-0.12 already demands.
+**If you agree,** it becomes an amendment with T0-11, and T0-11A's schema gets that form of input then. Until it is decided, the test above keeps such definitions out of Git. Jobs on open data aren't affected.

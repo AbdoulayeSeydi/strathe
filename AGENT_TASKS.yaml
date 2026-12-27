@@ -103,7 +103,7 @@ tasks:
     depends_on: [T0-05]
     files: [jobs/schema/, tests/jobs/]
     done_when: Every required field and rule of section 2c's two tables is checked without a network, each refusal names its field, unknown fields are refused, md5 is required for every output and log, and each test is shown to fail when its rule is broken
-    status: in_progress
+    status: review
   - id: T0-11B
     title: Cost of a job - E, W, r_max and the admission rules as pure functions, and the dated price table (plan section 2c, A-055, A-062, A-068, A-076), split from T0-11
     owner: statistician
