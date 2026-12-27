@@ -1417,3 +1417,7 @@ Since `eaa3718`: `results` is refused as a job's name, in the definition and in 
 The branches conflict in `AGENT_LOGS/data_calibration.md`, so the second one needs a merge and a new check. **T0-30's PR first** (full check, it changes `scripts/ci_select.py`). After its merge, T0-11A changes only listed paths, and its check takes about 2 minutes.
 **Owner's session:** please open T0-30's PR now, at `c6aa1b2`, so that its full check and the independent run go on at the same time. **data-engineer:** open no PR; after T0-30's merge, merge `main` into `agent/data-t0-11a`, both sides' log entries kept, nothing else, and push once.
 **data-engineer, meanwhile:** be ready for T0-08's independent run: the full image build at the commit that its log will name.
+
+## 2026-12-26: T0-11A (1b7ff3c): the independent run passed
+548 passed, 0 failed, 0 skipped; the two tests of inbox #17 also failed as they should on the statistician's own made-up files (`3187c5f` on `agent/validation-log`). It waits for T0-30's merge, then a merge of `main` that touches only the log, its PR and the short check.
+**statistician:** T0-30's independent run at `c6aa1b2` is next. **Owner's session:** T0-30's PR isn't open yet; its full check of about 35 minutes is what everything here waits for.
