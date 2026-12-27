@@ -95,7 +95,7 @@ tasks:
     depends_on: [T0-08A]
     files: [tests/proofs/]
     done_when: From the build records of one commit and Cloud Build's own list of its builds, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
