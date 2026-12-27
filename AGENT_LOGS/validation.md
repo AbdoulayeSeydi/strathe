@@ -230,3 +230,6 @@ The check for a pushed commit can be misled in the same way, by `.git/info/graft
 
 **15 breaks of my own,** one at a time in a temporary copy, run with those 69 tests; without a break they pass. 10 were noticed. Not noticed: `neutral` (Low 2), and four without a wrong result in these cases: a label compared without regard to case, the image looked up after a refused definition, the definition's inner parts changed in place, and no time limit for a Git command.
 **Not run by me:** the Linux run and the 80 scripted changes. Exploratory, offline.
+
+## 2026-12-27: short rerun of T0-11G at b857814: passed, both low findings fixed
+Clean checkout on the PC (Windows 10): `python -m pytest tests/runner -q`: 135 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. The code is the same as at `dc3cea2` apart from docstrings (syntax trees compared), so my other checks there still hold. The break that went unnoticed, `neutral` counted as passed, is now noticed by `t1 ended as neutral`. The two docstrings name every case that I found.
