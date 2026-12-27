@@ -683,3 +683,40 @@ exactly the image's files, without a commit. The image holds the same 884 files 
 
 **Still missing from T1, as the plan requires them:** type checks (T0-24) and the golden `stand_in` subset (Phase 4).
 **Plan references:** section 2c, A-043, A-047; decision #17. No P-check is claimed.
+
+## 2026-12-26 · T0-08 · rclone in the image, a complete build, and T1 passing in it
+
+**Status: ready for review, but one more build is due** (last paragraph). It answers the three points of the review of `010a198`. `main` at `c195028` is merged in, with T0-20.
+
+**Files changed:** `Dockerfile`, `toolchain.lock`, `tests/packaging/test_packaging.py`, this log.
+
+**1. rclone, pinned**
+- `toolchain.lock` has a table `[rclone]`: version 1.74.3, the address of the GitHub release file, 29,254,672 bytes, SHA-256 `dbee7ccd7a5d617e4ed4cd4555c16669b511abfe8d31164f61be35ac9e999bd2`. The
+  hash is the same in rclone's own list (<https://downloads.rclone.org/v1.74.3/SHA256SUMS>, read 26 Dec 2026) and in `tests.yml`.
+- A stage of its own downloads it with BuildKit's `ADD --checksum`, compares size, hash and version with the lock **before opening it**, takes out only the program, and runs `rclone version`.
+  Only `/usr/local/bin/rclone` goes into the image (78,778,530 bytes, mode 755).
+- **Tried for real:** a wrong size stops the build with "rclone isn't the file in toolchain.lock"; a wrong hash stops it with BuildKit's "digest mismatch".
+- `test_nothing_unpinned_is_fetched_during_the_build` banned every `ADD`. It now allows exactly this one line, equal to the lock, and still nothing else.
+
+**2. One complete build from nothing,** at commit `7077d5a`: a new builder with an empty cache, `--no-cache`, the script of `cloudbuild.yaml` with the output to a file instead of the registry.
+Digest `sha256:7adaf862211e34d6afa631d0505f38a38fac6b77a13196f24d5311d7a567ebe7`. The label names that commit.
+
+**3. T1 in that image** (`docker run --network none`, 8 CPUs, 8 GB, 31 minutes, no memory kill; exploratory, plan rule 9): **exit 0, all 16 parts passed.**
+
+| Part | Result |
+|---|---|
+| plan_manifest, stats_lint, registry_check, agent_tasks, ruff, four smoke runs | passed |
+| archive | 0 failed, 0 skipped |
+| proofs, repository, billing_stop, projects, fleet | 231, 975, 15, 347 and 143 tests: 0 failed, 0 skipped |
+| calibration | 1,863 tests: 0 failed, 58 skipped: 39 for data, 8 for `lcm`, 8 for simulators' images or tools, 3 for other systems |
+
+**Tests on the PC:** `tests/packaging` 52 (10 new) and `tests/ci` 96, together 148 passed; `tests/cloudbuild` 92 passed; 0 skipped.
+**Rule 7:** 21 broken copies of the rclone step, all noticed. One wasn't at first (the program not executable, which Windows can't show by running), so I added a check of the instruction.
+The 74 earlier copies of the packaging files, repeated on the current ones: all noticed.
+
+**Not tried for real, as before:** the registry login, the push and the report's upload. They need Google Cloud.
+
+**The final build.** PR 148 changes files that are in the image, and both branches add to this log. So after its merge I merge `main` here, and the new head has another label and another digest. The build at
+that head is the one to compare with the independent run. A log can't hold the digest of its own commit, so the digest goes into one more commit that changes only this file; **the independent
+run builds the commit that the log names,** and `git diff <that commit> HEAD --stat` must show only `AGENT_LOGS/platform.md`.
+**Plan references:** section 2c, A-043, A-047, A-097. No P-check is claimed: P-0.8 needs the builds in the cloud.
