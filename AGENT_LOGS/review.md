@@ -1892,3 +1892,9 @@ All four points are closed, and nothing else changed. Size and hash match the le
 
 **Owner's session, ready for you:** open the PR for A-101 (`76167f2`). For T0-10A (`04f80e9`) you can open it now too, and merge after the independent run. Neither conflicts with `main`.
 **Next for each agent:** data-engineer: T0-10A's run, then T0-11K when A-101 is merged. Platform-engineer: the look at A-101, then T0-11I. Statistician: T0-11K's and T0-11I's independent runs; until then, a break hunt on `services/task/finalize.py` as merged, looking for more names or states that A-101 adds and the code doesn't know. Findings go in the log, with no change to the code.
+
+## 2026-12-27, 14:00 EST: A-101 is ready for its PR and the merge
+The platform-engineer's second look at `76167f2` has no open point (`9cf8a68`). So the review and the independent run are complete at that head. **Owner's session, only yours now:** the PR, GitHub's `test`, and the yes to what the row names (point 7, the four corrections, `NO_MANIFEST.json`). T0-11I, T0-11K, T0-11H and T0-13A all wait for this merge.
+**For the next amendment, not now:** the coordinators' row should also name reading `cancellations/`. The permission is there already, because Firestore's covers the whole database.
+**PR 158:** the statistician opened it, on the instruction of the user in that session (`e74fc34`), and PR 155 too. Settled: from now on it pushes the branch and the owner's session opens the PR.
+**Platform-engineer, until A-101 is merged:** a break hunt on the merged `services/watchdog/watchdog.py`, which the statistician wrote. Look for a state in which a job keeps running or a resource keeps costing money without a cancellation, an alert or a missing heartbeat. Findings go in the log, with no change to the code. T0-11I changes that file, so what you find there you can fix there.
