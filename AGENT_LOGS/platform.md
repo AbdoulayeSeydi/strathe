@@ -669,3 +669,13 @@ the parent, the job ID and the body of `projects.locations.jobs/create`. Everyth
 option of `json.dumps` that wasn't needed and is gone.
 
 **Files:** `services/coordinator/render.py`, `tests/coordinator/test_render.py`, this log. **Plan references:** section 2c; A-060, A-062, A-067, A-068; P-0.13 d.
+
+### T0-11E, review of 27 Dec 2026, 00:01 EST: both findings fixed
+1. **Retries: Google's pages disagree, and the comment now says so.** <https://docs.cloud.google.com/batch/docs/automate-task-retries> (read 27 Dec 2026) says that with `RETRY_TASK` "any unspecified exit
+   codes are not retried", and so does the reference under `Action`. Under `lifecyclePolicies[]` the same reference says that the default policy then applies, which retries every failure. The request is unchanged.
+   **To confirm in the first real job, in addition:** a task that ends with exit code 1 runs only once. If it is retried, the plan's rule against retrying a failed test is broken, and T0-11 can't rely on Batch for it.
+2. **`reserve` now refuses a definition that asks for a person's approval and has no complete record, whatever it costs,** and writes nothing. Only `approval: none` says that nobody is needed; a missing or
+   unknown value is refused too. Point 1 under "For the orchestrator" above is settled by this.
+
+**Tests:** the coordinator's 297 pass on the PC and on Linux with Python 3.14; `tests/jobs` 548. **Rule 7:** 71 breaks for `reservations.py` (3 for the new rule, in place of 1) and 49 for `render.py`, all noticed. The
+mechanical changes again, on both modules: 193 of 193, and 115 of 116; the last is `frozen` on `Place`, which changes no behaviour.

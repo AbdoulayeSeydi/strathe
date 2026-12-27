@@ -95,7 +95,10 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
         "maxRunDuration": f"{d['timeout_per_task']}s",      # of one attempt; Batch has no field for the job's own deadline
         "maxRetryCount": retries,
         "environment": {"variables": variables}}
-    if retries:                             # with RETRY_TASK, a failure with any other exit code is final
+    # Is a failure with any other exit code final? https://docs.cloud.google.com/batch/docs/automate-task-retries says yes, and so does
+    # the reference under Action. Under lifecyclePolicies[] it says that the default policy then applies, which retries every failure.
+    # Only a real job can settle it (T0-11).
+    if retries:
         task["lifecyclePolicies"] = [{"action": "RETRY_TASK", "actionCondition": {"exitCodes": list(d["retry_exit_codes"])}}]
     policy = {
         "machineType": m["type"], "minCpuPlatform": m["min_cpu_platform"], "provisioningModel": d["provisioning"],

@@ -317,7 +317,7 @@ BREAKS = [
     ('"entrypoint": d["command"], ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
     ('m["vcpu"] * 1000', 'm["vcpu"] * 500', MORE), ('m["memory_bytes"] // MIB', 'm["memory_bytes"] // 10**6', MORE),
     ("{d['timeout_per_task']}s", "{d['max_wall_clock']}s", W), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
-    ("    if retries:   ", "    if True:   ", test_a_small_job_asks_for_no_more), ("    if retries:   ", "    if False:   ", W),
+    ("    if retries:\n", "    if True:\n", test_a_small_job_asks_for_no_more), ("    if retries:\n", "    if False:\n", W),
     ('"RETRY_TASK"', '"FAIL_TASK"', W), ('"provisioningModel": d["provisioning"],', "", W), ('"minCpuPlatform": m["min_cpu_platform"], ', "", W),
     ('        "reservation": "NO_RESERVATION"}', "        }", MORE), ("    if new:", "    if False:", MORE),
     ('"taskCountPerNode": "1"', '"taskCountPerNode": "2"', MORE), ('                        "taskCountPerNode": "1"}],', "                        }],", MORE),

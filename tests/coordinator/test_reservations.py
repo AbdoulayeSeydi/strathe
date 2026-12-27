@@ -172,8 +172,8 @@ class World:
     def clock(self):
         return self.now
 
-    def reserve(self, job_id="job-1", approval=None, **changes):
-        j = {**copy.deepcopy(JOB), "labels": {"job_id": job_id}, **changes}
+    def reserve(self, job_id="job-1", approval=None, needs="none", **changes):
+        j = {**copy.deepcopy(JOB), "approval": needs, "labels": {"job_id": job_id}, **changes}
         return r.reserve(self.store, j, PRICES, KEEP, L, self.settings, self.clock, approval)
 
     def submit(self, rid):
@@ -294,6 +294,18 @@ def test_a_job_over_the_threshold_needs_a_complete_approval():
         assert "approval" in world.reserve(approval=bad).reasons[0]
     assert world.budget() == (0, 0)
     assert world.reserve(approval=APPROVAL).reservation_id
+
+
+def test_a_definition_that_asks_for_a_person_needs_one_whatever_it_costs():
+    world = World(threshold="1000.00")          # far above E and W
+    before = copy.deepcopy(world.store.docs)
+    for needs in ("human", None, "None", ""):   # only "none" says that nobody is needed
+        for record in (None, {**APPROVAL, "approver": ""}):
+            assert "needs a person's approval" in world.reserve(needs=needs, approval=record).reasons[0]
+    assert world.store.docs == before
+    rid = world.reserve(needs="human", approval=APPROVAL).reservation_id
+    assert world.store.docs[f"reservations/{rid}"]["approval"] == APPROVAL
+    assert world.reserve("job-2").reservation_id
 
 
 def test_a_job_id_can_be_used_again_only_after_a_release():
@@ -845,7 +857,10 @@ BREAKS = [
     ("        if not d.admitted:", "        if False:", test_twenty_at_once_never_pass_the_allowance),
     ("            len(b[\"holders\"])), settings", "            0), settings", test_twenty_at_once_never_pass_the_slots),
     ('settings.contingency, b["committed"]', '"0.00", b["committed"]', test_the_last_cent_and_the_last_slot_can_be_used),
-    ("        if d.needs_approval and", "        if False and", test_a_job_over_the_threshold_needs_a_complete_approval),
+    ('(d.needs_approval or job.get("approval") != "none")', "d.needs_approval", test_a_definition_that_asks_for_a_person_needs_one_whatever_it_costs),
+    ('(d.needs_approval or job.get("approval") != "none")', 'job.get("approval") != "none"',
+     test_a_job_over_the_threshold_needs_a_complete_approval),
+    ('job.get("approval") != "none"', 'job.get("approval") == "human"', test_a_definition_that_asks_for_a_person_needs_one_whatever_it_costs),
     ("isinstance(v, str) and v for v", "isinstance(v, str) for v", test_a_job_over_the_threshold_needs_a_complete_approval),
     ('_swap(b, "0.00", w), "holders": [*b["holders"], new]', '_swap(b, "0.00", w), "holders": b["holders"]',
      lambda: running()[0].audit()),
