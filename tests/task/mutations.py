@@ -1,6 +1,6 @@
-"""Breaks one rule at a time in a temporary copy, and checks that the named test fails.
+"""Breaks one rule at a time in a temporary copy, and checks that the named test fails. Without a break, every test must pass first.
 
-    python tests/task/mutations.py [workers]       # under a minute with 6"""
+    python tests/task/mutations.py [workers]       # about a minute with 6"""
 import os
 import re
 import shutil
@@ -12,13 +12,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 S, A, F = "storage.py", "attempt.py", "finalize.py"
+CONTROL = (S, "import", "import", "test_")
 BREAKS = [
     # storage.py
     (S, "if self.now() >= self.at:", "if self.now() > self.at:", "test_nothing_starts_from_the_deadline_on"),
     (S, "if at.tzinfo is None:", "if False:", "test_a_deadline_needs_a_time_zone"),
-    (S, "self.timer.start()", "pass", "test_the_process_ends_at_the_deadline"),
-    (S, "self.kill, (DEADLINE,)", "self.kill, (OK,)", "test_the_process_ends_at_the_deadline"),
-    (S, "            self.timer.cancel()", "            pass", "test_a_task_arms_the_deadline_and_disarms_it"),
+    (S, "        timer.start()\n", "", "test_the_process_ends_at_the_deadline"),
+    (S, "total_seconds()), DEADLINE)", "total_seconds()), OK)", "test_the_process_ends_at_the_deadline"),
+    (S, "                timer.cancel()", "                pass", "test_a_task_arms_the_deadline_and_disarms_it"),
     (S, "if self.stopped and not last:", "if False:", "test_a_stop_is_final"),
     (S, "if self.deadline and not last:", "if False:", "test_a_task_past_its_deadline_stops"),
     (S, "if self.deadline and not last:", "if self.deadline:", "test_a_task_past_its_deadline_stops"),
@@ -36,6 +37,9 @@ BREAKS = [
     (S, "        if md5 != entry[\"md5\"]:\n            raise self", "        if False:\n            raise self", "test_a_stored_object_with_another_md5"),
     (S, "            if page is None:", "            if True:", "test_e_resume_takes_the_highest"),
     (S, 'with open(dest, "wb") as f:', 'with open(dest, "ab") as f:', "test_a_download_that_breaks_off"),
+    (S, "        self.last_timer = self._start(LAST_REQUEST, code)", "        pass", "test_a_last_record_that_hangs"),
+    (S, "self._start(LAST_REQUEST, code)", "self._start(LAST_REQUEST, DEADLINE)", "test_a_last_record_that_hangs"),
+    (S, "for timer in (self.timer, self.last_timer):", "for timer in (self.timer,):", "test_nothing_ends_the_process_once"),
     # attempt.py: seeds and limits
     (A, "if rule is None:", "rule = rule or (lambda s, i: s + i)\n    if rule is None:", "test_no_job_runs_with_an_unknown"),
     (A, "digest()[:16]", "digest()[16:]", "test_the_seed_rule_gives"),
@@ -92,10 +96,10 @@ BREAKS = [
     # attempt.py: the deadline, and what the work may do
     (A, "        deadline.check()\n        deadline.arm()", "        deadline.arm()", "test_nothing_starts_from_the_deadline_on"),
     (A, "        deadline.arm()\n", "", "test_a_task_arms_the_deadline"),
-    (A, "        deadline.disarm()", "        pass", "test_a_task_arms_the_deadline"),
-    (A, "    deadline.check()\n    work(task)", "    work(task)", "test_a_task_past_its_deadline_stops"),
+    (A, "    finally:\n        deadline.disarm()\n    if start:\n        deadline.last(code)", "    if start:\n        pass", "test_a_task_arms_the_deadline|test_a_last_record_that_hangs"),
+    (A, "    deadline.check()\n    _work(", "    _work(", "test_a_task_past_its_deadline_stops"),
     (A, "        self.deadline.check()\n        return self.interval", "        return self.interval", "test_a_task_past_its_deadline_stops"),
-    (A, "    except SystemExit as e:", "    except ZeroDivisionError as e:", "test_work_that_fails"),
+    (A, "(Exception, SystemExit, KeyboardInterrupt)", "(Exception, KeyboardInterrupt)", "test_work_that_fails"),
     (A, "f.casefold().split", "f.split", "test_an_output_cant_take"),
     (A, 'if not 0 <= index < d["task_count"]:', 'if not index < d["task_count"]:', "test_a_task_that_the_job_doesnt_have"),
     (A, 'if not 0 <= index < d["task_count"]:', 'if not 0 <= index <= d["task_count"]:', "test_a_task_that_the_job_doesnt_have"),
@@ -103,13 +107,69 @@ BREAKS = [
     (A, "    if start:\n", "    if start and code == OK:\n", "test_work_that_fails"),
     (A, "    if not m:\n", "    if False:\n", "test_the_cpu_model"),
     (A, "now.astimezone(dt.timezone.utc):%Y", "now:%Y", "test_the_attempt_id_is"),
+    (A, "(Exception, SystemExit, KeyboardInterrupt)", "(Exception, SystemExit)", "test_an_interrupt_from_the_work"),
+    # the break hunts of 27 Dec 2026: attempt.py
+    (A, "    if start:\n        deadline.last(code)", "    if start:\n        pass", "test_a_last_record_that_hangs"),
+    (A, "        finally:\n            deadline.disarm()", "", "test_nothing_ends_the_process_once"),
+    (A, "+ inputs + 1, 1 + files)", "+ inputs + 1, 0)", "test_what_an_attempt_needs"),
+    (A, "+ inputs + 1, 1 + files)", "+ inputs, 1 + files)", "test_what_an_attempt_needs"),
+    (A, "max(1 + 2 * bool(", "max(1 + bool(", "test_what_an_attempt_needs"),
+    (A, 'max(1, -(-len(x["files"]) // PAGE))', "1", "test_each_page_of_a_folders"),
+    (A, 'max(1, -(-len(x["files"]) // PAGE))', '-(-len(x["files"]) // PAGE)', "test_each_page_of_a_folders"),
+    (A, "        if e is task.refusal:\n            raise\n", "", "test_a_job_without_checkpoints"),
+    (A, "code = io.stopped.code if io.stopped else", "code = e.code if io.stopped else", "test_a_real_stop_keeps"),
+    (A, "io.stopped.code if io.stopped else DEADLINE", "DEADLINE", "test_the_work_cant_choose|test_a_real_stop_keeps"),
+    (A, "DEADLINE if task.deadline.now() >= task.deadline.at else FAILED", "FAILED", "test_a_real_stop_keeps"),
+    (A, "DEADLINE if task.deadline.now() >= task.deadline.at else FAILED", "e.code", "test_the_work_cant_choose"),
+    (A, "e.code or FAILED", "e.code", "test_exit_0_needs_a_commit"),
+    (A, 'if c.get("reservation_id") != reservation:', "if False:", "test_a_commit_of_another_reservation"),
+    (A, 'commit = read_commit(io.read(bucket, here + "COMPLETE.json"), d, index, reservation)',
+     'commit = read_commit(io.read(bucket, here + "COMPLETE.json"), d, index, "e" * 32)', "test_a_commit_of_another_reservation"),
+    (A, 'other = read_commit(io.read(bucket, here + "COMPLETE.json"), d, index, reservation)',
+     'other = read_commit(io.read(bucket, here + "COMPLETE.json"), d, index, "e" * 32)', "test_a_commit_of_another_reservation"),
+    (F, "read_commit(raw, d, i, reservation)", 'read_commit(raw, d, i, "e" * 32)', "test_a_commit_of_another_reservation"),
+    (A, "        check_reservation(reservation)\n", "", "test_without_a_reservation_id"),
+    (F, "    check_reservation(reservation)\n", "", "test_without_a_reservation_id"),
+    (A, 'if not isinstance(reservation, str) or not re.fullmatch("[0-9a-f]{32}", reservation):', "if not reservation:", "test_without_a_reservation_id"),
+    (A, 're.fullmatch("[0-9a-f]{32}", reservation)', 're.match("[0-9a-f]{32}$", reservation)', "test_without_a_reservation_id"),
+    (A, 'if commit["seed"] != seed:', "if False:", "test_a_retry_refuses_a_commit"),
+    (A, "    if task.is_symlink() or task.is_junction():", "    if False:", "test_nothing_behind_a_link"),
+    (A, "            dest.mkdir(parents=True) ", "            pass", "test_each_page_of_a_folders"),
+    (A, "re.fullmatch(ATTEMPT_ID, old.name, re.ASCII) and", "", "test_an_attempt_removes"),
+    (A, "and old.is_dir():", "or True:", "test_an_attempt_removes"),
+    (A, "                shutil.rmtree(old)", "                pass", "test_an_attempt_removes"),
+    (A, 'f"task-{index}"', '"task"', "test_an_attempt_removes"),
+    (A, "except OSError as e:                                         # what", "except ZeroDivisionError as e:  #", "test_a_folder_that_cant_be_removed"),
+    (A, "+ 1200 * attempts_of(d) + inputs", "+ 1200 * attempts_of(d)", "test_the_room_for_the_manifest"),
+    (A, '"rights_record": x["rights_record"]})) * len(x.get("files", [0]))', '"rights_record": None})) * len(x.get("files", [0]))', "test_the_room_for_the_manifest"),
+    (A, '+ len(encode([x["rights_record"], x["data_use_entry"]]))', "", "test_the_room_for_the_manifest"),
+    (A, "400 + 12 * len(f)", "400", "test_the_room_for_the_manifest"),
+    # the break hunts of 27 Dec 2026: finalize.py
+    (F, "errors = errors or [f\"{k}: {m[k]}", "errors = errors or [] and [f\"{k}: {m[k]}", "test_a_manifest_of_another_definition"),
+    (F, '"git_sha": d["git_sha"], "image": d["image"]}\n    errors', '"image": d["image"]}\n    errors', "test_a_manifest_of_another_definition"),
+    (F, '"git_sha": d["git_sha"], "image": d["image"]}\n    errors', '"git_sha": d["git_sha"]}\n    errors', "test_a_manifest_of_another_definition"),
+    (F, 'mine = {"job_definition_sha256": facts["job_definition_sha256"], ', "mine = {", "test_a_manifest_of_another_definition"),
+    (F, "        if not item or (", "        if item and (", "test_the_log_must_be"),
+    (F, '(item.size, item.md5) != (x["size_bytes"], x["md5"])', 'item.md5 != x["md5"]', "test_the_log_must_be"),
+    (F, '(item.size, item.md5) != (x["size_bytes"], x["md5"])', 'item.size != x["size_bytes"]', "test_the_log_must_be"),
+    (F, " and m[3] in written:", ":", "test_no_manifest_beside_a_file"),
+    (F, 'if not x["path"].startswith("tasks/")}', "}", "test_no_manifest_beside_a_file"),
+    (F, "        elif name not in others:", '        elif name not in others and "COMPLETE" not in name:', "test_no_manifest_beside_a_file"),
+    (F, "all(r[k] >= 0 for", "all(True for", "test_a_negative_count"),
+    (F, "all(r[k] >= 0 for", "all(r[k] > 0 for", "test_a_negative_count"),
+    (F, 'if not isinstance(facts["vanished"], dict):', "if False:", "test_a_fact_in_another_form"),
+    (F, "errors += schema.field_errors(end,", "schema.field_errors(end,", "test_a_fact_in_another_form"),
+    (F, "errors = [e for k in COPIED for", "errors = [e for k in () for", "test_a_fact_in_another_form"),
+    (F, 'not isinstance(facts["classes"], dict) or', "", "test_a_fact_in_another_form"),
+    (F, 'if d["approval"] == "human" and facts["approval"] is None:', "if False:", "test_no_manifest_without_the_approval"),
+    (F, 'if d["approval"] == "human" and', "if d and", "test_no_manifest_without_the_approval|test_the_manifest_is_accepted"),
     # finalize.py
-    (F, "if set(facts) != FACTS:", "if False:", "test_no_manifest_for_what_shouldnt"),
-    (F, 'if set(facts["classes"]) != set(d["outputs"]["files"]):', "if False:", "test_no_manifest_for_what_shouldnt"),
+    (F, "if set(facts) != FACTS:", "if False:", "test_no_manifest_for_what_shouldnt|test_what_batch_counted"),
+    (F, 'set(facts["classes"]) != set(d["outputs"]["files"]):', "False:", "test_no_manifest_for_what_shouldnt"),
     (F, 'if "manifest.json" in there:', "if False:", "test_the_manifest_is_created_once"),
     (F, "errors = schema.check_manifest(m, job_id)\n", "errors = []\n", "test_the_manifest_is_created_once"),
-    (F, "if m and int(m[1]) in found:", "if m:", "test_no_manifest_for_what_shouldnt"),
-    (F, "        elif not re.fullmatch(r", "        elif False and not re.fullmatch(r", "test_no_manifest_for_what_shouldnt"),
+    (F, "if m and int(m[1]) in found and", "if m and", "test_no_manifest_for_what_shouldnt"),
+    (F, "        elif name not in others:", "        elif False:", "test_no_manifest_for_what_shouldnt"),
     (F, 'if commit["seed"] != seed:', "if False:", "test_no_manifest_for_what_shouldnt"),
     (F, "            verify_commit(io, bucket, d, i, commit)\n", "", "test_no_manifest_when_a_committed_file"),
     (F, 'elif not facts["cancellation"]:', "elif False:", "test_no_manifest_for_an_incomplete_job"),
@@ -125,7 +185,7 @@ BREAKS = [
     (F, "silent * share.class_b", "0", "test_the_requests_in_the_manifest"),
     (F, '"class_b_ops": share.class_b}', '"class_b_ops": 0}', "test_the_requests_in_the_manifest"),
     (F, 'facts["attempts"] < len(starts)', "False", "test_what_batch_counted"),
-    (F, 'facts["finalize_runs"] < 1', "False", "test_what_batch_counted"),
+    (F, 'd["max_retry_count"] + 1\n', "1\n", "test_the_requests_in_the_manifest"),
     (F, '"max_class_a_ops": requests["class_a_ops"],\n              "max_class_b_ops": requests["class_b_ops"]}', "}", "test_what_batch_counted"),
     (S, "self.stopped = self.stopped or Stop(code, why)", "pass", "test_a_storage_stop_is_final"),
     (S, 'raise self._halt(STORAGE, f"storage still', 'raise Stop(STORAGE, f"storage still', "test_a_storage_stop_is_final"),
@@ -146,17 +206,22 @@ def one(job):
             shutil.copytree(ROOT / part, Path(tmp, part), ignore=shutil.ignore_patterns("__pycache__"))
         p = Path(tmp, "services/task", name)
         text = p.read_text(encoding="utf-8")
-        if text.count(old) != 1:
+        if text.count(old) != 1 and job[1] is not CONTROL:
             return i, f"NOT ONE PLACE ({text.count(old)}): {old!r}"
         p.write_text(text.replace(old, new), encoding="utf-8")
         r = subprocess.run([sys.executable, "-B", "-m", "pytest", "tests/task", "-q", "-x", "--tb=line", "-p", "no:cacheprovider", "--basetemp",
-                            str(Path(tmp, "b")), "-k", test], cwd=tmp, capture_output=True, text=True, timeout=300,
+                            str(Path(tmp, "b")), "-k", test.replace("|", " or ")], cwd=tmp, capture_output=True, text=True, timeout=300,
                            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        if job[1] is CONTROL:
+            return i, None if r.returncode == 0 else f"THE TESTS FAIL WITHOUT A BREAK (exit {r.returncode}): {r.stdout.splitlines()[-1:]}"
         failed = r.returncode == 1 and re.search(r"\d+ failed", r.stdout) and " error" not in r.stdout.splitlines()[-1]
         return i, None if failed else f"NOT NOTICED by {test} (exit {r.returncode}): {old!r} -> {new!r}"
 
 
 def main():
+    if why := one((-1, CONTROL))[1]:
+        print(why)
+        return True
     with ThreadPoolExecutor(int(sys.argv[1]) if len(sys.argv) > 1 else 6) as pool:
         bad = [(i, why) for i, why in pool.map(one, enumerate(BREAKS)) if why]
     print(*(f"{i}: {why}" for i, why in bad), f"{len(BREAKS) - len(bad)} of {len(BREAKS)} breaks noticed", sep="\n")

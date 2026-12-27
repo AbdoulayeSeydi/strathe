@@ -125,6 +125,7 @@ class Job:
 
     def __init__(self, tmp_path):
         self.d, self.store, self.tmp, self.now, self.said = definition(), Bucket(), tmp_path, T0, []
+        self.reservation = "e" * 32
         self.end, self.lock, self.n, self.slept = T0 + dt.timedelta(seconds=4500), threading.Lock(), 0, []
         self.put("ntnu/run1.csv", b"5,6")
         self.put("pool/one.csv", b"1,2")
@@ -145,7 +146,7 @@ class Job:
     def run(self, index=0, work=study, **more):
         with self.lock:
             self.now += dt.timedelta(seconds=1)
-        options = {"store": self.store, "bucket": RESULTS, "deadline": self.deadline(), "folder": self.tmp / "disk", "work": work,
+        options = {"reservation": self.reservation, "store": self.store, "bucket": RESULTS, "deadline": self.deadline(), "folder": self.tmp / "disk", "work": work,
                    "seed_rules": RULES, "cpu": lambda: "Test CPU @ 2 GHz", "new_id": self.new_id, "sleep": self.slept.append,
                    "say": self.said.append, **more}
         return a.run_task(self.d, index, **options)
@@ -165,13 +166,14 @@ class Job:
         log = {"path": "logs/batch.jsonl", **s.hashes(b"{}\n")}
         return {"project": "strathe-ci", "job_definition_sha256": "b" * 64, "uv_lock_sha256": "c" * 64, "approval": None, "cancellation": None,
                 "logs": [log], "classes": {"fit.json": "C", "tables/a.csv": "B", "tables/b.csv": "B", "trace.bin": "B"}, "vanished": {},
-                "attempts": self.n, "finalize_runs": 1,
+                "attempts": self.n,
                 "cost": {"e_usd": "2.10", "w_usd": "8.70", "w_wall_usd": "8.00", "deadline": "2027-01-10T13:15:00Z", "accrued_usd": "1.02",
                          "actual_usd": None}, **more}
 
     def finalize(self, **more):
         self.now += dt.timedelta(seconds=60)
-        return f.finalize(self.d, self.facts(**more), store=self.store, bucket=RESULTS, seed_rules=RULES, now=lambda: self.now, sleep=self.slept.append)
+        return f.finalize(self.d, self.facts(**more), reservation=self.reservation, store=self.store, bucket=RESULTS, seed_rules=RULES,
+                          now=lambda: self.now, sleep=self.slept.append)
 
 
 @pytest.fixture

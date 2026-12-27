@@ -12,7 +12,7 @@ import time
 from dataclasses import astuple
 
 import pytest
-from conftest import FILES, GIB, RESULTS, ROOT, RULES, Job, Killed, a, definition, f, s, sha, study
+from conftest import FILES, GIB, RESULTS, ROOT, RULES, T0, Job, Killed, a, definition, f, s, sha, study
 
 CP = "strathe-checkpoints"
 
@@ -147,14 +147,14 @@ def test_c_a_commit_that_isnt_this_tasks_isnt_accepted(job, change):
 
 
 def together(job, works):
-    """Runs one attempt for each work at the same time. All have finished computing before any uploads."""
+    """Runs one attempt for each work at the same time, each on a VM of its own. All have finished computing before any uploads."""
     gate, codes = threading.Barrier(len(works)), [None] * len(works)
 
     def one(i, work):
         def waits(task):
             work(task)
             gate.wait(20)
-        codes[i] = job.run(work=waits)
+        codes[i] = job.run(work=waits, folder=job.tmp / f"vm-{i}")
     threads = [threading.Thread(target=one, args=x) for x in enumerate(works)]
     [t.start() for t in threads]
     [t.join(30) for t in threads]
@@ -392,12 +392,12 @@ def test_the_shares_of_all_attempts_and_the_finalization_fit_in_the_jobs_limits(
         assert one.output_bytes * runs + d["max_log_bytes"] + a.manifest_bytes(d) <= d["max_output_bytes"]
 
 
-@pytest.mark.parametrize("field, share", [("class_a", 12), ("objects", 12), ("class_b", 5), ("checkpoint_bytes", 300), ("output_bytes", 1500)])
+@pytest.mark.parametrize("field, share", [("class_a", 12), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 300), ("output_bytes", 1500)])
 def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, share):
     real = a.shares(job.d)
     monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, field: share}))
-    if field == "class_b":                                                    # four are needed, and the two of a checkpoint are too many
-        interrupted(job)
+    if field == "class_b":                                                    # seven are needed, and the two of a damaged checkpoint are too many
+        job.store.objects[CP, interrupted(job)[-1]] += b"!"
     at, objects = len(job.store.log), len(job.store.objects)
     size = {b: sum(len(v) for (k, _), v in job.store.objects.items() if k == b) for b in (RESULTS, CP)}
 
@@ -620,11 +620,11 @@ def test_the_requests_in_the_manifest_are_never_too_low(job):
             left[0] -= 1
             raise s.Transient("503")
     job.store.hook = hook
-    m, (class_a, class_b), share = job.finalize(vanished=vanished, finalize_runs=2), a.finalize_requests(job.d), a.shares(job.d)
+    m, (class_a, class_b), share = job.finalize(vanished=vanished), a.finalize_requests(job.d), a.shares(job.d)
     assert left == [0] and len(job.store.names("start.json")) == job.n - 1
     ends = [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
-    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 2 * share.class_a + 2 * class_a + 1,
-                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 2 * share.class_b + 2 * class_b}
+    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 2 * share.class_a + 4 * class_a + 1,
+                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 2 * share.class_b + 4 * class_b}
     assert job.store.count("create", "list") + 1 <= m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"]
     assert job.store.count("get") <= m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
 
@@ -632,8 +632,10 @@ def test_the_requests_in_the_manifest_are_never_too_low(job):
 def test_what_batch_counted_must_fit_what_is_there(job):
     job.run()
     job.run(1)
-    assert "facts.attempts" in refused(job, attempts=1) and "facts.finalize_runs" in refused(job, finalize_runs=0)
-    assert "over its own limits" in refused(job, s.LIMIT, finalize_runs=99) and "over its own limits" in refused(job, s.LIMIT, attempts=99)
+    assert "facts.attempts" in refused(job, attempts=1) and "facts.attempts" in refused(job, attempts=2.0)
+    assert "finalize_runs" in refused(job, finalize_runs=1)                   # no longer a fact: a run can't know how many came before it
+    message = refused(job, s.LIMIT, attempts=99)
+    assert "over its own limits" in message and "max_class_a_ops" in message and "max_class_b_ops" in message
 
 
 def refused(job, code=s.REFUSED, **facts):
@@ -733,6 +735,321 @@ def test_the_finalization_fits_in_what_is_kept_back_for_it(job):
     class_a, class_b = a.finalize_requests(job.d)
     assert ops.count("get") == class_b - a.SPARE and len(ops) - ops.count("get") <= class_a - a.SPARE
     assert len(job.store.objects[RESULTS, "results/pilot-1/manifest.json"]) <= a.manifest_bytes(job.d)
+
+
+# ---------------------------------------------------------------- the break hunts of 27 Dec 2026
+
+def least(job, monkeypatch, **more):
+    """Each attempt gets exactly what needed() asks for, and enough bytes."""
+    share = s.Limits(**{**a.needed(job.d).__dict__, "output_bytes": 10**6, "checkpoint_bytes": 10**6, **more})
+    monkeypatch.setattr(a, "shares", lambda d: share)
+
+
+@pytest.mark.parametrize("outputs", [1, 2, 5, 30])
+@pytest.mark.parametrize("inputs", [0, 1, 4])
+@pytest.mark.parametrize("checkpoint", [False, True])
+def test_what_an_attempt_needs_is_enough_for_every_way_through(job, monkeypatch, outputs, inputs, checkpoint):
+    """An attempt that computes from a checkpoint and loses the race, and a retry after the commit."""
+    job.d["outputs"]["files"] = [f"{i}.bin" for i in range(outputs)]
+    job.d["inputs"] = [{**job.d["inputs"][0], "uri": f"gs://strathe-data-open/pool/{i}"} for i in range(inputs)]
+    for i in range(inputs):
+        job.put(f"pool/{i}", b"5,6")
+
+    def work(task):
+        [(task.out / x).write_bytes(b"x") for x in job.d["outputs"]["files"]]
+    if checkpoint:
+        with pytest.raises(Killed):
+            kill_at(job, "create", ".ckpt.sha256", done=True)
+            job.run(work=lambda t: t.checkpoint(b"1"))
+    else:
+        job.d["checkpoint"] = None
+    least(job, monkeypatch)
+
+    def rival(task):
+        assert (task.state is not None) == checkpoint
+        assert job.run(work=work, folder=job.tmp / "vm-2") == s.OK
+        work(task)
+    assert job.run(work=rival) == s.OK and "committed first, with the same files" in job.said[-1], job.said
+    assert job.run(work=lambda t: pytest.fail("the work ran")) == s.OK, job.said
+
+
+@pytest.mark.parametrize("n, pages", [(None, 0), (0, 1), (1, 1), (1000, 1), (1001, 2), (2500, 3)])
+def test_each_page_of_a_folders_listing_is_counted(job, monkeypatch, n, pages):
+    job.d["inputs"][1]["files"] = [{"path": f"{i}.csv", "sha256": sha(b"1")} for i in range(n or 0)]
+    for name in ("one.csv", "deep/two.csv"):
+        del job.store.objects["strathe-data-open", f"pool/{name}"]
+    for i in range(n or 0):
+        job.put(f"pool/{i}.csv", b"1")
+    if n is None:
+        job.d["inputs"].pop()
+    job.store.page = 1000
+    assert a.needed(job.d).class_a == 4 + 3 + pages + 1
+    least(job, monkeypatch)
+    at = len(job.store.log)
+    assert job.run(work=lambda t: study(t, save=False)) == s.OK, job.said
+    assert sum(op != "get" for op, _ in job.store.log[at:]) == a.needed(job.d).class_a
+
+
+@pytest.mark.parametrize("code", [0, 1, 40, 41, 45, 50001, None])
+def test_the_work_cant_choose_the_exit_code(job, code):
+    def work(task):
+        raise s.Stop(code, "mine")
+    assert job.run(work=work) == s.FAILED and "mine" in job.said[-1] and not job.store.names("COMPLETE")
+    assert json.loads(job.store.objects[RESULTS, job.store.names("end.json")[0]])["exit_code"] == s.FAILED
+
+
+@pytest.mark.parametrize("why, code", [("limit", s.LIMIT), ("deadline", s.DEADLINE), ("storage", s.STORAGE)])
+def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypatch, why, code):
+    real = a.shares(job.d)
+    if why == "limit":
+        monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 1}))
+
+    def work(task):
+        if why == "deadline":
+            job.now = job.end
+        if why == "storage":
+            job.store.hook = lambda op, name, done: (_ for _ in ()).throw(s.Transient("503")) if "ckpt" in name else None
+        try:
+            task.checkpoint(b"1")
+        except s.Stop:
+            raise s.Stop(0, "all is well") from None
+    assert job.run(work=work) == code and not job.store.names("COMPLETE")
+
+
+def test_exit_0_needs_a_commit_even_if_the_work_changes_a_real_stop(job, monkeypatch):
+    real = a.shares(job.d)
+    monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 1}))
+
+    def work(task):
+        try:
+            task.checkpoint(b"1")
+        except s.Stop as e:
+            e.code = 0
+            raise
+    assert job.run(work=work) == s.FAILED and not job.store.names("COMPLETE")
+
+
+def test_an_interrupt_from_the_work_leaves_its_record(job):
+    def work(task):
+        raise KeyboardInterrupt
+    try:
+        code = job.run(work=work)
+    except KeyboardInterrupt:                                                 # which would end pytest too
+        code = None
+    assert code == s.FAILED and job.store.names("end.json")
+
+
+def test_a_retry_refuses_a_commit_with_another_seed(job):
+    assert job.run() == s.OK
+    job.d["seeds"]["job_seed"] = 8
+    assert job.run(work=lambda t: pytest.fail("the work ran")) == s.DISAGREE and "seed 7000, not 8000" in job.said[-1]
+
+
+@pytest.mark.parametrize("how, code", [("commits", s.OK), ("fails", s.FAILED), ("is late", s.DEADLINE)])
+def test_a_last_record_that_hangs_doesnt_keep_the_process(job, monkeypatch, how, code):
+    """The clock is real here: end.json hangs, and the process is ended with the attempt's own exit code."""
+    monkeypatch.setattr(s, "LAST_REQUEST", 0.3)
+    ended, killed = threading.Event(), []
+    guard = s.Deadline(job.end, lambda: job.now, lambda c: (killed.append(c), ended.set()))
+
+    def hook(op, name, done):
+        if name.endswith("end.json") and not done:
+            assert guard.last_timer.interval == 0.3 and ended.wait(20)
+    job.store.hook = hook
+
+    def work(task):
+        if how == "fails":
+            raise ValueError("no")
+        if how == "is late":
+            job.now = job.end
+        study(task)
+    assert job.run(work=work, deadline=guard) == code and killed == [code]
+
+
+def test_nothing_ends_the_process_once_the_last_record_is_written(job, monkeypatch):
+    monkeypatch.setattr(s, "LAST_REQUEST", 0.2)
+    killed = []
+    guard = s.Deadline(job.end, lambda: job.now, killed.append)
+    assert job.run(deadline=guard) == s.OK
+    guard.last_timer.join(5)
+    time.sleep(0.3)
+    assert not guard.last_timer.is_alive() and killed == []
+
+
+def test_a_commit_of_another_reservation_is_refused(job):
+    """The same job_id twice at once. The second job must not take the first one's results: not on a retry, in a race or in the manifest."""
+    old, new = "e" * 32, "f" * 32
+    assert [job.run(), job.run(1)] == [s.OK] * 2 and json.loads(job.store.objects[RESULTS, job.commit()])["reservation_id"] == old
+    job.reservation, job.d["args"] = new, []
+    assert job.run(work=lambda t: pytest.fail("the work ran")) == s.REFUSED and old in job.said[-1] and new in job.said[-1]
+    assert old in refused(job)
+    raw = {i: job.store.objects.pop((RESULTS, job.commit(i))) for i in (0, 1)}
+    assert job.run(work=lambda t: (study(t), job.put(job.commit(), raw[0], RESULTS))) == s.REFUSED and old in job.said[-1]
+    job.put(job.commit(), a.encode({k: v for k, v in json.loads(raw[0]).items() if k != "reservation_id"}), RESULTS)
+    assert job.run() == s.REFUSED and "None" in job.said[-1]
+
+
+@pytest.mark.parametrize("bad", [None, "", "e" * 31, "e" * 33, "E" * 32, "e" * 32 + "\n", "g" * 32, 7])
+def test_without_a_reservation_id_nothing_starts(job, bad):
+    good, job.reservation = job.reservation, bad
+    assert job.run() == s.REFUSED and "reservation" in job.said[-1] and job.store.log == []
+    job.reservation = good
+    assert [job.run(), job.run(1)] == [s.OK] * 2
+    job.reservation = bad
+    at = len(job.store.log)
+    assert "malformed" in refused(job) and len(job.store.log) == at
+
+
+def test_an_attempt_removes_what_earlier_ones_of_its_task_left(job):
+    fail = lambda t: ((t.out / "big").write_bytes(b"x"), 1 / 0)  # noqa: E731
+    assert [job.run(work=fail), job.run(1, work=fail)] == [s.FAILED] * 2
+    own, other = job.tmp / "disk" / "task-0", job.tmp / "disk" / "task-1"
+    (own / "notes").mkdir()
+    (own / "20270110T120001Z-x").mkdir()
+    (own / job.attempt(1).replace("01234567", "76543210")).write_text("a file, not a folder")
+    before = {p.name for p in own.iterdir()}
+    assert job.run(work=fail) == s.FAILED
+    assert {p.name for p in own.iterdir()} == before - {job.attempt(1)} | {job.attempt(3)}
+    assert [p.name for p in other.iterdir()] == [job.attempt(2)] and (other / job.attempt(2) / "out" / "big").exists()
+
+
+def link(at, to):
+    """A symbolic link, or on Windows, where that needs a right of its own, a junction."""
+    try:
+        at.symlink_to(to, target_is_directory=True)
+    except OSError:
+        import _winapi
+        _winapi.CreateJunction(str(to), str(at))
+
+
+def test_nothing_behind_a_link_is_removed(job):
+    precious = job.tmp / "precious"
+    precious.mkdir()
+    (precious / "data").write_text("x")
+    assert job.run(work=lambda t: (link(t.out / "in", precious), 1 / 0)) == s.FAILED
+    own = job.tmp / "disk" / "task-0"
+    link(own / "20270110T120001Z-01234567-89ab-4cde-8f01-0000000000ff", precious)
+    assert job.run(work=lambda t: 1 / 0) == s.FAILED
+    assert (precious / "data").read_text() == "x" and not (own / job.attempt(1)).exists() and len(list(own.iterdir())) == 2
+    link(job.tmp / "disk" / "task-1", precious)
+    assert job.run(1) == s.REFUSED and "is a link" in job.said[-1] and [p.name for p in precious.iterdir()] == ["data"]
+
+
+def test_a_folder_that_cant_be_removed_is_only_reported(job, monkeypatch):
+    assert job.run(work=lambda t: 1 / 0) == s.FAILED
+
+    def no(path):
+        raise PermissionError("in use")
+    monkeypatch.setattr(a.shutil, "rmtree", no)
+    assert job.run() == s.OK and any("couldn't be removed: PermissionError" in x for x in job.said)
+
+
+@pytest.mark.parametrize("n, name, output", [(0, "ntnu_ariel", "fit.json"), (1, None, "fit.json"), (1000, "ntnu_ariel", "fit.json"), (5000, "a" * 200, "fit.json"),
+                                             (3, "ntnu_ariel", "\U0001f600" * 60 + ".json")])
+def test_the_room_for_the_manifest_grows_with_the_inputs(job, n, name, output):
+    """The job leaves the most it can: every attempt used. Its manifest fits in what is kept back for it."""
+    files = [{"path": f"{i}.csv", "sha256": f"{i:064x}"} for i in range(n)]
+    job.d["inputs"] = [{"uri": "gs://strathe-data-open/pool/", "rights_record": name, "data_use_entry": "use-\u00e9" * 50, "files": files}] if n else []
+    job.d["outputs"]["files"] = [output]
+    job.d["max_output_bytes"] = 2**30
+    for i in (0, 1):
+        for k in range(4):                                                    # the records that four attempts leave, without the inputs
+            at = f"results/pilot-1/tasks/{i}/attempts/{job.new_id(T0)}/"
+            job.put(at + "_attempt/start.json", a.encode({"started_at": "2027-01-10T12:00:01Z", "cpu_model": f"CPU {i}{k}" * 10}), RESULTS)
+            job.put(at + "_attempt/end.json", a.encode({"ended_at": "2027-01-10T12:00:02Z", "exit_code": 0, "class_a_ops": 9, "class_b_ops": 9}), RESULTS)
+        job.put(at + output, b"x", RESULTS)
+        job.put(job.commit(i), a.encode({"job_id": "pilot-1", "reservation_id": job.reservation, "task_index": i, "attempt_id": at.split("/")[5], "seed": 7000 + i, "files": {output: s.hashes(b"x")}}), RESULTS)
+    m = job.finalize(classes={output: "B"})
+    size = len(job.store.objects[RESULTS, "results/pilot-1/manifest.json"])
+    assert len(m["inputs"]) == n and size <= a.manifest_bytes(job.d) < size + 80000
+    named = [x for x in m["outputs"] if x["path"].endswith(output)]
+    without = {**job.d, "outputs": {**job.d["outputs"], "files": []}}
+    assert len(named) == 2 and a.manifest_bytes(job.d) - a.manifest_bytes(without) >= len(a.encode(named))
+    entries = sum(len(a.encode(m[k])) for k in ("inputs", "data_rights_record_ids", "data_use_entries"))
+    assert a.manifest_bytes(job.d) - a.manifest_bytes({**job.d, "inputs": []}) >= entries - 9           # 9: three times an empty list and a line's end
+
+
+@pytest.mark.parametrize("change", ["the commit", "the image", "the definition"])
+def test_a_manifest_of_another_definition_isnt_returned(job, change):
+    job.run()
+    job.run(1)
+    job.finalize()
+    raw = job.store.objects[RESULTS, "results/pilot-1/manifest.json"]
+    facts = {}
+    if change == "the commit":
+        job.d["git_sha"] = "2" * 40
+    elif change == "the image":
+        job.d["image"] = job.d["image"].replace("a" * 64, "d" * 64)
+    else:
+        facts["job_definition_sha256"] = "d" * 64
+    for late in (False, True):                                                # there at the start, or created a moment earlier by another run
+        if late:
+            del job.store.objects[RESULTS, "results/pilot-1/manifest.json"]
+            job.store.hook = lambda op, name, done: job.put(name, raw, RESULTS) if op == "create" and not done else None
+        with pytest.raises(s.Stop) as e:
+            job.finalize(**facts)
+        assert e.value.code == s.REFUSED and "but this job's is" in str(e.value)
+    assert job.store.objects[RESULTS, "results/pilot-1/manifest.json"] == raw
+
+
+@pytest.mark.parametrize("change", [{"size_bytes": 4}, {"md5": "0" * 32}, {"path": "logs/other.jsonl"}])
+def test_the_log_must_be_the_one_in_the_bucket(job, change):
+    job.run()
+    job.run(1)
+    log, = job.facts()["logs"]
+    wrong = {**log, **change}
+    assert "facts.logs" in refused(job, logs=[wrong] if "path" not in change else [log, wrong])
+    assert job.finalize(logs=[log])["logs"] == [log]
+
+
+def test_no_manifest_without_the_approval_that_the_definition_asks_for(job):
+    job.run()
+    job.run(1)
+    job.d["approval"] = "human"
+    assert "facts.approval" in refused(job)
+    given = {"account": "owner", "at": "2027-01-10T11:00:00Z", "build_id": "b-1"}
+    assert job.finalize(approval=given)["approval"] == given
+
+
+def test_no_manifest_beside_a_file_that_nothing_of_ours_writes(job):
+    job.run()
+    job.run(1)
+    one = f"results/pilot-1/tasks/0/attempts/{job.attempt(1)}/"
+    for name in ("tasks/2/COMPLETE.json", "tasks/99/COMPLETE.json", "tasks/00/COMPLETE.json", "tasks/COMPLETE.json"):
+        job.put(f"results/pilot-1/{name}", b"x", RESULTS)
+        assert name in refused(job) and name in refused(job, logs=[*job.facts()["logs"], {"path": name, **s.hashes(b"x")}])
+        del job.store.objects[RESULTS, f"results/pilot-1/{name}"]
+    for name in ("notes.txt", "_attempt/notes.json", "tables/c.csv"):
+        job.put(one + name, b"x", RESULTS)
+        assert name in refused(job)
+        log = {"path": (one + name)[len("results/pilot-1/"):], **s.hashes(b"x")}
+        assert name in refused(job, logs=[*job.facts()["logs"], log])         # naming it as a log doesn't help
+        del job.store.objects[RESULTS, one + name]
+    job.finalize()
+
+
+@pytest.mark.parametrize("field", ["class_a_ops", "class_b_ops"])
+def test_a_negative_count_of_requests_is_refused(job, field):
+    job.run()
+    job.run(1)
+    key = (RESULTS, job.store.names("end.json")[0])
+    end = json.loads(job.store.objects[key])
+    job.store.objects[key] = a.encode({**end, field: -1})
+    assert "isn't readable" in refused(job)
+    job.store.objects[key] = a.encode({**end, field: 0})
+    job.finalize()
+
+
+@pytest.mark.parametrize("fact, value", [
+    ("vanished", None), ("vanished", []), ("vanished", {"x": None}), ("vanished", {"x": {}}), ("vanished", {"x": {"ended_at": None, "exit_code": 1}}),
+    ("vanished", {"x": {"ended_at": None, "exit_code": "1", "preempted": True}}), ("vanished", {"x": {"ended_at": "today", "exit_code": 1, "preempted": True}}),
+    ("vanished", {"x": {"ended_at": None, "exit_code": 1, "preempted": None}}), ("vanished", {"x": {"ended_at": None, "exit_code": 1, "preempted": True, "more": 1}}),
+    ("logs", None), ("logs", [{}]), ("logs", [None]), ("cancellation", {}), ("cost", None), ("approval", 1), ("project", None), ("classes", None),
+    ("job_definition_sha256", "x"), ("uv_lock_sha256", None), ("attempts", None), ("attempts", True)])
+def test_a_fact_in_another_form_is_refused_and_doesnt_crash(job, fact, value):
+    job.run()
+    job.run(1)
+    assert f"facts.{fact}" in refused(job, **{fact: value})
 
 
 def test_the_definition_isnt_changed(job):
