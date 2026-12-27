@@ -285,9 +285,29 @@ def test_a_checkpoint_is_due_after_the_interval(job, monkeypatch):
 
 # ---------------------------------------------------------------- seeds
 
-def test_no_job_runs_until_the_seed_rule_is_specified(job):
-    assert job.run(seed_rules=None) == s.REFUSED and "isn't specified yet" in job.said[-1]
-    assert job.store.log == [] and a.SEED_RULES == {}
+def test_no_job_runs_with_an_unknown_seed_rule(job):
+    assert job.run(seed_rules={}) == s.REFUSED and "isn't known" in job.said[-1]
+    assert job.store.log == []
+
+
+def test_the_seed_rule_gives_the_plans_test_values(job):
+    """Plan section 2c, A-100. The third value was also worked out without NumPy."""
+    assert [a.philox_6c(7, 0), a.philox_6c(7, 1), a.philox_6c(2**70, 12)] == [14934529476159751829, 5183723472611559397, 15968922976529579597]
+    assert set(a.SEED_RULES) == {"philox-6c"}
+    seeds = []
+
+    def work(task):
+        seeds.append(task.seed)
+        raise ValueError("no")
+    assert [job.run(i, work, seed_rules=None) for i in (0, 0, 1)] == [s.FAILED] * 3
+    assert seeds == [14934529476159751829] * 2 + [5183723472611559397] and {type(x) for x in seeds} == {int}
+
+
+@pytest.mark.parametrize("job_seed, index", [(7.0, 0), (True, 0), (-1, 0), ("7", 0), (7, 0.0), (7, -1)])
+def test_the_seed_rule_takes_whole_numbers_only(job_seed, index):
+    with pytest.raises(s.Stop) as e:
+        a.philox_6c(job_seed, index)
+    assert e.value.code == s.REFUSED
 
 
 def test_a_retry_has_the_same_seed_and_another_task_has_its_own(job):

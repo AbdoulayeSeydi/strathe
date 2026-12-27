@@ -25,6 +25,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from numpy.random import Philox
+
 from services.task.storage import (DISAGREE, FAILED, INPUT, LIMIT, OK, PAGE, REFUSED, Deadline, Exists, Limits, Metered, Missing, Stop)
 
 CHECKPOINTS = "strathe-checkpoints"
@@ -34,16 +36,23 @@ SPARE = 10                                   # requests of the finalization, for
 ATTEMPT_ID = r"\d{8}T\d{6}Z-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 ALWAYS = ("args", "command", "git_sha", "image", "inputs", "threads")    # in every checkpoint's fingerprint
 
-# Plan section 6C keys a random value by seven fields. It doesn't say how a job seed and a task index fill them, how the tuple is
-# encoded, which 128 of the 256 bits are the key, or how a task gets one whole number from it. Until it does, no job can run.
-SEED_RULES: dict = {}
+
+def philox_6c(job_seed: int, index: int) -> int:
+    """The rule philox-6c, exactly as plan section 2c gives it (A-100): a whole number from 0 to 2**64 - 1."""
+    if any(type(n) is not int or n < 0 for n in (job_seed, index)):          # 7.0 and True would be written differently, so give another seed
+        raise Stop(REFUSED, "the job seed and the task index must be whole numbers from 0")
+    text = json.dumps([job_seed, index, "task_seed", 0, 0, 0, 0], separators=(",", ":"))
+    return Philox(key=int.from_bytes(hashlib.sha256(text.encode("ascii")).digest()[:16], "big")).random_raw()
+
+
+SEED_RULES = {"philox-6c": philox_6c}
 
 
 def task_seed(d: dict, index: int, rules=None) -> int:
     """From the job seed and the task index only. A rule can't see the attempt."""
     rule = (SEED_RULES if rules is None else rules).get(d["seeds"]["task_seed_rule"])
     if rule is None:
-        raise Stop(REFUSED, f"the seed rule {d['seeds']['task_seed_rule']} isn't specified yet, so no seed can be derived")
+        raise Stop(REFUSED, f"the seed rule {d['seeds']['task_seed_rule']} isn't known, so no seed can be derived")
     return rule(d["seeds"]["job_seed"], index)
 
 
