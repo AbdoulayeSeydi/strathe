@@ -909,6 +909,171 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 
 **Still to do, on this commit:** my complete build and its digest, GitHub's full check, the orchestrator's review, and a new independent build. The two complete builds must start from a fresh clone and from an older checkout.
 
+## 2026-12-27 · T0-08: my complete build of `5076da6` (branch `agent/platform-log`, so that PR 151 stays as it is)
+**Digest: `sha256:e3ccc83de2f95e3e706836cfae0d03e1a55959f7bc6d109916a1684e60682ad2`.** I logged it before reading any result of the data-engineer's build. PC only, exploratory (plan rule 9); the user said yes to the download in my chat.
+- **How:** 00:30:08 to 00:35:07 EST, a new empty builder from the pinned BuildKit, `--no-cache`, 0 cached steps, the build command of `cloudbuild.yaml` with a file as output.
+- **From an old checkout, on purpose:** the clone of the withdrawn build, moved forward by git. 1,000 of its 1,032 files and folders were older than the commit (2026-12-27 05:27:55 UTC).
+- **In the image:** all 1,032 entries of the code have the commit's time, owner 0:0 and mode 0755. No entry in any layer is later than the commit.
+
+**The independent build gave the same digest** (the data-engineer's, from a fresh clone, `e54676d`). Domain: two builds on one PC on one day. Google Cloud, another machine and another day are P-0.8 (T0-09).
+
+**T1 inside this image: all 16 parts passed** (27 Dec 2026, 00:38 to 01:08 EST; `--network none`, no memory kill; exploratory, plan rule 9). T1's own `main()` ran in two containers at the same time, calibration in one (8 CPUs, 8 GB) and the other
+15 parts in the other (6 CPUs, 6 GB).
+- **Tests, 0 failed:** calibration 1,805 passed and 58 skipped of 1,863; repository 1,784; projects 400; proofs 231; fleet 143; billing_stop 15. The ten other parts (six checks, the archive test among them, and four smoke runs) ended with exit code 0.
+- **The 58 skips:** 39 need a dataset that isn't in the image, 8 need `lcm`, 8 need Gazebo or Stonefish parts, 2 run only on macOS and 1 only on Windows. So T1 in the image shows nothing about those.
+
+## 2026-12-27 · T0-11E: `main` (`8b37a4f`) merged into `agent/platform-t0-11e`, new head `42cab9b`
+Only `platform.md` conflicted; both sides' entries are kept (no line lost, compared by a script). `services/coordinator/` and `tests/coordinator/` are identical to `2381a0f`.
+**Rerun on the merged code** (PC, Windows, Python 3.13): `tests/coordinator` 299 passed. Also `tests/jobs` 548, `tests/task` 93, `tests/packaging` 55, `tests/cloudbuild` 92, `tests/ci` 125 and `proofs` 231. 0 failed, 0 skipped.
+Logged here, on `agent/platform-log`, so that the head stays `42cab9b`. T0-11G stays as it is until T0-11E is merged.
+
+## 2026-12-27 · T0-11G: `main` (`29b34d6`) merged into `agent/platform-t0-11g`, new head `deedbb5`
+Only `platform.md` conflicted; both sides' entries are kept (no line lost, compared by a script). The runner and its tests are identical to `b857814`, and no line of `main` is removed.
+**Rerun on the merged code** (PC, Windows, Python 3.13): `tests/runner` 135 passed; `tests/coordinator` 299, `tests/jobs` 548, `tests/watchdog` 43, `tests/ci` 125. 0 failed.
+
+## 2026-12-27 · Independent run of T0-11J (A-101) at `d1cd8c7`: the tests pass; two points need a sentence in the text
+**Tests** (PC, Windows, Python 3.13): `proofs` 231, `tests/ci` 125, `tests/jobs` 548 passed; 0 failed. My own count of the committed plan: 404,788 bytes, SHA-256 `364fb00e…28202`, as in the ledger. `plan_manifest.py` accepts it; it merges cleanly with `main` at `29b34d6`.
+**Google's pages, read by me on 27 Dec 2026, support the text:** `approval.result.approverAccount` and `buildTriggerId` exist, both output only; a Batch job has "only one TaskGroup"; `cloudbuild.builds.create` covers creating, patching, deleting and running a trigger;
+BigQuery: first 10 GiB free, then $0.000031507 per GiB-hour (× 730 = $0.0230 a month); first 1 TiB of queries free, then $6.25; at least 10 MB per table; earlier billing data are only added for the multi-regions EU and US.
+**Sentences that the merged code or the plan's own permissions can't satisfy:**
+1. **Medium, text. Nobody is named who starts the finalization, and the coordinator can't see its condition.** It may start only after all VMs of the first job "are confirmed gone". Listing VMs is `sa-watchdog`'s permission; the coordinators' row has none. The watchdog can't create jobs.
+   Proposal: the watchdog writes "all VMs and disks gone at <time>" into the reservation, and the coordinator creates `fin-<reservation_id>` only when it reads that. The same record is what frees the runner account (T0-11I).
+   **And "VMs" should be "VMs and disks":** W holds the price of N_vm sets of disks. A disk that outlives its VM, plus the finalization's own, would be one more. It's small money, but W is stated as an exact bound.
+2. **Medium, text. A person has no way to "give the cost" of a resource without a price.** The same amendment says that only the coordinators and `sa-watchdog` can write there, "you included". So one snapshot or address, which never has a price in our table, would stop all reservations for good.
+   Proposal: the cost is given in the coordinator's configuration, by a reviewed change, under the resource's ID.
+3. **Low, text. Two sentences disagree on the slot.** Point 8 still says "when a job ends, its slot is released"; the finalization says that the slot stays taken until it has ended too. Add "and its finalization".
+4. **Low, a question. The cost of an unregistered job is charged to nobody.** It is cancelled within minutes, so its VMs never reach the sweep's one hour, and its incident holds no cost. Is the weekly check meant to catch it?
+
+**What the code has to change, shown by running the merged `watchdog.py` with its stand-ins. Not errors of the amendment:**
+- **Every finalization job would be cancelled at once.** With a live reservation, `fin-<id>` was cancelled as "it has no live reservation": both places accept only names with `rsv-`, and only the first job's UID. The slot was already free (`ENDED`). Both files are T0-11I's, but its finish line doesn't name this. **Please add it, or give it a task of its own.**
+- The sweep raises alerts, but writes no incident for a resource. Its `Resource` has no ID, and a name can be used again, so the record needs Google's own ID.
+- `incidents/` also holds the records of unregistered jobs, which have no price either. They mustn't count as "a resource without a price".
+- The reservation's transaction can only read a document by its path. Reading every open incident needs a query in the transaction, which the interface `Transaction` lacks.
+- `expected_cost` and the deadline check don't count the extra round yet: T0-11K, as planned.
+**Not checked:** the parts on partner data beyond reading them (no data, no code yet), and anything in a real Google project.
+
+## 2026-12-27 · T0-11J (A-101) at `adc4ef0`: second look, no open point
+Against `d1cd8c7` only the four points and what follows from them changed (3 files). My own count: 406,072 bytes, SHA-256 `5202e3b7…a176a9a4`, as in the ledger; `plan_manifest.py` accepts it; `proofs` 231 passed. `tests/ci` and `tests/jobs` weren't repeated, because none of their files changed.
+1. **Who starts the finalization:** closed. The watchdog, which may list VMs and disks, writes the moment; the coordinator, which may create jobs, reads it. Each account has the permissions for its part. "VMs and disks" now stands at each place, so W's N_vm sets of disks hold.
+2. **A resource without a price:** closed. The price comes through a reviewed change of the configuration, under Google's own ID.
+3. **The slot:** closed; point 8 and the finalization say the same.
+4. **An unregistered job's cost:** closed. The weekly check charges what no job explains, and its incident doesn't stop reservations.
+For T0-11I I take over the orchestrator's note on "no finalization can start any more": only after the deadline plus the longest request timeout, and after Batch confirms that there is no `fin-<reservation_id>`; tested with one that appears late.
+
+## 2026-12-27 · T0-11J (A-101) at `76167f2`: second look, no open point
+My own count: 407,935 bytes, SHA-256 `ea255637…25840b162`, as in the ledger; `plan_manifest.py` accepts it; it merges cleanly with `main` at `29b34d6`; `proofs` 231 passed (PC, Windows). `tests/ci` and `tests/jobs` weren't repeated: only the plan, the ledger and the amendments file changed since `d1cd8c7`, where they passed.
+**My four points** are still closed as I logged them for `adc4ef0`.
+**The record for every job (`NO_MANIFEST.json`), read against the permissions and the merged code:**
+- The coordinators' row now names creating it and reading what it needs. It is written only when nothing can commit any more, so it can't contradict a late result.
+- `attempt.py` already keeps back whole runs of the finalization's requests, and one object and its bytes for the manifest. So one more run, as T0-11K adds it, covers the record's listing, reads and create.
+- It is create-only, so a coordinator that stops after writing it can ask again: "exists already" is then the good answer. T0-11H has to test that.
+**One small note, no new commit needed:** to write `cancelled` and its reason, the coordinator reads `cancellations/`, which its row doesn't name (it names `incidents/`). The permission is there, because Firestore's is for the whole database. It can be added with the next amendment.
+**For T0-11I I take over:** the reservation isn't closed until a manifest or this record exists.
+
+## 2026-12-27 · Break hunt on the merged `services/watchdog/watchdog.py` (`main` at `29b34d6`): 1 medium and 3 low findings
+**Searched for:** a state in which money is spent, but a complete run (with a heartbeat) cancels nothing and raises no alert.
+**How:** every combination of 7 job states, 7 reservation states, 3 UID cases, with and without a cancellation record, cancelling possible or refused, and 3 times (1,764); and of 5 kinds of resource, 5 labels, 3 attachments, 5 ages, 3 types and 2 sizes (2,250). It uses T0-12A's stand-ins, so it shows the rules, not Google's behaviour. Then each finding was replayed alone. No code changed.
+1. **Medium: a cancellation that the watchdog didn't ask for is never checked.** A job in `CANCELLATION_IN_PROGRESS` or `DELETION_IN_PROGRESS` skips the deadline and the ceiling, and `slow` speaks only if there is a record under `cancellations/`. Only the watchdog writes one.
+   So if a person cancels or deletes a job in the console and that gets stuck, nothing is said. Replayed to 72 h past the deadline: 1,062 runs, 0 alerts, 1,062 heartbeats, while the VM ran on. With the test job's 10 VMs that is 10 × $19.74 = $197.40, against W = $39.18.
+   The control is right: the same job cancelled by the watchdog raises "slow cancellation".
+   **Proposal:** for a stopping job without a record, write one, with the reason "not asked for by the watchdog" and the time it was first seen, or its deadline if that is earlier. Then `slow` works as it is.
+2. **Low: two resources with one name count as one.** Names are unique only in a zone, and the alert's key and the report use kind and name. With a sink that tells the same key once, as the contract allows, a 5,000 GiB disk at $850 a month stayed hidden behind a 10 GiB one. **Proposal:** Google's own ID in both, which A-101 needs anyway.
+3. **Low: a disk of unknown size is reported as "$0.00 a month".** `Resource.size_bytes` is 0 if the adapter doesn't fill it. Once the coordinator charges by this price (A-101), it would charge nothing. **Proposal:** a size of 0 has no price, so a person must give it.
+4. **Low: a resource with a creation time in the future is never reported.** A VM dated 30 days ahead: 100 runs, no alert, 100 heartbeats. It needs a wrong clock or a mistake in the adapter. **Proposal:** a creation time more than a few minutes ahead is an error, which stops the heartbeat.
+
+**No gap found:** every other state past its deadline is cancelled, raises an alert or has no heartbeat, also a job state that Google doesn't have today. A failed lookup never passes as a complete run.
+**For T0-12's adapters:** the ceiling sees only what `attempts(job)` shows. If Batch's task records leave out a VM that starts but never gets to its task, a boot loop costs money that only the deadline stops. The first real job should show it.
+**I propose to fix all four in T0-11I,** which changes this file, each with a test that fails on today's code.
+
+## 2026-12-27 · Independent run of T0-09A at `116a541`: the rules hold, but five kinds of input still get a pass that I would refuse
+**Its tests** (PC, Windows, Python 3.13): `tests/proofs` 166 passed, `tests/ci` 125 passed, 0 failed, 0 skipped.
+**My own inputs,** in Google's form (times with nine digits, a build's `name` with its region, `tags`): 25,000 random lists of 0 to 5 builds against the rule written again by me: 2,946 pass, 13,086 not enough evidence, 8,968 fail; **no difference.** The limits are exact: 11:59 h apart isn't enough, 12:00 h is.
+**114 mechanical changes** (each check, each part of it and each condition, without the data-engineer's own list of broken rules): 110 noticed. The other four don't change a verdict (the start line, an empty note, and two checks behind which the exit code 2 stands).
+**A build that could disprove P-0.8 is passed over, and the answer is `pass`.** Each beside two good builds:
+1. **Medium: a build with the status `SUCCESS`, no record, and the explanation "no digest".** Our build succeeds only after it has pushed an image and saved its record. So such a build did give a digest, and its record was lost or not copied. **Proposal:** for `SUCCESS`, `null` is refused.
+2. **Medium: another trigger's build whose commit isn't shown.** The program refuses this for our trigger, because Google doesn't say that the list shows `COMMIT_SHA`, but takes the same silence elsewhere as "it has none". If the trigger is ever deleted and made again, its ID changes, and the older builds fall under this.
+   The same holds if only `REVISION_ID`, or the commit in `sourceProvenance`, names ours. The note does name the build, but the verdict is a pass. **Proposal:** only a build without any `buildTriggerId`, and whose text holds our commit nowhere, may stay out.
+3. **Medium: exactly 50 builds with "limit": 1000.** The limit is typed by hand. If the command ran without `--limit`, Google cuts the list at 50 (its page, read by me today), and the field hides it. **Proposal:** refuse exactly 50, and say to export again after the next build.
+4. **Low: the region isn't compared with the builds.** A list said to be of `europe-west1` or `global`, whose builds are named `…/locations/us-central1/…`, passes. **Proposal:** compare them.
+5. **Low: `uncached` can be fooled** by `--no-cache --no-cache=false`, and doesn't see `docker image build` or `docker buildx bake` beside the one build. Our build file has none of these, and it is reviewed. **Proposal:** refuse any other word that starts with `--no-cache`, and those two commands.
+
+**What no list can show, and a second source that can:** a filtered list (only `SUCCESS`, say) looks complete. But `cloudbuild.yaml` pushes the image **before** it compares the digests, so a build that disproves P-0.8 leaves its image in our registry, with the commit in its label `org.opencontainers.image.revision`.
+**Proposal for the orchestrator:** the owner's session also exports the digests in the registry with that label, and every digest of this commit must be the same one. It needs no change to the build. It doesn't show a build that ended before its push.
+**No P-check is claimed; no real build was judged.**
+
+## 2026-12-27 · Break hunt on `services/task/attempt.py` and `storage.py` at `b7cf8c5`: no false commit; one medium and six low findings
+No code was changed. PC, Windows, Python 3.13, with the test's stand-in for storage.
+**What held.** A task with 17 requests. A whole second attempt runs before or after any one of them, while the first has a fault at any request: the answer lost, a passing failure, storage gone from there on, or the VM killed.
+Then a clean third attempt. With the same bytes in both attempts, and with different ones: 5,110 schedules.
+- Never two attempts that say "committed", never a commit with a wrong or missing file, never exit 0 with bytes other than the committed ones, never more requests than reported. The clean retry always ended with 0.
+- One thing came up, in 20 schedules: finding 4.
+- The search notices each of five deliberate breaks. Its first version missed three, because both attempts wrote the same bytes and it didn't ask how a single fault ends; I corrected that. A run of all five at once with 50 processes crashed; I didn't see the cause, and with 10 processes all five finished.
+- **Not covered:** three attempts at once, two faults in one attempt, checkpoints that differ, real Cloud Storage.
+
+**Findings**
+1. **Medium: a retry after the commit can fail a job whose task is done.** `needed()` counts one Class B request for COMPLETE.json and one for each input. But a retry after the commit reads **each output** (`verify_commit`), and the loser of a race reads COMPLETE.json a second time.
+   Shown with a definition that the validator accepts (but for the made-up machine): 1 input, 30 outputs, a share of 10. The first attempt commits with exit 0, the retry ends with **41**, which Batch doesn't retry. Google: "A Batch job fails when at least one of its tasks fails" ([page](https://docs.cloud.google.com/batch/docs/automate-task-retries), read today).
+   With a share of exactly `needed()`, it already happens with 1 input and 2 outputs. The finalization still gives a manifest, so no result is wrong, but the check before the start promises something that isn't so.
+   **Proposal:** Class B needed = the larger of (1 + inputs + 1 for the race, + 2 for a checkpoint's two reads) and (1 + outputs).
+2. **Low: a folder of more than 1,000 files** needs one Class A request for each page of its listing; `needed()` counts one. 1,000 files pass, 1,001 end with 41, after start.json instead of before it. **Proposal:** count pages, as `finalize_requests` does.
+3. **Low: the work can end the attempt with any exit code by raising `Stop`.** `Stop(0)` gives exit 0 without a commit, `Stop(50001)` one that Batch may retry. `sys.exit(0)` is caught for just this reason. The finalization refuses the missing commit, so nothing false is published. `KeyboardInterrupt` leaves `run_task` as an exception, without end.json.
+   **Proposal:** a `Stop` from the work keeps its code only if storage or the deadline raised it; anything else is `FAILED`. And exit 0 only after a commit was made or verified.
+4. **Low: committed, but exit 45.** If COMPLETE.json is stored and storage then fails for all five tries, the task is committed and exits 45. The job fails in Batch; the manifest says `45, committed`. Refusing is the safe side. **Proposal:** no change to the code, but one sentence in the docstring, and T0-11H finalizes by what is in the bucket, not by Batch's state.
+5. **Low: a commit with another seed is accepted on a retry** (exit 0). The race compares the seeds, and the finalization refuses it, so the retry is the only place that says nothing. **Proposal:** compare it there too.
+6. **Low: after `disarm()` nothing ends the process.** end.json is sent afterwards: one that hung for 3 s ran past a deadline 1.5 s away. A thread that the work leaves behind keeps the process alive past the deadline too. Batch's own time limit still ends both.
+   **Proposal:** keep the timer until end.json is written, with a fixed time for that last request; and the program that Batch starts ends with `os._exit` (T0-13).
+7. **Low: nothing on the disk is removed between attempts.** Four attempts that failed left four folders. If Batch retries on the same VM, the disk must hold inputs and outputs `max_retry_count` + 1 times; I found no page of Google's that says whether it does. **Proposal:** a new attempt removes the folders of earlier ones of its own task, or the disk's size counts them.
+
+**Also:** if `say` fails after the commit (standard output closed), `run_task` raises. The commit stands, and a retry finds it.
+**No P-check is claimed.** My tools are in my scratchpad, not in the repository.
+
+## 2026-12-27 · Break hunt on `jobs/schema/validate.py` and the two schemas at `3760e32`: two medium findings on definitions, two on manifests, and low ones
+No code was changed. PC, Windows, Python 3.13, the tests' stand-in for storage, no real job.
+**How:** (a) 27 definitions, each with one suspicious value. (b) 14832 random definitions from edge values, of which the validator accepted 9531. Each accepted one went through E and W, `render.py` and a run of one task, and with up to 3 tasks through all of them and the finalization.
+(c) A real manifest from `finalize()`, made untrue in one point at a time: 26 changes.
+
+**Definitions that pass but can't run**
+1. **Medium: limits that no attempt can work with.** Of the 9531 accepted random definitions, 2125 ended with exit 41 in the task's first check; the other 7406 passed every step. So this is the only kind of failure (b) found.
+   Example: the test's own definition with 100 tasks instead of 2 and the same limits leaves 2 Class A requests for each attempt, which needs 9. Nothing before the task compares them: the money is reserved, the VMs start, and every task ends at once.
+   **Proposal:** the validator refuses a definition whose `shares()` are below `needed()`. The two functions move to where both can import them, so that there is one rule, not two. It needs T0-11L first, which changes both.
+2. **Medium: values that stop the task or its work every time,** most of them only on a VM:
+   - `checkpoint.fingerprint_fields` with a name that isn't a field of the definition: exit 44.
+   - an output below `_attempt/`: exit 44.
+   - outputs `a` and `a/b`: no disk can hold both, so the work fails, possibly after hours of computing. The same for two files of an input folder: exit 1.
+   - an output name of 300 letters fails on this PC. Google allows 1 to 1,024 bytes for the whole object name ([page](https://docs.cloud.google.com/storage/docs/objects)); Linux file systems usually allow 255 bytes for each part.
+   - the job's own output folder as an input: the first attempt's start.json is then a file that isn't declared, so the job stops itself with exit 42.
+   - a `job_seed` of 5,001 digits: Python refuses to write it out. **Proposal:** below 2**64.
+   **Proposal:** a rule and a test for each.
+3. **Low: refused only by `render.py`, after the money is reserved:** a boot disk below 30 GiB, an image in another region. And accepted everywhere: a new disk of 1 GiB, where Google says the minimum is "often 10 GB" ([page](https://docs.cloud.google.com/batch/docs/create-run-job-storage)). **Proposal:** the validator refuses all three.
+4. **Low: accepted, and questionable:** 64 threads on 4 vCPU; any text as `OPENBLAS_CORETYPE`, an Intel AVX-512 name on an AMD machine included (I didn't try what OpenBLAS does with it); a checkpoint interval longer than the task; an estimate above the hard ceiling; an image from another project's registry; results from `strathe-results-restricted` as an input without a rights record.
+   **Proposal:** threads at most the machine's vCPU; the approved core types per machine in `approved.json`; the interval below `timeout_per_task`; estimate at most ceiling; our own registry only; a rights record for every restricted input. The last one is my reading, I found no rule in the plan: for the orchestrator.
+
+**Manifests that pass but aren't true to their own fields.** Of the 26 changes, 24 were accepted. `finalize()` itself writes none of them, except 6: they matter when a manifest is read again, copied or cited, because this check is then the only one.
+5. **Medium: the files don't have to be those of the committed attempts.** Accepted: a committed attempt with none of its files listed; one file left out; the files listed under the attempt that did **not** commit; files of an attempt or a task that the manifest doesn't have; a file outside every task.
+   **Proposal:** every path in `outputs` is a task's COMPLETE.json, or a file of an attempt that the manifest lists; an orphaned attempt has only its two records there; each committed attempt has at least one output, and all of them the same names; each attempt has its start.json.
+6. **Medium: an approval that the definition asks for can be missing.** With `approval: human` in the definition, project `strathe-ci` and no approval in the facts, `finalize()` writes the manifest. The validator asks for one only in `strathe-studies`, and the manifest doesn't say that one was needed. `render.py` does stop such a job before it starts.
+   **Proposal:** `finalize()` refuses it. It has the definition, so the manifest needs no new field.
+7. **Low: times that can't be.** The job ends before its attempts or starts after one; an attempt ID from another time than its start; an approval after the job's end; a cancellation or a deadline before the start.
+   **Proposal:** started_at is the earliest attempt's; an attempt ID's time is its start; the approval isn't after started_at, and the deadline isn't before it. Ends come from different clocks, so allow a stated difference there.
+8. **Low: numbers that can't be.** No requests at all, although each listed object took one Class A request; W below E or W_wall above W; one SHA-256 with two sizes; a rights record that no input names; a committed attempt with exit 43; one seed for all tasks (`finalize()` derives them again, the validator can't without the rule).
+   **Not to be refused:** a committed attempt with exit 45 or without an end, because both really happen.
+
+**What I didn't check:** the YAML and JSON readers against odd text, which T0-11A's tests cover; real Batch and real disks; whether the image and commit exist.
+**No P-check is claimed.** My tools are in my scratchpad, not in the repository.
+
+## 2026-12-27 · Independent run of T0-11L at `f76d251`: no finding
+**Domain:** stand-ins for storage and the clock, on the PC (Windows, Python 3.13). Nothing here shows how Cloud Storage or Batch behaves, so no P-check is claimed.
+- **Its own tests:** 195 passed, and 171 of 171 breaks noticed. The list first checks that its tests pass without a break.
+- **One fault in one attempt, all 5,110 schedules:** each request lost, failed, killed or dead from then on, with a whole second attempt at each moment, with the same or other bytes, and a clean attempt at the end. No false commit, no exit 0 without a commit, and no request that wasn't reported. 20 schedules end with 45 although the task is committed: the docstring says so.
+- **Two faults in one attempt:** 10,000 schedules at random. The same result, with 43 such ends.
+- **The finalization, new:** 6,572 schedules with one or two faults and a second finalization at each request, over a job with one attempt that failed and one that left no trace. One manifest each time, accepted by `check_manifest`, equal to what is stored, and never fewer requests than were sent.
+  The reported count also equals the one I worked out by hand from the definition and the end.json records.
+- **The searches see something:** eight broken copies, five of the attempt and three of the finalization, and each was noticed. Two of the three were noticed only after I added the exact count.
+- **My seven findings on `b7cf8c5`, replayed:** closed. A retry after the commit now gives 0 with 1, 2 and 5 outputs at the smallest share, a definition with too small a share is refused before it computes, and folders of 1,001 and 2,500 files are read.
+
+**A mistake of mine on the way:** my search first gave 1,202 failures. It ran two live attempts on one disk, and the new code removes the other's folder there. In Batch two live attempts are on two VMs, because a VM runs one task. With a disk for each, all of them were gone. If two ever did share a disk, one would end with 1 or 45, and nothing false would be committed.
+**Not closed, and known:** if `say` fails after the commit, `run_task` raises. The task stays committed.
+
 ## 2026-12-27 · T0-11E: the Batch request (branch `agent/platform-t0-11e`, from `main` at `4082c14`)
 
 **Status: complete, for review and the statistician's independent run.** Offline. No P-check is claimed.
@@ -1093,7 +1258,7 @@ One without a price stops every reservation until a person gives its price in `S
 
 **Tests** (PC, Windows, Python 3.13): coordinator 442 (297 before), watchdog 70 (43 before), jobs 745, runner 135, task 100, proofs 231, packaging 55, cloudbuild 92, delete_partner 231, registry 306, ci 125, archive_pull 216: all passed. `calibration/` isn't touched, so its tests weren't run.
 - **Named breaks, each noticed by its test:** 161 of the reservations, 50 of `render.py`, 88 of the watchdog. `mutations.py` now first runs every test in a copy without a break and checks that each named test exists.
-- **A sweep** over every new or changed condition, part of a condition, edge and bare call: 238 changes in `reservations.py` and 60 in `watchdog.py`. The first run found 15 that no test noticed. New tests cover ten of them.
+- **A sweep** over every new or changed condition, part of a condition, edge and bare call: 238 changes in `reservations.py` and 60 in `watchdog.py`. The first run found 16 that no test noticed. New tests cover eleven of them.
   Five remain, and none changes a result: two only save a needless write, one saves the same UID again, one compares two equal prices, one changes only the text of an error.
 - **At random:** 400 runs of 100 actions on the reservations and 60 runs of 16 steps on the watchdog, with lost, late and refused requests, failed lookups and disks that stay. After every step the sum, the slots and the accounts are worked out again from the documents.
 - The new test files can't run as a whole on the old code, because `Settings` has a new field: there, 344 of the coordinator's 436 tests at that time fail, which says little. The named breaks are the evidence for each rule.
