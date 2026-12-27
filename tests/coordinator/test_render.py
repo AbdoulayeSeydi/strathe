@@ -287,12 +287,13 @@ def test_a_job_that_needs_a_person_isnt_rendered_without_one():
 
 
 def test_the_place_is_checked():
-    for because, at in [
+    places: list[tuple[str, dict]] = [
             ("^project:", {"project": "Strathe"}), ("^project:", {"project": "x/y"}), ("^project:", {"project": None}), ("runner", {"runner": None}),
             ("runner", {"runner": "sa-runner-03@strathe-studies.iam.gserviceaccount.com"}),
             ("runner", {"runner": "sa-build@strathe-ci.iam.gserviceaccount.com"}), ("runner", {"runner": AT["runner"] + "\n"}),
             ("runner", {"runner": "123-compute@developer.gserviceaccount.com"}), ("^network", {"network": ""}),
-            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None})]:
+            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None})]
+    for because, at in places:
         refused(because, small(), r=reservation(small(), runner=at.get("runner", AT["runner"])), **at)     # even if it is the leased one
     assert [f.name for f in dataclasses.fields(s.Place)] == list(AT)    # nothing else can be passed in
 

@@ -10,6 +10,7 @@ import random
 import sys
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -59,6 +60,8 @@ class Compute:
 
 
 class World(standins.World):
+    settings: rs.Settings
+
     def __init__(self, **options):
         super().__init__(**{"allowance": "900.00", **options})
         self.batch, self.compute, self.alerts, self.beats = Batch(), Compute(), [], []
@@ -665,7 +668,8 @@ def test_the_reservations_are_read_after_the_resources(world):
 
 def test_a_resource_that_cant_be_judged_doesnt_hide_the_others(world):
     x = world.add("orphan")
-    world.compute.all.insert(0, w.Resource("disk", "7", "bad", None, {"job_id": "gone"}, ()))
+    unknown: Any = None
+    world.compute.all.insert(0, w.Resource("disk", "7", "bad", unknown, {"job_id": "gone"}, ()))
     report = world.run()
     assert report.deleted == [x] and not report.heartbeat and world.raised("judging disk bad")
 

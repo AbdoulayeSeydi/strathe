@@ -646,7 +646,9 @@ def accounted_until(r: dict) -> dt.datetime | None:
 def owner(tx: Transaction, job: Job) -> tuple[str, dict] | None:
     """(ID, reservation) that this Batch job belongs to, or None if it is unregistered."""
     m = re.fullmatch(r"(rsv|fin)-([0-9a-f]{32})", job.name)
-    r = tx.get(_path(m[2])) if m else None
+    if m is None:
+        return None
+    r = tx.get(_path(m[2]))
     if r is None or r["state"] == RELEASED:
         return None
     if m[1] == "rsv":

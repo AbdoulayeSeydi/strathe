@@ -1268,3 +1268,7 @@ One without a price stops every reservation until a person gives its price in `S
 - **The owner's scripts:** `infra/projects/` doesn't make the `sa-runner-NN` accounts yet. Each project needs at least twice its job slots.
 - **T0-12's adapters:** `attempts` must also answer for a job that has ended; `Resource.id` is Google's `id`; a list that isn't complete must raise.
 Independent run: the statistician.
+
+## 2026-12-27 · T0-11I, second part: ready for the type check of T0-24
+T0-24's check, run on `main` at `539f2d1` with T0-11M and T0-11I on top, named twelve new errors in this task's files. All are fixed with annotations, small rewrites in tests, and one early `return None` in `owner()`. No rule and no assertion changed.
+Coordinator 442 and watchdog 70 passed. The errors in T0-11M's files are in T0-24's log entry.

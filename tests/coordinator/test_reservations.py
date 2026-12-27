@@ -764,7 +764,7 @@ def test_a_job_that_cant_be_cancelled_doesnt_protect_the_others():
         if name == "one":
             raise PermissionError("403")
         real(name)
-    world.batch.cancel = cancel
+    setattr(world.batch, "cancel", cancel)
     assert r.cancel_unregistered(world.store, world.batch) == {"one": "not cancelled: PermissionError", "two": "cancelled", "three": "cancelled"}
 
 
@@ -868,6 +868,7 @@ def test_documents_that_contradict_each_other_stop_the_change():
     world = World()
     rid = world.reserve().reservation_id
     full = world.store.docs["budget/current"]
+    changes: dict
     world.batch.fault = "refused"
     for changes in ({"holders": []}, {"runners": {RUNNERS[1]: rid}}):
         world.store.docs["budget/current"] = {**full, **changes}
@@ -913,8 +914,15 @@ def test_the_list_is_asked_after_the_end():
     """What was gone before the job ended proves nothing: it could still make more."""
     world, rid = running()
     order, get, left = [], world.batch.get, world.remaining
-    world.batch.get = lambda name: (order.append("batch"), get(name))[1]
-    world.remaining = lambda: (order.append("list"), left())[1]
+
+    def job(name):
+        order.append("batch")
+        return get(name)
+
+    def listed():
+        order.append("list")
+        return left()
+    world.batch.get, world.remaining = job, listed
     world.batch.turn(f"rsv-{rid}", "SUCCEEDED")
     world.follow()
     assert order == ["batch", "list"]
@@ -1444,7 +1452,8 @@ def test_an_incident_that_is_missing_stops_reservations_and_not_the_others():
 def test_a_resource_that_is_found_during_a_reservation_isnt_missed():
     """As in Firestore, the reservation runs again, because the list that it read has changed."""
     world = World()
-    real, first = r.cost.decide, []
+    real = r.cost.decide
+    first: list = []
 
     def decide(*args):
         if not first:
@@ -1520,7 +1529,8 @@ def walk(seed):
 
 
 def test_random_faults_in_random_order():
-    seen, returned = set(), 0
+    seen: set = set()
+    returned = 0
     for seed in range(400):
         states, accounts = walk(seed)
         seen, returned = seen | states, returned + accounts
