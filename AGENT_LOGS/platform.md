@@ -921,3 +921,8 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 15 parts in the other (6 CPUs, 6 GB).
 - **Tests, 0 failed:** calibration 1,805 passed and 58 skipped of 1,863; repository 1,784; projects 400; proofs 231; fleet 143; billing_stop 15. The ten other parts (six checks, the archive test among them, and four smoke runs) ended with exit code 0.
 - **The 58 skips:** 39 need a dataset that isn't in the image, 8 need `lcm`, 8 need Gazebo or Stonefish parts, 2 run only on macOS and 1 only on Windows. So T1 in the image shows nothing about those.
+
+## 2026-12-27 · T0-11E: `main` (`8b37a4f`) merged into `agent/platform-t0-11e`, new head `42cab9b`
+Only `platform.md` conflicted; both sides' entries are kept (no line lost, compared by a script). `services/coordinator/` and `tests/coordinator/` are identical to `2381a0f`.
+**Rerun on the merged code** (PC, Windows, Python 3.13): `tests/coordinator` 299 passed. Also `tests/jobs` 548, `tests/task` 93, `tests/packaging` 55, `tests/cloudbuild` 92, `tests/ci` 125 and `proofs` 231. 0 failed, 0 skipped.
+Logged here, on `agent/platform-log`, so that the head stays `42cab9b`. T0-11G stays as it is until T0-11E is merged.
