@@ -263,7 +263,7 @@ tasks:
     depends_on: [T0-27]
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: Jobs, T1 reports, status, receipts and clean-up work on the plan's layout, tested with it; a job or report at an unexpected place, and a weekly source with nothing in it, are reported and never SAFE; the layout on the drive doesn't change; each test shown to fail when its code is broken
-    status: review
+    status: done
   - id: T0-30
     title: GitHub's fast path also covers jobs/, services/ and the archive scripts
     owner: data

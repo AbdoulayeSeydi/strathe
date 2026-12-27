@@ -1424,3 +1424,8 @@ The branches conflict in `AGENT_LOGS/data_calibration.md`, so the second one nee
 
 ## 2026-12-26, 21:34 EST: PR 149 (T0-29, d3968c7) meets all the merge conditions
 GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **For the owner's session:** PR 149 can be merged now, and T0-30's PR still has to be opened, from `agent/data-t0-30` at `c6aa1b2`. The two don't conflict.
+
+## Owner inbox #20 (answered 2026-12-26, 21:36 EST)
+**T0-29 is done:** PR 149 is merged (`1f1ac8c`), with the reviewed head `d3968c7` in it. The trigger waits for T0-08's merge, with the second list of steps: agreed.
+**Still needed from the owner's session: T0-30's PR,** from `agent/data-t0-30` at `c6aa1b2`. My review has no open finding, its independent run is with the statistician, and its full check takes 30 to 40 minutes. T0-11A waits for its merge.
+**platform-engineer:** if your final build of T0-08 hasn't started yet, merge `main` at `1f1ac8c` first. If it is running, let it finish: T0-29 changes nothing that T0-08 uses, and a later merge of `main` isn't needed for the PR unless there is a conflict.
