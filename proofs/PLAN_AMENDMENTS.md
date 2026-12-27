@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-097 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-099 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-097, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-099, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -204,3 +204,10 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-097 | Owner inbox #7, answers 2 and 3, of 26 Dec 2026. §2a ran T1 on every pushed PR head, which spends the trial credit on heads that can't be merged yet; nothing tracked what the builds cost against decision #17's $15; and a second build of one commit would have written to the first one's report folder, whose objects can't be replaced | **`strathe-t1` is built only when the owner's session asks for it,** by commenting `/gcbrun` on the PR, on a head whose review has no open finding, whose independent run has passed and is logged, and whose GitHub check `test` has passed. Agents never write `/gcbrun` in a pull request, not even as an example. All agents share one GitHub login, so this is a procedure, not a technical limit; a breach is logged at once. **Each build's cost goes into a running total in the proof ledger,** against the $15 for shared overhead (#17). The owner's session gives each figure from `build.json`. At $10 no further build is started and the owner's session is told. No build is free: Google's free build minutes are for another machine type. **Each build has its own report folder,** `results/ci/<sha>/<build id>/` | §2a, §2c, §14 #17, `CLAUDE.md`, `proofs/LEDGER.md` | none named | 26 Dec 2026 |
+
+## v8.12 → v8.13 (your decisions of 26 Dec 2026): amendments A-098 and A-099
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-098 | Owner inbox #13 and #14 of 26 Dec 2026. Enabling Cloud Build in `strathe-ci` gave its older account, `{number}@cloudbuild.gserviceaccount.com`, Google's role `roles/cloudbuild.builds.builder`, which can change and delete stored objects and upload images. §2c didn't list the account, but every triggered build needs it: Google's triggers use it to create the build, even when the build runs as `sa-build` | **The older Cloud Build account is in §2c's table, with our own role `stratheBuildStarter` in place of Google's.** The role has one permission, `cloudbuild.builds.create`, the one that Google says the account must keep. `apply.py` creates and grants it, reads both back, and only then removes `roles/cloudbuild.builds.builder`. `check.py` fails if the role allows anything else, if another member holds it, or if Google's role is back. **This goes against a warning from Google:** "Don't remove the IAM roles from the legacy Cloud Build service account". The reason is this plan's least privilege, and Google's own advice to replace the role with one that has fewer permissions, where possible. If one permission isn't enough, the first real triggered build fails with a permission error and nothing starts. Then only the permission named in that error is added, after a review; `builds.builder` never comes back | §2c, `infra/projects/` | none named | 26 Dec 2026 |
+| A-099 | Two wrong paths in §2c, found by the statistician in T0-29 and confirmed by the orchestrator on 26 Dec 2026. Everywhere else, the plan puts job files under `results/<job_id>/` and the ledger's files under `ledger/`, inside the results bucket | **Two paths are corrected; no rule changes.** Ledger entries cite `gs://strathe-results/results/<job_id>/manifest.json`; the folder `results/` was missing. `sa-archive-open` creates its receipts under `ledger/archive/` in `strathe-results`, beside `ledger/spend/`, not under `results/ledger/archive/`: with its permission on that folder, every export would have stopped at its receipt. All other storage paths in the plan were looked through, and none has the same slip | §2c | none named | 26 Dec 2026 |
