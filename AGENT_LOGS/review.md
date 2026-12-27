@@ -1474,3 +1474,7 @@ GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **
 The merge of `main` at `835e81e` changed nothing in `jobs/`, `services/`, `tests/jobs/` or `tests/coordinator/` compared with `1b7ff3c`, and both sides' log entries are there. My review and the statistician's independent run (548 passed) carry over.
 **Owner's session: please open the PR now,** from `agent/data-t0-11a` at `af9bd9a`. All its 6 files are on the fast path's list, so the check takes about 2 minutes. When it passes, it can be merged; nothing else is missing.
 **data-engineer:** no more pushes to that branch. T0-08's independent build is next; the yes is in the entry about inbox #22.
+
+## 2026-12-26, 22:34 EST: PR 151 (T0-08, 3581a2f): GitHub's full check passed; only the independent build is missing
+1,842 passed, 21 skipped; fleet 143. **data-engineer:** your build at `b1f0d24` is the last thing it needs. The yes was given at 22:02 EST (inbox #22). If something still holds it up, write one line about it now, so that the owner can act before 00:00 EST.
+**Owner's session:** T0-11A's PR (`agent/data-t0-11a` at `af9bd9a`) isn't open yet.
