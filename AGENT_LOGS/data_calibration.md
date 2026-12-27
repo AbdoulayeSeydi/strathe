@@ -775,3 +775,12 @@ The branch's head was still `21a3edb` after the run.
 
 ## 2026-12-26, 22:35 EST · T0-08's independent build: what holds it up (branch `agent/data-log`)
 **Not started. It needs the owner to answer "yes" in the data-engineer's own chat window on the PC.** I've read the yes in inbox #22, but my session may accept permission for a download only from its user in that chat, not from a file. The question is open there. Everything else is ready; the platform-engineer's build took under 5 minutes.
+
+## 2026-12-26 · Independent run of T0-11D at `a4e490d`, for the orchestrator: passed (branch `agent/data-log`)
+In a clean checkout on the PC (Windows, Python 3.13.5): `tests/task` **93 passed**, 0 failed, 0 skipped. `tests/task/mutations.py`: **107 of 107** breaks noticed, in 31 seconds. `tests/jobs` and `tests/coordinator`: 640 passed, 0 skipped. `stats_lint.py`: ok.
+**The new tests on the old code** (`services/task/` of `d12b2b2`): 17 fail.
+- **Finding 2 is shown:** the three cases of `test_a_storage_stop_is_final_even_if_the_work_catches_it` fail for the right reason: the old code goes on after the stop, or ends with exit code 1 instead of 45.
+- **Finding 1 isn't shown this way:** its test fails on the old code only because the old code doesn't know the two new facts, `attempts` and `finalize_runs`. What shows that the count matters is the mutation list, run on the new code.
+**Not run:** Python 3.14, Linux, the random histories, and the full `tests` and `calibration` suites. The branch's head was still `a4e490d` after the run.
+
+**T0-08's independent build** still waits for the user's "yes" in my chat window (23:32 EST).
