@@ -123,8 +123,9 @@ def test_a_run_that_did_not_finish_is_refused(repo, monkeypatch, capsys, run):
 
 
 @pytest.mark.parametrize("comment", ["x = 1  # type: ignore\n", "x = 1  # type:ignore[misc]\n", "#type: ignore\n",
-                                     "# mypy: ignore-errors\n", "x = 1  # noqa  # type: ignore\n"])
-def test_a_comment_that_switches_mypy_off_is_refused(repo, monkeypatch, capsys, comment):
+                                     "# mypy: ignore-errors\n", "x = 1  # noqa  # type: ignore\n",
+                                     "from typing import no_type_check\n", "@typing.no_type_check\n", "@t.no_type_check_decorator\n"])
+def test_a_line_that_switches_mypy_off_is_refused(repo, monkeypatch, capsys, comment):
     baseline(repo, monkeypatch)
     (repo / "a.py").write_text("\n" + comment)
     assert check(repo, mypy()) == 2
@@ -133,7 +134,7 @@ def test_a_comment_that_switches_mypy_off_is_refused(repo, monkeypatch, capsys, 
 
 def test_text_and_other_comments_do_not_count(repo, monkeypatch):
     baseline(repo, monkeypatch)
-    (repo / "a.py").write_text('x = "# type: ignore"  # a type: ignored elsewhere, like mypy does\n')
+    (repo / "a.py").write_text('x = "# type: ignore, no_type_check"  # a type: ignored elsewhere, like mypy does; no_type_check\n')
     assert check(repo, mypy()) == 0
 
 

@@ -6,8 +6,8 @@
 Domain: every .py and .pyi file that git lists, checked by the mypy that uv.lock pins, on Linux with Python 3.14, which is the
 official image. Anywhere else it refuses, because the installed libraries change what mypy sees.
 An error is its file, mypy's code and its message, without the line, so moving code isn't a new error. Each is counted.
-Refused as well (exit 2): a baseline other than the one whose SHA-256 is below, a comment that switches mypy off, and a run of
-mypy that crashed or gave something else than its list.
+Refused as well (exit 2): a baseline other than the one whose SHA-256 is below, a comment or a decorator that switches mypy off,
+and a run of mypy that crashed or gave something else than its list.
 Not seen: a wrong import of our own module (a module that isn't found counts as unknown; T1's tests import them), what a library
 without types returns, and an error that comes back after its fix while its line is still in the baseline.
 """
@@ -31,6 +31,7 @@ BASELINE_SHA256 = "6e1fc4397a70cd5c0dab0bdf4fa90411614fcd1f674d8786ffa7929b70aee
 HEAD = ("# Type errors that existed when the check started (T0-24). Only new ones fail. A new error is fixed, never added here.\n"
         "# Shortened by: python tests/cloudbuild/typecheck.py --write-baseline\n# count\tpath\tcode\tmessage\n")
 SWITCH_OFF = re.compile(r"#\s*(type:\s*ignore|mypy:)")
+SWITCH_OFF_NAMES = ("no_type_check", "no_type_check_decorator")          # from typing: mypy skips what they decorate
 
 
 class Refused(Exception):
@@ -58,14 +59,15 @@ def python_files(root):
 
 
 def switched_off(root, files):
-    """Comments that hide errors from mypy. Text inside a string isn't a comment."""
+    """Comments and decorators that hide errors from mypy. Text inside a string is neither."""
     found = []
     for name in files:
         try:
             tokens = list(tokenize.tokenize(io.BytesIO((root / name).read_bytes()).readline))
         except (SyntaxError, tokenize.TokenError) as error:
             raise Refused(f"{name} can't be read: {error}") from error
-        found += [f"{name}:{t.start[0]}" for t in tokens if t.type == tokenize.COMMENT and SWITCH_OFF.search(t.string)]
+        found += [f"{name}:{t.start[0]}" for t in tokens if t.type == tokenize.COMMENT and SWITCH_OFF.search(t.string)
+                  or t.type == tokenize.NAME and t.string in SWITCH_OFF_NAMES]
     return found
 
 
@@ -130,7 +132,7 @@ def main(argv, root=ROOT, mypy=run_mypy, place=refuse_other_places):
         files = python_files(root)
         hidden = switched_off(root, files)
         if hidden:
-            raise Refused("comments that switch mypy off: " + ", ".join(hidden))
+            raise Refused("lines that switch mypy off: " + ", ".join(hidden))
         found = errors_in(*mypy(root, files))
         total = sum(map(len, found.values()))
         if argv and not (root / BASELINE).exists():                  # the first one

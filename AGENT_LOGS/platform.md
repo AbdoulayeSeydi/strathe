@@ -1015,3 +1015,11 @@ Two separate runs wrote the same baseline, byte for byte. The total agrees with 
 **Also found:** `git archive` on Windows writes Windows line ends, and then `test_the_image_is_built_as_the_dockerfile_says` fails in Linux, on `main` too. With the repository's own line ends it passes. For whoever runs Linux tests from the PC: use `git -c core.autocrlf=false archive`.
 **Still missing before T0-24 is done:** a complete build with the new lock and an independent one (each about 680 MB, each needs its own yes), all of T1 inside it, then a real `strathe-t1` build.
 **For the merge order:** another PR that is merged first may bring its own type errors. They have to be fixed, or listed by a reviewed change, before this one can be green. GitHub's `test` doesn't run this check; only T1 does.
+
+## 2026-12-27 · T0-24: the review's finding, and a correction about `tests/ci`
+**Finding (low), fixed:** `no_type_check` and `no_type_check_decorator` switch mypy off for what they decorate. The check now refuses both names anywhere in the code, as it refuses the comments; inside a string or a comment they don't count. The repository has neither.
+**Results:** `tests/cloudbuild/test_typecheck.py` 54 passed in the image (Windows: 51, and 3 skipped that need the real mypy). 67 breaks, all noticed (5 new ones for this rule). Through T1 itself: the code as it is passes, a new error fails.
+**Correction: the failure in `tests/ci` was my own mistake, not an unstable test.** The test is `test_a_checkout_that_is_not_the_test_merge_runs_the_full_suite`. My shell had `MSYS_NO_PATHCONV=1`, which I need for Docker. Git for Windows then doesn't translate the path in `file:///C:/…`,
+and the test's `git clone` fails. With the setting it failed 11 times out of 11, without it it passed 3 out of 3. So "passed 8 times out of 8" above was a different shell, not luck.
+**The 20 runs under load, without the setting:** 20 of 20 passed, 125 tests each, in 32 to 71 s, beside three containers and two other suites. The setting is mine to avoid: it now stands only on the Docker commands. The gate runs on Linux, where it doesn't exist.
+**Next:** wait for T0-11G, T0-11F, A-101 and T0-10A on `main`; then merge `main` once, fix what the check finds, and ask for the complete build.
