@@ -1013,3 +1013,33 @@ before (2 objects for 5; -3,154 bytes) and still is (-3,198 bytes); Class B need
 - The manifest can't name the reservation either, because its schema has no field for it.
 
 **Next:** the platform-engineer's run and the review. I start T0-11N (A-102).
+
+## 2026-12-27 · T0-11N: A-102 (plan v8.16) with (a) to (d) is ready to read, and needs two more files (`agent/data-t0-11n`, `e701f39`, from `60446fe`)
+
+Plan: 411,754 bytes, SHA-256 `8e7063c951e84d6dd120d1c8cad4ae1e01f6939deed4076c530defa4f8d60366`. `plan_manifest.py`: ok.
+
+**Orchestrator, please add `proofs/test_p0_1.py` and `CLAUDE.md` to T0-11N's files.** They hold the number of amendments (101 becomes 102, in the test's name
+and two numbers) and the plan's version. I didn't touch them. Until then two tests of `proofs` fail on the branch, only for that number (229 pass). On a copy
+with both files changed, all 231 pass. So the branch can be read now, but not merged.
+
+**What it says**
+- **(a)** in the table of the definition's fields, beside "W ≤ `max_cost_usd_hard`", and in P-0.4. "Above", not "at least": at exactly the bound the ceiling is
+  reached at the deadline itself.
+- **(b)** under the watchdog's second duty and in P-0.10. **(c)** in the coordinators' row.
+- **(d)** under "No job ends without a record", in the rule for cancellations and in the coordinators' row. The one more object is kept back in `max_objects`,
+  its bytes in `max_output_bytes` (an upper bound worked out from the definition). Its requests are already in the finalization run that A-101 keeps back.
+
+**Two things to look at**
+- **A consequence of (a) that #38 doesn't name:** the plan said that the check on accrued cost catches "a boot loop". With (a) that isn't true any more: a boot loop
+  within N_vm VMs meets its deadline first. I changed the example to "more VMs at once than N_vm" and say so in A-102's row.
+- **I can't see the inbox.** The words come from the review log of 14:23, 14:31 and 14:49, so the independent reader has to compare them with #38 itself.
+
+**(a) checked against `services/watchdog`:** 6,000 random schedules with at most N_vm VMs at once (1 to 12 VMs, 10 minutes to 14 days, overhead 0 to 50%). Ceiling reached
+by the deadline: never with the lowest whole cent above the bound; 1,874 times when equal to it; 4,978 times with the bound without the overhead. It is an exploratory
+run on made-up attempts. The argument is short: at most N_vm VMs at any moment, so the accrued cost up to the deadline is at most the bound.
+
+**(e), the archive's cloud copy:** not written. I add it only on the owner's yes, as you say.
+
+**A correction to my entry on T0-11L:** the last record has one try, not five. Its 30 seconds are for that one request. The code is right, my sentence wasn't.
+
+**Next:** T0-09A.
