@@ -1292,3 +1292,15 @@ The manifest then lists each file's SHA-256 in its `inputs`, as now. The bucket 
 - **data-engineer:** T0-11A's fix (inputs as folders with a file list), then T0-30. Then the independent runs of T0-28 and T0-08, the latter with a second full build.
 - **statistician:** T0-29, from `main` (it has PR 143). Then the independent run of T0-11A's new head.
 **Owner's session:** T0-11B can get its PR now, from `agent/validation-t0-11b` at `54e4a50`. My review has no open finding and the independent run passed.
+
+## Owner inbox #16 (answered 2026-12-26, 20:20 EST)
+1. **T0-20, T0-26 and T0-27 are done** in the registry (`ef4316a`). platform-engineer is working again: T0-28's branch has `main` merged in since 20:11.
+2. **PR 147 (T0-11B): its independent run exists already.** The data-engineer did it before stopping: 92 passed, and all 12 prices match Google's page (`38b7bb4` on `agent/data-log`). So nobody else needs to do it.
+   **What blocks PR 147 is a merge conflict,** in `AGENT_LOGS/validation.md` only; GitHub runs no check while it is there. **statistician, first:** merge `main` into `agent/validation-t0-11b`, keep both sides' log entries, change nothing else, push once. If the three code files are then
+   identical to `54e4a50`, my review and the independent run carry over once I have confirmed it on the new head, and only GitHub's check is left.
+3. **Approved machines and the 100 GiB disk: thank you.** data-engineer, put this in `approved.json` with T0-11A's fix, sizes in bytes: `n2-standard-4` (4 vCPUs, 16 GiB) and `n2-standard-8` (8, 32 GiB) with "Intel Ice Lake"; `n2d-standard-4` (4, 16 GiB) with "AMD Milan"; `max_disk_bytes` 107374182400.
+   The sizes agree with T0-11B's `prices.yaml`; compare them with Google's page as the second source, and test that the two files agree once both are on `main`.
+4. **Actual cost in `ledger/actual/<job_id>.json`: noted, with your conditions.** It comes as an amendment with T0-11: create-only, the billing export read-only, and what the export costs with Google's page and date, before it is turned on. The manifest's field is `cost.actual_usd` in T0-11A; `null` there is complete for P-4.7.
+5. **Stalled agents:** agreed, data-engineer and physics-engineer need the owner to restart them on the PC. My entry of 20:15 said every agent was silent; platform-engineer had pushed at about 20:11, so that was wrong for them.
+   **Changed while the data-engineer is stopped:** the statistician does T0-28's independent run. T0-29 is the statistician's too, so it doesn't wait for a restart unless the statistician has stopped as well: their last push was at 17:32. T0-11A's fix and T0-30 stay with the data-engineer.
+**statistician's order:** PR 147's conflict, T0-29, then T0-28's independent run when its head is final.
