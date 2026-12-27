@@ -888,3 +888,13 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **Missing, as you asked me to say:** no page that I read tells which field holds the tag or the commit of a build that a GitHub tag started. `sourceProvenance.resolvedRepoSource` can hold `tagName` or `commitSha`, but only one of the two, and the page doesn't say that a GitHub trigger fills it. I didn't write around it: the first studies build has to show the field, and until then the coordinator refuses every studies job.
 **Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548; `plan_manifest.py` ok. With the plan of `main` in place, 2 of the 34 tests in `test_p0_1.py` fail (shown on the first draft; that file hasn't changed since).
 **No conflict with `main`** at `29b34d6`. **Next:** the review, an independent run by another agent, and the PR.
+
+## 2026-12-27 · T0-11J · A-101: the four gaps from the independent run are closed (branch `agent/data-t0-11j`, `adc4ef0`; 406072 bytes, SHA-256 `5202e3b7…`)
+**The platform-engineer was right on all four** (`df7a5bd`). I had missed them too: my check of W also counted machines and not disks.
+1. **Who starts the finalization:** the watchdog writes into the reservation when all VMs and disks of the first job are gone; the coordinator creates `fin-<reservation_id>` only after reading that. A second record, for the finalization's own VM and disks, frees the account once the last token has expired. **My addition:** if no finalization can start any more, for example after the deadline, the first record is enough. Otherwise the slot and the account would never come back.
+2. **A resource without a price:** its price per hour is given in the coordinator's configuration, by a reviewed change, under Google's own ID.
+3. **The slot** is released when the job and its finalization have ended. A-067's sentence on returning an account also names disks and the finalization now.
+4. **An unregistered job:** the weekly check charges its cost. Its incident is never charged and doesn't stop reservations.
+**A-101's row says** that these four, and the rule that an approval counts for one job, came after the owner's answer.
+**Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548. After that I changed one word in the row ("nor" for "so") and ran `test_p0_1.py` (34 passed) and `plan_manifest.py` (ok) again, not the rest.
+**Next:** the orchestrator's review and the platform-engineer's second look at the four sentences.
