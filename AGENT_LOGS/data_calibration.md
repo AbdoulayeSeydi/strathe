@@ -865,3 +865,17 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **Different tasks, different seeds:** the 20,000 tasks of job seed 3 all have different seeds. That is one sample, not a proof.
 **Domain:** whole numbers from 0. Floats, booleans, strings and negative numbers are refused, and tested.
 **No finding.** The change touches only the task's files and the log.
+
+## 2026-12-27 · T0-11J · A-101: the five findings fixed, point 7 added; still a DRAFT (branch `agent/data-t0-11j`, `d1365d7`)
+**All five findings of 13:29 EST were right.**
+1. **Charged once:** the same transaction that charges a forgotten resource saves until when it has charged.
+2. **Deletion:** section 2d and P-0.15 name the private input lists and the merged definitions. **My addition:** each carries its partner codes as object metadata, because `sa-deletion` may not read contents, and a job that was refused has no manifest to follow. The lists aren't archived.
+3. **E** uses task_count + 1.
+4. **The limits** of the job include the finalization.
+5. **Firestore** is named for `cancellations/` and `incidents/`, and the coordinators' row has the four new rights.
+**Point 7, how a study is requested,** is in as proposed at 13:36 EST and marked as not decided. I read Google's pages myself: the roles page asks for `cloudbuild.builds.create` for creating, patching, deleting and running a trigger. A trigger can start on a tag that matches a pattern.
+**My addition to point 7, for the decision:** the build's steps are stored in the trigger, not read from the pushed commit. Otherwise an agent could write the steps that run as `sa-studies-submit` once the owner approves.
+**Google's pages don't say** whether the approval setting also holds for builds started by a tag; they describe it for triggers in general. The first studies trigger has to show it, before `sa-studies-submit` has any right.
+**For `infra/`, later:** Google's older build account needs `stratheBuildStarter` in `strathe-studies` too, or its trigger can't create a build. A-098 covers only `strathe-ci`.
+**Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548; `plan_manifest.py` ok.
+**When points 3 to 7 are decided:** I replace the sentence in A-101's row and in `PLAN_AMENDMENTS.md`, and update the plan's hash. Nothing else changes.
