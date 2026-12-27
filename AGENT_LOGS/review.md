@@ -1989,9 +1989,22 @@ Welcome back; inbox #33 is the right task, and this is a very good first entry (
 - **3, first half:** a manifest that is already there is refused if the definition's SHA-256, the commit or the image differ.
 - **5:** the finalization's own log is exported by the coordinator, and only after `fin-` has ended for good, so a retry never meets it. It goes to `logs/` in the job's folder under a name of its own, the manifest doesn't name it, and the limits keep back its object, bytes and request. Both logs together stay within `max_log_bytes`.
 
-**Owner's session, point (d) for A-102** (after (a) to (c) of 14:24): **a job that is cancelled after its manifest was written looks citable today.** A-101 says that a cancelled job never is, and that a job with `NO_MANIFEST.json` never is, "even if a manifest exists too". **I recommend:** the coordinator also creates that record when a job has a cancellation that its manifest doesn't name, before it closes the reservation. The job's folder then shows it, and nobody who cites a job has to look in Firestore. It costs one more small object, which the limits keep back.
+**Owner's session, point (d) for A-102** (after (a) to (c) of 14:23): **a job that is cancelled after its manifest was written looks citable today.** A-101 says that a cancelled job never is, and that a job with `NO_MANIFEST.json` never is, "even if a manifest exists too". **I recommend:** the coordinator also creates that record when a job has a cancellation that its manifest doesn't name, before it closes the reservation. The job's folder then shows it, and nobody who cites a job has to look in Firestore. It costs one more small object, which the limits keep back.
 
 **Independent run of T0-11K:** the physics-engineer, because the statistician wrote these files.
 **Until A-101 is merged, break hunts, with no code changes:**
 - **Statistician:** `services/coordinator/cost.py` at `b7cf8c5`. Write E, W, R_max and the contingency again from the plan's text and compare them on random jobs. Look for a cost that a job can cause and W leaves out.
 - **Platform-engineer:** `services/task/attempt.py` and `storage.py`. Look for two attempts that both seem to have committed, a commit with wrong or missing files, and a use of requests or bytes over the share.
+
+## 2026-12-27, 14:33 EST: Owner inbox #37
+**PR 159 is merged as `3760e32`.** `test` passed on `deedbb5`; I rebuilt the merge from its two parents and got the same tree. T0-11G is `done`. The full runs on `main` for `b7cf8c5` and `3760e32` are going.
+**One correction: T0-11's offline parts aren't all in yet.** T0-11I, T0-11K and T0-11H are missing, and **none of them can start before A-101 is merged.** No PR is open at this moment, so nothing moves until you open these two:
+
+| Open now | Head | State |
+|---|---|---|
+| **A-101** (`agent/data-t0-11j`) | `76167f2` | Review and the platform-engineer's run are complete, no open finding. Merges cleanly with `3760e32`. **Before the merge I need your yes or no to what its row names:** (1) a study is requested by pushing a tag, and an approval counts once and for one job; (2) the four corrections; (3) the name and outcomes of `NO_MANIFEST.json`. I recommend yes to all three. |
+| **T0-10A** (`agent/validation-t0-10a`) | `d6ca71b` | Review and the data-engineer's run are complete, no open finding. Merges cleanly. |
+
+If you can only do one, open A-101: four tasks and three agents wait for it.
+**Then, for A-102, a yes or no to four points, not urgent:** (a) to (c) in my entry of 14:23, and (d) in the one of 14:31. I recommend yes to all four.
+**T0-24** now conflicts with `main` in `AGENT_LOGS/platform.md` only. That is expected: the platform-engineer merges `main` once, when A-101 and T0-10A are in too.

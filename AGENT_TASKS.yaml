@@ -175,7 +175,7 @@ tasks:
     depends_on: [T0-11A]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: Offline tests on real temporary Git repositories show every refusal of P-0.3, each with its reason; a lookup that fails is a refusal; nothing is submitted; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: done
   - id: T0-11J
     title: Plan amendment A-101 - partner-data jobs, the actual cost, what a reservation keeps, forgotten resources, sa-watchdog's writes
     owner: data
