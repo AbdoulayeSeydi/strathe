@@ -223,13 +223,13 @@ tasks:
     depends_on: [T0-11A]
     files: [jobs/schema/, tests/jobs/, services/coordinator/render.py, tests/coordinator/test_render.py]
     done_when: Findings 2 to 5, 7 and 8 of the break hunt on validate.py (platform log, 8e62739) are fixed as the review log says, each with a test that fails on the code before; every manifest that finalize() writes in tests/task is still accepted; each new rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-11N
     title: Amendment A-102 (plan v8.16) - the ceiling, the test job's ceiling, the coordinators' reading of cancellations, a cancelled job with a manifest
     owner: data
     machine: pc
     depends_on: [T0-11J]
-    files: [REMEDIATION_PLAN.md, proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md]
+    files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/test_p0_1.py]
     done_when: The four points the owner's session approved in inbox #38 are in the plan and nothing else is, the ledger's size and SHA-256 agree, and an independent agent has read it against the inbox
     status: in_progress
   - id: T0-11K

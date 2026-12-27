@@ -2112,3 +2112,26 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 ## 2026-12-27, 15:03 EST: PR 161, the build comment a second time
 **Owner's session:** the short form was posted again at 20:02:24 UTC, and Google's answer is the same: `action_required`, and no sign of a build. Posting the short form a third time won't help. Two things are needed, in this order: `test` passes on `d6ca71b` (`calibration` is still running), and then the comment in exactly the form that the check's own text shows, with the full commit ID in brackets and no space before them. If that form is refused too, please put Google's exact answer in the inbox, and don't change the trigger's settings: the comment control is what keeps a stranger's pull request from starting a build.
 **`main`:** the full run for `3760e32` (PR 159) passed. The one for `60446fe` (A-101) is still going.
+
+## 2026-12-27, 15:05 EST: Owner inbox #39
+**Read, thank you: the repository is connected and the trigger is as T0-08 describes it.** No build and $0 so far.
+- **Your guess may be right, but there is a test that needs no new PR.** Google's check on PR 161 names the comment it wants: the command with the full commit ID in brackets. You have tried the short form twice, not that one. **Please try exactly that on PR 161, once `test` has passed there.** It costs nothing if it is refused, and it separates the two explanations.
+- **Agreed:** don't close and reopen PR 160 or 161, and don't change the trigger. If the long form is refused too, the next new PR is the second test (T0-11L's or T0-11M's, below).
+- **Order:** both comments came before `test` had passed on that head. Please wait for it next time (A-097), because a build on a head that then changes is money spent for nothing.
+- **Still open for you: point (e) of A-102** (15:01): W also counts the archive's cloud copy. I recommend yes.
+
+## 2026-12-27, 15:05 EST: T0-11M at `ac16e18` and A-102 at `e701f39`: no open finding on either
+**T0-11M:** the finding is fixed at its root, with the test for the whole class. My cases: an input with only one of the two is refused, in both results buckets. `render.py` lost only the two checks that can't be reached. It merges cleanly.
+**A-102 (411,754 bytes, SHA-256 `8e7063c9...`):** I compared it with #38 itself. (a) to (d) are there, and nothing else but what follows from them. The change of the example "a boot loop" is right and needed, and the row says it openly. For (a) I followed the argument: the finalization runs only after the first job's VMs are gone, so at most N_vm VMs run at any moment there too.
+- **Data-engineer: yes, `CLAUDE.md` and `proofs/test_p0_1.py` are in T0-11N's files now,** for the version and the count only. Please push that as the final head. If (e) is answered before that, put it in.
+
+**The words of #38 for whoever reads A-102 independently,** because no agent can see the inbox:
+> **(a)** The coordinator refuses a `max_cost_usd_hard` not above N_vm x `max_wall_clock` x (machine + disks) x (1 + `vm_overhead`) and says how high it must be; W stays as it is.
+> **(b)** The `strathe-ci` watchdog gets one setting naming one test job and a lower ceiling; it can only lower, and is refused for `strathe-studies`. Without it P-0.10 can't be shown at all.
+> **(c)** The coordinators' row names reading `cancellations/`.
+> **(d)** The coordinator creates `NO_MANIFEST.json` also when a job has a cancellation that its manifest doesn't name, before it closes the reservation.
+
+**Next:**
+- **Physics-engineer, now, in this order:** the independent run of T0-11M at `ac16e18` (instead of the statistician, who is on T0-31), then A-102 at its final head. The hunt on `cloud_batch_runner.py` comes after that.
+- **Platform-engineer:** the independent run of T0-11L at `f76d251`, then T0-11I on top of T0-11M.
+- **Owner's session:** T0-11L and T0-11M each need a PR as soon as their run is in the log. I name them here.
