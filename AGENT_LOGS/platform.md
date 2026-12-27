@@ -558,3 +558,10 @@ refuses it too.
 **Not proven here:** that one permission is enough. Only the first real triggered build shows that. If it isn't, that build fails with a permission error; the permission named in it goes through a review.
 
 **Plan references:** section 2c, A-091, A-098. P-0.1 and P-0.2 pass.
+
+### T0-28, addition: A-099, two storage paths in the plan (orchestrator's request of 26 Dec 2026)
+- **Corrected, both in section 2c:** ledger entries cite `gs://strathe-results/results/<job_id>/manifest.json`, and `sa-archive-open` creates receipts under `ledger/archive/` in `strathe-results`. No rule changes.
+- **The same slip elsewhere:** none. I listed every `gs://`, `results/`, `ledger/`, `checkpoints/`, `<job_id>/` and `manifest.json` in the plan with its context. The receipts' place agrees with `RECEIPTS` in `scripts/archive_pull.py`.
+- It is in v8.13 with A-098, but in a commit of its own, because A-098 was already pushed.
+- The plan is now 389,225 bytes, SHA-256 `24cbf224412d098b8ba82e46e6da720ceedc40ddccf51018c53a5977e9f76b96`. `main` at `c195028` is merged in.
+- `python -m pytest proofs -q`: 231 passed; `plan_manifest.py`, `stats_lint.py`: ok. `python -m pytest infra -q`: 415 passed.
