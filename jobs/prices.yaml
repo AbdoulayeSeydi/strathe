@@ -1,0 +1,37 @@
+# On-demand list prices for the declared region, in US dollars (plan section 2c, A-055 and A-076). services/coordinator/cost.py reads
+# this table. Change it only in a reviewed PR; a T2 or T3 job is refused once any entry was checked more than 30 days ago.
+#
+# - Source of every price, SKU and region: https://cloud.google.com/skus/ (USD), searched by the SKU ID. Read on the date in `checked`.
+# - Free tiers are left out on purpose. They are per account, so a job can't count on them. Where Google's price falls with volume, this
+#   is the first and highest paid price.
+# - `region: global` is what Google's page says for these SKUs.
+# - Google bills by the gibibyte (2^30 bytes), and a month is 730 hours (https://cloud.google.com/storage/pricing: $0.02 a month is
+#   $0.000027397 an hour).
+currency: USD
+region: us-central1
+
+prices:
+  cpu_n2:              {price: "0.031611", unit: vcpu_hour, region: us-central1, sku: BB77-5FDA-69D9, name: N2 Instance Core running in Americas, checked: 2026-12-26}
+  memory_n2:           {price: "0.004237", unit: gib_hour, region: us-central1, sku: 5B01-D157-A097, name: N2 Instance Ram running in Americas, checked: 2026-12-26}
+  cpu_n2d:             {price: "0.027502", unit: vcpu_hour, region: us-central1, sku: A03E-E620-7389, name: N2D AMD Instance Core running in Americas, checked: 2026-12-26}
+  memory_n2d:          {price: "0.003686", unit: gib_hour, region: us-central1, sku: 5535-6D2D-4B50, name: N2D AMD Instance Ram running in Americas, checked: 2026-12-26}
+  disk_pd-standard:    {price: "0.04", unit: gib_month, region: us-central1, sku: D973-5D65-BAB2, name: Storage PD Capacity, checked: 2026-12-26}
+  disk_pd-balanced:    {price: "0.10", unit: gib_month, region: us-central1, sku: 6AE1-525F-8B80, name: Balanced PD Capacity, checked: 2026-12-26}
+  disk_pd-ssd:         {price: "0.17", unit: gib_month, region: us-central1, sku: B188-61DD-52E4, name: SSD backed PD Capacity, checked: 2026-12-26}
+  storage:             {price: "0.02", unit: gib_month, region: us-central1, sku: E5F0-6A5D-7BAD, name: Standard Storage US Regional, checked: 2026-12-26}
+  class_a:             {price: "0.005", unit: thousand, region: global, sku: 4DBF-185F-A415, name: Regional Standard Class A Operations, checked: 2026-12-26}
+  class_b:             {price: "0.0004", unit: thousand, region: global, sku: 7870-010B-2763, name: Regional Standard Class B Operations, checked: 2026-12-26}
+  egress:              {price: "0.12", unit: gib, region: global, sku: 22EB-AAE8-FBCD, name: Download Worldwide Destinations (excluding Asia & Australia), checked: 2026-12-26}
+  logging:             {price: "0.50", unit: gib, region: global, sku: 143F-A1B0-E0BE, name: Log Storage cost, checked: 2026-12-26}
+
+# Sizes from https://docs.cloud.google.com/compute/docs/general-purpose-machines, read 2026-12-26. A type listed here has a price; whether a
+# job may use it is the coordinator's approved list. The whole machine costs vcpu x cpu_<series> + memory_gib x memory_<series>.
+machines:
+  n2-standard-4:   {series: n2, vcpu: 4, memory_gib: 16}
+  n2-standard-8:   {series: n2, vcpu: 8, memory_gib: 32}
+  n2-standard-16:  {series: n2, vcpu: 16, memory_gib: 64}
+  n2-standard-32:  {series: n2, vcpu: 32, memory_gib: 128}
+  n2d-standard-4:  {series: n2d, vcpu: 4, memory_gib: 16}
+  n2d-standard-8:  {series: n2d, vcpu: 8, memory_gib: 32}
+  n2d-standard-16: {series: n2d, vcpu: 16, memory_gib: 64}
+  n2d-standard-32: {series: n2d, vcpu: 32, memory_gib: 128}

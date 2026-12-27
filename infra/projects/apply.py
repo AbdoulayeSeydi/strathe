@@ -78,6 +78,32 @@ class Applier:
         self.accounts(name, spec, live)
         if not any(b.get("displayName") == budget_name(name) for b in budgets):
             self.do(*budget_args(self.cfg, name, spec, self.account))
+        # Last, because a stop here must leave everything else done.
+        for role_id, r in spec.get("custom_roles", {}).items():
+            self.swap_role(name, found, role_id, r, live)
+
+    def swap_role(self, name, found, role_id, r, live):
+        """Give a Google account our own narrow role in place of a broad one (plan A-098). The broad role goes only
+        after the narrow one was read back, so the account is never without what it needs."""
+        role, project = c.custom_role(name, role_id), f"--project={name}"
+        member = r["member"].format(number=found["projectNumber"] if found else "PROJECT_NUMBER")
+        there = live and role in {x["name"] for x in self.g.read(["iam", "roles", "list", project, "--show-deleted"])}
+        if not there:
+            self.do("iam", "roles", "create", role_id, project, f"--title={role_id}",
+                    f"--permissions={','.join(r['permissions'])}", "--stage=GA")
+        if there or self.execute:
+            bad = c.live_role_problems(self.g, name, role_id, r["permissions"])
+            if bad:
+                raise SystemExit(f"{name}: the role {role_id} {'; '.join(bad)}. {r['replaces']} was not removed.")
+        if not (live and c.has_binding(c.iam_policy(self.g, name), role, member)):
+            self.do("projects", "add-iam-policy-binding", name, f"--member={member}", f"--role={role}", "--condition=None")
+            if self.execute and not c.has_binding(c.iam_policy(self.g, name), role, member):
+                raise SystemExit(f"{name}: {role_id} isn't in the policy. {r['replaces']} was not removed.")
+        if not live:
+            self.out(f"WOULD remove {r['replaces']} from {member}, if it has it")
+        elif c.has_binding(c.iam_policy(self.g, name), r["replaces"], member):
+            self.do("projects", "remove-iam-policy-binding", name, f"--member={member}", f"--role={r['replaces']}",
+                    "--condition=None")
 
     def default_account(self, name, found, live):
         """Enabling Compute Engine can give its default account Editor, which could delete results."""
