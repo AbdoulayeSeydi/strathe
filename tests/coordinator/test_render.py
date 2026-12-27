@@ -109,6 +109,17 @@ def test_a_small_job_asks_for_no_more():
     assert "disks" not in policy and policy["bootDisk"]["sizeGb"] == "30" and policy["provisioningModel"] == "STANDARD"
 
 
+def test_the_deadline_is_in_utc_whatever_the_reservations_time_zone():
+    """13:15 UTC is 18:45 at +05:30 and 08:15 at -05:00."""
+    d = definition()
+    for hours, start, end in ((5.5, "17:30:00+05:30", "18:45:00+05:30"), (-5, "07:00:00-05:00", "08:15:00-05:00")):
+        r = reservation(d, reserved_at=f"2027-01-10T{start}", deadline=f"2027-01-10T{end}")
+        assert dt.datetime.fromisoformat(r["deadline"]).utcoffset() == dt.timedelta(hours=hours)
+        got = render(d, r=r)["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]["STRATHE_DEADLINE"]
+        assert got == "2027-01-10T13:15:00Z"
+    refused("max_wall_clock", d, r=reservation(d, reserved_at="2027-01-10T12:00:00+00:00", deadline="2027-01-10T13:15:00-05:00"))
+
+
 def test_threads_reach_the_task():
     d = small(threads={"OMP_NUM_THREADS": 4, "OPENBLAS_NUM_THREADS": 2, "OPENBLAS_CORETYPE": "Zen", "MKL_CBWR": "COMPATIBLE"})
     got = render(d)["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]
@@ -327,6 +338,7 @@ BREAKS = [
     ('"noExternalIpAddress": True', '"noExternalIpAddress": False', MORE), ('"destination": "CLOUD_LOGGING"', '"destination": "PATH"', W),
     ("deadline.astimezone(dt.timezone.utc)", "(deadline + dt.timedelta(seconds=1))", W),
     ('dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")', "dt.timezone.utc).isoformat()", W),
+    ("deadline.astimezone(dt.timezone.utc)", "deadline", test_the_deadline_is_in_utc_whatever_the_reservations_time_zone),
     ("**{k: str(v) for k, v in d[\"threads\"].items()}", "**{}", test_threads_reach_the_task),
     ("**{k: str(v) for k", "**{k: v for k", test_threads_reach_the_task),
     ("_need(not SECRETS.search(json.dumps(job)),", "_need(True,", lambda: test_a_credential_is_refused_wherever_it_is("GOCSPX-x")),

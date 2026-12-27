@@ -679,3 +679,5 @@ option of `json.dumps` that wasn't needed and is gone.
 
 **Tests:** the coordinator's 297 pass on the PC and on Linux with Python 3.14; `tests/jobs` 548. **Rule 7:** 71 breaks for `reservations.py` (3 for the new rule, in place of 1) and 49 for `render.py`, all noticed. The
 mechanical changes again, on both modules: 193 of 193, and 115 of 116; the last is `frozen` on `Place`, which changes no behaviour.
+3. **Third finding, from the statistician's run (`3082034`): fixed.** A test now has reservations at +05:30 and -05:00; the task's deadline must be the same moment in UTC. Its break, leaving out the conversion, is
+   noticed. The code is unchanged. The coordinator's tests: 299 passed on the PC and on Linux; 50 breaks for `render.py`.
