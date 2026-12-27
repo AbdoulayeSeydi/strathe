@@ -908,3 +908,9 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 **Rule 7:** 18 broken copies of the `Dockerfile` (no dates set, files only, folders only, links followed, only newer dates, an error ignored, the old `COPY` back, and others), all noticed on Linux.
 
 **Still to do, on this commit:** my complete build and its digest, GitHub's full check, the orchestrator's review, and a new independent build. The two complete builds must start from a fresh clone and from an older checkout.
+
+## 2026-12-27 · T0-08: my complete build of `5076da6` (branch `agent/platform-log`, so that PR 151 stays as it is)
+**Digest: `sha256:e3ccc83de2f95e3e706836cfae0d03e1a55959f7bc6d109916a1684e60682ad2`.** I logged it before reading any result of the data-engineer's build. PC only, exploratory (plan rule 9); the user said yes to the download in my chat.
+- **How:** 00:30:08 to 00:35:07 EST, a new empty builder from the pinned BuildKit, `--no-cache`, 0 cached steps, the build command of `cloudbuild.yaml` with a file as output.
+- **From an old checkout, on purpose:** the clone of the withdrawn build, moved forward by git. 1,000 of its 1,032 files and folders were older than the commit (2026-12-27 05:27:55 UTC).
+- **In the image:** all 1,032 entries of the code have the commit's time, owner 0:0 and mode 0755. No entry in any layer is later than the commit.
