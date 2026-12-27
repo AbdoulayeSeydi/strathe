@@ -193,3 +193,11 @@ On the PC (Windows 10), in clean checkouts of `c6aa1b2`; exploratory.
 In a clean checkout of `b35482f` on the PC (Windows 10): `python -m pytest tests/coordinator -q`: 211 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5 (119 of T0-11C and 92 of T0-11B).
 **17 breaks of my own,** one at a time in a temporary copy, all noticed by the 50 tests that aren't themselves breaks; without a break they pass. Among them: a lost answer or a failed lookup taken as "no job", the grace period counted from the wrong moment, W freed when the job ends, a missing budget read as zero, and a refusal after two requests.
 **Not run by me:** the 189 mechanical changes that the log reports. Exploratory, on stand-ins.
+
+## 2026-12-27: independent run of T0-11E at 72edcb5: passed, with one low finding
+In a clean checkout of `72edcb5` on the PC (Windows 10): `python -m pytest tests/coordinator -q`: 294 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5 (83 of T0-11E, 119 of T0-11C, 92 of T0-11B).
+**My own check of the money:** 1,692 random definitions; 192 were refused for a boot disk below 30 GiB. For the other 1,500, I priced VMs and disks again from the request alone, with my own reading of `jobs/prices.yaml`: always W's terms, to within their rounding.
+**19 breaks of my own,** one at a time in a temporary copy, run with the 34 tests that aren't themselves breaks; without a break those pass. 18 were noticed, 1 wasn't:
+- **Low: no test has a reservation in another time zone.** With `deadline.astimezone(dt.timezone.utc)` replaced by `deadline`, all 34 still pass, because every deadline in them is in UTC. The task would then read a local time as UTC, hours off. **The code at `72edcb5` is right;** only the test is missing. `reserve()` saves the time zone of the clock it is given, so such a reservation is possible.
+
+**Not run by me:** the 117 mechanical changes and the Linux run that the log reports. Exploratory, offline.
