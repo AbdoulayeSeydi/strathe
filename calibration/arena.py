@@ -37,13 +37,16 @@ entirely when extra_obs_dim() is 0, not merely zero-valued.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 import gymnasium as gym
 
 from arena_core import ArenaCore
 from dynamics_model import CalibrationParameters, VehicleConstants, SimulationConfig
+
+if TYPE_CHECKING:
+    from current import CurrentConfig
 
 # Placeholder — TODO before real training: replace with the ACTUAL observed
 # min/max force magnitude range from the real BlueROV2 dataset (Fx..Tz

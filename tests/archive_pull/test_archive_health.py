@@ -5,7 +5,7 @@ import os
 import socket
 
 import pytest
-from conftest import FILES, JOB, ap, sha
+from conftest import FILES, JOB, ap, md5, sha
 
 A = f"{JOB}/out/a.csv"
 
@@ -126,13 +126,13 @@ def test_the_sample_is_really_read(job, monkeypatch):
 
 def test_an_unplugged_drive_isnt_damage(job, monkeypatch):
     """Every file looks missing. Nothing may be repaired, uploaded or recorded because of it."""
-    real, moved = ap.disk_hash, job.tmp / "moved"
+    real, moved = ap.disk_hashes, job.tmp / "moved"
 
     def unplug(p, *a):
         if not moved.exists():
             os.rename(job.roots["open"], moved)
         return real(p, *a)
-    monkeypatch.setattr(ap, "disk_hash", unplug)
+    monkeypatch.setattr(ap, "disk_hashes", unplug)
     monkeypatch.setattr(job.archive, "lock", lambda v: ap.contextlib.nullcontext())        # Windows won't move an open file
     before = (dict(job.copy.files), len(job.copy.fetched), (job.roots["open"] / ap.RUNS / "health.jsonl").read_bytes())
     with pytest.raises(ap.DriveGone):
@@ -143,13 +143,13 @@ def test_an_unplugged_drive_isnt_damage(job, monkeypatch):
 
 def test_a_read_error_stops_all_writing_to_the_drive(job, monkeypatch):
     job.damage(f"{JOB}/out/b.csv")
-    real = ap.disk_hash
+    real = ap.disk_hashes
 
     def failing(p, *a):
         if p.name == "a.csv":
             raise OSError(5, "Input/output error")
         return real(p, *a)
-    monkeypatch.setattr(ap, "disk_hash", failing)
+    monkeypatch.setattr(ap, "disk_hashes", failing)
     rep = job.archive.check(job.vol())
     assert rep.read_errors == [A] and rep.unrepaired == [f"{JOB}/out/b.csv"] and rep.repaired == []
     assert not rep.healthy() and "replacement drive" in job.text()
@@ -251,7 +251,8 @@ def stops_everything(w):
     ("r.yaml", "request_id: other\nprivate_record: false"), ("r.yaml", "request_id: r"), ("r.yaml", "{"), ("r.yaml", ""),
     ("r.yaml", "request_id: r\nprivate_record: 'false'"), ("r.yml", "request_id: r\nprivate_record: false"),
     ("r.yaml", "request_id: r\nprivate_record: true\nprivate_record: false"),
-    ("r.yaml", "request_id: r\nprivate_record: false\nobjects: []"), ("r.tmp", "")])
+    ("r.yaml", "request_id: r\nprivate_record: false\nobjects: []"), ("r.tmp", ""),
+    ("r.yaml", "request_id: r\nprivate_record: false\nplace_md5: []")])
 def test_an_unreadable_tombstone_stops_everything(job, name, text):
     (job.registry / "deletions").mkdir()
     (job.registry / "deletions" / name).write_text(text)
@@ -260,7 +261,10 @@ def test_an_unreadable_tombstone_stops_everything(job, name, text):
 
 @pytest.mark.parametrize("text", [
     "request_id: r\nobjects: [{id: a, sha256: 'abc'}]", "request_id: other\nobjects: []", "request_id: r", "{", "",
-    "request_id: r\nobjects: [{id: a}]", f"request_id: r\nobjects: [{{id: a, sha256: {'1' * 64}}}]", None])
+    "request_id: r\nobjects: [{id: a}]", f"request_id: r\nobjects: [{{id: a, sha256: {'1' * 64}}}]", None,
+    *[f"request_id: r\nobjects: []\nplace_md5: {x}" for x in (
+        "", "{}", "[{id: a}]", "[{id: a, md5: 'abc'}]", f"[{{id: a, md5: {'1' * 32}}}]", f"[{{id: a, md5: '{'a' * 64}'}}]",
+        f"['{'a' * 32}']")]])
 def test_a_private_record_that_is_missing_or_unreadable_stops_everything(job, text):
     job.tombstone(request="r")
     p = job.private / "r.yaml"
@@ -338,6 +342,126 @@ def test_nothing_comes_back_once_the_manifest_lines_are_gone(job):
     assert cli(job, job.tmp / "clean") == 1             # and a restore says that the job isn't whole
 
 
+# ---- files that the deletion knew only by their MD5 (place_md5, T0-27)
+
+GONE = FILES["out/a.csv"]
+
+
+@pytest.mark.parametrize("listed_md5", [True, False])   # Cloud Storage lists no MD5 for a composite object
+def test_a_file_known_only_by_its_md5_is_never_exported(w, listed_md5):
+    w.tombstone(by_place=[GONE])
+    w.cloud.add_job("open", "job1", FILES, unlisted={"extra": GONE}, listed_md5=listed_md5)
+    w.cloud.add("strathe-results", "ci/x.json", GONE, md5=listed_md5)
+    assert w.archive.export_job("open", "job1") == "SAFE"
+    assert w.archive.export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci") == "SAFE"
+    assert f"{JOB}/out/b.csv" in w.on_drive() and GONE not in [p.read_bytes() for p in w.on_drive().values()]
+    assert GONE not in w.copy.files.values()
+    assert w.archive.export_job("open", "job1") == "SAFE" and A not in w.on_drive()     # and not the week after
+    assert not listed_md5 or not any(u.endswith(("a.csv", "extra", "x.json")) for _, u in w.cloud.reads)
+
+
+def test_a_model_the_agreement_lets_us_keep_is_exported(w):
+    w.tombstone(kept=[GONE])
+    w.cloud.add_job("open", "job1", FILES)
+    assert w.archive.export_job("open", "job1") == "SAFE" and A in w.on_drive()
+
+
+def test_a_request_by_md5_after_a_crash_is_honoured_by_the_recovery(w, monkeypatch):
+    w.cloud.add_job("open", "job1", FILES)
+    with monkeypatch.context() as m:
+        m.setattr(ap.Archive, "_manifest_add", lambda *a: (_ for _ in ()).throw(OSError("unplugged")))
+        with pytest.raises(OSError):
+            w.archive.export_job("open", "job1")
+    w.tombstone(by_place=[GONE])
+    w.new().check(w.vol())                              # any command that recovers
+    assert A not in w.on_drive() and f"{JOB}/out/b.csv" in w.on_drive()
+    assert A not in ap.parse_manifest((w.roots["open"] / "MANIFEST.sha256").read_text())
+
+
+@pytest.mark.parametrize("act", ["export", "check"])
+def test_a_file_on_the_drive_known_only_by_its_md5_isnt_sent_to_the_second_copy(w, act):
+    w.cloud.add_job("open", "job1", FILES, listed_md5=False)
+    assert w.new(copy=False).export_job("open", "job1") == "ONE_COPY"
+    w.tombstone(by_place=[GONE])
+    if act == "export":
+        w.archive.export_job("open", "job1")
+    else:
+        rep = w.archive.check(w.vol())
+        assert rep.still_present == [A] and not rep.healthy()
+    assert ("open", A) not in w.copy.files and ("open", f"{JOB}/out/b.csv") in w.copy.files
+
+
+def test_a_growing_folder_isnt_sent_to_the_second_copy_either(w):
+    w.cloud.add("strathe-results", "ci/x.json", GONE)
+    ci = "open", "strathe-results", "ci/", "open", "04_cloud/ci"
+    assert w.new(copy=False).export_folder(*ci) == "ONE_COPY"
+    w.tombstone(by_place=[GONE])
+    w.archive.export_folder(*ci)
+    assert ("open", "04_cloud/ci/x.json") not in w.copy.files
+
+
+@pytest.mark.parametrize("damaged", [True, False])
+def test_the_monthly_check_doesnt_repair_a_file_known_only_by_its_md5(job, damaged):
+    job.tombstone(by_place=[GONE])
+    job.damage(A)
+    if not damaged:
+        job.on_drive()[A].unlink()
+    rep = job.archive.check(job.vol())
+    assert rep.repaired == rep.unrepaired == [] and rep.deleted == (not damaged)
+    assert rep.still_present == [A] * damaged + [f"second copy: {A}"] and not rep.healthy()
+    assert A not in job.on_drive() or job.on_drive()[A].read_bytes() == b"rot"
+
+
+def test_both_copies_of_a_file_known_only_by_its_md5_are_reported(job):
+    job.tombstone(by_place=[GONE])
+    rep = job.archive.check(job.vol())
+    assert rep.still_present == [A, f"second copy: {A}"] and not rep.healthy()
+
+
+def test_a_request_by_md5_doesnt_hide_ordinary_damage(job):
+    b = f"{JOB}/out/b.csv"
+    job.tombstone(by_place=[b"something else"])
+    job.damage(b)
+    rep = job.archive.check(job.vol())
+    assert rep.repaired == [b] and rep.healthy()
+
+
+def test_after_the_deletion_the_job_manifests_md5_explains_what_is_missing(w):
+    """The bucket, the drive, its manifest and the copy have all been cleared."""
+    w.cloud.add_job("open", "job1", FILES, manifest_md5=True)
+    assert w.archive.export_job("open", "job1") == "SAFE"
+    w.tombstone(by_place=[GONE])
+    del w.cloud.objects["strathe-results", "job1/out/a.csv"], w.copy.files["open", A]
+    os.chmod(w.on_drive()[A], 0o600)
+    w.on_drive()[A].unlink()
+    w.drop_lines(A)
+    assert w.archive.export_job("open", "job1") == "SAFE" and w.archive.check(w.vol()).healthy()
+    lines = []
+    dead = ap.load_tombstones(w.registry, w.private)
+    assert not ap.restore(w.roots["open"], "job1", w.tmp / "clean", dead, lines.append)
+    assert "0 bad or missing, 1 deleted on request" in lines[0]
+
+
+def test_restore_doesnt_bring_back_a_file_known_only_by_its_md5(job, offline):
+    job.tombstone(by_place=[GONE])
+    assert cli(job, job.tmp / "clean") == 1
+    assert not (job.tmp / "clean/job1/out/a.csv").exists() and (job.tmp / "clean/job1/out/b.csv").exists()
+
+
+def test_md5s_are_read_only_when_a_request_needs_them(job, monkeypatch):
+    job.tombstone(b"x")                                 # a record from before place_md5
+    asked, real = [], ap.disk_hashes
+    monkeypatch.setattr(ap, "disk_hashes", lambda p, *a: asked.extend(a) or real(p, *a))
+    assert job.archive.check(job.vol()).healthy() and job.archive.export_job("open", "job1") == "SAFE"
+    assert set(asked) == {"sha256"}
+
+
+def test_an_md5_in_capitals_counts(w):
+    w.tombstone(request="r")
+    (w.private / "r.yaml").write_text(f"request_id: r\nobjects: []\nplace_md5: [{{id: a, md5: '{md5(b'x').upper()}'}}]")
+    assert ap.load_tombstones(w.registry, w.private).md5s == {md5(b"x"): "r"}
+
+
 # ---------------------------------------------------------------- status
 
 def test_status_with_and_without_the_drive(job):
@@ -413,8 +537,8 @@ def offline(monkeypatch):
 
 
 def cli(w, dest, job="job1"):
-    return ap.main(["--registry", str(w.registry), "--private-deletions", str(w.private), "restore", "--root", str(w.roots["open"]), "--job", job,
-                    "--dest", str(dest)])
+    return ap.main(["--registry", str(w.registry), "--private-deletions", str(w.private), "restore",
+                    "--root", str(w.roots["open"]), "--job", job, "--dest", str(dest)])
 
 
 def test_restore_from_the_drive_alone(job, offline):

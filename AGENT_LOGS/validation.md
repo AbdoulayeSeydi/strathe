@@ -103,3 +103,33 @@ In a clean checkout of `b65d076` on the PC (Windows 10, Python 3.14.6):
 - `python -m pytest infra/projects infra/billing_stop -q` (the wider command of inbox #4): 289 passed, 0 failed, 0 skipped.
 
 These use fakes. The live `check.py` result is the owner's session's; I have no Google Cloud login.
+
+## 2026-12-26: independent run of T0-21 (PR 140) at be96735: passed
+In a clean checkout of `be96735` on the PC (Windows 10, Python 3.14.6):
+- `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped.
+- `python proofs/plan_manifest.py`: ok, plan `ae575106cd64f53713380aceb00a19cf923f684d64e3a8d0145ee2990ce2e550`.
+- `python proofs/stats_lint.py`: ok, 176 uses in 47 files, 0 not in the baseline.
+
+## 2026-12-26: T0-27, MD5s in deletion records (branch agent/validation-t0-27, from main at 29d2a0a)
+**Problem:** T0-15A (PR 141) writes `place_md5` for files it knew only from a bucket's listing, which has no SHA-256. `archive_pull.py` ignored that field, so an export or a repair could bring those files back.
+**Files:** `scripts/archive_pull.py`, `tests/archive_pull/`, this log.
+
+**What it does now**
+- **Export:** a file with such an MD5 is skipped. If the cloud lists its MD5, it is never read. If not (composite objects), it is recognised in `incoming/` and removed before it reaches the archive; it is read again at each later export, unless
+  the job's manifest gives its MD5.
+- **Second copy:** never uploaded, even if it is already on the drive.
+- **Monthly check:** never repaired; a copy still on the drive or in the second copy is reported as still present, and the check isn't healthy. MD5 and SHA-256 are computed in one read.
+- **Restore:** left out, counted as deleted, and the job isn't called complete.
+- **Malformed `place_md5`:** export, check and restore stop. A Git file that holds `place_md5` is refused, as with `objects`.
+- **`kept`** entries are ignored on purpose: the agreement lets us keep those. Records without `place_md5` behave as before, and then no MD5 is computed for them.
+
+**Tests (PC, synthetic data and fakes, exploratory):** `tests/archive_pull`: 198 passed, 0 failed, 0 skipped (102 + 82 + 14). `mutations.py`: 135 of 135 breaks noticed, 19 of them new. The record my fakes write is accepted by
+`check_tombstone` of PR 141 at `f736b94`. `calibration/` isn't touched, so its suite wasn't run here.
+
+**Limits**
+- If a file was deleted everywhere, its MD5 is only in the private record, and the job's manifest gives no MD5 for it, nothing links the two: the job's export then refuses, and stays `ARCHIVE_PENDING`. **platform (T0-11): always write `md5` in the
+  job manifest**, although it is optional.
+- A different file with the same MD5 would be skipped too. That needs a deliberate collision.
+- `confirm-partner` doesn't use deletion records; it only compares and copies nothing.
+
+**Next:** the orchestrator's review, then the PR and an independent run. If PR 141's fix changes the record's format, this has to follow it.
