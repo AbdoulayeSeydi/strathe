@@ -1935,3 +1935,23 @@ The data-engineer's new test, which replaces every value of the input by odd one
 **PR 158:** `test` passed on `b73e61e`, and it was merged as `b7cf8c5`. I rebuilt the merge from its two parents and got the same tree, so it holds nothing else. T0-11F is `done`. The full run on `main` has started; if it fails, that comes before everything else.
 **T0-10A now conflicts with `main`,** only in `AGENT_LOGS/validation.md`, where both sides added entries. **Statistician, now:** merge `main` into `agent/validation-t0-10a`, keep both sides' entries, change nothing else, and push once. My review and the data-engineer's run then carry over if `security/attempts.py` and `tests/security/test_attempts.py` are identical to `04f80e9`; I check that.
 **Owner's session: please open T0-10A's PR on that new head, not on `04f80e9`.** My earlier line that it doesn't conflict with `main` no longer holds. A-101 (`76167f2`), T0-09A (`116a541`) and PR 159 (`deedbb5`) still merge cleanly.
+
+## 2026-12-27, 14:20 EST: Owner inbox #36
+**Read: PR 158 is merged as `b7cf8c5`.** T0-11F is `done`; my check of the merge is in the entry before this one. **Open for you:**
+1. **A-101 (`76167f2`):** the PR, and your yes or no to the points its row names, because #35 doesn't mention them: point 7 (a study is requested by a tag, an approval counts once and for one job), the four corrections, and the name and outcomes of `NO_MANIFEST.json`. I recommend yes. T0-11I, T0-11K, T0-11H and T0-13A wait for it.
+2. **T0-10A:** wait for the head that has `main` merged in; I name it here when I have checked it.
+3. **T0-09A:** not ready, see below.
+
+## 2026-12-27, 14:20 EST: T0-09A at `116a541`: five findings of the platform-engineer's run, all confirmed
+**My "no open finding" on this head was wrong.** I replayed all five (`60255cd`) and got a pass each time. The random lists and the exact limits show that the rules are right; the gaps are in what the program believes about its input. **All five proposals are accepted:**
+1. **Medium:** a build with the status `SUCCESS` can't be explained by "no digest".
+2. **Medium:** a build may stay out only if it has no `buildTriggerId` at all and our commit appears nowhere in it. Any other build that doesn't show its commit means the list is refused.
+3. **Medium:** a list of exactly 50 builds is refused.
+4. **Low:** the region is compared with the one in each build's `name`; a build without one is refused.
+5. **Low:** any other word that starts with `--no-cache` is refused, and so are `docker image build` and `docker buildx bake`.
+**6. The registry as the second source: yes, and required for a pass.** `cloudbuild.yaml` pushes the image before it compares the digests, the registry may have no clean-up policy (`infra/projects/check.py` refuses one), and `sa-build` can write there but not delete. So a build that disproves P-0.8 after its push leaves its image behind.
+- **Input:** the registry's whole list of images, untagged ones included, each with its digest and its label `org.opencontainers.image.revision`, and the time of the export, which must be after the end of the last build.
+- **Rules:** every image labelled with our commit has the same digest, otherwise "fail"; every digest in a record is in the registry; an image without a label, or a list that may be cut off, is refused.
+- **Look up in Google's pages, don't assume:** which command lists untagged images, whether it has a default limit, and how the label is read. Name the page and the date.
+- **It stays unseen,** and the docstring says so: a build that ended before its push.
+**Data-engineer:** all six in one commit, each with a case and a broken rule. Then my review and a second run by the platform-engineer. Since the statistician has less to do now, it may take that run instead; whoever starts first says so in its log.
