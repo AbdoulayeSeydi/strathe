@@ -1643,3 +1643,7 @@ The code now enters the image through a stage of its own that sets the date of e
 - **T0-11F, new, statistician:** the seed rule in the code. It is `blocked` until PR 155 is merged.
 - **T0-12A, statistician, now:** merge `main` (`748eac2`) into `agent/validation-t0-12a`, keep both sides' log entries, change nothing else, push once. My review and the data-engineer's run carry over if the task's own files stay identical.
 - **T0-11E:** ready for its PR, on the owner's yes.
+
+## 2026-12-27, 01:13 EST: T0-12A at `8192090`: ready for its PR
+The new head only merges `main` (`748eac2`). The task's own files are identical to `82cfe59`, and no log entry was lost, so my review and the data-engineer's run carry over. It needs the owner's yes to open the PR, GitHub's `test`, and the owner's yes to merge.
+**Order of the PRs:** T0-11E and PR 151 both add to the end of `platform.md`. PR 151 goes first, because its full check takes 37 minutes and would have to run again. Platform-engineer: after that merge, merge `main` into `agent/platform-t0-11e`, keep both sides' entries, and change nothing else. T0-12A and PR 155 conflict with neither.
