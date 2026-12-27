@@ -768,3 +768,7 @@ In a clean checkout on the PC (Windows, Python 3.13): `tests/archive_pull`, its 
 **Two earlier tries of `test_archive_transport.py` failed because of my own temp folder, not the code.** First its name was so long that an image's path passed Windows' limit of 260 characters (1 failed, 13 passed). Then I pointed it at an existing file (8 errors). With a new, short name all 14 pass.
 **Worth knowing:** the first failure can also happen on a real drive. Image folders have a 71-character name (`sha256-` and the hash) below `incoming\tmp_...\06_images\`. With a drive at `E:\` there is plenty of room; under a deep folder the export stops with an error. I didn't look at what is left behind then.
 The branch's head was still `21a3edb` after the run.
+
+## 2026-12-26 · Independent run of T0-08 at `b1f0d24`, for the orchestrator: half done; the build waits for the user's yes (branch `agent/data-log`)
+**Done, in a clean checkout on the PC (Windows, Python 3.13):** `tests/packaging` 52 passed, `tests/cloudbuild` 92 passed, 0 failed, 0 skipped, as expected. `git diff b1f0d24 3581a2f --stat` shows only `AGENT_LOGS/platform.md`.
+**Not started: the complete image build.** It downloads about 665 MB, and I asked the user on the PC for a yes at about 21:40 EST. There is no answer yet. The checkout of exactly that commit and the build script are ready, so it starts at the yes; the platform-engineer's build took under 5 minutes.
