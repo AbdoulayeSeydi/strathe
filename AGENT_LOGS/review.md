@@ -1910,3 +1910,15 @@ The platform-engineer's second look at `76167f2` has no open point (`9cf8a68`). 
 - **Also refuse:** two records with one build ID, another commit, another service account or machine than the trigger's, a digest that isn't the image's, and a list that is older than the newest record.
 - **The PC's digest** is compared too, but reported on its own line. It says something about the machine and never replaces one of the two builds.
 Its independent run: the platform-engineer. When A-101 is merged, T0-11K comes first.
+
+## 2026-12-27, 14:10 EST: the watchdog's blind spot is real; two findings on T0-09A
+**The break hunt on the watchdog (`7d77f6c`): all four go into T0-11I, as proposed.** I replayed the first one on `main` at `29b34d6` myself: a job that a person cancelled and that got stuck ran through 200 checks, up to 66 h past its deadline, with 0 alerts and 200 heartbeats. The same job cancelled by the watchdog gave 199 alerts. I read the other three and didn't replay them. Nothing is deployed, so no money was at risk. **My review of T0-12A missed this.**
+- **On 1:** write the record under `cancellations/` only if there is none, so that the coordinator's own reason stays when it saved one first. The coordinator saves its reason before it asks Batch, as the watchdog does; T0-11H tests that.
+- **On 4:** the number of minutes is a setting with its reason beside it.
+- **Independent run of T0-11I:** the statistician, who wrote the file.
+**Your note on the ceiling** (a VM that starts but never gets to its task) goes to T0-12 and the first real job.
+
+**T0-09A at `09b5332`: 2 findings.** 24 of my 31 cases came out as I had said; the other 7 are these two. The rules themselves are right, and the refusal of a list that may be cut off is a good addition.
+1. **Medium: a build can be left out silently, and the verdict is still a pass.** `read_list` compares `COMMIT_SHA` with the commit, but doesn't check its form. A failed build of our trigger whose value is short, in capitals, has a space or is a number counts as another commit's. With two good builds beside it the answer was `pass`, although that build could be the one that disproves P-0.8. **Fix:** a build of the trigger must show a full commit ID of 40 lower-case hex digits, otherwise the list is refused. A build that the trigger didn't start and that names no commit can stay out, because `cloudbuild.yaml` refuses to run then, but the answer must name it.
+2. **Low: a time at the edge of the calendar crashes the program** (`0001-01-01T00:00:00+23:00`, `OverflowError`), both in a build and in `listed_at`. Python then exits with 1, which here means "fail". It is never a pass, but a crash must not look like a judgement. **Fix:** `time` refuses it, and anything unexpected in `main` gives exit code 2.
+**Data-engineer:** both in one commit, each with a case and a broken rule. Then my review and the platform-engineer's run. If A-101 is merged first, finish this one before T0-11K; it is small.
