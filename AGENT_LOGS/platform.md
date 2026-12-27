@@ -984,3 +984,19 @@ My own count: 407,935 bytes, SHA-256 `ea255637…25840b162`, as in the ledger; `
 **No gap found:** every other state past its deadline is cancelled, raises an alert or has no heartbeat, also a job state that Google doesn't have today. A failed lookup never passes as a complete run.
 **For T0-12's adapters:** the ceiling sees only what `attempts(job)` shows. If Batch's task records leave out a VM that starts but never gets to its task, a boot loop costs money that only the deadline stops. The first real job should show it.
 **I propose to fix all four in T0-11I,** which changes this file, each with a test that fails on today's code.
+
+## 2026-12-27 · Independent run of T0-09A at `116a541`: the rules hold, but five kinds of input still get a pass that I would refuse
+**Its tests** (PC, Windows, Python 3.13): `tests/proofs` 166 passed, `tests/ci` 125 passed, 0 failed, 0 skipped.
+**My own inputs,** in Google's form (times with nine digits, a build's `name` with its region, `tags`): 25,000 random lists of 0 to 5 builds against the rule written again by me: 2,946 pass, 13,086 not enough evidence, 8,968 fail; **no difference.** The limits are exact: 11:59 h apart isn't enough, 12:00 h is.
+**114 mechanical changes** (each check, each part of it and each condition, without the data-engineer's own list of broken rules): 110 noticed. The other four don't change a verdict (the start line, an empty note, and two checks behind which the exit code 2 stands).
+**A build that could disprove P-0.8 is passed over, and the answer is `pass`.** Each beside two good builds:
+1. **Medium: a build with the status `SUCCESS`, no record, and the explanation "no digest".** Our build succeeds only after it has pushed an image and saved its record. So such a build did give a digest, and its record was lost or not copied. **Proposal:** for `SUCCESS`, `null` is refused.
+2. **Medium: another trigger's build whose commit isn't shown.** The program refuses this for our trigger, because Google doesn't say that the list shows `COMMIT_SHA`, but takes the same silence elsewhere as "it has none". If the trigger is ever deleted and made again, its ID changes, and the older builds fall under this.
+   The same holds if only `REVISION_ID`, or the commit in `sourceProvenance`, names ours. The note does name the build, but the verdict is a pass. **Proposal:** only a build without any `buildTriggerId`, and whose text holds our commit nowhere, may stay out.
+3. **Medium: exactly 50 builds with "limit": 1000.** The limit is typed by hand. If the command ran without `--limit`, Google cuts the list at 50 (its page, read by me today), and the field hides it. **Proposal:** refuse exactly 50, and say to export again after the next build.
+4. **Low: the region isn't compared with the builds.** A list said to be of `europe-west1` or `global`, whose builds are named `…/locations/us-central1/…`, passes. **Proposal:** compare them.
+5. **Low: `uncached` can be fooled** by `--no-cache --no-cache=false`, and doesn't see `docker image build` or `docker buildx bake` beside the one build. Our build file has none of these, and it is reviewed. **Proposal:** refuse any other word that starts with `--no-cache`, and those two commands.
+
+**What no list can show, and a second source that can:** a filtered list (only `SUCCESS`, say) looks complete. But `cloudbuild.yaml` pushes the image **before** it compares the digests, so a build that disproves P-0.8 leaves its image in our registry, with the commit in its label `org.opencontainers.image.revision`.
+**Proposal for the orchestrator:** the owner's session also exports the digests in the registry with that label, and every digest of this commit must be the same one. It needs no change to the build. It doesn't show a build that ended before its push.
+**No P-check is claimed; no real build was judged.**
