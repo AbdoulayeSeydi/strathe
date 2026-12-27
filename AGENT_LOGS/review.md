@@ -1806,3 +1806,17 @@ Google gives starting a trigger and editing it the same permission, `cloudbuild.
 - No agent's account, and no account that an agent can act as, ever holds `cloudbuild.builds.create` in `strathe-studies`. P-0.9 tests it.
 - A-098's sentence on `stratheBuildStarter` gets the same correction: its one permission also allows editing triggers in `strathe-ci`. Only Google's own service uses that account, and no person or agent may act as it.
 **I recommend yes.** No trigger exists in either project yet, so nothing is exposed today. **Data-engineer:** add it to the draft in the same commit as the five findings, marked as not decided, like the others.
+
+## 2026-12-27, 13:39 EST: review of A-101's draft at `d1365d7`: the five findings are fixed; 1 new finding
+Both additions are right: the partner codes as object metadata, because `sa-deletion` may not read contents, and the build's steps stored in the trigger.
+**Finding, medium, for the data-engineer (point 7): nothing ties the owner's approval to the job that was approved.** The plan only writes down who approved, when and which build. The build runs our runner from the pushed commit, so an agent's code still runs as `sa-studies-submit`, also with fixed steps. That code could hand over another definition than the one the owner saw, or use one approval twice. `reserve` leaves it to its caller: "That it is genuine is the caller's to check." **Add this rule:**
+- The studies coordinator takes only the build's ID from the caller. It reads that build from Cloud Build itself and refuses unless it belongs to the studies trigger, was approved, was approved by the owner's account, and is still running.
+- The definition is the one in the commit that Cloud Build names for that build, read by the coordinator from GitHub, and its job ID is the one in the tag. The caller's copy is never used.
+- One build ID makes at most one reservation, checked in the reservation's transaction.
+- `sa-coordinator-studies` needs to read builds (`cloudbuild.builds.get`), nothing more. Please check Google's page for the fields that hold the approver, the result, the tag and the commit, and name them. If one is missing, say so here before writing around it.
+- P-0.4 gets the negative cases: a build of another trigger, one that isn't approved, one approved by another account, another commit's definition, and a second use.
+**For T0-11H,** this becomes part of its checks.
+
+**Statistician, T0-10A, in your current commit:** the draft adds "creating any build in `strathe-studies`" and "invoking the trigger" to P-0.9. Please add an attempt to create an empty build there. Invoking and editing need the same permission, so the attempt to edit covers both; say that in the program instead of really invoking it.
+
+**PR 158** (T0-11F, `b73e61e`) is open, and it has the review and the independent run. Its calibration check runs because it changes a `conftest.py`. It is ready when all checks pass.
