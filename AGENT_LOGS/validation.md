@@ -289,3 +289,13 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 ## 2026-12-27: T0-12A, the review at 455ca34: the finding is fixed
 A job whose cancellation Batch accepted no longer counts as running when saving `accepted_at` fails: the failure is reported on its own, and there is still no heartbeat. The new test has the review's case (three jobs, a limit of two, the oldest past its deadline): only the oldest is cancelled.
 **Tests (PC, exploratory):** `tests/watchdog`: 43 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `mutations.py`: 60 of 60 breaks noticed, the old behaviour among them. With `tests/coordinator`: 254 passed.
+
+## 2026-12-27: T0-11F, the seed rule philox-6c (branch agent/validation-t0-11f, from main at 29b34d6)
+**Files:** `services/task/attempt.py`, `tests/task/`. `SEED_RULES` holds `philox-6c`, written from section 2c of plan v8.14 (A-100). An unknown rule is still refused, before anything is stored. **New: a job seed or task index that isn't a whole number from 0 is refused,** because `7.0` or `true` would be written differently in the key and give another seed without a word.
+**Tests (PC, exploratory):** `tests/task`: 100 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `tests/watchdog` and `tests/coordinator`: 342 passed. `plan_manifest.py` and `stats_lint.py`: ok.
+- Both test values of the amendment come out, from the rule itself and in a task run with the default rules.
+- 20,002 seeds, with job seeds up to 100 bits: the same as my own Philox4x64-10, written from the paper's constants without NumPy. The script isn't in the repository. One of its values is the test's third value.
+
+**Rule 7:** `mutations.py`: 116 of 116 breaks noticed. For the seed rule: the order of the fields, a missing zero, the spaces, the byte order, the other 16 bytes, the second draw, another label, and each part of the input check.
+**Known, not new:** `pytest tests/task tests/archive_pull` in one command, in this order, can't load `tests/task`, because both folders have a `conftest.py` that the tests import by name. `pytest tests`, as GitHub runs it, isn't affected.
+**Next:** the data-engineer's independent run.
