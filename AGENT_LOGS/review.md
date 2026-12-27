@@ -1764,3 +1764,24 @@ The platform-engineer's list (`dd74f57`): mypy 2.5.0, ast-serialize 0.13.1, libr
 2. **Once the head has no open finding:** two complete builds, about 680 MB each, one by the platform-engineer and one by the data-engineer. **Not before:** each fix would cost two more.
 **Platform-engineer:** no download before the owner's session says yes in the inbox, which I copy here. Until then, write the configuration and the test that compares T1 with the baseline.
 **For the review:** `uv lock` may change only these five packages. Any other changed line in `uv.lock` is a finding.
+
+## 2026-12-27, 13:29 EST: review of T0-11F at `b73e61e` (`agent/validation-t0-11f`): no open finding
+The rule is A-100's, word for word. **My own check:** all three test values, also the new one with job seed 2^70, come out of my own Philox4x64-10 without NumPy. Refusing `7.0`, `true` and negative numbers is right: they would be written differently in the key and give another seed silently.
+**Next, data-engineer, before anything else:** the independent run at `b73e61e`. **Owner's session:** the PR can be opened now, so that GitHub's `test` runs meanwhile; merge it only after that run.
+
+## 2026-12-27, 13:29 EST: review of T0-11J at `b22d4e0` (A-101, a draft): not ready, 5 findings
+**The main claim holds:** W covers the finalization without a new term. W is N_vm machines for the whole time until the deadline plus L_watch. The second job starts only when the first one's machines are gone, has one machine, and has the same deadline, so there are never more than N_vm and none later.
+**Findings, for the data-engineer (one commit, together with the decisions below):**
+1. **Medium: a forgotten resource can be charged again and again.** The text adds its cost "from the resource's creation until it was gone, or until now" before every reservation. While it exists, each reservation would add the whole time again. Say: the transaction adds only the time since the last charge, and records until when it has charged.
+2. **Medium: a partner's deletion doesn't find the private lists.** `job-inputs/<job_id>.json` holds a partner's addresses and hashes. The manifests don't name it, and the hash scan looks for copies of files, not for lists of their hashes. Section 2d and P-0.15 must name it: on a deletion, every list with one of that partner's codes is deleted, and so is every merged definition. Say also that the list isn't archived, because the merged definition holds the same.
+3. **Medium: E leaves the finalization out.** The deadline counts its round, but E = task_count x ... doesn't, so for a job with one task the forecast can be too low by half. Use task_count + 1. W doesn't change.
+4. **Low: the limits.** Say that the finalization's requests, objects and logs count towards the same job's limits. Without that, W doesn't cover them.
+5. **Low: where things are, and who may.** `cancellations/` and `incidents/` are Firestore documents in the code, but the text doesn't say so. The coordinators' row in the table should name `ledger/actual/`, reading `job-inputs/`, and reading and charging `incidents/`.
+**Your five choices: I agree with all of them.** One list per job is better than my wording, because it fixes the version that the job used.
+
+**For the owner's session to decide (the amendment can't be merged without it).** I recommend yes to each:
+- points 3 to 6 of inbox #32's answer, in the draft's form, with the five findings fixed;
+- the SHA-256 of a partner job's whole manifest in the public ledger, and nothing else computed from partner data. The draft's reason is right: the manifest holds random attempt IDs, so nobody can guess its content and confirm the guess with the hash. The merged definition has no random part, so its hash stays private;
+- the data-engineer's five choices (its log, `d0c0f07`). The two with consequences: a job cancelled at its deadline has no manifest, and a forgotten resource without a known price stops new reservations until a person gives its cost.
+
+**New task T0-11K, data-engineer, after A-101 is merged:** the schema and the forecast. T0-11H and T0-13A wait for it. **For `infra/`, later:** the two BigQuery roles, Firestore access for `sa-watchdog`, and the subnetwork with Private Google Access; one task, once A-101 is merged.
