@@ -495,6 +495,77 @@ passed unnoticed on a project role; I added a test for it.
 - `main` is merged in (T0-25), with every log entry of both sides kept.
 - The plan is now 386,306 bytes, SHA-256 `08e145e519fb4c966c6bb1970c7a08791faec98bb04cd75e37c4849b077185f9`. `python -m pytest proofs -q`: 231 passed; `plan_manifest.py` and `stats_lint.py`: ok.
 
+## 2026-12-26 · T0-28: what Google adds with Cloud Build (branch `agent/platform-t0-28`)
+
+**Status: a decision is needed on point 3.** Points 1 and 2 are done. The removal isn't written.
+
+**Point 3 and point 5: the trigger needs the older account, so removing its role would stop `strathe-t1` from starting.** Google's pages, read 26 Dec 2026:
+- <https://cloud.google.com/build/docs/cloud-build-service-account>: "Even when a build trigger specifies a user-managed or Compute Engine default service account to run the build,
+  Cloud Build triggers still use the legacy Cloud Build service account to create the build." It must keep the permission `cloudbuild.builds.create`.
+- <https://cloud.google.com/build/docs/cloud-build-service-account-updates> warns against removing its roles, for the same reason.
+
+The owner's concern holds too: that page's table gives `roles/cloudbuild.builds.builder` the right to read, change and delete Cloud Storage objects, and to upload to Artifact Registry.
+
+**Three ways, for the owner:**
+- **A. My proposal: a role of our own with one permission.** `apply.py` makes a custom role in `strathe-ci` with only `cloudbuild.builds.create`, gives it to
+  `{number}@cloudbuild.gserviceaccount.com`, and only then removes `roles/cloudbuild.builds.builder`. `check.py` allows exactly that, and fails if the role holds any other permission. It is the
+  one permission Google names; **that it is enough can only be shown by the first real trigger run.** If it isn't, the trigger doesn't start, and nothing is exposed.
+- **B. Leave Google's role** and allow it by name. This surely works, but an account that isn't ours could change stored results. Only Google's trigger service uses it, and any
+  build started without naming an account.
+- **C. Remove it, as decided.** By Google's text, the trigger then can't start a build.
+
+A and B add an account to section 2c's list, so I think they need an amendment. Until this is decided, `check.py` keeps failing on that one line, and the trigger must not be made.
+
+**Files changed:** `infra/projects/` (`config.json`, `test_projects.py`, `README.md`), this log. `apply.py` and `check.py` didn't need a change.
+- **Point 1:** `containerregistry`, `iamcredentials` and `pubsub` under `cloudbuild.googleapis.com`. I found no Google page that lists them, so the source is the owner's observation of 26 Dec 2026.
+  `apply.py` enabled `iam` in the same command, so the observation can't tell which of the two brought each one; I followed the owner's decision.
+- **Point 2:** the two service agents, from <https://cloud.google.com/iam/docs/service-agents>, for this project's own number only.
+
+**Point 4, tests:** `python -m pytest infra -q`: 375 passed, 0 failed, 0 skipped (13 new). The fake cloud adds what Google added; apply, then check, passes; each service and agent fails in
+the two projects without Cloud Build, and so does another project's agent. The older account's role already fails, by a test from T0-25; the fake doesn't add it by itself until point 3 is decided.
+**Rule 7:** 12 broken copies of `config.json` and `check.py`, all noticed.
+
+**Plan references:** section 2c, A-091. No P-check is claimed.
+
+## 2026-12-26 · T0-28, point 3: option A, with amendment A-098 (plan v8.13)
+
+**Status: complete, for review.** It follows the owner's decision in inbox #14.
+
+**What `apply.py` does in `strathe-ci`, in this order:** creates the custom role `stratheBuildStarter` with only `cloudbuild.builds.create`; reads it back; grants it to
+`{number}@cloudbuild.gserviceaccount.com`; reads the policy back; only then removes `roles/cloudbuild.builds.builder`, if it is there. If a read-back fails, it stops and Google's role stays.
+The swap is the last step in the project, so a stop leaves everything else in `strathe-ci` done; the projects after it wait for the next run.
+
+**What counts as a good role (one function, used by both scripts):** the right full name, exactly the permissions in `config.json`, not deleted, and stage `GA`. Google's reference says that a
+disabled role gives no permissions (<https://cloud.google.com/iam/docs/reference/rest/v1/projects.roles>). `cloudbuild.builds.create` is supported in custom roles
+(<https://cloud.google.com/iam/docs/custom-roles-permissions-support>). Both read 26 Dec 2026.
+
+**`check.py`** allows exactly that role for that one account in `strathe-ci`, and needs it to be there. **`config.json`** refuses a custom role with a wildcard, a repeated permission, a member that
+isn't this project's Google account, or no source.
+
+**A-098:** section 2c's table, sections 0, 15 and 16, `PLAN_AMENDMENTS.md`, `LEDGER.md` (new size and SHA-256), `CLAUDE.md` (version). It quotes Google's warning and says why we go against it.
+
+**Files changed:** `infra/projects/` (`apply.py`, `check.py`, `common.py`, `config.json`, `test_projects.py`, `README.md`), `REMEDIATION_PLAN.md`, `CLAUDE.md`, `proofs/` (`LEDGER.md`, `PLAN_AMENDMENTS.md`, `test_p0_1.py`), this log.
+
+**Tests:** `python -m pytest infra -q`: 415 passed, 0 failed, 0 skipped (53 more than before T0-28). `python -m pytest proofs -q`: 231 passed; `plan_manifest.py` and `stats_lint.py`: ok.
+- The fake cloud now also gives the older account Google's role, as Google did on 26 Dec 2026.
+- The role isn't created, comes back with a second permission, or the grant doesn't take: `apply.py` stops, and the old role is still there.
+- A failure at any of the five steps: the old role is still there, and the next run finishes. A second run changes nothing.
+- Google's role back after a good run, another member, another project's account, or another custom role: the check fails.
+
+**Rule 7:** 47 broken copies (12 for points 1 and 2, 35 for the swap), all noticed. One wasn't at first: the fake cloud listed custom roles while the IAM service was off, which Google refuses. The fake now
+refuses it too.
+
+**Not proven here:** that one permission is enough. Only the first real triggered build shows that. If it isn't, that build fails with a permission error; the permission named in it goes through a review.
+
+**Plan references:** section 2c, A-091, A-098. P-0.1 and P-0.2 pass.
+
+### T0-28, addition: A-099, two storage paths in the plan (orchestrator's request of 26 Dec 2026)
+- **Corrected, both in section 2c:** ledger entries cite `gs://strathe-results/results/<job_id>/manifest.json`, and `sa-archive-open` creates receipts under `ledger/archive/` in `strathe-results`. No rule changes.
+- **The same slip elsewhere:** none. I listed every `gs://`, `results/`, `ledger/`, `checkpoints/`, `<job_id>/` and `manifest.json` in the plan with its context. The receipts' place agrees with `RECEIPTS` in `scripts/archive_pull.py`.
+- It is in v8.13 with A-098, but in a commit of its own, because A-098 was already pushed.
+- The plan is now 389,225 bytes, SHA-256 `24cbf224412d098b8ba82e46e6da720ceedc40ddccf51018c53a5977e9f76b96`. `main` at `c195028` is merged in.
+- `python -m pytest proofs -q`: 231 passed; `plan_manifest.py`, `stats_lint.py`: ok. `python -m pytest infra -q`: 415 passed.
+
 ## 2026-12-26 · T0-08 · The build `strathe-t1`, T1 inside the image, and the merge script (branch `agent/platform-t0-08`)
 
 **Status:** the code is ready for review. **Nothing has run in Google Cloud,** so `done_when` isn't met: that needs the owner's steps
