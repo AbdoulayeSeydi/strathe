@@ -818,3 +818,14 @@ budgets, are the coordinator's. No P-check is claimed.
 - Added to the manifest because the plan's cost section meters storage from them: `size_bytes` for each file, and the counted Class A and B requests. CPU models are a list, since a job's VMs may differ.
 
 **For later:** a change in `jobs/` runs the full calibration suite, because `scripts/ci_select.py` doesn't list the folder. That is safe but slow.
+
+## 2026-12-26 · T0-11A · The Medium finding is fixed: an input may be a folder (branch `agent/data-t0-11a`)
+**Change:** an input's `uri` may end in `/`. It then has `files`, a list of `{path, sha256}` for every file in the folder, and no `sha256` of its own. One object keeps `sha256` and has no `files`.
+- The limit of 7 counts inputs, not files, so the 29 sessions of a dataset fit in one input.
+- Refused: a folder without `files` or with an empty list, a file with `files`, a path that leaves the folder or isn't plain, a path listed twice, and an input inside another input's folder, in either order. The bucket, rights and approval rules apply to a folder as to a file.
+- File names that differ only in case are accepted, because they are different objects in Cloud Storage.
+- **Not checked here, and the schema says so:** that the folder holds exactly those files. The coordinator checks it before it gives a token.
+
+**Tests: 533 passed** in `tests/jobs` (PC, Windows, Python 3.13), 25 of them new. The two break sweeps catch all of their breaks (176 and 33), with a control that passes. The first run missed one, an empty file list; it has a test now.
+`main` at `c195028` is merged in. After that: `tests` 1,395 passed, `proofs` 231, `infra` 362, `stats_lint.py` and the registry are fine. `calibration/` isn't touched and its suite wasn't run here.
+**Not opened yet:** the PR. It waits for the review and the statistician's independent run.
