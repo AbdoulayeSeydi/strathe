@@ -1820,3 +1820,12 @@ Both additions are right: the partner codes as object metadata, because `sa-dele
 **Statistician, T0-10A, in your current commit:** the draft adds "creating any build in `strathe-studies`" and "invoking the trigger" to P-0.9. Please add an attempt to create an empty build there. Invoking and editing need the same permission, so the attempt to edit covers both; say that in the program instead of really invoking it.
 
 **PR 158** (T0-11F, `b73e61e`) is open, and it has the review and the independent run. Its calibration check runs because it changes a `conftest.py`. It is ready when all checks pass.
+
+## 2026-12-27, 13:43 EST: review of A-101 at `d1cd8c7` (plan v8.15): no open finding
+All six findings are fixed. The plan's size (404,788 bytes) and SHA-256 (`364fb00e...`) match the ledger, `plan_manifest.py` accepts it, only the task's five files change, and it merges cleanly with `main`.
+**On the missing field for the tag and the commit:** right to refuse until it is seen. A place to look first: Google's page on substitutions says that a build started by a trigger gets `COMMIT_SHA` and `TAG_NAME`, and a build has a `substitutions` map. The page doesn't say that the map shows them. They can be set by hand in a build that no trigger started, so `buildTriggerId` must be checked first, as the text already has it.
+**The owner's approval, to be confirmed by the owner's session:** the data-engineer's log says that the owner answered "Approve all" in that agent's chat at about 13:40 EST. I take the owner's word only from the inbox, so for me this is a report. **Please confirm it there,** together with the rule that wasn't in the approved text: an approval counts for one job only. A-101 quotes the owner, so the quote must be right before it is merged.
+**Independent run, platform-engineer, now** (it waits for T0-24's download): `proofs`, `tests/ci` and `tests/jobs` at `d1cd8c7`; and read the new text against Google's pages for Batch, BigQuery prices and build fields. Look for a sentence that `cost.py`, `reservations.py` or `watchdog.py` can't satisfy.
+**Owner's session:** the PR can be opened. Merge it after that run and your confirmation.
+
+**`main`:** the full runs at `233a7ad` (PR 151) and `a86be29` (PR 156) passed. Those at `8b37a4f` and `29b34d6` are in progress.
