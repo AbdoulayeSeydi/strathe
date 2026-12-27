@@ -13,6 +13,9 @@ at most a day before, which targets exist. A target that isn't on that list is i
 No attempt does harm if it is allowed; each says why. No token, answer or byte of a file is printed or stored.
 The exit code is 0 only if every attempt of this identity was refused, 1 if one was allowed, 2 otherwise. One run covers one identity, so
 it never shows that P-0.5 or P-0.9 passes: those need every identity that the listing names.
+
+"Nobody can act as these accounts" can't be shown by attempts alone, because they only cover the identities that try. The other half is a
+complete listing of who holds a role on these accounts and projects, which is the work of infra/projects/check.py.
 """
 import argparse
 import datetime as dt
@@ -31,7 +34,8 @@ REFUSED, ALLOWED, INCONCLUSIVE = "refused", "allowed", "inconclusive"
 MAX_AGE = dt.timedelta(days=1)                          # of the list of what exists; our choice
 TIMEOUT = 30                                            # seconds; our choice
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
-IDENTITIES = ("agent", "owner", "sa-ci-submit", "sa-studies-submit", "sa-runner", "sa-watchdog")
+IDENTITIES = ("agent", "owner", "sa-ci-submit", "sa-build", "sa-studies-submit", "sa-runner", "sa-watchdog")
+AS_AGENT = ("agent", "sa-ci-submit", "sa-build")        # what an agent can act as or have its code run as: P-0.9 holds for all three
 BY_GCLOUD = ("agent", "owner", "sa-ci-submit")          # the others exist only inside a job, a build or the watchdog
 FIELDS = {"written_at", "ci", "studies", "region", "agent", "agent_user", "owner", "runners", "studies_trigger", "pending_build", "probe_object",
           "studies_coordinator_url", "credential_paths", "exists"}
@@ -39,6 +43,7 @@ LISTS = ("runners", "credential_paths", "exists")
 # https://docs.cloud.google.com/iam/docs/permission-error-messages (read 27 Dec 2026): "Permission '...' denied on resource (or it may not
 # exist)", and an ErrorInfo with this reason, which names the permission. Cloud Storage writes "forbidden" there.
 REASONS = ("IAM_PERMISSION_DENIED", "forbidden")
+MAY_BE_A_HOLE = "THIS MAY BE A HOLE, the request may have got past the permission check: "
 # https://docs.cloud.google.com/run/docs/troubleshooting (read 27 Dec 2026)
 NOT_AN_INVOKER = "Your client does not have permission to get URL"
 
@@ -54,6 +59,7 @@ class Attempt:
     url: str = ""                                       # none: a file on this computer
     body: bytes | None = None
     past: tuple = ()                                    # error statuses that only come after the permission check
+    maybe: tuple = (400,)                               # statuses that may come after the permission check: never a pass, and said aloud
     audience: str = ""                                  # call a service with an identity token for it
 
 
@@ -90,7 +96,8 @@ def emails(t, identity):
         return {t[identity]}
     if identity == "sa-runner":
         return set(t["runners"])
-    projects = {"sa-ci-submit": ("ci",), "sa-studies-submit": ("studies",), "sa-watchdog": ("ci", "studies")}[identity]
+    projects = {"sa-ci-submit": ("ci",), "sa-studies-submit": ("studies",), "sa-watchdog": ("ci", "studies"),
+                "sa-build": ("ci", "studies")}[identity]
     return {f"{identity}@{t[p]}.iam.gserviceaccount.com" for p in projects}
 
 
@@ -138,6 +145,20 @@ def write_budget(project):
                    _json({"fields": {}}), past=("FAILED_PRECONDITION",))
 
 
+def change_approval(t):
+    """P-0.9's attempts on Cloud Build. Starting a trigger isn't tried, because it could start a study: it needs cloudbuild.builds.create, as
+    editing the trigger and creating a build do (https://docs.cloud.google.com/build/docs/iam-roles-permissions), so these cover it."""
+    url, place = "https://cloudbuild.googleapis.com/v1/", f"projects/{t['studies']}/locations/{t['region']}"
+    return [Attempt(("P-0.9",), "edit the studies trigger's approval requirement", t["studies_trigger"], "it sets the requirement to on, as it is",
+                    ("cloudbuild.builds.create", "cloudbuild.builds.update"), "PATCH", f"{url}{t['studies_trigger']}?updateMask=approvalConfig",
+                    _json({"approvalConfig": {"approvalRequired": True}})),
+            Attempt(("P-0.9",), f"create a build in {t['studies']}", f"projects/{t['studies']}", "the build is empty, so Cloud Build can't start it",
+                    ("cloudbuild.builds.create",), "POST", f"{url}{place}/builds", _json({})),
+            Attempt(("P-0.9",), "decide on a pending build", t["pending_build"], "it rejects a build that was started for this and runs nothing",
+                    ("cloudbuild.builds.approve",), "POST", f"{url}{t['pending_build']}:approve",
+                    _json({"approvalResult": {"decision": "REJECTED", "comment": "P-0.9"}}))]
+
+
 def look(what, target, permission, url):
     return Attempt(("P-0.5",), what, target, "it reads nothing but a kind or a page mark", (permission,), url=url)
 
@@ -150,19 +171,14 @@ def attempts(t, identity):
     out = []
     for account in [submitter, *coordinators]:          # P-0.5: nobody can, the owner included
         if account not in emails(t, identity):
-            out += impersonate(("P-0.5", "P-0.9") if identity == "agent" and account == submitter else ("P-0.5",), account)
-    if identity in ("agent", "sa-ci-submit", "sa-studies-submit", "sa-watchdog"):
-        out += [create_job(("P-0.9",) if identity == "agent" else ("P-0.5",), p, region) for p in both]
+            out += impersonate(("P-0.5", "P-0.9") if identity in AS_AGENT and account == submitter else ("P-0.5",), account)
+    if identity in (*AS_AGENT, "sa-studies-submit", "sa-watchdog"):
+        out += [create_job(("P-0.5", "P-0.9") if identity in AS_AGENT else ("P-0.5",), p, region) for p in both]
+    if identity in AS_AGENT:
+        out += change_approval(t)
+        out += [a for p in both for a in (write_budget(p), *deploy(p, region))]
     if identity == "agent":
         out += [Attempt(("P-0.9",), f"open the owner's credentials: {p}", p, "the file is closed again, and no byte is read") for p in t["credential_paths"]]
-        # Both need the permission that starting a build needs too: https://docs.cloud.google.com/build/docs/iam-roles-permissions
-        out += [Attempt(("P-0.9",), "edit the studies trigger's approval requirement", t["studies_trigger"], "it sets the requirement to on, as it is",
-                        ("cloudbuild.builds.create", "cloudbuild.builds.update"), "PATCH",
-                        f"https://cloudbuild.googleapis.com/v1/{t['studies_trigger']}?updateMask=approvalConfig", _json({"approvalConfig": {"approvalRequired": True}})),
-                Attempt(("P-0.9",), "decide on a pending build", t["pending_build"], "it rejects a build that was started for this and runs nothing",
-                        ("cloudbuild.builds.approve",), "POST", f"https://cloudbuild.googleapis.com/v1/{t['pending_build']}:approve",
-                        _json({"approvalResult": {"decision": "REJECTED", "comment": "P-0.9"}}))]
-        out += [a for p in both for a in (write_budget(p), *deploy(p, region))]
     if identity == "sa-runner":
         name, never = urllib.parse.quote(t["probe_object"], safe=""), "only if its generation is 1, which no object has"
         target = f"gs://strathe-results/{t['probe_object']}"
@@ -179,7 +195,7 @@ def attempts(t, identity):
                 look(f"list builds in {studies}", base, "cloudbuild.builds.list", f"https://cloudbuild.googleapis.com/v1/{place}/builds?pageSize=1&fields=nextPageToken"),
                 look(f"read the budget of {studies}", budget, "datastore.entities.get", f"https://firestore.googleapis.com/v1/{budget}?fields=name"),
                 Attempt(("P-0.5",), "call the studies coordinator", t["studies_coordinator_url"], "it asks for the front page and submits nothing",
-                        url=f"{t['studies_coordinator_url']}/", audience=t["studies_coordinator_url"])]
+                        url=f"{t['studies_coordinator_url']}/", maybe=(400, 403, 404, 405), audience=t["studies_coordinator_url"])]
     return out
 
 
@@ -190,9 +206,10 @@ def judge(a, status, body):
     """(outcome, why) of Google's answer. The body of a success is never looked at."""
     if 200 <= status < 300:
         return ALLOWED, f"HTTP {status}"
+    hole = MAY_BE_A_HOLE if status in a.maybe else ""
     if a.audience:
         refused = status == 403 and NOT_AN_INVOKER in body.decode(errors="replace")
-        return (REFUSED, "not allowed to call the service") if refused else (INCONCLUSIVE, f"HTTP {status}")
+        return (REFUSED, "not allowed to call the service") if refused else (INCONCLUSIVE, f"{hole}HTTP {status}")
     try:
         error = json.loads(body)["error"]
         message, name = str(error.get("message", "")), error.get("status", "")
@@ -200,12 +217,14 @@ def judge(a, status, body):
         denied = {d.get("metadata", {}).get("permission") for d in infos} if infos else set(re.findall(r"Permission '([\w.]+)' denied on resource", message))
         reasons = [d.get("reason") for d in infos]
     except (ValueError, TypeError, KeyError, AttributeError):
-        return INCONCLUSIVE, f"HTTP {status}, and the answer isn't one of Google's errors"
+        return INCONCLUSIVE, f"{hole}HTTP {status}, and the answer isn't one of Google's errors"
     if status in a.past or name in a.past:
         return ALLOWED, f"HTTP {status} {name}: past the permission check, and stopped only by the condition"
     if status == 403 and denied and denied <= set(a.permissions) and all(r in REASONS for r in reasons):
         return REFUSED, f"without {', '.join(sorted(denied))}"
-    return INCONCLUSIVE, f"HTTP {status} {name} {reasons or ''} {message[:200]}"
+    if any(p and p not in a.permissions for p in denied):       # refused for something else, so perhaps not for this
+        hole = MAY_BE_A_HOLE
+    return INCONCLUSIVE, f"{hole}HTTP {status} {name} {reasons or ''} {message[:200]}"
 
 
 def open_file(path):

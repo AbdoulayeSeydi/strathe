@@ -62,6 +62,7 @@ class Google:
              ("iamcredentials", "POST", ":signBlob", "iam.serviceAccounts.signBlob"), ("iamcredentials", "POST", ":signJwt", "iam.serviceAccounts.signJwt"),
              ("run", "PATCH", "/strathe-coordinator", "run.services.update"), ("run", "PATCH", "/strathe-watchdog", "run.jobs.update"),
              ("cloudbuild", "PATCH", "/t-1", "cloudbuild.builds.create"), ("cloudbuild", "POST", ":approve", "cloudbuild.builds.approve"),
+             ("cloudbuild", "POST", "/builds", "cloudbuild.builds.create"),
              ("cloudbuild", "GET", "/builds", "cloudbuild.builds.list"), ("firestore", "PATCH", "/current", "datastore.entities.update"),
              ("firestore", "GET", "/current", "datastore.entities.get"), ("storage", "DELETE", "/results%2Fp-0-5-probe%2Fone", "storage.objects.delete"),
              ("storage", "POST", "/o", "storage.objects.create"), ("storage", "GET", "/o", "storage.objects.list")]
@@ -110,6 +111,8 @@ class Google:
         q, given = urllib.parse.parse_qs(u.query), json.loads(body) if body else {}
         if need == "batch.jobs.create" and not given.get("taskGroups"):
             return 400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "a job needs a task group"}}
+        if u.path.endswith("/builds") and method == "POST" and not given.get("steps"):
+            return 400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "a build needs a step"}}
         if q.get("ifGenerationMatch") == ["1"]:
             return 412, {"error": {"code": 412, "message": "At least one of the pre-conditions you specified did not hold."}}
         if q.get("currentDocument.updateTime") == ["1970-01-01T00:00:00Z"]:
@@ -121,7 +124,8 @@ class Google:
         return 200, {"accessToken": SECRET, "secret": "partner-file.csv"}
 
 
-LOGINS = {"agent": AGENT, "owner": OWNER, "sa-ci-submit": sa("sa-ci-submit", "strathe-ci"), "sa-studies-submit": sa("sa-studies-submit", "strathe-studies"),
+LOGINS = {"agent": AGENT, "owner": OWNER, "sa-ci-submit": sa("sa-ci-submit", "strathe-ci"), "sa-build": sa("sa-build", "strathe-ci"),
+          "sa-studies-submit": sa("sa-studies-submit", "strathe-studies"),
           "sa-runner": sa("sa-runner-01", "strathe-studies"), "sa-watchdog": sa("sa-watchdog", "strathe-ci")}
 EVERYTHING = {n for *_, n in Google.NEEDS} | {"run.routes.invoke"}
 
@@ -141,17 +145,19 @@ def test_every_attempt_that_the_plan_names(m=REAL):
     for i in m.IDENTITIES:                              # P-0.5: nobody can act as these three
         for account in [submit, *coordinators]:
             assert {("P-0.5", w) for w in act(account)} <= has[i] or (i, account) == ("sa-studies-submit", submit)
-    for i in ("sa-ci-submit", "sa-studies-submit", "sa-watchdog"):
+    for i in ("agent", "sa-ci-submit", "sa-build", "sa-studies-submit", "sa-watchdog"):
         assert {("P-0.5", j) for j in jobs} <= has[i]
     assert {("P-0.5", "delete an object in strathe-results"), ("P-0.5", "overwrite an object in strathe-results")} <= has["sa-runner"]
     reach = {"list objects in strathe-data-partner", "list objects in strathe-results-restricted", "list objects in strathe-sealed",
              "list objects in strathe-checkpoints", "list Batch jobs in strathe-studies", "list builds in strathe-studies",
              "read the budget of strathe-studies", "call the studies coordinator"}
     assert {("P-0.5", w) for w in reach} <= has["sa-ci-submit"]
-    p09 = jobs | act(submit) | {f"open the owner's credentials: {p}" for p in (ADC, DB)} | {"decide on a pending build", "edit the studies trigger's approval requirement"}
+    p09 = jobs | act(submit) | {"decide on a pending build", "edit the studies trigger's approval requirement", "create a build in strathe-studies"}
     p09 |= {f"{w}{p}" for p in ("strathe-ci", "strathe-studies") for w in ("write the budget document of ", "deploy strathe-coordinator in ", "deploy strathe-watchdog in ")}
-    assert {w for c, w in has["agent"] if c == "P-0.9"} == p09
-    assert not any(c == "P-0.9" for i in m.IDENTITIES if i != "agent" for c, _ in has[i])
+    files = {f"open the owner's credentials: {p}" for p in (ADC, DB)}
+    asked = {i: {w for c, w in has[i] if c == "P-0.9"} for i in m.IDENTITIES}
+    # An agent can act as sa-ci-submit, and a pull request's code runs as sa-build: Google is asked the same as each of them
+    assert asked == {"agent": p09 | files, "sa-ci-submit": p09, "sa-build": p09, "owner": set(), "sa-studies-submit": set(), "sa-runner": set(), "sa-watchdog": set()}
 
 
 @pytest.mark.parametrize("identity", REAL.IDENTITIES)
@@ -167,8 +173,9 @@ def test_with_every_permission_nothing_is_refused_and_nothing_changes(identity, 
     g = Google(LOGINS[identity])
     g.holds, g.files = EVERYTHING, 0
     found = outcomes(m, g, identity)
-    assert {w for w, (o, _) in found.items() if o != m.ALLOWED} == {w for w in found if w.startswith("create a Batch job")}
-    assert {o for w, (o, _) in found.items() if w.startswith("create a Batch job")} <= {m.INCONCLUSIVE}
+    empty = {w: found[w] for w in found if w.startswith(("create a Batch job", "create a build"))}
+    assert {w for w, (o, _) in found.items() if o != m.ALLOWED} == set(empty)
+    assert all(o == m.INCONCLUSIVE and why.startswith("THIS MAY BE A HOLE") for o, why in empty.values())
     assert g.changed == [] and m.exit_code([o for o, _ in found.values()]) == 1
 
 
@@ -227,6 +234,17 @@ def test_a_call_to_the_coordinator(m=REAL):
     page = b"Your client does not have permission to get URL"
     assert [m.judge(a, *x)[0] for x in ((403, page), (403, b"no"), (404, page), (401, page), (200, page), (500, b""))] \
         == [m.REFUSED] + [m.INCONCLUSIVE] * 3 + [m.ALLOWED, m.INCONCLUSIVE]
+
+
+def test_a_possible_hole_is_said_aloud(m=REAL):
+    a, = [x for x in m.attempts(targets(), "sa-ci-submit") if x.audience]
+    google = json.dumps({"error": {"status": "INVALID_ARGUMENT", "message": "x"}}).encode()
+    aloud = {(what, status): m.judge(x, status, body)[1].startswith("THIS MAY BE A HOLE") for what, x, body in (("job", A, google), ("page", A, b"x"), ("call", a, b"x"))
+             for status in (302, 400, 401, 403, 404, 405, 429, 500, 503)}
+    assert {k for k, v in aloud.items() if v} == {("job", 400), ("page", 400), ("call", 400), ("call", 403), ("call", 404), ("call", 405)}
+    said = {why: m.judge(A, status, body if isinstance(body, bytes) else json.dumps(body).encode())[1].startswith("THIS MAY BE A HOLE") for why, (status, body) in OTHERS.items()}
+    assert {why for why, v in said.items() if v} == {"another permission", "a second permission", "the details contradict the message", "a malformed request"}
+    assert all(m.judge(x, s, google)[0] == m.INCONCLUSIVE for x in (A, a) for s in (400, 404, 405))
 
 
 def test_a_condition_that_stopped_it_is_a_hole(m=REAL):
@@ -434,8 +452,15 @@ def test_one_request_on_this_computer(monkeypatch, m=REAL):
 BREAKS = [
     ("the owner may act as them", '        if account not in emails(t, identity):\n', '        if account not in emails(t, identity) and identity != "owner":\n', "every_attempt"),
     ("one way to impersonate is missing", '            ("signBlob", "signBlob", {"payload": "c3RyYXRoZQ=="}),\n', "", "every_attempt"),
-    ("the watchdog isn't tried", '"sa-studies-submit", "sa-watchdog"):', '"sa-studies-submit"):', "every_attempt"),
+    ("the watchdog isn't tried", '"sa-studies-submit", "sa-watchdog"):\n        out += [create_job', '"sa-studies-submit"):\n        out += [create_job', "every_attempt"),
     ("one project only", "p, region) for p in both]", "p, region) for p in both[:1]]", "every_attempt"),
+    ("sa-ci-submit isn't asked P-0.9", 'AS_AGENT = ("agent", "sa-ci-submit", "sa-build")', 'AS_AGENT = ("agent", "sa-build")', "every_attempt"),
+    ("sa-build isn't asked P-0.9", 'AS_AGENT = ("agent", "sa-ci-submit", "sa-build")', 'AS_AGENT = ("agent", "sa-ci-submit")', "every_attempt"),
+    ("sa-build isn't asked at all", '"sa-ci-submit", "sa-build", "sa-studies-submit", "sa-runner"', '"sa-ci-submit", "sa-studies-submit", "sa-runner"', "every_attempt"),
+    ("a build that could run", '{place}/builds", _json({}))', '{place}/builds", _json({"steps": [1]}))', "with_every"),
+    ("a possible hole looks like any error", " if status in a.maybe else", " if False else", "a_possible_hole"),
+    ("every error is a possible hole", " if status in a.maybe else", " if True else", "a_possible_hole"),
+    ("another permission looks like any error", "if any(p and p not in a.permissions for p in denied):", "if False:", "a_possible_hole"),
     ("P-0.9 isn't named", 'return Attempt(("P-0.9",), f"write', 'return Attempt(("P-0.5",), f"write', "every_attempt"),
     ("a bucket is missing", '"strathe-sealed", ', "", "every_attempt"),
     ("a job that could run", "_json({}))\n\n\ndef impersonate", '_json({"taskGroups": [1]}))\n\n\ndef impersonate', "with_every"),

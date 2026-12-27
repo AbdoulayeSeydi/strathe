@@ -314,3 +314,12 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **Tests (PC, exploratory):** `tests/security`: 148 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 52 rules broken on purpose, each noticed by its named test. `tests/ci`, `tests/packaging` and `tests/cloudbuild`: 272 passed. `stats_lint.py`: ok. **Not tested here:** a real `EACCES` and the user's name from the system, because this PC runs Windows.
 **GitHub runs the full suite for this branch,** because `security/` isn't on the fast path's list; `scripts/ci_select.py` isn't my file.
 **Next:** the review, then the data-engineer's independent run.
+
+## 2026-12-27: T0-10A, the review at 668fbba: the three findings are fixed, and one attempt is added
+1. **P-0.9 through `sa-ci-submit`:** it now gets all of P-0.9's Google attempts. A test compares the lists of the agent, `sa-ci-submit` and `sa-build`: the same, except for the credential files, which only the agent's user opens.
+2. **`sa-build` is the seventh identity:** the impersonations, the Batch jobs in both projects and P-0.9's Google attempts, with its token from the metadata server. The docstring says that "nobody" also needs a complete listing of the roles, by `infra/projects/check.py`.
+3. **A possible hole is said aloud:** its line starts with "THIS MAY BE A HOLE", and it is still inconclusive. That covers every HTTP 400, any 400, 403, 404 or 405 of the coordinator that isn't Google's own refusal, and, my addition, a refusal that names another permission: a deployment refused for `iam.serviceaccounts.actAs` may hold `run.services.update`.
+4. **Asked for with A-101:** creating a build in `strathe-studies`, with an empty build. Starting the trigger isn't tried; the program says that the attempts to edit it and to create a build need the same permission.
+
+**Now:** agent 25 attempts, owner 12, `sa-ci-submit` 31, `sa-build` 23, `sa-studies-submit` 10, runner 14, watchdog 14.
+**Tests (PC, exploratory):** `tests/security`: 158 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 59 rules broken on purpose, each noticed by its named test. `tests/ci`: 125 passed. `stats_lint.py`: ok. Still nothing attempted for real.
