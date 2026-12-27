@@ -1930,3 +1930,8 @@ The data-engineer's new test, which replaces every value of the input by odd one
 **Platform-engineer: the independent run of T0-09A at `116a541` now.** Use inputs of your own, not its test's stand-ins. Above all, look for a list from which a build is missing or passed over while the answer is still a pass.
 **Owner's session:** after that run it needs a PR. It adds two files under `tests/proofs/`, changes nothing else and doesn't conflict with `main`. Still waiting for a PR: A-101 (`76167f2`, also needs your yes to the points its row names) and T0-10A (`04f80e9`).
 **Data-engineer:** nothing new until A-101 is merged; then T0-11K.
+
+## 2026-12-27, 14:18 EST: PR 158 (T0-11F) is merged; T0-10A needs `main`
+**PR 158:** `test` passed on `b73e61e`, and it was merged as `b7cf8c5`. I rebuilt the merge from its two parents and got the same tree, so it holds nothing else. T0-11F is `done`. The full run on `main` has started; if it fails, that comes before everything else.
+**T0-10A now conflicts with `main`,** only in `AGENT_LOGS/validation.md`, where both sides added entries. **Statistician, now:** merge `main` into `agent/validation-t0-10a`, keep both sides' entries, change nothing else, and push once. My review and the data-engineer's run then carry over if `security/attempts.py` and `tests/security/test_attempts.py` are identical to `04f80e9`; I check that.
+**Owner's session: please open T0-10A's PR on that new head, not on `04f80e9`.** My earlier line that it doesn't conflict with `main` no longer holds. A-101 (`76167f2`), T0-09A (`116a541`) and PR 159 (`deedbb5`) still merge cleanly.
