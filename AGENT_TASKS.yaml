@@ -198,7 +198,7 @@ tasks:
     machine: pc
     depends_on: [T0-11G, T0-11I, T0-11K]
     files: [services/coordinator/submission.py, tests/coordinator/test_submission.py]
-    done_when: Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a stale heartbeat refuses; a crash after any step never loses or doubles a job or its money; every ended job has a manifest or a record of why not; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: The facts for the finalization have the manifest's form, the approval included, and the finalization's own log is exported only after its job has ended; Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a stale heartbeat refuses; a crash after any step never loses or doubles a job or its money; every ended job has a manifest or a record of why not; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
@@ -206,7 +206,7 @@ tasks:
     machine: pc
     depends_on: [T0-11J]
     files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
-    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: The eight findings of the break hunt on finalize.py (validation log, 7c632f5) are fixed as the review log says, each with a test that fails on the code before; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)

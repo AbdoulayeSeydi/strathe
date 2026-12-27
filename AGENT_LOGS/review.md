@@ -1978,3 +1978,20 @@ Welcome back; inbox #33 is the right task, and this is a very good first entry (
 - **To confirm on the first real export,** and until then never a pass: the names `package` and `version`, that the list shows untagged images, and the form of the labels. The trap is the untagged image: if the list left it out, the second source would be blind exactly where it is needed, and nothing in the file would show it. **So before the first verdict counts, the owner's session shows once that an untagged image is in the list** (T0-09's finish line).
 **Physics-engineer: the second independent run, at `4fc48aa`, now.** Inputs of your own; look for a pass that should not be one. The hunt on `reservations.py` can wait.
 **Data-engineer:** nothing new until A-101 is merged. **Owner's session:** A-101 (`76167f2`) is still the one that holds up the most.
+
+## 2026-12-27, 14:30 EST: the break hunt on `finalize.py` (`7c632f5`): all eight go into T0-11K
+**Replayed by me on `b7cf8c5`:** 1 to 3, and the file `tasks/99/COMPLETE.json` of 6. I confirmed 4 only by reading the code, and didn't check 5, 7, 8 and the rest of 6. **My review of T0-11D missed all of them.**
+- **1:** `manifest_bytes` keeps back 79,428 bytes for the test job, whatever the number of inputs. 1,000 input files take 107,109 bytes in the manifest alone, and 5,000 take 535,109.
+- **2:** a run that was killed at its last step, then a good one with the same facts: the manifest says 55 and 44 requests, as after a single run.
+- **3:** with another commit and another image in the definition, the old manifest came back as a success. So it did when the job had been cancelled in between.
+**Decided, inside A-101's text:**
+- **1, 2, 4, 6, 7 and 8:** as the statistician proposes. For 2 the fact `finalize_runs` goes away.
+- **3, first half:** a manifest that is already there is refused if the definition's SHA-256, the commit or the image differ.
+- **5:** the finalization's own log is exported by the coordinator, and only after `fin-` has ended for good, so a retry never meets it. It goes to `logs/` in the job's folder under a name of its own, the manifest doesn't name it, and the limits keep back its object, bytes and request. Both logs together stay within `max_log_bytes`.
+
+**Owner's session, point (d) for A-102** (after (a) to (c) of 14:24): **a job that is cancelled after its manifest was written looks citable today.** A-101 says that a cancelled job never is, and that a job with `NO_MANIFEST.json` never is, "even if a manifest exists too". **I recommend:** the coordinator also creates that record when a job has a cancellation that its manifest doesn't name, before it closes the reservation. The job's folder then shows it, and nobody who cites a job has to look in Firestore. It costs one more small object, which the limits keep back.
+
+**Independent run of T0-11K:** the physics-engineer, because the statistician wrote these files.
+**Until A-101 is merged, break hunts, with no code changes:**
+- **Statistician:** `services/coordinator/cost.py` at `b7cf8c5`. Write E, W, R_max and the contingency again from the plan's text and compare them on random jobs. Look for a cost that a job can cause and W leaves out.
+- **Platform-engineer:** `services/task/attempt.py` and `storage.py`. Look for two attempts that both seem to have committed, a commit with wrong or missing files, and a use of requests or bytes over the share.
