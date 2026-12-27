@@ -919,5 +919,5 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 
 **T1 inside this image: all 16 parts passed** (27 Dec 2026, 00:38 to 01:08 EST; `--network none`, no memory kill; exploratory, plan rule 9). T1's own `main()` ran in two containers at the same time, calibration in one (8 CPUs, 8 GB) and the other
 15 parts in the other (6 CPUs, 6 GB).
-- **Tests, 0 failed:** calibration 1,805 passed and 58 skipped of 1,863; repository 1,784; projects 400; proofs 231; fleet 143; billing_stop 15. The nine other parts (checks, archive and smoke runs) ended with exit code 0.
+- **Tests, 0 failed:** calibration 1,805 passed and 58 skipped of 1,863; repository 1,784; projects 400; proofs 231; fleet 143; billing_stop 15. The ten other parts (six checks, the archive test among them, and four smoke runs) ended with exit code 0.
 - **The 58 skips:** 39 need a dataset that isn't in the image, 8 need `lcm`, 8 need Gazebo or Stonefish parts, 2 run only on macOS and 1 only on Windows. So T1 in the image shows nothing about those.
