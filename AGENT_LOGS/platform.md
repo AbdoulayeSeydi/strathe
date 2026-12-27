@@ -951,3 +951,11 @@ BigQuery: first 10 GiB free, then $0.000031507 per GiB-hour (× 730 = $0.0230 a 
 - The reservation's transaction can only read a document by its path. Reading every open incident needs a query in the transaction, which the interface `Transaction` lacks.
 - `expected_cost` and the deadline check don't count the extra round yet: T0-11K, as planned.
 **Not checked:** the parts on partner data beyond reading them (no data, no code yet), and anything in a real Google project.
+
+## 2026-12-27 · T0-11J (A-101) at `adc4ef0`: second look, no open point
+Against `d1cd8c7` only the four points and what follows from them changed (3 files). My own count: 406,072 bytes, SHA-256 `5202e3b7…a176a9a4`, as in the ledger; `plan_manifest.py` accepts it; `proofs` 231 passed. `tests/ci` and `tests/jobs` weren't repeated, because none of their files changed.
+1. **Who starts the finalization:** closed. The watchdog, which may list VMs and disks, writes the moment; the coordinator, which may create jobs, reads it. Each account has the permissions for its part. "VMs and disks" now stands at each place, so W's N_vm sets of disks hold.
+2. **A resource without a price:** closed. The price comes through a reviewed change of the configuration, under Google's own ID.
+3. **The slot:** closed; point 8 and the finalization say the same.
+4. **An unregistered job's cost:** closed. The weekly check charges what no job explains, and its incident doesn't stop reservations.
+For T0-11I I take over the orchestrator's note on "no finalization can start any more": only after the deadline plus the longest request timeout, and after Batch confirms that there is no `fin-<reservation_id>`; tested with one that appears late.
