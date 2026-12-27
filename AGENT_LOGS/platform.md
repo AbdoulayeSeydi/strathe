@@ -908,3 +908,67 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 **Rule 7:** 18 broken copies of the `Dockerfile` (no dates set, files only, folders only, links followed, only newer dates, an error ignored, the old `COPY` back, and others), all noticed on Linux.
 
 **Still to do, on this commit:** my complete build and its digest, GitHub's full check, the orchestrator's review, and a new independent build. The two complete builds must start from a fresh clone and from an older checkout.
+
+## 2026-12-27 · T0-11E: the Batch request (branch `agent/platform-t0-11e`, from `main` at `4082c14`)
+
+**Status: complete, for review and the statistician's independent run.** Offline. No P-check is claimed.
+
+**Domain.** `services/coordinator/render.py` turns a definition that `validate.py` accepts, its unused reservation and the project's settings (`Place`: project, leased runner account, network, subnetwork) into
+the parent, the job ID and the body of `projects.locations.jobs/create`. Everything else is refused with a reason. It shows what we **ask** for. What Batch then creates is for P-0.13.
+
+**Where the fields come from.** Reference: <https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs>, read 26 Dec 2026.
+
+| Source | Fields |
+|---|---|
+| Definition | image, command, args, threads, machine type, minimum CPU platform, vCPU and memory (the whole machine), disks, task count, parallelism, time limit per attempt, retries and their exit codes, Spot or standard, region, labels |
+| Reservation | the job ID `rsv-<reservation_id>`; the deadline, as `STRATHE_DEADLINE` |
+| Place | parent, runner account, network, subnetwork |
+| Fixed rules | one task on each VM; no external address; `NO_RESERVATION`, because by default a VM uses any reservation that fits; retries only on the listed codes; boot image `batch-cos`; logs to Cloud Logging, because by default they are lost; the new disk at `/mnt/disks/work` |
+
+**Refused, besides what `validate.py` refuses**
+- **A definition that isn't the one reserved:** W is computed again with `cost.py` and must be the reservation's, to the cent; so must the `job_id` and the deadline.
+- **A boot disk below 30 GiB,** Batch's minimum (<https://docs.cloud.google.com/batch/docs/vm-os-environment-overview>).
+- **An image outside the job's region:** W has no price for traffic between regions.
+- **A runner account that isn't one of the project's `sa-runner-NN`.** Without an account Batch would take the project's default one.
+- **`approval: human` without an approval in the reservation.**
+- **Anything that looks like a credential.** Only known forms are recognised (Google, GitHub and AWS keys and tokens, JSON web tokens, private keys). A secret in another form isn't.
+
+**What the plan wants and Batch has no field for**
+1. **The job's own deadline.** Batch limits each attempt. The guard in the task and the watchdog do the rest.
+2. **"Declared region only" for traffic.** The VMs are in the region and have no external address, but no field stops a call to a Google service elsewhere. The job's token is what limits it.
+3. **`autoDelete`.** Google says that new disks are deleted with their VM; P-0.13 checks it.
+4. **A limit on log volume.** `max_log_bytes` needs the log wrapper in the task.
+
+**For the orchestrator**
+1. **A gap in my T0-11C, already merged:** `reserve` asks for an approval record only above the cost threshold. A cheaper job with `approval: human`, which every job on partner data has, gets a reservation without one.
+   Confirmed by running it. This module refuses to render it, so it can't start, but the money is held until recovery. `reserve` should refuse it. `reservations.py` isn't in this task's files.
+2. **The reservation holds no runner account and no hash of the definition.** A-067 wants the account leased in the same transaction. A changed image or argument with the same W isn't noticed here; a hash would show it. Both are for T0-11.
+3. **No network exists in `infra/projects/`.** The jobs need a subnetwork in `us-central1` with Private Google Access on, and nothing there creates or checks one.
+4. **The definition's command starts directly.** The deadline guard only works if that command is our task program. T0-13 has to make sure of it.
+5. **The VM's own system isn't pinned.** `batch-cos` is the newest image of its family, and Google supports each for 60 days at least. The container is pinned. Each manifest records the CPU model, not the VM image.
+
+**To confirm in the first real job:** that the container's user (10001) can write to the new disk; that the same labels on the job and on its resources are accepted; that the log entries carry them.
+
+**Tests:** `tests/coordinator/test_render.py`: 83 passed.
+- One whole request, written by hand.
+- 300 random definitions: machines and disks are priced again from the request alone, with the test's own arithmetic, and equal W's terms exactly. The request holds no field outside a fixed list.
+- 22 of Batch's own fields, each at the top of a definition and in six of its parts: refused.
+- A reservation made by `reservations.py` is rendered and submitted on the stand-in.
+- All suites on the PC (`tests`, `proofs`, `infra`): 2,397 passed. The coordinator's 294 also pass on Linux with Python 3.14.
+
+**Rule 7:** 49 breaks are in the test file, and each is noticed. Then 117 mechanical changes (conditions, numbers, and each field left out): 115 noticed. The other two changed no behaviour: `frozen` on `Place`, and an
+option of `json.dumps` that wasn't needed and is gone.
+
+**Files:** `services/coordinator/render.py`, `tests/coordinator/test_render.py`, this log. **Plan references:** section 2c; A-060, A-062, A-067, A-068; P-0.13 d.
+
+### T0-11E, review of 27 Dec 2026, 00:01 EST: both findings fixed
+1. **Retries: Google's pages disagree, and the comment now says so.** <https://docs.cloud.google.com/batch/docs/automate-task-retries> (read 27 Dec 2026) says that with `RETRY_TASK` "any unspecified exit
+   codes are not retried", and so does the reference under `Action`. Under `lifecyclePolicies[]` the same reference says that the default policy then applies, which retries every failure. The request is unchanged.
+   **To confirm in the first real job, in addition:** a task that ends with exit code 1 runs only once. If it is retried, the plan's rule against retrying a failed test is broken, and T0-11 can't rely on Batch for it.
+2. **`reserve` now refuses a definition that asks for a person's approval and has no complete record, whatever it costs,** and writes nothing. Only `approval: none` says that nobody is needed; a missing or
+   unknown value is refused too. Point 1 under "For the orchestrator" above is settled by this.
+
+**Tests:** the coordinator's 297 pass on the PC and on Linux with Python 3.14; `tests/jobs` 548. **Rule 7:** 71 breaks for `reservations.py` (3 for the new rule, in place of 1) and 49 for `render.py`, all noticed. The
+mechanical changes again, on both modules: 193 of 193, and 115 of 116; the last is `frozen` on `Place`, which changes no behaviour.
+3. **Third finding, from the statistician's run (`3082034`): fixed.** A test now has reservations at +05:30 and -05:00; the task's deadline must be the same moment in UTC. Its break, leaving out the conversion, is
+   noticed. The code is unchanged. The coordinator's tests: 299 passed on the PC and on Linux; 50 breaks for `render.py`.
