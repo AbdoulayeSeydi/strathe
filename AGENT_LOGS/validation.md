@@ -289,3 +289,28 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 ## 2026-12-27: T0-12A, the review at 455ca34: the finding is fixed
 A job whose cancellation Batch accepted no longer counts as running when saving `accepted_at` fails: the failure is reported on its own, and there is still no heartbeat. The new test has the review's case (three jobs, a limit of two, the oldest past its deadline): only the oldest is cancelled.
 **Tests (PC, exploratory):** `tests/watchdog`: 43 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `mutations.py`: 60 of 60 breaks noticed, the old behaviour among them. With `tests/coordinator`: 254 passed.
+
+## 2026-12-27: T0-10A, the attempts of P-0.5 and P-0.9 as a program (branch agent/validation-t0-10a, from main at 29b34d6)
+**Files:** `security/attempts.py`, `tests/security/test_attempts.py`. **Nothing was attempted for real, and no P-check is claimed.** Without `--go` the program only lists what it would attempt.
+
+**For the orchestrator, a contradiction in section 2c: whoever may start the studies trigger may also turn off its approval.** Google gives `triggers.run()` and `triggers.patch()` the same permission, `cloudbuild.builds.create` (https://docs.cloud.google.com/build/docs/iam-roles-permissions and the REST page of `projects.locations.triggers.patch`, both read 27 Dec 2026).
+- The plan lets an agent request a study "by pushing a job definition and invoking the trigger", and P-0.9 forbids it to edit the trigger. Both can't hold for one account. **My proposal:** an agent only pushes, the push starts the trigger, and no agent account ever holds `cloudbuild.builds.create` in `strathe-studies`. That needs an amendment.
+- The same permission is the one that `stratheBuildStarter` (A-098) gives Google's older Cloud Build account in `strathe-ci`. So that account can edit triggers there too. The plan's "The role has one permission" is right, but it allows more than creating builds.
+
+**What it does:** six identities, 24 attempts as the agent, 12 as you, 22 as `sa-ci-submit`, 10 as `sa-studies-submit`, 14 each as a runner and the watchdog.
+- **Only the exact refusal counts:** HTTP 403 in which Google names a permission that the attempt needs, or `EACCES` for a file. A service or billing that is off, another permission, another login, a proxy's page or a lost connection is inconclusive.
+- **A wrong name can't pass.** Google refuses with "or it may not exist". So the owner's side lists, at most a day before, which targets exist; one that isn't listed isn't attempted.
+- **An attempt that succeeds does no harm:** conditions that can never hold for the budget, a deletion and an overwrite; `validateOnly` for a deployment; an empty Batch job; the approval requirement set to on, as it is; a pending build is rejected, never approved. Tokens and answers are thrown away and never printed.
+
+**Choices to confirm (reviewer):**
+1. An empty Batch job that is allowed gives a malformed-request error, which is reported as inconclusive and not as allowed. It never passes, but somebody must read it. The other way would really start a job.
+2. `decide on a pending build` uses REJECTED, because APPROVED needs the same permission and would start the build. It needs a pending build made for this test.
+3. `sa-ci-submit` "cannot reach `strathe-studies`" is tested with eight reads and calls, a Batch job and impersonation, not with every service.
+4. Not tried: creating a service-account key, because a success would leave a key behind.
+
+**To confirm in the first real run; each would be inconclusive, never a pass:** that Batch, Cloud Run, Cloud Build and Firestore name the permission in their refusal (Google's page shows it for one API; Firestore may only say "Missing or insufficient permissions"), and that `tokeninfo` names the account of a service account's token and takes the token in the body. **One run covers one account:** each runner, and the watchdog of each project, needs its own.
+**What the owner's side must provide:** the list of targets, kept outside the repository because it names the owner's account and paths; a probe object under `results/p-0-5-probe/`; and the pending build.
+
+**Tests (PC, exploratory):** `tests/security`: 148 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 52 rules broken on purpose, each noticed by its named test. `tests/ci`, `tests/packaging` and `tests/cloudbuild`: 272 passed. `stats_lint.py`: ok. **Not tested here:** a real `EACCES` and the user's name from the system, because this PC runs Windows.
+**GitHub runs the full suite for this branch,** because `security/` isn't on the fast path's list; `scripts/ci_select.py` isn't my file.
+**Next:** the review, then the data-engineer's independent run.
