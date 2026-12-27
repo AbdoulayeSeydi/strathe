@@ -36,14 +36,14 @@ def test_the_existing_manifest_is_kept(w):
 
 
 def test_a_job_without_a_manifest_isnt_exported(w):
-    w.cloud.add("strathe-results", "job1/out/a.csv", b"x")
+    w.cloud.add("strathe-results", "results/job1/out/a.csv", b"x")
     assert w.archive.export_job("open", "job1") == "NOT_FINAL"
     assert w.on_drive() == {}
 
 
 def test_an_object_that_doesnt_match_the_job_manifest_is_refused(w):
     w.cloud.add_job("open", "job1", FILES)
-    w.cloud.add("strathe-results", "job1/out/b.csv", b"other")
+    w.cloud.add("strathe-results", "results/job1/out/b.csv", b"other")
     with pytest.raises(ap.Refused, match="expected SHA-256"):
         w.archive.export_job("open", "job1")
     assert not (w.roots["open"] / "04_cloud/results").exists()
@@ -67,7 +67,7 @@ def test_the_comparison_reads_the_disk_not_what_was_sent(w, monkeypatch):
 
 def test_a_file_missing_from_the_bucket_is_refused(w):
     w.cloud.add_job("open", "job1", FILES)
-    del w.cloud.objects["strathe-results", "job1/out/a.csv"]
+    del w.cloud.objects["strathe-results", "results/job1/out/a.csv"]
     with pytest.raises(ap.Refused, match="aren't in the bucket"):
         w.archive.export_job("open", "job1")
 
@@ -77,7 +77,7 @@ def test_an_object_the_manifest_doesnt_list_is_archived_and_reported(w):
     assert w.archive.export_job("open", "job1") == "SAFE"
     assert (w.roots["open"] / JOB / "tasks/0/COMPLETE.json").read_bytes() == b"{}"
     assert "1 objects aren't in its manifest" in w.text()
-    assert [u for _, u in w.cloud.reads].count("gs://strathe-results/job1/tasks/0/COMPLETE.json") == 2
+    assert [u for _, u in w.cloud.reads].count("gs://strathe-results/results/job1/tasks/0/COMPLETE.json") == 2
 
 
 def test_each_tier_is_read_by_its_own_account_onto_its_own_volume(w):
@@ -194,7 +194,7 @@ def test_unplugging_in_the_middle_leaves_nothing_that_looks_complete_and_resumes
 
     w.cloud.break_after, w.cloud.reads = None, []
     assert w.new().export_job("open", "job1") == "SAFE"
-    assert "gs://strathe-results/job1/out/a.csv" not in [u for _, u in w.cloud.reads]       # not downloaded again
+    assert "gs://strathe-results/results/job1/out/a.csv" not in [u for _, u in w.cloud.reads]       # not downloaded again
     assert {r: (w.roots["open"] / JOB / r).read_bytes() for r in FILES} == FILES
 
 
@@ -223,7 +223,7 @@ def test_a_crash_at_any_later_step_is_finished_by_the_next_run(w, monkeypatch, s
 
 def test_a_crash_in_the_middle_of_moving_loose_files_is_finished(w, monkeypatch):
     for i in range(3):
-        w.cloud.add("strathe-results", f"ci/{i}.json", b"%d" % i)
+        w.cloud.add("strathe-results", f"results/ci/{i}.json", b"%d" % i)
     real, n = os.rename, []
 
     def rename(a, b):
@@ -234,8 +234,8 @@ def test_a_crash_in_the_middle_of_moving_loose_files_is_finished(w, monkeypatch)
     with monkeypatch.context() as m:
         m.setattr(ap.os, "rename", rename)
         with pytest.raises(OSError):
-            w.archive.export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci")
-    w.new().export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci")
+            w.archive.export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci")
+    w.new().export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci")
     assert {f"04_cloud/ci/{i}.json" for i in range(3)} | {"MANIFEST.sha256"} == set(w.on_drive())
 
 
@@ -244,7 +244,7 @@ def test_exporting_twice_changes_nothing(job):
     job.cloud.reads.clear()
     assert job.archive.export_job("open", "job1") == "SAFE"
     assert {r: p.read_bytes() for r, p in job.on_drive().items()} == before
-    assert {u for _, u in job.cloud.reads} == {"gs://strathe-results/job1/manifest.json",
+    assert {u for _, u in job.cloud.reads} == {"gs://strathe-results/results/job1/manifest.json",
                                                "gs://strathe-results/ledger/archive/job1/AAAA-1.json"}
 
 
@@ -259,9 +259,9 @@ def test_two_runs_cant_use_one_volume(w):
 
 def test_one_bad_job_doesnt_stop_the_others_but_a_missing_drive_does(w, monkeypatch):
     w.cloud.add_job("open", "bad", FILES)
-    w.cloud.add("strathe-results", "bad/out/a.csv", b"other")
+    w.cloud.add("strathe-results", "results/bad/out/a.csv", b"other")
     w.cloud.add_job("open", "good", FILES)
-    w.cloud.add("strathe-results", "ci/abc/report.json", b"{}")
+    w.cloud.add("strathe-results", "results/ci/abc/report.json", b"{}")
     assert w.archive.export_all("open") == 1
     assert "good: SAFE" in w.lines and "bad: ARCHIVE_PENDING" in w.text()
     tried = []
@@ -273,6 +273,95 @@ def test_one_bad_job_doesnt_stop_the_others_but_a_missing_drive_does(w, monkeypa
     with pytest.raises(ap.DriveGone):
         w.archive.export_all("open")
     assert tried == ["bad"]
+
+
+# ---------------------------------------------------------------- the layout of the results buckets (plan 2c)
+
+def test_the_plans_layout_end_to_end(job):
+    """Jobs at results/<job_id>/, T1 reports at results/ci/, the ledger at ledger/. The drive's own layout is another."""
+    job.cloud.add("strathe-results", "results/ci/abc/build1/junit.xml", b"<x/>")
+    job.cloud.add("strathe-results", "ledger/spend/job1.json", b"{}")
+    assert job.archive.export_all("open") == 0 and job.archive.weekly() == 0
+    assert job.archive.status("open") == {"job1": "SAFE"} and "NOT ARCHIVED" not in job.text()
+    assert {"04_cloud/ci: SAFE", "04_cloud/ledger: SAFE"} <= set(job.lines)
+    assert set(job.on_drive()) == {"MANIFEST.sha256", "04_cloud/ci/abc/build1/junit.xml", "04_cloud/ledger/spend/job1.json",
+                                   "04_cloud/ledger/archive/job1/AAAA-1.json", "04_cloud/results/job1/manifest.json",
+                                   *(f"04_cloud/results/job1/{r}" for r in FILES)}
+
+
+@pytest.mark.parametrize("name, shown", [
+    ("job2/manifest.json", "job2/"), ("ci/abc/junit.xml", "ci/"), ("loose.json", "loose.json"),
+    ("results/loose.json", "results/loose.json"), ("results/a b/manifest.json", "results/a b/"),
+    ("results/ledger/archive/x.json", "results/ledger/"), ("results/results/job2/manifest.json", "results/results/")])
+def test_whatever_is_at_an_unknown_place_is_reported(job, name, shown):
+    job.cloud.add("strathe-results", "results/ci/x", b"1")
+    assert job.archive.weekly() == job.archive.export_all("open") == job.archive.export_all("open", "job1") == 0
+    job.cloud.add("strathe-results", name, b"{}")
+    for run in (lambda: job.archive.export_all("open"), job.archive.weekly, lambda: job.archive.export_all("open", "job1")):
+        job.lines.clear()
+        assert run() == 1 and f"NOT ARCHIVED: gs://strathe-results/{shown} isn't at a place" in job.text()
+    job.lines.clear()
+    assert job.archive.status("open") == {"job1": "SAFE"} and f"gs://strathe-results/{shown} " in job.text()
+
+
+def test_the_restricted_bucket_holds_only_jobs_and_receipts(w):
+    w.cloud.add_job("restricted", "job2", FILES)
+    assert w.archive.export_all("restricted") == 0                              # its receipt is at ledger/archive/
+    for n, name in enumerate(("results/ci/x.xml", "ledger/spend/job2.json"), 1):  # no weekly export reads this bucket
+        w.cloud.add("strathe-results-restricted", name, b"{}")
+        assert w.archive.export_all("restricted") == n
+    assert "strathe-results-restricted/results/ci/ " in w.text() and "strathe-results-restricted/ledger/spend/ " in w.text()
+
+
+def test_an_empty_weekly_source_is_never_safe(w):
+    assert w.archive.weekly() == 2
+    assert "SAFE" not in w.text() and "04_cloud/ci: EMPTY. Nothing is at gs://strathe-results/results/ci/" in w.lines
+    w.cloud.add("strathe-results", "results/ci/", b"")                          # a folder's placeholder isn't a report
+    w.cloud.add("strathe-results", "ledger/spend/job1.json", b"{}")
+    assert w.archive.weekly() == 1 and "04_cloud/ledger: SAFE" in w.lines
+    w.cloud.add("strathe-results", "results/ci/a.xml", b"1")
+    assert w.archive.weekly() == 0
+    del w.cloud.objects["strathe-results", "results/ci/a.xml"]
+    w.lines.clear()
+    assert w.archive.weekly() == 1 and "04_cloud/ci: SAFE" not in w.lines       # even with last week's on the drive
+    assert w.archive.export_folder("restricted", ap.SEALED_BUCKET, "", "owner_private", "07_sealed") == "EMPTY"
+
+
+def test_a_weekly_source_deleted_on_request_isnt_safe_either(w):
+    w.cloud.add("strathe-results", "results/ci/a.xml", b"gone")
+    w.tombstone(b"gone")
+    assert w.archive.export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci") == "DELETED"
+
+
+def test_no_jobs_is_said_aloud(w):
+    assert w.archive.export_all("open") == 0 and w.lines == ["no jobs at gs://strathe-results/results/"]
+    assert w.archive.export_all("open", "job9") == 1 and "there is nothing at gs://strathe-results/results/job9/" in w.text()
+    w.cloud.add("strathe-results", "results/running/x", b"")
+    assert w.archive.status("open") == {}
+    assert w.lines[-1] == "0 finalised jobs at gs://strathe-results/results/, and 1 without a manifest.json"
+
+
+@pytest.mark.parametrize("name", ["ci", "ledger", "results"])
+def test_a_folder_of_the_plan_is_never_a_job(w, name):
+    w.cloud.add_job("open", name, FILES)
+    with pytest.raises(ap.Refused, match="isn't a job ID"):
+        w.archive.export_job("open", name)
+
+
+def test_the_commands_exit_codes(w, monkeypatch):
+    p = w.tmp / "config.json"
+    p.write_text(json.dumps(w.raw))
+    monkeypatch.setattr(ap, "Archive", lambda *a, **k: w.archive)
+
+    def code(*cmd):
+        return ap.main(["--config", str(p), "--registry", str(w.registry), "--no-second-copy", *cmd])
+    assert code("weekly") == code("sealed") == 1 and code("export") == 0
+    w.cloud.add("strathe-results", "results/ci/a.xml", b"1")
+    w.cloud.add("strathe-results", "ledger/spend/a.json", b"1")
+    w.cloud.add("strathe-sealed", "set1.age", b"1")
+    assert code("weekly") == code("sealed") == 0
+    w.cloud.add("strathe-results", "job1/manifest.json", b"{}")
+    assert code("weekly") == code("export") == 1
 
 
 # ---------------------------------------------------------------- (d) the drive
@@ -394,14 +483,14 @@ def test_a_receipt_with_other_hashes_is_an_incident(w):
 def test_a_growing_folder_fetches_only_what_is_new_and_keeps_old_versions(w):
     def weekly():
         w.cloud.reads.clear()
-        assert w.archive.export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci") == "SAFE"
+        assert w.archive.export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci") == "SAFE"
         return {u.rsplit("/", 1)[1] for _, u in w.cloud.reads}
-    w.cloud.add("strathe-results", "ci/a.json", b"1")
+    w.cloud.add("strathe-results", "results/ci/a.json", b"1")
     assert weekly() == {"a.json"}
-    w.cloud.add("strathe-results", "ci/b.json", b"2")
+    w.cloud.add("strathe-results", "results/ci/b.json", b"2")
     assert weekly() == {"b.json"}
-    w.cloud.add("strathe-results", "ci/a.json", b"changed")
-    w.cloud.add("strathe-results", "ci/b.json", b"2", md5=False)        # no MD5 to compare: read, and found the same
+    w.cloud.add("strathe-results", "results/ci/a.json", b"changed")
+    w.cloud.add("strathe-results", "results/ci/b.json", b"2", md5=False)        # no MD5 to compare: read, and found the same
     weekly()
     weekly()
     ci = {r: p.read_bytes() for r, p in w.on_drive().items() if "/ci/" in r}
@@ -453,7 +542,7 @@ def test_every_read_is_in_our_log_and_matches_googles(job):
     assert ap.compare_reads(log, theirs, OPEN_SA, since, until) == ([], [])
 
     assert len(ap.compare_reads(log, theirs[1:], OPEN_SA, since, until)[0]) == 1            # Google lacks one
-    x = "gs://strathe-results/job1/out/a.csv"
+    x = "gs://strathe-results/results/job1/out/a.csv"
     late = google(OPEN_SA, x, "2026-12-26T20:00:00.123456789Z")                             # hours after our read
     assert ap.compare_reads(log, [*theirs, late], OPEN_SA, since, until)[1] == [f"{x} at 2026-12-26T20:00:00.123456789Z"]
     quiet = [google("someone@fake.test", x, "2026-12-26T20:00:00Z"), google(OPEN_SA, x, "2026-12-26T20:00:00Z", code=7),
@@ -468,7 +557,7 @@ def test_the_log_is_written_before_the_read(w):
     with pytest.raises(OSError):
         w.archive.export_job("open", "job1")
     log = ap.read_lines(w.roots["open"] / ap.RUNS / "reads.jsonl")
-    assert [e["uri"] for e in log] == ["gs://strathe-results/job1/manifest.json"] * 2 and log[1]["ok"] is False
+    assert [e["uri"] for e in log] == ["gs://strathe-results/results/job1/manifest.json"] * 2 and log[1]["ok"] is False
     since, until = ap._day("2026-12-26"), ap._day("2026-12-27")
     assert ap.compare_reads(log, [], OPEN_SA, since, until) == ([], [])                     # it may never have arrived
     assert ap.compare_reads(log[:1], [google(OPEN_SA, log[0]["uri"], log[0]["start"])], OPEN_SA, since, until) == ([], [])

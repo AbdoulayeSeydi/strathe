@@ -133,3 +133,28 @@ In a clean checkout of `be96735` on the PC (Windows 10, Python 3.14.6):
 - `confirm-partner` doesn't use deletion records; it only compares and copies nothing.
 
 **Next:** the orchestrator's review, then the PR and an independent run. If PR 141's fix changes the record's format, this has to follow it.
+
+## 2026-12-26: T0-29, the archive script reads the plan's bucket layout (branch agent/validation-t0-29, from main c195028)
+**The fault was mine (T0-14A).** `archive_pull.py` looked for `<job_id>/` and `ci/` at the top of the results buckets. The plan has `results/<job_id>/`, `results/ci/` and `ledger/`. It failed silently, because my fakes had the same wrong layout. Thank you, data-engineer.
+**Files:** `scripts/archive_pull.py`, `tests/archive_pull/`, this log.
+
+**What changed**
+- Jobs, T1 reports, `status`, receipts and `cleanup` use the plan's places. The drive's layout is the same as before (`04_cloud/results/<job_id>/`, `04_cloud/ci/`, `04_cloud/ledger/`).
+- **An empty weekly source is `EMPTY`, never `SAFE`,** and `weekly` then exits with 1. So does `sealed`. Until the first job has run, `ledger/` is empty and `weekly` will say so.
+- **Anything at a place that no export reads is reported** as `NOT ARCHIVED: gs://...` by `export`, `weekly` and `status`; `export` and `weekly` then exit with 1. In the restricted bucket that includes `results/ci/` and everything in `ledger/` but the receipts, because the weekly export reads only the open bucket.
+- `export` says when there are no jobs, and refuses a job that has nothing in the bucket. `status` counts the job folders without a `manifest.json`.
+- A weekly source whose files were all deleted on request is `DELETED`, as for a job. It was `SAFE`, and one T0-27 test expected that; I changed that line.
+
+**Tests (PC, Windows, exploratory)**
+- The fakes and paths moved first: the old script then gave 58 failed and 65 errors in the export and health tests.
+- `python -m pytest tests/archive_pull -q`, run as three files in parallel: 214 passed (118 + 82 + 14), 0 failed, 0 skipped.
+- `mutations.py`: 161 breaks, 26 of them new. The full run noticed 160. The other broke its test's setup, which doesn't count, so I named another test for it and ran that one again: noticed.
+- `tests/ci` passed. `scripts/archive/test_archive_copy.py` has 9 failures here, and the same 9 on `main`: no rclone on this PC, and Windows. This change doesn't touch it.
+
+**`delete_partner.py`:** no change needed. `_in_job_folder` accepts a job's folder under `results/` as well as at the top.
+
+**Two places in the plan that don't agree with the layout, for the orchestrator (an amendment, not my file)**
+1. Section 2c says that ledger entries cite `gs://strathe-results/<job_id>/manifest.json`. With the layout it is `gs://strathe-results/results/<job_id>/manifest.json`.
+2. `sa-archive-open` may create receipts "under `results/ledger/archive/`". I read that as the results bucket's `ledger/archive/`, as your review does. The permission must be given on `ledger/archive/`, or every export stops at its receipt.
+
+**Not checked:** the real buckets. **Next:** the orchestrator's review, then an independent run by another agent.
