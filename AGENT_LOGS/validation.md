@@ -196,3 +196,36 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 **Tests (PC, Windows, exploratory):** `tests/archive_pull`, run as three files in parallel: 216 passed (120 + 82 + 14), 0 failed, 0 skipped. Two tests are new, and the restricted bucket's test also covers a bucket without jobs. `mutations.py`: 166 of 166 breaks noticed, all in one run.
 `tests/ci` and `tests/delete_partner`: 327 passed.
 **Next:** the orchestrator's confirmation, the PR, and the independent run (platform-engineer, or the data-engineer).
+
+## 2026-12-27: T0-12A, what the watchdog decides (branch agent/validation-t0-12a, from main at 4082c14)
+**Status: ready for review and the data-engineer's independent run.** Offline, on stand-ins. No P-check is claimed.
+**Plan:** §2c, "The watchdog (A-048)", the sweep (A-068), L_watch (A-055), §12; P-0.10, P-0.13.
+**Files:** `services/watchdog/watchdog.py`; `tests/watchdog/` (`test_watchdog.py`, `mutations.py`); this log.
+
+| Rule | What is tested |
+|---|---|
+| Deadline | Cancelled at the reservation's deadline, not a second before |
+| Accrued cost | VM time of every attempt x the on-demand price of machine and disks x (1 + overhead); cancelled when it reaches `max_cost_usd_hard`. The moment it was reached is worked out exactly, because L_watch counts from there: checked on 300 random jobs |
+| Unregistered jobs, leases, slots | `reservations.py` does them; here, what its answers mean for alerts and the heartbeat |
+| Too many jobs | The newest go. Those already on their way out don't count |
+| Sweep | Only an unattached disk with a `job_id` label, more than an hour old, whose job has no reservation with a slot, is deleted. Everything else raises an alert. The alert comes before the deletion, and a failed deletion raises a second one |
+| Failed lookups | Nothing is cancelled, deleted or released because of one, and the other jobs are still judged |
+| L_watch | From the crossing to the last VM or disk gone, through `cost.l_watch`. A cancellation that isn't over is refused, because leaving it out would hide the slowest |
+| All | 60 random histories of 12 runs, with failing lookups |
+
+**What the shared files lack. I stopped there, for the orchestrator to decide:**
+1. **A forgotten resource can't be charged to the allowance.** `reservations.py` has no operation for it, `cost.py`'s table has no price for snapshots or IP addresses, and the plan says that `sa-watchdog` can't change the allowance. A run only reports each one, with its price per hour where there is one (`Report.unaccounted`).
+2. **A reservation doesn't keep the job's machine, disks, overhead or cost ceiling.** So the watchdog needs the definition, from somewhere it may read. The plan doesn't say where. Without it, the job's cost isn't judged and there is no heartbeat; the deadline still holds.
+
+**Choices the plan leaves open, please check them**
+1. **A run is complete only if every rule could be applied to everything.** One failed lookup or cancellation means no heartbeat, so a fault that lasts 15 minutes stops new jobs. A failed deletion doesn't: it has its own alert, and no limit depends on it.
+2. Each cancellation is saved at `cancellations/<uid>` before the request: reason, when the threshold was crossed, when it was asked for and accepted. The first reason stays. The job manifest and P-0.10 can use it. **`sa-watchdog` needs to write there,** which its row in the identity table doesn't list; the same goes for `incidents/`.
+3. "Newest" is by the time of the reservation.
+4. A cancellation that takes longer than the L_watch in the job's W raises an alert (§12).
+5. A resource counts as accounted for while its reservation has a slot. The sweep runs before the slots are freed, so a job that has just ended gets until the next run.
+
+**For T0-11E and T0-12:** the sweep needs the job's `job_id` label on its disks, and `users` as Google gives it. If the adapter can't tell what a disk is attached to, it must say so (`None`); then nothing is deleted.
+
+**Tests (PC, Windows 10, exploratory; made-up data):** `python -m pytest tests/watchdog -q`: 42 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `python tests/watchdog/mutations.py`: 59 of 59 breaks noticed; at first 3 of 60 weren't: two needed a test, and one rule was redundant and is gone. `tests/coordinator` with them: 253 passed. `tests/ci`: 125 passed. `stats_lint.py`: ok.
+**Not tested:** the real Batch, Firestore, Compute Engine and Cloud Monitoring, and what they really answer. `calibration/` wasn't run, because nothing there changed.
+**Merging:** T0-11D also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
