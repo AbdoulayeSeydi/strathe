@@ -197,6 +197,62 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 `tests/ci` and `tests/delete_partner`: 327 passed.
 **Next:** the orchestrator's confirmation, the PR, and the independent run (platform-engineer, or the data-engineer).
 
+## 2026-12-26: T0-11D, what runs inside a task (branch agent/validation-t0-11d, from main at e5bb18e)
+**Status: ready for review and the data-engineer's independent run. One part is blocked: the seed rule (below), so no job can run with it yet.** Offline, on a stand-in for Cloud Storage. No P-check is claimed.
+**Plan:** §2c ("Tasks: idempotent, seeded, retry-safe", the job manifest, the in-task deadline guard), §6C; A-049, A-060, A-062, A-068; P-0.6, P-0.7, P-4.4, P-4.6.
+
+**Files:** `services/task/storage.py` (the only way to storage: counting, limits, deadline, exit codes), `services/task/attempt.py` (one attempt), `services/task/finalize.py` (the job manifest); `tests/task/` (`conftest.py` with the stand-in, `test_task.py`, `mutations.py`); this log.
+
+**Blocked, for the orchestrator: section 6C isn't enough to write `philox-6c`.** I stopped there and invented nothing: `task_seed` refuses every job until the rule is in `SEED_RULES`, and the tests use a made-up one. Four things are missing:
+1. how (job seed, task index) fill 6C's seven fields (scenario_seed, episode_id, stream_name, simulation_step, agent_id, event_id, draw_index);
+2. the "canonical encoding" of that tuple;
+3. which 128 of SHA-256's 256 bits are the key, and in which byte order;
+4. how a task gets one whole number from it, which `manifest.schema.json` wants as `seed`.
+
+**P-0.6 and P-0.7, offline**
+
+| Case | What is tested |
+|---|---|
+| P-0.6 | A changed or missing input, one object or in a folder, and a file in a folder that isn't declared: the work is never called |
+| (a) | A second create is refused, also with the same bytes. The code has no way to overwrite or delete, and the stand-in refuses both |
+| (b) | Lost after three of four files: the retry commits from a new folder, with the same bytes as an uninterrupted run. The same for a loss before every single request, and after every create |
+| (c) | A retry after the commit reads the committed files, checks them and computes nothing. A damaged one is refused |
+| (d) | Four attempts at once: one commits, three agree. Two that differ: exit code 43, and no manifest |
+| (e) | The highest valid checkpoint is taken; a corrupt one, or one without its `.sha256`, is skipped; 10 comes after 9; other code, inputs or seeds are refused |
+
+**Exit codes:** 40 past the deadline, 41 over a limit, 42 an input, 43 a determinism failure, 44 refused, 45 storage, 1 the work failed. A test compares them with the retried codes that the job schema allows. `sys.exit(0)` or `sys.exit(50001)` in the work counts as 1.
+
+**Choices the plan leaves open, please check them**
+1. **Limits are for the whole job, but attempts can't see each other's counts.** So each attempt may use an equal share: (limit - what the finalization needs) / (tasks x (retries + 1)). The sum can't pass the limit. Whoever writes a definition has to size the limits for every retry; a share that is too small stops the task before its first request, and the message gives the numbers.
+2. **The deadline** is checked before every request, before the work starts and at every checkpoint. A timer also ends the process at the deadline, because "within seconds" can't wait for the next checkpoint. Only a library call that holds Python's lock can delay it.
+3. **Every attempt writes `_attempt/start.json` and `_attempt/end.json`** in its own folder. Without them, a lost attempt leaves no trace for the manifest's history. For an attempt without `end.json`, the coordinator must say from Batch's records how it ended; it is never guessed. Its requests count as its whole share, so the manifest's sum is never too low.
+4. **`outputs.files` are the files of each task.** The schema's example has a `summary.json` of the whole job, but the plan names no step that makes one.
+5. **The finalization refuses a manifest** if any two attempts of a task stored different bytes for the same file, not only when both finished. It compares the MD5s of the listing, which costs nothing.
+6. **Orphaned attempts' outputs aren't in the manifest's `outputs`;** the attempts are in its history. `archive_pull.py` archives such files anyway and reads them twice.
+7. A checkpoint's fingerprint always has the code, image, command, inputs, threads, task and seed, besides the fields that the definition names.
+
+**For T0-11 and T0-13**
+- **The token as the plan describes it isn't enough (A-060).** It allows creating below `results/<job_id>/`, but not reading there. A retry after the commit, a second attempt at once, and the finalization must read `COMPLETE.json` and the committed files. Reading the job's own results has to be allowed; whether it fits in the same access rule is for T0-13 to check. Listing a declared input folder and the job's own prefixes is needed too.
+- The real store must send one request per call, without the client library's own retries, or they aren't counted. It must return the stored object's MD5.
+- Who starts the finalization, and whether its VM is in W, isn't in the plan. `cost.py` prices the tasks only.
+- Not here: the token, the program that Batch starts, and the log wrapper that truncates at `max_log_bytes`.
+
+**Tests (PC, Windows 10, exploratory; made-up data):**
+- `python -m pytest tests/task -q`: 90 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5.
+- `python tests/task/mutations.py`: 96 of 96 breaks noticed. At first 7 of 97 weren't: six tests checked too little and are sharper now, and one rule was redundant, so I deleted it.
+- `python -m pytest tests -q`: 1,638 passed, before those last changes, which touched only T0-11D's files. `python -m pytest proofs -q`: 231 passed. `stats_lint.py`: ok.
+- **Not tested:** real Cloud Storage and Batch, Linux, and `/proc/cpuinfo` on a real VM. The `calibration/` suite wasn't run, because nothing there changed.
+
+## 2026-12-26: T0-11D, the review at d12b2b2: both findings fixed
+1. **`manifest.requests` is now an upper bound.** It adds what each `end.json` reports, the whole share of every attempt that reported nothing, all that is kept back for one run of the finalization, for every run, and one request for the log export. **The coordinator has to give two more facts:** `attempts`, how many Batch started, because one lost before `start.json` leaves nothing in the bucket; and `finalize_runs`, how often the finalization was started. This replaces the last sentence of choice 3. If the sum passes the job's own limit, there is no manifest (exit code 41).
+   **What it leaves out, as the docstring says:** requests after `manifest.json` was created, by a finalization that finds it there.
+2. **Every stop that `Metered` raises is final,** the storage ones too. Any other error of the store, such as a 403, now also stops the attempt for good (exit code 45), where the work could have caught it.
+
+**Tests (PC, exploratory):** `tests/task`: 93 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. The new test of finding 2 fails on the old code in all three of its cases: storage that keeps failing, another MD5, a 403. The new test of finding 1 has a refused finalization, an attempt lost before `start.json`, and a `manifest.json` that needs four tries. `mutations.py`: 107 of 107 breaks noticed. `tests/jobs` and `tests/coordinator` pass too, and `stats_lint.py` is ok.
+**Random histories:** 1,188 made-up jobs of two tasks, with lost VMs and failing requests in the attempts and in the finalization. 1,163 got a manifest; its requests were never below what the stand-in received, and never above the job's limits. My first version of this check failed every read of a larger file, so it never got a manifest and proved nothing; I corrected it before counting.
+
+**The proposed seed rule:** with NumPy 2.5.1 I get the same two test values as the review log. Neither amendment is started: both wait for the owner's yes.
+
 ## 2026-12-27: T0-12A, what the watchdog decides (branch agent/validation-t0-12a, from main at 4082c14)
 **Status: ready for review and the data-engineer's independent run.** Offline, on stand-ins. No P-check is claimed.
 **Plan:** §2c, "The watchdog (A-048)", the sweep (A-068), L_watch (A-055), §12; P-0.10, P-0.13.
