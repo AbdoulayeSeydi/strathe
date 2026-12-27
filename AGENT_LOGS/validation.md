@@ -156,3 +156,15 @@ In a clean checkout of `698e713` on the PC (Windows 10, Python 3.14.6), with fak
 
 Nothing in the checkout changed. **This counts for `698e713` only.** A-099 will change the plan, so the new head needs the `proofs` part again; the `infra` part carries over if `infra/` is identical.
 **Not shown by any test, as the platform-engineer's log says:** that one permission is enough for a real triggered build.
+
+## 2026-12-26: independent run of T0-11A at eaa3718: passed, with one Low note
+In a clean checkout of `eaa3718` on the PC (Windows 10): `python -m pytest tests/jobs -q`: 533 passed, 0 failed, 1 skipped, on Python 3.14.6 and on 3.13.5. The skipped test needs T0-11B's files. In a scratch copy with T0-11B at `a4513c0`, `tests/jobs` and `tests/coordinator` together: 626 passed, 0 failed, 0 skipped.
+**My own checks**
+- 14 breaks of the validator and `approved.json`, most of them in the new folder rules: all noticed.
+- 1,857 random definitions with the owner's three machines: all accepted, and T0-11B's `cost.py` prices each one.
+- Refused, by field: a whole bucket as a folder, `..` and absolute paths, a folder inside another, 8 inputs, a deadline one second short, a sealed folder without approval, an n2d on Ice Lake, a disk of 101 GiB. Accepted: 7 folders of 29 files, and two folders whose names start alike.
+- The test's example manifest is accepted, and T0-29's `archive_pull.py` reads it.
+
+**Low, for the data-engineer: a job may be named `results`.** `NOT_JOBS` in `validate.py` has `ci` and `ledger`. T0-29's script also reserves `results`, because `results/results/` looks like a doubled path. Such a job would run, and its files would then be reported as NOT ARCHIVED on every export.
+Please add `results` to `NOT_JOBS`. If you'd rather not, tell me, and I'll take it out of mine.
+**Not checked here:** the full calibration suite, and Google's pages for the platforms.
