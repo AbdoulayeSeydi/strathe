@@ -1419,12 +1419,10 @@ class StratheHandler(BaseHTTPRequestHandler):
             task = form.get("task", "waypoint")
             if task not in ("waypoint", "station_keeping", "docking", "obstacle_avoidance"):
                 raise ValueError("Pick one of the tasks.")
-            out = os.path.join(JOBS_DIR, f"arena_{task}_{time.strftime('%Y%m%d-%H%M%S')}")
             args = ["arena", "--task", task, *vehicle_cli_args(form),
                     "--seeds", str(int(_number(form.get("seeds", "2"), "Training seeds", 1, 20))),
                     "--timesteps", str(int(_number(form.get("timesteps", "450000"), "Training steps", 1000, 1e8))),
-                    "--episodes", str(int(_number(form.get("episodes", "100"), "Evaluation episodes", 1, 10000))),
-                    "--out", out]
+                    "--episodes", str(int(_number(form.get("episodes", "100"), "Evaluation episodes", 1, 10000)))]
             if form.get("compare_generic"):
                 args.append("--compare-generic")
             for key, flag, name in (("target_radius", "--target-radius", "Target radius"),
@@ -1440,7 +1438,8 @@ class StratheHandler(BaseHTTPRequestHandler):
             if form.get("current_on"):
                 args += [a for a in current_cli_args({**form, "current_known": "1"})]
                 title += " + water current"
-            return self.manager.start("arena", title, args, [out])
+            out, _ = cli.claim_names(JOBS_DIR, f"arena_{task}")     # last, so a form that is refused leaves no folder
+            return self.manager.start("arena", title, [*args, "--out", out], [out])
         if path == "/jobs/train_fleet":
             if not form.get("params", "").strip():
                 raise ValueError("Give your calibration file (calibrated_parameters.yaml).")

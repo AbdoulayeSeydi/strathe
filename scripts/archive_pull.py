@@ -49,6 +49,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import types
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -79,6 +80,7 @@ REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
 CHUNK = 1 << 20
 READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
 HEX64 = re.compile(r"[0-9a-f]{64}")
+HEX32 = re.compile(r"[0-9a-f]{32}")
 JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 PARTNER, PARTNER_RECORD = re.compile(r"partner_[a-z]"), re.compile(r"(partner_[a-z])_[a-z0-9]+")     # as in T0-15A
 MIN_PASSPHRASE = 20                                     # as in T0-01
@@ -123,13 +125,18 @@ def flush_folder(path: Path) -> None:
             os.close(fd)
 
 
-def disk_hash(path: Path, algorithm: str = "sha256") -> str:
-    h = hashlib.new(algorithm)
+def disk_hashes(path: Path, *algorithms: str) -> list[str]:
+    hs = [hashlib.new(a) for a in algorithms]
     with open(path, "rb", buffering=0) as f:
         _uncached(f)
         while block := f.read(CHUNK):
-            h.update(block)
-    return h.hexdigest()
+            for h in hs:
+                h.update(block)
+    return [h.hexdigest() for h in hs]
+
+
+def disk_hash(path: Path, algorithm: str = "sha256") -> str:
+    return disk_hashes(path, algorithm)[0]
 
 
 def write_whole(path: Path, data: bytes) -> None:
@@ -316,8 +323,27 @@ def _deletion_files(folder: Path) -> dict[str, dict]:
     return out
 
 
-def load_tombstones(registry: Path, private: Path | None = None) -> dict[str, str]:
-    """{sha256: request ID} of everything deleted on request (A-072, A-096). Git's data_registry/deletions/ says which
+class Deleted(dict):
+    """{sha256: request ID} of everything deleted on request. A file that T0-15A knew only from a bucket's listing has
+    no SHA-256 in the private record, only an MD5 (`place_md5`). Once a file is recognised by it, its SHA-256 counts too."""
+
+    def __init__(self, shas=(), md5s=()):
+        super().__init__(shas)
+        self.md5s = dict(md5s)
+
+    def meet(self, sha: str | None, md5: str | None) -> bool:
+        """Is the file with these hashes deleted? Either may be unknown."""
+        if md5 in self.md5s and sha:
+            self.setdefault(sha, self.md5s[md5])
+        return sha in self or md5 in self.md5s
+
+    def holds(self, sha: str, path: Path) -> bool:
+        """The same for a file on a disk, whose MD5 is read only if some request needs it."""
+        return sha in self or bool(self.md5s) and path.is_file() and self.meet(sha, disk_hash(path, "md5"))
+
+
+def load_tombstones(registry: Path, private: Path | None = None) -> Deleted:
+    """The hashes of everything deleted on request (A-072, A-096). Git's data_registry/deletions/ says which
     requests exist; the hashes are in the private record of the same name, never in Git. If a private record that Git
     names is missing or unreadable, for example because its volume isn't attached, the run stops: going on could bring
     deleted data back. A private record that Git doesn't name yet counts too, because it is written first."""
@@ -333,20 +359,25 @@ def load_tombstones(registry: Path, private: Path | None = None) -> dict[str, st
     known = _deletion_files(registry / "deletions")
     records = _deletion_files(private) if private is not None else {}
     for request, d in known.items():
-        if not isinstance(d.get("private_record"), bool) or "objects" in d:
-            raise Refused(f"tombstone {request} must say private_record: true or false, and hold no objects (A-096)")
+        if not isinstance(d.get("private_record"), bool) or {"objects", "place_md5"} & set(d):
+            raise Refused(f"tombstone {request} must say private_record: true or false, and hold no hashes (A-096)")
         if d["private_record"] and request not in records:
             raise Refused(f"the private record of tombstone {request} isn't there: attach the private volume and give "
                           "--private-deletions. Nothing is copied, repaired or restored without it")
-    out: dict[str, str] = {}
+    out = Deleted()
     for request, d in records.items():
         try:
             hashes = [o["sha256"].lower() for o in d["objects"]]
             if not isinstance(d["objects"], list) or not all(HEX64.fullmatch(h) for h in hashes):
                 raise ValueError("a sha256 isn't 64 hex digits")
+            by_place = d.get("place_md5", [])                       # not `kept`: the agreement lets us keep those
+            md5s = [o["md5"].lower() for o in by_place]
+            if not isinstance(by_place, list) or not all(HEX32.fullmatch(h) for h in md5s):
+                raise ValueError("an md5 in place_md5 isn't 32 hex digits")
         except (ValueError, TypeError, KeyError, AttributeError) as e:
             raise Refused(f"the private record of tombstone {request} can't be used ({type(e).__name__}: {e})") from None
-        out |= dict.fromkeys(hashes, request)
+        out.update(dict.fromkeys(hashes, request))
+        out.md5s.update(dict.fromkeys(md5s, request))
     return out
 
 
@@ -599,6 +630,7 @@ class Job:
     files: dict[str, str]                               # path under the job's folder -> sha256
     records: list[str]                                  # data-rights record IDs of its inputs
     image: str
+    md5: dict[str, str] = field(default_factory=dict)   # for the files whose entry gives one
 
 
 def parse_job_manifest(data: bytes, job_id: str) -> Job:
@@ -611,7 +643,7 @@ def parse_job_manifest(data: bytes, job_id: str) -> Job:
         d = json.loads(data)
         if d["job_id"] != job_id:
             raise ValueError("it is another job's manifest")
-        files: dict[str, str] = {}
+        files, md5 = {}, {}
         for kind in ("outputs", "logs"):
             for f in d[kind]:
                 rel, sha = safe_rel(f["path"]), f["sha256"]
@@ -619,8 +651,10 @@ def parse_job_manifest(data: bytes, job_id: str) -> Job:
                     raise ValueError(f"bad entry for {rel}")
                 if kind == "outputs" and f["class"] not in ("A", "B", "C"):
                     raise ValueError(f"{rel} has no class A, B or C")
-                if f.get("md5") is not None and not re.fullmatch(r"[0-9a-f]{32}", f["md5"]):
-                    raise ValueError(f"{rel} has a bad md5")
+                if f.get("md5") is not None:
+                    if not HEX32.fullmatch(f["md5"]):
+                        raise ValueError(f"{rel} has a bad md5")
+                    md5[rel] = f["md5"]
                 files[rel] = sha
         records = d["data_rights_record_ids"]
         if not isinstance(records, list) or not all(isinstance(r, str) and r for r in records):
@@ -632,7 +666,7 @@ def parse_job_manifest(data: bytes, job_id: str) -> Job:
                 raise ValueError(f"input record {i['rights_record']} isn't in data_rights_record_ids")
         if not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", d["image"]):
             raise ValueError("image isn't named by digest")
-        return Job(files, records, d["image"])
+        return Job(files, records, d["image"], md5)
     except (ValueError, KeyError, TypeError) as e:
         raise Refused(f"{job_id}: manifest.json isn't usable ({type(e).__name__}: {e})") from None
 
@@ -680,6 +714,7 @@ class Item:
     size: int
     fetch: Callable                                     # (file) -> None: writes the content
     want: Callable[[], str]                             # the SHA-256 it must have, from somewhere other than this copy
+    md5: str | None = None                              # from the cloud's listing, if it has one
 
 
 @dataclass
@@ -748,7 +783,7 @@ class Archive:
                 raise Refused(f"another run is using the {vol.group} volume") from None
             yield
 
-    def tombstones(self) -> dict[str, str]:
+    def tombstones(self) -> Deleted:
         return load_tombstones(self.registry, self.private_deletions)
 
     @staticmethod
@@ -792,6 +827,8 @@ class Archive:
         dead = self.tombstones()
         entries: dict[str, str] = {}
         for i in items:
+            if dead.meet(None, i.md5):                                          # before anything is read
+                continue
             want, target = i.want(), ready / i.rel
             if want in dead:
                 continue
@@ -820,7 +857,8 @@ class Archive:
 
     def _commit(self, vol: Volume, folder: Path) -> dict[str, str]:
         """Finishes the move described by commit.json. Every step can be repeated, so a crash is recovered by running
-        this again. Tombstones are read afresh: a deletion may have been requested since the copy."""
+        this again. Tombstones are read afresh: a deletion may have been requested since the copy. This is also where a
+        file is recognised by its MD5 if the cloud's listing had none."""
         plan = json.loads((folder / "commit.json").read_bytes())
         base, entries, ready = plan["base"], plan["entries"], folder / "ready"
         dead = self.tombstones()
@@ -828,7 +866,7 @@ class Archive:
         def staged(rel):
             return ready / rel[len(base) + 1:]
 
-        for rel in [r for r, s in entries.items() if s in dead]:
+        for rel in [r for r, s in entries.items() if dead.holds(s, staged(r)) or dead.holds(s, vol.root / r)]:
             for p in (staged(rel), vol.root / rel):
                 if p.exists():
                     os.chmod(p, 0o600)
@@ -885,7 +923,8 @@ class Archive:
         if self.copy is None:
             return False
         health, dead = self._health(vol), self.tombstones()
-        todo = {r: s for r, s in entries.items() if s not in dead and health.get(("copy", r, s)) is not True}
+        todo = {r: s for r, s in entries.items()
+                if health.get(("copy", r, s)) is not True and not dead.holds(s, vol.root / r)}
         if not todo:
             return True
         self._verify(vol, todo)
@@ -972,7 +1011,7 @@ class Archive:
     def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None) -> Item:
         """Without a hash from a manifest, the object is read twice, separately, and the two must agree."""
         return Item(safe_rel(rel), obj.size, lambda f: reader.fetch(bucket, obj.name, f),
-                    (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None))
+                    (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None), obj.md5)
 
     def export_job(self, tier: str, job_id: str, reader: Reader | None = None) -> str:
         """One finalised job, through all six steps. Returns NOT_FINAL, DELETED, ONE_COPY or SAFE."""
@@ -988,6 +1027,9 @@ class Archive:
         vol, base = self._volume_for(tier, job_id, job), f"04_cloud/results/{job_id}"
         want = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
         dead = self.tombstones()
+        for r, s in want.items():
+            dead.meet(s, job.md5.get(r))
+            dead.meet(s, objs[r].md5 if r in objs else None)
         if lost := [r for r, s in want.items() if r not in objs and s not in dead]:
             raise Refused(f"{job_id}: {len(lost)} files in its manifest aren't in the bucket, such as {lost[0]}")
         if unlisted := sorted(set(objs) - set(want)):
@@ -997,9 +1039,15 @@ class Archive:
             self._recover(vol)
             entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(base + "/")}
             if entries:                                             # already on the drive: finish what is left
+                left = {r: s for r, s in entries.items() if not dead.holds(s, vol.root / r)}
+                for r, s in want.items() if dead.md5s else ():      # skipped before, but nothing lists its MD5: read it
+                    if f"{base}/{r}" not in entries and s not in dead and r in objs:
+                        h = hashlib.md5()
+                        if reader.fetch(bucket, objs[r].name, types.SimpleNamespace(write=h.update)) == s:
+                            dead.meet(s, h.hexdigest())
                 if any(s not in dead and entries.get(f"{base}/{r}") != s for r, s in want.items()):
                     raise Refused(f"{job_id}: the drive's {MANIFEST} doesn't match the job's manifest")
-                entries = {r: s for r, s in entries.items() if s not in dead}
+                entries = left
                 self._verify(vol, entries)
             else:
                 items = [self._cloud_item(reader, bucket, o, r, want.get(r)) for r, o in sorted(objs.items())
@@ -1180,7 +1228,10 @@ class Archive:
                     rep.deleted += not p.exists()
                     continue
                 try:
-                    if p.is_file() and disk_hash(p) == sha:
+                    found = disk_hashes(p, "sha256", *["md5"] * bool(dead.md5s)) if p.is_file() else [None]
+                    if dead.md5s and p.is_file() and dead.meet(sha, found[1]):
+                        rep.still_present.append(rel)
+                    elif found[0] == sha:
                         good[rel] = sha
                     else:
                         damaged.append(rel)
@@ -1198,9 +1249,14 @@ class Archive:
                 rep.unrepaired += damaged
                 return rep
             for rel in damaged:
-                if self._repair(vol, rel, manifest[rel]):
+                if self._repair(vol, rel, manifest[rel], dead):
                     rep.repaired.append(rel)
                     good[rel] = manifest[rel]
+                elif manifest[rel] in dead:                         # the second copy's file showed that it was deleted
+                    if (vol.root / rel).exists():
+                        rep.still_present.append(rel)
+                    else:
+                        rep.deleted += 1
                 else:
                     rep.unrepaired.append(rel)
             if self.copy is not None:
@@ -1222,14 +1278,21 @@ class Archive:
                     out.append(rel)
         return sorted(out)
 
-    def _repair(self, vol: Volume, rel: str, sha: str) -> bool:
-        """Puts the second copy's file in place, if it has the manifest's SHA-256. The damaged one is set aside."""
-        if self.copy is None or sha in self.tombstones() or rel not in self.copy.listing(vol.group):
+    def _repair(self, vol: Volume, rel: str, sha: str, dead: Deleted) -> bool:
+        """Puts the second copy's file in place, if it has the manifest's SHA-256. The damaged one is set aside. A file
+        that was deleted on request stays away, and its SHA-256 is added to `dead`."""
+        now_dead = self.tombstones()
+        if sha in now_dead:
+            dead[sha] = now_dead[sha]
+        if self.copy is None or sha in dead or rel not in self.copy.listing(vol.group):
             return False
         with self._scratch(vol) as d:
             with self._reading_copy(vol, [rel]):
                 self.copy.fetch(vol.group, [rel], d)
             if not (d / rel).is_file() or disk_hash(d / rel) != sha:
+                return False
+            if now_dead.holds(sha, d / rel):
+                dead[sha] = now_dead[sha]
                 return False
             with open(d / rel, "r+b") as f:
                 flush_to_disk(f)
@@ -1376,7 +1439,7 @@ def verify_image(tar_path: Path, digest: str) -> None:
 # ---------------------------------------------------------------- restore, from the drive alone
 
 
-def restore(root: Path, job_id: str, dest: Path, dead: dict[str, str], out=print) -> bool:
+def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print) -> bool:
     """Copies a job, and its image if archived, from the drive into a new folder, and proves every file against the
     drive's manifest and the job's own. Uses no cloud and no config. True only if the job is complete."""
     if not JOB_ID.fullmatch(job_id):
@@ -1402,7 +1465,7 @@ def restore(root: Path, job_id: str, dest: Path, dead: dict[str, str], out=print
     def bring(rels: dict[str, str], strip: str, to: Path) -> None:
         nonlocal deleted
         for rel, sha in rels.items():
-            if sha in dead:
+            if dead.holds(sha, drive / rel):
                 deleted += 1
                 continue
             p = to / rel[len(strip):]
@@ -1419,6 +1482,8 @@ def restore(root: Path, job_id: str, dest: Path, dead: dict[str, str], out=print
     image, whole = None, False
     if (own := real / job_id / "manifest.json").is_file():
         job, whole = parse_job_manifest(own.read_bytes(), job_id), True
+        for r, s in job.files.items():
+            dead.meet(s, job.md5.get(r))
         bad += [f"{base}{r}" for r, s in job.files.items() if s not in dead and todo.get(base + r) != s]
         # a deletion also takes the partner's lines out of the drive's manifest (A-096)
         deleted += sum(s in dead and base + r not in todo for r, s in job.files.items())

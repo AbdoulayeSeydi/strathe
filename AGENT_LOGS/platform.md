@@ -466,3 +466,31 @@ passed unnoticed on a project role; I added a test for it.
 **A fail for one of the two reasons above is expected at first:** send me the lines.
 
 **Plan references:** section 2c, A-060, A-091. No P-check is claimed.
+
+## 2026-12-26 · T0-26: plan amendment A-097 (branch `agent/platform-t0-26`)
+
+**Status:** ready for review. T0-21 is merged; the PR waits for T0-25's merge. The plan goes from v8.11 to v8.12.
+
+**Files changed:** `REMEDIATION_PLAN.md`, `CLAUDE.md`, `proofs/PLAN_AMENDMENTS.md`, `proofs/LEDGER.md`, `proofs/test_p0_1.py` (the counts), this log.
+
+**What it says** (owner inbox #7, answers 2 and 3, as the orchestrator's review log gives them; I haven't seen the inbox itself)
+- **Who and when:** only the owner's session starts `strathe-t1`, by commenting on the PR, after a review without an open finding, a logged independent run and a passing
+  `test`. Agents never write that comment. It is a procedure, not a technical limit. In section 2a, section 2c and `CLAUDE.md` rule 5.
+- **Cost:** the ledger has a table with a running total against decision #17's $15. At $10 no further build is started and the owner's session is told.
+- **Free minutes:** 2,500 a month, for `e2-standard-2` in the default pool, "subject to change"; `E2_HIGHCPU_8` costs $0.0156 a minute. I read both on Google's page,
+  <https://cloud.google.com/build/pricing>, on 26 Dec 2026.
+- **Report folder:** `results/ci/<sha>/<build id>/`, in both places that named the old one.
+
+**For the reviewer:** the old section 2a had T1 run "on every pushed PR head". That is the only rule this changes. That every merge needs `strathe-t1` on the exact head stays (rule 6).
+
+**Tests:** `python -m pytest proofs -q`: 231 passed. `plan_manifest.py`: ok, `5cfcbb6bbf60bfb64973f94ed54651f5d3addbaab6454ce7f2fa7053222c5742`, 386,395 bytes; `sha256sum` and `wc -c` agree.
+`stats_lint.py`: ok.
+**Shown to notice damage:** a changed limit in the plan, a skipped amendment number and a wrong size in the ledger stop `plan_manifest.py`; a changed limit in `PLAN_AMENDMENTS.md` fails `test_p0_1.py`.
+
+**Plan references:** section 14 #17, section 16. No P-check is claimed: P-0.1 needs a pass in Google Cloud.
+
+### T0-26, fix for the review of `b00dc7a`
+- **Low, closed:** "because agents can't read the report bucket" contradicted section 2c, which lets `sa-ci-submit` read T1 reports. The reason is gone from section 2c, the A-097
+  row and `PLAN_AMENDMENTS.md`; the rule is unchanged.
+- `main` is merged in (T0-25), with every log entry of both sides kept.
+- The plan is now 386,306 bytes, SHA-256 `08e145e519fb4c966c6bb1970c7a08791faec98bb04cd75e37c4849b077185f9`. `python -m pytest proofs -q`: 231 passed; `plan_manifest.py` and `stats_lint.py`: ok.

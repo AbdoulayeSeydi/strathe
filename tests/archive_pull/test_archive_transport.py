@@ -159,7 +159,7 @@ def test_an_image_is_pulled_archived_and_restored(w, server, tmp_path):
     w.cloud.add_job("open", "job1", FILES, image=ref)
     w.archive.export_job("open", "job1")
     out = []
-    assert ap.restore(w.roots["open"], "job1", tmp_path / "clean", {}, out.append)
+    assert ap.restore(w.roots["open"], "job1", tmp_path / "clean", ap.Deleted(), out.append)
     assert "image is verified" in out[1] and (tmp_path / "clean/image/uv.lock").read_text() == "lock"
     n = len(s.seen)
     assert w.archive.export_image(ref, tmp_path / "uv.lock", pull) == "SAFE" and len(s.seen) == n       # not pulled again
