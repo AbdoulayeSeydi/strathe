@@ -837,3 +837,21 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 ## 2026-12-27 · T0-12A at `8192090`, the merge of `main`: my independent run holds
 - **Only the merge:** `services/watchdog/` and `tests/watchdog/` are identical to `82cfe59`, the head of my run. Against `main` (`748eac2`) the branch adds only T0-12A's three files and its log entries. No log line of either side is lost.
 - **Repeated on the merged code** (clean checkout, PC, Windows, Python 3.13.5): `tests/watchdog` and `tests/task` 136 passed, `tests/coordinator` and `tests/jobs` 759 passed, 0 failed, 0 skipped; `tests/watchdog/mutations.py` 60 of 60 breaks noticed.
+
+## 2026-12-27 · T0-11J · DRAFT of amendment A-101 (plan v8.15), waiting for decisions (branch `agent/data-t0-11j`, `b22d4e0`)
+**Status:** written and tested, but a draft. Points 1 and 2 are decided (inbox #17, #16). Points 3 to 6 and the public manifest hash were only proposed in inbox #32, and the amendment says so in its own row. **It must not be merged before they are decided;** then I replace that sentence and update the plan's hash.
+**Files:** `REMEDIATION_PLAN.md`, `proofs/PLAN_AMENDMENTS.md`, `proofs/LEDGER.md`, `proofs/test_p0_1.py`, `CLAUDE.md` (version number only).
+**Choices of mine that go beyond the listed points. Please decide them with the rest:**
+1. **One private input list per job** (`job-inputs/<job_id>.json` in the partner bucket, create-only), not one per dataset. The definition in Git holds only a code, so with one list per dataset nothing would say which version of the list a job used.
+2. **A ledger entry for a partner job doesn't name the bucket.** The guard from inbox #17 refuses any file that names a restricted bucket and also holds a 64-digit hash, and `LEDGER.md` holds hashes.
+3. **The finalization is a second Batch job, `fin-<reservation_id>`,** after the first one's VMs are gone and until the same deadline, on one VM of the same kind. Then W covers it without a new term, and `cost.py` doesn't change. The price is time: the planned duration counts one more round. That round may be too short for a job with very many files; then there is no manifest, but it never costs more than W.
+4. **A forgotten resource without a price stops new reservations.** The table has no prices for snapshots or IP addresses.
+5. **After the deadline no finalization can run,** so a job cancelled there has no manifest. Its reason is in `cancellations/`. The plan said that every cancellation is written into the manifest.
+**Checked with Google's pages (read 27 Dec 2026):** the billing export is free to turn on and to load; BigQuery is free up to 10 GiB stored and 1 TiB queried a month, then $0.000031507 per GiB-hour (x 730 = $0.0230 a month) and $6.25 per TiB; a single-region dataset gets no earlier data; a Batch job has one task group.
+**Firestore:** its pages show access per database, not per document. They don't say outright that nothing finer exists. So "`sa-watchdog` never reserves" is a rule of the code, and the plan now says that.
+**What the code needs once this is decided:**
+- **T0-11I** (`reservations.py`, `watchdog.py`): the job's facts; `fin-` jobs, which `cancel_unregistered` would cancel today; the slot kept until the finalization has ended, while `follow` frees it when the first job ends; the two accrued costs added up; the record of a forgotten resource, and its charge.
+- **`jobs/schema/` (no task has it yet):** the planned duration with one more round, and a partner input by code only. Today `validate.py` wants an address and a hash for every input.
+- **`infra/` (no task has it yet):** the two BigQuery roles, and Firestore access for `sa-watchdog`.
+**Tests (PC, exploratory):** `proofs` 231 passed; `tests/ci` and `tests/jobs` 673 passed; `plan_manifest.py` ok; 0 failed, 0 skipped. With the old plan, ledger and amendment files in place, the two updated tests fail and the other 32 in that file pass.
+**Not shown:** that the design works in Google Cloud. No P-check is claimed.
