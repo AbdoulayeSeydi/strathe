@@ -829,3 +829,11 @@ budgets, are the coordinator's. No P-check is claimed.
 **Tests: 533 passed** in `tests/jobs` (PC, Windows, Python 3.13), 25 of them new. The two break sweeps catch all of their breaks (176 and 33), with a control that passes. The first run missed one, an empty file list; it has a test now.
 `main` at `c195028` is merged in. After that: `tests` 1,395 passed, `proofs` 231, `infra` 362, `stats_lint.py` and the registry are fine. `calibration/` isn't touched and its suite wasn't run here.
 **Not opened yet:** the PR. It waits for the review and the statistician's independent run.
+
+## 2026-12-26 · T0-11A · The approved machines and the disk limit are in (branch `agent/data-t0-11a`)
+**Change:** `approved.json` holds the owner's decision (owner inbox 16, point 3): `n2-standard-4` and `n2-standard-8` with "Intel Ice Lake", `n2d-standard-4` with "AMD Milan", and 107374182400 bytes (100 GiB) for one disk.
+**Compared with Google's pages on 26 Dec 2026:** [the sizes](https://docs.cloud.google.com/compute/docs/general-purpose-machines) are right; [both platform names](https://docs.cloud.google.com/compute/docs/instances/specify-min-cpu-platform) are written as Google wants them;
+[all four zones of `us-central1`](https://docs.cloud.google.com/compute/docs/regions-zones) list N2, N2D, Ice Lake and Milan. That page lists series and platforms separately: it doesn't say how many Ice Lake N2 machines a zone has.
+**Tests: 533 passed, 1 skipped** in `tests/jobs`, both break sweeps complete again (176 of 176, 33 of 33). The test that nothing was approved is replaced by one that accepts exactly the owner's list, up to 100 GiB, and refuses other types, platforms and sizes.
+**The skipped test** compares the approved machines, disk types and region with T0-11B's `jobs/prices.yaml`. It runs by itself once `cost.py` is on the branch. I ran it in a scratch copy with PR 147 at `a4513c0`: `tests/jobs` and `tests/coordinator`, 626 passed, none skipped. Six breaks of `approved.json` and
+seven of `prices.yaml` are all caught. **Best order:** PR 147 first, then I merge `main` here, so that GitHub's check runs this test too.

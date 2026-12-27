@@ -160,9 +160,41 @@ def test_the_buckets_are_the_projects_buckets():
     assert set(projects["strathe-studies"]["buckets"]) == v.RESTRICTED_BUCKETS | {"strathe-checkpoints"}
 
 
-def test_nothing_is_approved_until_it_is_decided():
-    assert v.load_approved() == {"machines": {}, "max_disk_bytes": 0}
-    assert {e.split(":")[0] for e in v.check_definition(definition())} == {"machine.type", "disks[0].size_bytes", "disks[1].size_bytes"}
+OWNERS_LIST = {("n2-standard-4", 4, 16, "Intel Ice Lake"), ("n2-standard-8", 8, 32, "Intel Ice Lake"), ("n2d-standard-4", 4, 16, "AMD Milan")}
+
+
+def on(kind, vcpu, gib, platform, disk=GIB):
+    """The example on this machine, with a new disk of this size, checked against the real approved.json."""
+    d = definition()
+    d["machine"] = {"type": kind, "vcpu": vcpu, "memory_bytes": gib * GIB, "min_cpu_platform": platform}
+    d["disks"][1]["size_bytes"] = disk
+    return [e.split(":")[0] for e in v.check_definition(d)]
+
+
+def test_only_what_the_owner_approved_is_accepted():
+    """The owner's decision of 26 Dec 2026 (AGENT_LOGS/review.md, owner inbox 16, point 3)."""
+    approved = v.load_approved()
+    assert {(k, m["vcpu"], m["memory_bytes"] / GIB, p) for k, m in approved["machines"].items() for p in m["min_cpu_platforms"]} == OWNERS_LIST
+    assert approved["max_disk_bytes"] == 100 * GIB
+    for machine in OWNERS_LIST:
+        assert on(*machine) == on(*machine, disk=100 * GIB) == []
+        assert on(*machine, disk=101 * GIB) == ["disks[1].size_bytes"]
+        assert on(*machine[:3], "Intel Cascade Lake") == ["machine.min_cpu_platform"]
+    assert on("n2d-standard-4", 4, 16, "Intel Ice Lake") == on("n2-standard-4", 4, 16, "AMD Milan") == ["machine.min_cpu_platform"]
+    assert on("n2-standard-8", 4, 16, "Intel Ice Lake") == ["machine.vcpu", "machine.memory_bytes"]
+    for other in ("n2-standard-16", "n2d-standard-8", "e2-standard-4", "a2-highgpu-1g", "N2-standard-4"):
+        assert on(other, 4, 16, "Intel Ice Lake") == ["machine.type"]
+
+
+@pytest.mark.skipif(not (ROOT / "services/coordinator/cost.py").exists(), reason="T0-11B's cost.py and prices.yaml aren't on this branch yet")
+def test_every_approved_machine_and_disk_type_has_a_price_for_the_same_size():
+    table = yaml.safe_load((ROOT / "jobs/prices.yaml").read_text(encoding="utf-8"))
+    for kind, m in v.load_approved()["machines"].items():
+        priced = table["machines"][kind]
+        assert (priced["vcpu"], priced["memory_gib"] * GIB) == (m["vcpu"], m["memory_bytes"]), kind
+    types = JOB_SCHEMA["properties"]["disks"]["items"]["properties"]["type"]["enum"]
+    assert {f"disk_{t}" for t in types} == {name for name in table["prices"] if name.startswith("disk_")}
+    assert table["region"] == JOB_SCHEMA["properties"]["region"]["enum"][0]
 
 
 # ---------------------------------------------------------------- every field, one at a time

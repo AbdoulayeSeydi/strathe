@@ -6,8 +6,9 @@ Fields and types are in job.schema.json and manifest.schema.json. The rules betw
 check_definition() and check_manifest() return every refusal found; an empty list means accepted. The rules between fields are checked
 only once the fields themselves are right.
 
-approved.json holds the approved machine types, {type: {"vcpu", "memory_bytes", "min_cpu_platforms"}}, and the largest disk. The plan
-asks for both but gives neither, so it is empty and every definition is refused until they are decided.
+approved.json holds the approved machine types, {type: {"vcpu", "memory_bytes", "min_cpu_platforms"}}, and the largest disk. The
+owner approved them on 26 Dec 2026. Sizes, platform names and what us-central1 has were compared that day with Google's pages:
+https://docs.cloud.google.com/compute/docs/general-purpose-machines, .../instances/specify-min-cpu-platform and .../regions-zones.
 
 Not checked here, because it needs a network or the coordinator's records: that the image, commit, inputs and rights records exist and
 agree, that an input folder holds exactly the files listed for it, prices, E, W, the approval threshold, the quota and the allowance.
