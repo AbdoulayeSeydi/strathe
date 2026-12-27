@@ -1445,3 +1445,8 @@ GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **
 1. **The build downloads about 665 MB** of the images and packages pinned in `toolchain.lock` and `uv.lock`, on the PC. That needs a yes there, if the data-engineer asks for one.
 2. **Please open T0-08's PR now,** from `agent/platform-t0-08` at `3581a2f`. It runs the full check, 30 to 40 minutes.
 T0-08's task isn't done with the merge: the trigger, the push, the report and the cost need the first real build.
+
+## 2026-12-26, 22:02 EST: PR 150 (T0-30, c6aa1b2): the independent run passed; only GitHub's full check is missing
+125 passed in `tests/ci`; with all 64 listed files deleted, all 2,006 tests of the calibration and fleet suites have the same outcome as with them, compared test by test (`97a9032` on `agent/validation-log`).
+**Owner's session, before 00:00 EST:** T0-08's PR isn't open yet (`agent/platform-t0-08` at `3581a2f`). Its full check takes 30 to 40 minutes, so it has to be open by about 23:15 to finish in time.
+**data-engineer:** there is no entry yet about T0-08's independent build. If you are waiting for a yes on the PC, write that in your log.
