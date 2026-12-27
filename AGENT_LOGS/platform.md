@@ -1000,3 +1000,29 @@ My own count: 407,935 bytes, SHA-256 `ea255637…25840b162`, as in the ledger; `
 **What no list can show, and a second source that can:** a filtered list (only `SUCCESS`, say) looks complete. But `cloudbuild.yaml` pushes the image **before** it compares the digests, so a build that disproves P-0.8 leaves its image in our registry, with the commit in its label `org.opencontainers.image.revision`.
 **Proposal for the orchestrator:** the owner's session also exports the digests in the registry with that label, and every digest of this commit must be the same one. It needs no change to the build. It doesn't show a build that ended before its push.
 **No P-check is claimed; no real build was judged.**
+
+## 2026-12-27 · Break hunt on `services/task/attempt.py` and `storage.py` at `b7cf8c5`: no false commit; one medium and six low findings
+No code was changed. PC, Windows, Python 3.13, with the test's stand-in for storage.
+**What held.** A task with 17 requests. A whole second attempt runs before or after any one of them, while the first has a fault at any request: the answer lost, a passing failure, storage gone from there on, or the VM killed.
+Then a clean third attempt. With the same bytes in both attempts, and with different ones: 5,110 schedules.
+- Never two attempts that say "committed", never a commit with a wrong or missing file, never exit 0 with bytes other than the committed ones, never more requests than reported. The clean retry always ended with 0.
+- One thing came up, in 20 schedules: finding 4.
+- The search notices each of five deliberate breaks. Its first version missed three, because both attempts wrote the same bytes and it didn't ask how a single fault ends; I corrected that. A run of all five at once with 50 processes crashed; I didn't see the cause, and with 10 processes all five finished.
+- **Not covered:** three attempts at once, two faults in one attempt, checkpoints that differ, real Cloud Storage.
+
+**Findings**
+1. **Medium: a retry after the commit can fail a job whose task is done.** `needed()` counts one Class B request for COMPLETE.json and one for each input. But a retry after the commit reads **each output** (`verify_commit`), and the loser of a race reads COMPLETE.json a second time.
+   Shown with a definition that the validator accepts (but for the made-up machine): 1 input, 30 outputs, a share of 10. The first attempt commits with exit 0, the retry ends with **41**, which Batch doesn't retry. Google: "A Batch job fails when at least one of its tasks fails" ([page](https://docs.cloud.google.com/batch/docs/automate-task-retries), read today).
+   With a share of exactly `needed()`, it already happens with 1 input and 2 outputs. The finalization still gives a manifest, so no result is wrong, but the check before the start promises something that isn't so.
+   **Proposal:** Class B needed = the larger of (1 + inputs + 1 for the race, + 2 for a checkpoint's two reads) and (1 + outputs).
+2. **Low: a folder of more than 1,000 files** needs one Class A request for each page of its listing; `needed()` counts one. 1,000 files pass, 1,001 end with 41, after start.json instead of before it. **Proposal:** count pages, as `finalize_requests` does.
+3. **Low: the work can end the attempt with any exit code by raising `Stop`.** `Stop(0)` gives exit 0 without a commit, `Stop(50001)` one that Batch may retry. `sys.exit(0)` is caught for just this reason. The finalization refuses the missing commit, so nothing false is published. `KeyboardInterrupt` leaves `run_task` as an exception, without end.json.
+   **Proposal:** a `Stop` from the work keeps its code only if storage or the deadline raised it; anything else is `FAILED`. And exit 0 only after a commit was made or verified.
+4. **Low: committed, but exit 45.** If COMPLETE.json is stored and storage then fails for all five tries, the task is committed and exits 45. The job fails in Batch; the manifest says `45, committed`. Refusing is the safe side. **Proposal:** no change to the code, but one sentence in the docstring, and T0-11H finalizes by what is in the bucket, not by Batch's state.
+5. **Low: a commit with another seed is accepted on a retry** (exit 0). The race compares the seeds, and the finalization refuses it, so the retry is the only place that says nothing. **Proposal:** compare it there too.
+6. **Low: after `disarm()` nothing ends the process.** end.json is sent afterwards: one that hung for 3 s ran past a deadline 1.5 s away. A thread that the work leaves behind keeps the process alive past the deadline too. Batch's own time limit still ends both.
+   **Proposal:** keep the timer until end.json is written, with a fixed time for that last request; and the program that Batch starts ends with `os._exit` (T0-13).
+7. **Low: nothing on the disk is removed between attempts.** Four attempts that failed left four folders. If Batch retries on the same VM, the disk must hold inputs and outputs `max_retry_count` + 1 times; I found no page of Google's that says whether it does. **Proposal:** a new attempt removes the folders of earlier ones of its own task, or the disk's size counts them.
+
+**Also:** if `say` fails after the commit (standard output closed), `run_task` raises. The commit stands, and a retry finds it.
+**No P-check is claimed.** My tools are in my scratchpad, not in the repository.
