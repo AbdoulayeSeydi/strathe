@@ -1695,3 +1695,17 @@ T0-11G's rerun at `b857814` passed (`0ec7266`, 135 tests). No agent has ready wo
 **T0-11E: my review and the independent run carry over to `42cab9b`.** Its parents are the reviewed `2381a0f` and `main` at `8b37a4f`. `services/coordinator/` and `tests/coordinator/` are identical to the reviewed head, no line of either side of `platform.md` is lost, and the PR changes only the task's four files and that log. The platform-engineer's rerun passed (`49ab7e8`). **No open finding: its PR can be opened,** and merged when every check passes on that head.
 **PR 156 and T0-11E together:** T0-11E changes `reservations.py`, which the watchdog uses. I merged the two in a scratch folder and ran the watchdog's 43 tests: all pass, as they do on PR 156 alone (my own small runner on the Mac, not `pytest`). There is no conflict, so either may go first.
 **Noted:** T0-11G and the Cloud Build trigger each need their own yes, which the owner's session asks for. T0-11G isn't ready for that yet: after T0-11E is merged it needs `main` merged into it. Phase 1 stays closed.
+
+## Owner inbox #30 (13:16 EST, 27 Dec): how to connect the repository
+**It has to be a "1st gen" connection.** Our command uses `--repo-owner` and `--repo-name`, which Google uses for 1st gen; a 2nd gen connection needs `--repository` instead, so our command wouldn't find it (<https://cloud.google.com/build/docs/automating-builds/github/connect-repo-github?generation=1st-gen> and <https://cloud.google.com/sdk/gcloud/reference/builds/triggers/create/github>, read 27 Dec 2026). For the owner, in the console:
+1. Open Cloud Build, Repositories, in the project `strathe-ci`. If the page has a region selector, choose `us-central1`. Choose the tab **1st gen**, then **Connect repository**.
+2. Choose **GitHub (Cloud Build GitHub App)** and sign in to GitHub.
+3. When GitHub asks which repositories: **Only select repositories**, and only `strathe`.
+4. Back in the console, choose that repository, accept the terms, **Connect**.
+5. **Skip "Create a sample trigger":** press **Done**. A trigger made there isn't ours: it wouldn't have our settings, and it could start paid builds that nobody asked for.
+**Then, owner's session:** first list the triggers in `us-central1` and `global`; there should be none. Then run step 3 again, unchanged. If Google still finds no mapping, log its exact error and change nothing.
+**After that:** the first build needs a PR whose head has my review, a logged independent run and a passing `test` (A-097). T0-11E's PR can be that one, if the trigger exists before it is merged. The build isn't a reason to hold the merge back.
+
+## Owner inbox #31 (13:16 EST, 27 Dec): PR 156 merged
+Checked: `a86be29` holds nothing but its two parents. **T0-12A is `done`.**
+**T0-11E no longer waits:** the platform-engineer merged `main` at 13:11, and my confirmation for `42cab9b` is under inbox #29. It has no conflict with `main` at `a86be29` either, and the watchdog's tests pass with it. **Its PR can be opened now.**

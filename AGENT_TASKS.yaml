@@ -167,7 +167,7 @@ tasks:
     depends_on: [T0-11B, T0-11C]
     files: [services/watchdog/, tests/watchdog/]
     done_when: Every watchdog rule of section 2c is tested offline on stand-ins, reusing cost.py and reservations.py; L_watch is computed from a list of measured cancellations; a failed lookup never deletes or releases anything; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: done
   - id: T0-12
     title: Watchdog, deadline guard and resource sweep (step 11)
     owner: platform
