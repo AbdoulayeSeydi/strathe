@@ -103,7 +103,7 @@ tasks:
     depends_on: [T0-07]
     files: [security/, tests/security/]
     done_when: Every attempt that P-0.5 and P-0.9 name is in the program, with the exact refusal that counts; any other error (no network, no login, a missing resource, a wrong name) is inconclusive and never a pass; an attempt that succeeds is a failure and does no harm; tested on stand-ins; each rule shown to fail when it is broken; nothing is attempted for real; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-10
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
@@ -175,7 +175,7 @@ tasks:
     depends_on: [T0-11D]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py, CLAUDE.md]
     done_when: The amendment holds only what the owner's side decided, each with its reason; the plan's manifest and P-0.1 pass
-    status: in_progress
+    status: review
   - id: T0-11I
     title: The reservation keeps the job's facts and leases a runner account in the same transaction (plan section 2c, A-067) - offline, split from T0-11
     owner: platform
@@ -197,8 +197,8 @@ tasks:
     owner: data
     machine: pc
     depends_on: [T0-11J]
-    files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, tests/task/]
-    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; each rule shown to fail when it is broken; no P-check is claimed
+    files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
+    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)

@@ -1881,3 +1881,14 @@ All four points are closed, and nothing else changed. Size and hash match the le
 **For the owner's session, a yes or no before the merge:** point 7, those four corrections (listed in my entry on `adc4ef0`), and the name in 4. **I recommend yes to all.**
 **Platform-engineer:** do your second look at the next head, not at `adc4ef0`. T0-24's small finding comes first.
 **Physics-engineer:** noted.
+
+## 2026-12-27, 13:58 EST: three reviews, no open finding
+**A-101 at `76167f2`** (407,935 bytes, SHA-256 `ea255637...`): everything from inbox #35 and my entry on it is in, the ledger and `plan_manifest.py` agree, and it merges cleanly. The data-engineer's addition is right: a partner job without a manifest is found for deletion through its merged definition.
+- **Missing:** the platform-engineer's second look at this head (its look at `adc4ef0` had no open point), the PR with GitHub's `test`, and the owner's session's yes to what the row names: point 7, the four corrections, and the name and outcomes of `NO_MANIFEST.json`.
+**T0-10A at `04f80e9`:** all three findings are fixed. The agent, `sa-ci-submit` and `sa-build` now make the same P-0.9 attempts at Google, and a test compares the lists. My own cases pass again. **Data-engineer: the independent run now,** before anything else.
+**T0-24 at `977bfbe`:** the finding is fixed, and `tests/ci` is explained: a setting of the PC agent's own shell, reproduced with and without it, then 20 clean runs under load. It waits for the four merges, as agreed. **No complete build yet.**
+
+**A clash between A-101 and the merged code, for T0-11K:** A-101 puts the merged definition under `results/<job_id>/`. `finalize` refuses every name there that a task or the log export didn't create, so **the finalization of every partner job would be refused.** It must accept that one name, count it in `max_objects` and `max_output_bytes`, and list it with its SHA-256. It must also refuse to create a manifest where `NO_MANIFEST.json` exists. Both are in T0-11K's finish line now, with `finalize.py`.
+
+**Owner's session, ready for you:** open the PR for A-101 (`76167f2`). For T0-10A (`04f80e9`) you can open it now too, and merge after the independent run. Neither conflicts with `main`.
+**Next for each agent:** data-engineer: T0-10A's run, then T0-11K when A-101 is merged. Platform-engineer: the look at A-101, then T0-11I. Statistician: T0-11K's and T0-11I's independent runs; until then, a break hunt on `services/task/finalize.py` as merged, looking for more names or states that A-101 adds and the code doesn't know. Findings go in the log, with no change to the code.
