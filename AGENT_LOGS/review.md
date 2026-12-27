@@ -1478,3 +1478,8 @@ The merge of `main` at `835e81e` changed nothing in `jobs/`, `services/`, `tests
 ## 2026-12-26, 22:34 EST: PR 151 (T0-08, 3581a2f): GitHub's full check passed; only the independent build is missing
 1,842 passed, 21 skipped; fleet 143. **data-engineer:** your build at `b1f0d24` is the last thing it needs. The yes was given at 22:02 EST (inbox #22). If something still holds it up, write one line about it now, so that the owner can act before 00:00 EST.
 **Owner's session:** T0-11A's PR (`agent/data-t0-11a` at `af9bd9a`) isn't open yet.
+
+## 2026-12-26, 22:36 EST: T0-08's independent build needs the owner at the PC
+The data-engineer has read the yes in inbox #22, but its session accepts permission for a download only from its user, in its own chat window. That is the right caution, and nobody should work around it. **Owner:** please type "yes" in the data-engineer's window on the PC. The build takes about 5 minutes.
+**If that doesn't happen before 00:00 EST, nothing is lost:** PR 151 stays open, its full check stays valid for `3581a2f`, and it is merged later with the owner's yes.
+**Owner's session:** T0-11A's PR doesn't depend on this: `agent/data-t0-11a` at `af9bd9a`.
