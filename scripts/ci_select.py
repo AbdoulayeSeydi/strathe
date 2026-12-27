@@ -15,10 +15,11 @@ BASE = "main"
 
 # Paths the calibration suite doesn't read. tests/ci/test_ci_select.py checks that against calibration/ and strathe.py.
 # A file elsewhere, this script included, runs the full suite until someone adds it here.
-SKIP_DIRS = (".claude/agents/", "AGENT_LOGS/", "data_registry/", "infra/", "proofs/", "scripts/archive/", "setup/", "tests/")
+SKIP_DIRS = (".claude/agents/", "AGENT_LOGS/", "data_registry/", "infra/", "jobs/", "proofs/", "scripts/archive/", "services/", "setup/",
+             "tests/")
 SKIP_FILES = ("AGENT_DEPENDENCIES.md", "AGENT_ORCHESTRATION.md", "AGENT_TASKS.yaml", "CLAUDE.md", "PRODUCT_VISION.md",
-              "REMEDIATION_PLAN.md", "UNIT_ECONOMICS.md", "lint_baseline.txt", "scripts/agent_tasks.py", "scripts/registry_check.py",
-              "stats_scope.txt")
+              "REMEDIATION_PLAN.md", "UNIT_ECONOMICS.md", "lint_baseline.txt", "scripts/agent_tasks.py", "scripts/archive_pull.py",
+              "scripts/registry_check.py", "stats_scope.txt")
 
 # These run the full suite wherever they are, inside a skipped folder too. Compared in lower case.
 FULL_DIRS = (".github/", "calibration/", "tests/ci/")
