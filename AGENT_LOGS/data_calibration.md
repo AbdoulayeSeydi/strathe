@@ -797,3 +797,6 @@ answers, or if `jobs/` ever holds something with such a name. So a job definitio
 
 **Tests:** `tests/ci` 125 passed. 21 breaks, one at a time, all caught, with a control that passes: paths taken off the list or written too wide, the exception made wider, and calibration code that reads one of the new paths.
 **This task's own PR runs in full,** because it changes `scripts/ci_select.py`.
+
+## 2026-12-26 · T0-30 · `main` at `44b2a53` merged in; ready for review (branch `agent/data-t0-30`)
+`tests/ci`: 125 passed, none skipped, now with `jobs/` and `services/` from `main`. Nothing that the suite reads changed on `main` since the proof runs: `calibration/`, `strathe.py`, `data/` and the documents are the same as at `c195028`.
