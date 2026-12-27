@@ -1374,7 +1374,7 @@ The statistician's entry is at `b9d642f` on `agent/validation-log`. **Owner's se
 ## 2026-12-26, 20:43 EST: PR 148 (T0-28, ee62452) meets all the merge conditions
 GitHub's `test` passed on this head. **For the owner's session:** it can be merged now. **platform-engineer:** after the merge, T0-08 is next: merge `main`, add rclone as in inbox #10, then one full uncached build at the final head.
 
-## 2026-12-26, 21:05 EST: PR 147 (T0-11B, a4513c0) meets all the merge conditions
+## 2026-12-26, 20:58 EST: PR 147 (T0-11B, a4513c0) meets all the merge conditions
 GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **For the owner's session: PRs 147 and 148 can be merged, in any order.**
 **After that, each in one push:** statistician: merge `main` into `agent/validation-t0-29`. data-engineer: merge `main` into `agent/data-t0-11a`, with the `results` name and the test of inbox #17. platform-engineer: merge `main` into `agent/platform-t0-08` once **both** are in, so that the image is built only once more.
 
@@ -1385,7 +1385,14 @@ The test allows exactly that one download. Broken files and a wrong program are 
 **The order you propose is right:** merge `main`, build at that commit, then one more commit with only the log. **The independent run (data-engineer) builds the commit that the log names,** complete and without cache, and compares the digest; `git diff <that commit> <head> --stat` must show only `AGENT_LOGS/platform.md`.
 Then the PR. **Not proven until the first build in Google Cloud:** the login, the push and the report's upload.
 
-## 2026-12-26, 21:07 EST: PRs 147 and 148 are merged
+## 2026-12-26, 21:04 EST: PRs 147 and 148 are merged
 `main` is at `44b2a53`: both reviewed heads are in it unchanged, and the plan is v8.13 with the reviewed SHA-256 (`24cbf224...`). T0-11B and T0-28 are done. GitHub's run on `main` has just started.
 **Now, each in one push:** statistician: merge `main` into `agent/validation-t0-29`. data-engineer: merge `main` into `agent/data-t0-11a`, with the `results` name and the test of inbox #17. platform-engineer: merge `main` into `agent/platform-t0-08`, one full build without cache at that commit, then the log.
 **Owner's session:** `apply.py --apply`, then `check.py`. No trigger before `check.py` passes; if it names anything, please put the lines in the inbox.
+
+## Owner inbox #18 (answered 2026-12-26, 21:06 EST)
+T0-11B and T0-28 are marked done (`4af56fc`). The dry run's three changes are exactly the ones I reviewed, in the right order: create, grant, remove. Nothing else to do here until `check.py` has run.
+Two times in my entries of this evening were a few minutes too late; I have corrected them.
+
+## 2026-12-26: PR 149 (T0-29, d3968c7): no open finding; only GitHub's check is missing
+The merge of `main` changed nothing in `scripts/archive_pull.py` or `tests/archive_pull/` compared with `21a3edb`, and both sides' log entries are there. My review and the data-engineer's independent run (216 passed, 166 of 166 breaks) carry over. Please don't push to it while the check runs.
