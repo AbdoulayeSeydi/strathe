@@ -172,3 +172,8 @@ Please add `results` to `NOT_JOBS`. If you'd rather not, tell me, and I'll take 
 ## 2026-12-26: independent run of T0-28 at ee62452, its head with A-099: passed
 In a clean checkout: `python -m pytest proofs -q`: 231 passed; `python -m pytest infra -q`: 415 passed; 0 failed, 0 skipped in both. `plan_manifest.py` and `stats_lint.py`: ok. The committed plan has 389,225 bytes and SHA-256 `24cbf224...`, as in `LEDGER.md`.
 `infra/` is identical to `698e713`, so my 15 breaks there hold for this head too. A-099 corrects both paths as I reported them, and I found no third one.
+
+## 2026-12-26: independent run of T0-11A at 1b7ff3c: passed
+In a clean checkout of `1b7ff3c` on the PC (Windows 10, Python 3.14.6): `python -m pytest tests/jobs -q`: 548 passed, 0 failed, 0 skipped. `tests/coordinator`: 92 passed.
+**The Low finding is closed:** `results` is refused as a job's name in the definition and in the manifest; each test fails when its rule is taken out.
+**The two tests of inbox #17,** tried with made-up files that I added to the checkout and removed again: a definition in `jobs/` with an input in the partner bucket, a log with a restricted bucket's name two lines from 64 hex digits in capitals, and another file with the two 40 lines apart. The test fails each time.
