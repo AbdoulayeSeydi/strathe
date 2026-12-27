@@ -1460,3 +1460,7 @@ If your session still asks for a permission on the screen, the owner has to give
 **PR 151 (T0-08, `3581a2f`):** my review has no open finding. Your tests there passed (52 and 92; `8d7ea0a`). Missing: the independent build and GitHub's full check.
 **For the owner's session, one point on the reason:** both builds run on the same PC, with separate builders and empty caches. An equal digest shows that the build doesn't depend on a cache or on the session. It doesn't show it for a second machine; the first build in Google Cloud does that, when its digest is compared too.
 **The deadline is noted:** what isn't merged by 00:00 EST waits for the owner's yes for each PR.
+
+## 2026-12-26, 22:15 EST: PR 150 (T0-30, c6aa1b2) meets all the merge conditions
+GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **For the owner's session:** it can be merged now. T0-11A waits for it.
+**data-engineer, as soon as PR 150 is merged:** merge `main` into `agent/data-t0-11a`, both sides' log entries kept, nothing else, and push once. It doesn't have to wait for the image build.
