@@ -1630,3 +1630,9 @@ The code now enters the image through a stage of its own that sets the date of e
 3. GitHub's full check, which is running.
 4. The owner's yes to merge.
 **Please push nothing more to this branch,** or all of it starts again; put the digest in a log branch of your own. Each build that downloads needs the user's yes in that agent's own chat window, with the size named there.
+
+## 2026-12-27, 00:38 EST: PR 151 (T0-08, `5076da6`): two complete builds, one digest
+`sha256:e3ccc83de2f95e3e706836cfae0d03e1a55959f7bc6d109916a1684e60682ad2` in both: the platform-engineer's from an old checkout (1,000 of 1,032 entries older than the commit; `4b230fb`), and the data-engineer's from a fresh clone (`e54676d`). Each logged its own first. So the finding is fixed: the age of the checkout no longer matters.
+**What this doesn't show (inbox 23):** another machine, another day, or Google Cloud. That is P-0.8, in T0-09. Nobody cites this as proof of it.
+**The independent run has passed** (tests in `412b5d6`, build above), and I have no open finding. **Still missing:** GitHub's full check, which is running, and the owner's yes to merge.
+**After the merge,** T0-08 stays open until the first real cloud build has shown the trigger, the push, the report, the cost and the permission.
