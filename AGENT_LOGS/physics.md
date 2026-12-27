@@ -373,3 +373,56 @@ new or tighter tests fixed. Some breaks ran against part of the suite, so "more"
 | wrong bucket name | `test_class_c_delete_takes_the_models_and_what_was_built_on_them` and 201 more |
 | agreed fields renamed | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
 | missing files unchecked: agreement on classes | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
+
+## 2026-12-27 · Independent run of T0-11F, and break hunts on `render.py` and `watchdog.py` (inbox #33, point 5)
+
+No code changed. Clean worktrees on the PC, Python 3.14, NumPy 2.5.1. These are offline checks on stand-ins, so they claim no P-check.
+
+**T0-11F at `b73e61e` (since merged as `b7cf8c5`): no finding.** `tests/task`: 100 passed. `mutations.py`: 116 of 116 breaks noticed.
+My own key and Philox4x64-10, written without NumPy, gave the same seed in all 20,054 cases (job seeds up to 2^80). Job seed 7, task 0 gives
+14934529476159751829, as in the plan. `7.0`, `true`, negative numbers, text and null are refused.
+
+**`services/coordinator/render.py` at `29b34d6`: 1 medium and 2 low findings.** `tests/coordinator`: 299 passed.
+1. **Medium: a definition that was changed after its reservation is still rendered, unless W, the deadline or the approval changes.** I
+   reserved one job, changed one field at a time and rendered it with the old reservation. A different request came out for `image`, `command`,
+   `args`, `timeout_per_task`, `max_retry_count`, `retry_exit_codes`, `provisioning` and `tier`. `git_sha`, `purpose`, `vm_overhead` and
+   both cost ceilings can change too, without a trace in the request. So the reviewed job and the created job can differ.
+   A-101 (the reservation keeps the definition's SHA-256) is the right fix, but **`render.py` is in neither T0-11I's nor T0-11H's
+   files,** and `submit()` takes a finished request, so it can't notice. **Proposal:** `_check` compares the SHA-256, and `render.py` with its
+   test goes into the files of T0-11I.
+2. **Low: a reservation made for one project is rendered for the other.** One from `strathe-ci`'s settings gave a request in
+   `strathe-studies`, because the reservation doesn't name its project. **Proposal:** once the reservation holds the leased runner's
+   address, `render.py` requires `Place.runner` to be that address; the project is part of it.
+3. **Low: text that can't be sent passes.** `"\ud800"` in a YAML file is read, validated, reserved and rendered, and then can't be encoded as
+   UTF-8. The reservation then keeps its slot and W until `recover()` releases it. A NUL (`"\0"`) also passes; I don't know what Batch does
+   with it. **Proposal:** `validate.py` refuses both in any text. That is T0-11K's file.
+
+**`services/watchdog/watchdog.py` at `29b34d6`: its rules do what they say; 1 medium finding about the plan and 1 note for P-0.10.** `tests/watchdog`: 43 passed.
+- **Random runs:** 63,526 made-up projects with 1 to 6 jobs, 0 to 4 attempts each, random ceilings, times and job limits. My own calculation
+  of which jobs must be cancelled, why, and when the threshold was crossed agreed every time (117,182 by cost, 13,572 as one job too many,
+  3,491 by deadline).
+- **The changed definition again:** with `max_cost_usd_hard` raised after the reservation, a job over its reserved ceiling isn't cancelled,
+  with a heartbeat and no alert. T0-11I's finish line covers it already.
+- **Medium: a long job that does nothing wrong is cancelled before its deadline.** The accrued cost includes `1 + vm_overhead` (default 10%), but
+  W doesn't: it prices the machines until the deadline plus L_watch. The only other rule is that `max_cost_usd_hard` is at least W. So once 10% of the
+  run costs more than L_watch and W's other terms, the ceiling comes first. With a ceiling equal to W and all N_vm machines running:
+
+  | `max_wall_clock` | T0-12A's test job (10 VMs) | T0-11E's small job (4 VMs) |
+  |---|---|---|
+  | 1.25 h | runs to its deadline | runs to its deadline |
+  | 16.5 h | runs to its deadline | ceiling after 16 h 27 min |
+  | 48 h | ceiling after 46 h 12 min | ceiling after 45 h 5 min |
+  | 336 h | ceiling after 308 h 1 min | ceiling after 306 h 54 min |
+
+  Replayed in whole for the 48 h job: reserved, submitted, and cancelled by the watchdog at its run after 46 h 15 min, with its cost as the reason. No
+  money is lost, but the work since the last checkpoint is. Both formulas are the plan's (section 2c), so the code is right and the plan has the gap.
+  **Two ways, for the owner's session to decide:** W's machine and disk terms include the overhead too, which raises W by up to 10%; or
+  the coordinator refuses a ceiling that N_vm machines can reach before the deadline. I prefer the second: W stays as it is, and the
+  refusal can say how high the ceiling must be.
+- **For P-0.10 (T0-12):** it needs a job that passes "a tiny ceiling", but a ceiling below W is refused. A short job reaches its
+  ceiling early only with a large `vm_overhead`, which raises E as well, so E must stay below the approval threshold in `strathe-ci`. The second way
+  above would close that, and P-0.10 would then need another one. Please settle both together.
+- The platform-engineer's four findings (`7d77f6c`) were not replayed.
+
+**For T0-15, two notes that were missing here:** hold `incoming/.lock` while a `MANIFEST.sha256` changes, and clear the partner's file names from
+`health.jsonl`, `reads.jsonl` and the receipts.
