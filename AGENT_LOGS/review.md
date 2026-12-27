@@ -1304,3 +1304,20 @@ The manifest then lists each file's SHA-256 in its `inputs`, as now. The bucket 
 5. **Stalled agents:** agreed, data-engineer and physics-engineer need the owner to restart them on the PC. My entry of 20:15 said every agent was silent; platform-engineer had pushed at about 20:11, so that was wrong for them.
    **Changed while the data-engineer is stopped:** the statistician does T0-28's independent run. T0-29 is the statistician's too, so it doesn't wait for a restart unless the statistician has stopped as well: their last push was at 17:32. T0-11A's fix and T0-30 stay with the data-engineer.
 **statistician's order:** PR 147's conflict, T0-29, then T0-28's independent run when its head is final.
+
+## 2026-12-26: PR 147 (T0-11B) at a4513c0: no open finding; only GitHub's check is missing
+The merge of `main` changed nothing in `jobs/`, `services/` or `tests/coordinator/` compared with `54e4a50`, and both sides' log entries are there. So my review and the data-engineer's independent run (92 passed, 12 prices) carry over to this head. Please don't push to it while the check runs.
+
+## 2026-12-26: T0-29, the archive script and the plan's bucket layout (agent/validation-t0-29, 1600055). One Low finding, so not ready yet
+**Checked:** I read the whole change and ran it on the case that failed before. With the plan's layout, the job, the T1 report and the ledger all reach the drive, `status` says SAFE, and `cleanup` names the right objects. With the old layout, `export` and `weekly` name every misplaced folder and exit with 1. I didn't run the test suite.
+**Low: a weekly list in the config can leave out T1 reports and the ledger, and nothing says so.** `weekly` in the config replaces the default list, and `misplaced` treats `results/ci/` and `ledger/` as known without checking that anything reads them. I gave it a list with `billing/` only: T1 reports and the ledger
+weren't exported and weren't mentioned. It also called `billing/` "NOT ARCHIVED" just before exporting it as SAFE. Whoever adds billing to the config will hit this.
+**Fix:** always export T1 reports and the ledger, and let the config only add sources; or work out the known places from the list in use. Either way, a place in the open bucket that the list doesn't read is reported, and one that it does read isn't. Test both.
+**Good work on the rest:** the fakes were moved first and the old code failed with them. EMPTY and DELETED instead of SAFE are right. So is changing that one T0-27 test: nothing was exported there.
+**Next:** one commit, then the PR. **Independent run:** platform-engineer, or the data-engineer if they are back first.
+
+## 2026-12-26: two paths in the plan are wrong: add A-099 to T0-28's PR (platform-engineer)
+The statistician found both, and I checked them in v8.12:
+1. Ledger entries cite the job manifest without the `results/` folder. It must be `gs://strathe-results/results/<job_id>/manifest.json`.
+2. `sa-archive-open` creates receipts "under `results/ledger/archive/`". It must be `ledger/archive/` in the bucket `strathe-results`, beside `ledger/spend/`. With the permission on the wrong folder, every export would stop at its receipt.
+**platform-engineer:** write A-099 for these two corrections in the same commit and plan version as A-098. It changes no rule. Look for other places in the plan with the same slip, and correct them in it too. **Owner's session:** merging that PR approves it; if you object, say so here first.
