@@ -750,6 +750,38 @@ Written from the review log's entry "owner's decision for amendment A-096", whic
 **Review of `62fba79`, its one finding:** `CLAUDE.md` line 3 now says v8.11; only the version number changed. No other tracked file outside the logs, the plan and `proofs/` named v8.10. Run again: `proofs` 231 passed; `plan_manifest.py` and
 `stats_lint.py` ok; the plan's hash is unchanged.
 
+## 2026-12-26 · T0-20 · Two `strathe fleet` runs in the same second; `CurrentConfig` in `arena.py` (branch `agent/data-t0-20`)
+**The fault.** `experiment_with_overrides` named the generated YAML file and the output folder with a time stamp in whole seconds, so a second experiment in the same second overwrote the first one's settings and shared its results folder.
+
+**The fix (`calibration/strathe_cli.py`).** Each experiment now creates its own folder and its own file, and fails over to `_2`, `_3` and so on if either exists. Creating them is one step in the file system, so commands running at once can't take each
+other's names. They are claimed together because they can clash separately: the file is named after the config, the folder after `--name`. An experiment that is alone in its second keeps exactly the names it had before.
+**Type hint (`calibration/arena.py`).** `CurrentConfig` is imported for type checkers only; nothing changes at run time.
+
+**Tests (`calibration/tests/test_cli_same_second.py`, 7).** On the old code 6 fail; the seventh checks that a lone experiment keeps its old names. One test starts four processes that generate 40 experiments at once.
+**Broken on purpose, all caught:** checking for the folder before creating it instead of claiming it (caught by the four-process test); overwriting the file; leaving a folder behind after a clash; numbering a lone experiment.
+**F821:** ruff isn't on this PC. pyflakes 4.0.3, the origin of that rule, reports `undefined name 'CurrentConfig'` on the old `arena.py` and nothing on the new one.
+
+**Full suite on the PC (Windows, Python 3.13), on the final code:** 1,804 passed, 49 skipped, 7 failed; fleet suite 143 passed; four smoke runs passed. Every existing test file gives the same counts and failures as `main`. The 7 failures are this
+Windows account's missing right to create symbolic links, as before.
+
+**Domain and limits.** This holds for experiments generated through `experiment_with_overrides`, on a file system where creating a folder is atomic (local disks; not checked on network drives). If the settings turn out to be invalid, the YAML
+file is removed as before, but its empty folder can stay.
+**For the orchestrator, not changed:** `strathe arena` (`strathe_cli.py`, `cmd_arena`) and the web page's arena form (`strathe_web.py`) name their output folder the same way, so two arena runs of one task in the same second would share it. It
+wasn't in this task.
+
+## 2026-12-26 · T0-20 · Arena runs in the same second, as the review asked: done (branch `agent/data-t0-20`)
+**The fix.** `strathe arena` (`calibration/strathe_cli.py`) and the web page's arena form (`calibration/strathe_web.py`) now claim their output folder by creating it, with the same function as `strathe fleet`, now called `claim_names`. A lone run
+keeps the name it had before. A folder given with `--out` is used as it is. The web page claims the folder last, so a form that is refused leaves none behind.
+
+**Tests (3 more, 10 in `calibration/tests/test_cli_same_second.py`).** Before the fix, the command's test and the web page's test failed; the third checks that `--out` still works as before.
+**Broken on purpose, 9 of 9 caught,** and the unbroken control passed: the old name in the command; ignoring `--out`; the old name in the web page; claiming before the form is checked; a job pointing to another folder; and the four breaks of the
+shared function.
+
+**Full suite on the PC (Windows, Python 3.13), at `3a3094d`:** 1,807 passed, 49 skipped, 7 failed; fleet suite 143 passed; four smoke runs passed. The 7 failures are the same ones as before: this Windows account can't create symbolic links.
+`main` was merged in afterwards (PR 139); it changes nothing under `calibration/`.
+
+**Domain and limits.** As in the entry above: atomic folder creation, so local disks; not checked on network drives. A run that fails to start leaves its empty folder.
+
 ## 2026-12-26 · T0-11A · The job definition and the job manifest: done, ready for review (branch `agent/data-t0-11a`)
 **Files:** `jobs/schema/job.schema.json`, `jobs/schema/manifest.schema.json`, `jobs/schema/approved.json`, `jobs/schema/validate.py`, `tests/jobs/test_job_schema.py`. No new package.
 **Use:** `check_definition(dict)` and `check_manifest(dict, job_id)` return every refusal, each starting with its field; an empty list means accepted. `read_definition` and `read_manifest` refuse text that can be read two ways (a repeated key, `6:00`, `010`, `NaN`).

@@ -1,6 +1,6 @@
 # Strathe: instructions for Claude Code agents
 
-Strathe is a marine/AUV simulation and calibration toolkit. `REMEDIATION_PLAN.md` (v8.11) is the
+Strathe is a marine/AUV simulation and calibration toolkit. `REMEDIATION_PLAN.md` (v8.12) is the
 specification for fixing it and proving that it works. It is frozen: it changes only by numbered
 amendments (§16). Read its §0 to §2 before any task, and the section your task names.
 
@@ -23,6 +23,8 @@ amendments (§16). Read its §0 to §2 before any task, and the section your tas
 5. **No credentials, no cloud jobs.** You have no Google Cloud login and must not ask for one. Cloud
    changes are scripts or config the owner runs; studies are requested, never started. Google Cloud is
    used only inside the $300 Free Trial credit (A-090). Never print, store or commit keys or tokens.
+   **Never write `/gcbrun` in a pull request,** not even as an example: it starts a paid build, and only
+   the owner's session does that (A-097).
 6. **No restricted data.** Never read, copy or commit partner data, sealed data, or anything derived
    from them. Never quote the AES keys in OOI `.ini` files. The HoloOcean source (`/holoocean/`) is
    private: never commit it. Work on open data, synthetic data and code.
