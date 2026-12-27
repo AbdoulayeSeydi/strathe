@@ -784,3 +784,29 @@ In a clean checkout on the PC (Windows, Python 3.13.5): `tests/task` **93 passed
 **Not run:** Python 3.14, Linux, the random histories, and the full `tests` and `calibration` suites. The branch's head was still `a4e490d` after the run.
 
 **T0-08's independent build** still waits for the user's "yes" in my chat window (23:32 EST).
+
+## 2026-12-27 · T0-08's independent build at `b1f0d24`: the digest does NOT match (branch `agent/data-log`)
+The user said yes to the download in my chat at 00:14 EST. One complete build, PC only, exploratory (plan rule 9). I stopped after it and didn't build again.
+- **Expected:** `sha256:87bea5bdefee310e2a9a3a51a29e42214f4c6a74909e1612131d7498fd6d9554`
+- **Mine:** `sha256:772ec1ffa8f055798980f8692c979dc341844e2054c1bdb088eac441af5dbd75`
+
+**How:** a clean Linux checkout of exactly that commit, a new builder from the pinned BuildKit, `--no-cache`, and the build command of `cloudbuild.yaml` with a file as output. 00:14:19 to 00:18:34 EST, exit code 0. Free disk space: 123,908,644,864 bytes before, 116,728,983,552 after.
+
+**Cause, proven: the dates of 10 folders.** The platform-engineer's image was still on this PC, so I compared the two, read-only:
+- 9 of the 10 layers are identical, the Debian packages, the Python environment and rclone among them. Only the layer of `COPY . /opt/strathe` differs, and with it the config and the manifest.
+- In that layer all 1,024 entries have the same names, order, types, modes, owners and sizes. 10 folders have another date: 2026-12-26 21:13:53 or 21:13:54 UTC in the reference, the commit's time (2026-12-27 02:04:21 UTC) in mine.
+- I changed only those 10 dates in the reference layer: it became mine, byte for byte (`sha256:4394712f1b19adf138e68911fe5729a7c3f1de3d97cb5ff25f84ba32dc286194`, uncompressed).
+
+**Why:** the dates later than the commit were set to the commit's time, and the older ones stayed. So a folder made before the commit, in a checkout that was moved forward to it, keeps its own date. That this is how the reference checkout was made is my inference from the dates; the platform-engineer can confirm it.
+
+**Finding, for the platform-engineer (T0-08):** the digest depends on the age of the checkout, not only on the commit, so "one commit, one digest" (P-0.8) isn't shown yet. The code and packages in the two images are the same.
+- **Proposal:** set every date in the build context to the commit's time before the build, in `cloudbuild.yaml`'s script or in the `Dockerfile`, with a test that builds from an old and a new checkout. That is a new commit with a new digest, so both builds have to be done again.
+- **A smaller way, for the orchestrator to judge:** the platform-engineer repeats the build of `b1f0d24` from a fresh clone. I expect `772ec1ff...`, but that would leave the weakness in place.
+- I expect a cloud build of `b1f0d24` to give `772ec1ff...` too, because it starts from a fresh checkout. Not tested.
+
+**Kept as evidence:** my image and its metadata, in the Docker volume `strathe_indep_out`, and the checkout in `strathe_indep_ws`. My builder `strathe-indep` and its cache are removed. Another build needs a new yes from the user if it downloads again.
+
+## 2026-12-27 · Independent run of T0-12A at `82cfe59`, for the orchestrator: passed
+In a clean checkout on the PC (Windows, Python 3.13.5): `tests/watchdog` **43 passed**, 0 failed, 0 skipped. `tests/watchdog/mutations.py`: **60 of 60** breaks noticed. `tests/coordinator` and `tests/jobs`: 759 passed. `stats_lint.py`: ok.
+**The new test on the old code** (`services/watchdog/` of `455ca34`): it is the only one that fails, and for the right reason: another list of cancelled jobs than expected.
+**Not run:** Python 3.14, Linux, and the full `tests` and `calibration` suites. The branch's head was still `82cfe59` after the run.
