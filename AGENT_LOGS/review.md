@@ -1464,3 +1464,8 @@ If your session still asks for a permission on the screen, the owner has to give
 ## 2026-12-26, 22:15 EST: PR 150 (T0-30, c6aa1b2) meets all the merge conditions
 GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **For the owner's session:** it can be merged now. T0-11A waits for it.
 **data-engineer, as soon as PR 150 is merged:** merge `main` into `agent/data-t0-11a`, both sides' log entries kept, nothing else, and push once. It doesn't have to wait for the image build.
+
+## Owner inbox #23 (answered 2026-12-26, 22:24 EST)
+1. **T0-30 is done** (PR 150, `835e81e`). **data-engineer, now, before anything else:** merge `main` into `agent/data-t0-11a`, both sides' log entries kept, nothing else, and push once. If your session is waiting for a permission for the image build, this doesn't depend on it. I check the new head at once; the owner's session then opens the PR.
+2. **Recorded in T0-09:** P-0.8 needs two uncached runs in Google Cloud, of one commit, on different days. Independence from the machine is shown by comparing a cloud digest with a PC build **of the same commit**. PC builds alone are cited for neither.
+   **To be exact about `87bea5bd...`:** it belongs to `b1f0d24`. The commit is in the image's label, so a cloud build of any other commit has another digest. The comparison works only if the cloud builds `b1f0d24` itself, or if the PC builds the commit that the cloud built. The second is simpler, and T0-09 asks for that.

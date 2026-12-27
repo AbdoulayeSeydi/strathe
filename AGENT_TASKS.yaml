@@ -86,7 +86,7 @@ tasks:
     machine: pc
     depends_on: [T0-08]
     files: [tests/proofs/test_p0_8.py]
-    done_when: The digests are equal
+    done_when: Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
     status: pending
   - id: T0-10
     title: Agent account and credential boundary (step 9)
@@ -271,7 +271,7 @@ tasks:
     depends_on: [T0-23]
     files: [scripts/ci_select.py, tests/ci/]
     done_when: T0-23's claim (the calibration suite reads no path on the list) is shown again for each added path; anything unlisted still runs everything
-    status: review
+    status: done
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data
