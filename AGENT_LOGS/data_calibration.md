@@ -965,3 +965,51 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **What stays unseen, as the docstring says:** a build that is missing from the list and ended before its push. The program also believes that the two exports are what the commands gave.
 **Tests (PC, exploratory), 0 failed, 0 skipped:** `tests/proofs` 243 passed on Python 3.13.5 and on 3.14.6: 121 cases, 107 broken rules, 27 registries, and the odd values now for 84 places. With the reviewed rules, without the broken rules: 36 failed, 100 passed. I also took out each check and each part of one, 94 in all: four change no verdict in the cases or odd values. Two of them are the command's own checks, which another test covers, and two are said twice by other checks. Before the last five cases, `tests/ci` and `tests/cloudbuild`: 217 passed; `stats_lint.py` ok.
 **Next:** the review, then the second independent run.
+
+## 2026-12-27 · T0-11L: the break hunts' findings on the task code (`agent/data-t0-11l`, `f76d251`, from `60446fe`)
+
+Files: `services/task/` (all three) and `tests/task/`. Stand-ins for storage only, so no P-check is claimed.
+
+**From `finalize.py`'s hunt (`7c632f5`)**
+- **1:** `manifest_bytes` counts the entry of every input file with its record's name, and 12 bytes for each character of an output's name.
+- **2:** `finalize_runs` is gone. `max_retry_count + 1` runs are always counted.
+- **3, first half:** a manifest that is there is returned only if the definition's SHA-256, the commit and the image are this job's.
+- **4:** each log in the facts must be in the listing with its size and MD5. Its SHA-256 stays the coordinator's word.
+- **6:** `tasks/99/COMPLETE.json`, `tasks/00/COMPLETE.json` and an undeclared file in an attempt are refused, also if the facts call them logs.
+- **7, 8:** negative counts are refused, and every fact has the form of the manifest's schema before anything is read.
+- **`validate.py`'s 6:** `approval: human` without an approval in the facts is refused.
+
+**From `attempt.py`'s and `storage.py`'s hunt (`d7d3e60`)**
+- **1, 2:** `needed()` takes the larger of the two ways for Class B, and counts each page of an input folder.
+- **3:** a `Stop` from the work keeps its code only if storage or the deadline stopped the attempt. The one exception is the refusal of a
+  checkpoint that the definition doesn't have (44, as before). Exit 0 needs a commit. `KeyboardInterrupt` gives 1 and an `end.json`.
+- **4:** in the docstring. **5:** another seed in a commit is exit 43 on a retry too.
+- **6:** the timer runs until `end.json` is stored. That last request has 30 seconds of its own (my choice: the five tries wait 15 seconds
+  in all), and then the process ends with the attempt's own exit code.
+- **7:** attempts work in `task-<index>/<attempt_id>`, and a new one removes that task's earlier folders. Other names, other tasks and
+  whatever is behind a link stay. A folder that can't be removed is only reported.
+
+**From the hunt on `reservations.py` (`501ea22`, 1):** `COMPLETE.json` holds `reservation_id`, and `read_commit` refuses another one or none: on
+a retry, after a lost race, and in `finalize`. `run_task` and `finalize` take it as `reservation`, 32 hex digits, from `STRATHE_RESERVATION_ID`.
+
+**Found while testing, and fixed:** a folder that is declared without files was never created on the disk.
+
+**The stricter shares:** besides the schema, only test definitions hold limits. `tests/task`'s passes before and after. `tests/jobs`'s was refused
+before (2 objects for 5; -3,154 bytes) and still is (-3,198 bytes); Class B needs 5 instead of 2, and it has 13. T0-11K gives it limits that work.
+
+**Checks**
+- `tests/task`: 195 passed on 3.13.5 and on 3.14.6.
+- The new tests on `3760e32`'s code: 90 failed, 105 passed. For this the old code got the dropped fact and no reservation argument, or many more
+  would fail for that alone. 12 of the 90 fail because a name or argument is missing there, not by a wrong result: the 8 for a malformed
+  reservation, and the 4 for the last record's timer.
+- `mutations.py`: 171 of 171 breaks noticed. **It had a flaw:** a test that failed without a break counted as "noticed". Five of my breaks passed
+  that way in one run. It now runs all tests unbroken first and stops if one fails; I saw it stop on that state.
+- `tests/jobs`, `tests/ci`, `tests/packaging`, `tests/registry`: 1,034 passed. `proofs`: 231. `tests/delete_partner`: 231. `stats_lint`: ok.
+- `tests/coordinator`, `watchdog`, `runner`, `delete_partner`, `archive_pull`: 924 passed, before the reservation ID went in. They don't call this code.
+
+**For T0-11K or the review:**
+- `start.json` doesn't name the reservation. If two jobs share a `job_id`, the first one's attempts would be listed or counted as the second's
+  orphans. The results are safe. T0-11I's guard (a job ID that ever sent a create request isn't used again) prevents it.
+- The manifest can't name the reservation either, because its schema has no field for it.
+
+**Next:** the platform-engineer's run and the review. I start T0-11N (A-102).
