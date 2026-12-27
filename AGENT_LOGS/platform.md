@@ -1045,3 +1045,14 @@ No attempt ends after the job, and no approval comes after the start, with 60 s 
 - **Merged with `main` at `60446fe` (clean):** task 100, proofs 231, packaging 55, cloudbuild 92, delete_partner 231 passed. On the branch itself: jobs 734 passed; `tests/coordinator` 293 passed, **6 failed** as said above. `tests/runner` 135 passed.
 - **Changed in `test_job_schema.py`:** the made-up manifest now has the files of its attempts and starts with the first of them, and the made-up disks have sizes that Google can make. No assertion was loosened.
 **No P-check is claimed.** Independent run: the statistician.
+
+## 2026-12-27 · T0-11M, second part: the review's finding (14:58), and `render.py`
+**The finding was right.** An input with a rights record and no data use was accepted, and the manifest of that job would have been refused after the work was paid for. **Now an input has both, or neither, and neither only in `strathe-results`.** The rule for manifests hasn't changed.
+**The test for the whole class:** for each of my cases whose definition is accepted, the manifest that `finalize()` would write from it is checked too. It takes over the inputs, records, uses, machine, threads, provisioning, seeds, commit, image and the output files' names. On `8c5782d` it names two cases: the one you found, and the same in the open bucket.
+**Its limit:** the test builds that manifest itself, after `finalize.py`. If `finalize()` later copies another field, the test won't know.
+**`render.py` and its test:** changed as proposed. The two checks that can't be reached are gone, and three breaks remove the call of the validator, one for each kind of refusal. All tests of `tests/coordinator` pass, so the six failures of the entry above are gone.
+**Tests** (PC, Windows, Python 3.13, with `main` at `60446fe` merged in): jobs 745, coordinator 297, task 100, runner 135, proofs 231, packaging 55, cloudbuild 92, delete_partner 231 and watchdog 43 passed.
+- 110 cases now: 69 refusals and 41 that must stay accepted. **One refusal is an old rule** (open data with neither record), kept as a case because the new code could have lost it. 78 named breaks, each noticed.
+- The sweep over every changed check, condition and edge: 117 changes, all noticed.
+- On `8c5782d`, four of the new cases and the class test fail.
+**No P-check is claimed.**

@@ -92,8 +92,13 @@ DEFINITIONS = {
     "AMD": ([("machine", N2D)], None),
     "a checkpoint just before the time limit": ([("checkpoint.interval", 1199)], None),
     "a checkpoint at the time limit": ([("checkpoint.interval", 1200)], "checkpoint.interval"),
-    "restricted, with its record": ([one("strathe-results-restricted/results/old/x", data_use_entry=None), ("approval", "human")], None),
-    "restricted, no record": ([one("strathe-results-restricted/results/old/x", **NULL), ("approval", "human")], "inputs[0].rights_record"),
+    "restricted, with both": ([one("strathe-results-restricted/results/old/x"), ("approval", "human")], None),
+    "restricted, no data use": ([one("strathe-results-restricted/results/old/x", data_use_entry=None), ("approval", "human")], "inputs[0].data_use_entry"),
+    "restricted, neither": ([one("strathe-results-restricted/results/old/x", **NULL), ("approval", "human")], "inputs[0].data_use_entry", "inputs[0].rights_record"),
+    "open own results, both": ([one("strathe-results/results/old/x")], None),
+    "open own results, no data use": ([one("strathe-results/results/old/x", data_use_entry=None)], "inputs[0].data_use_entry"),
+    "open own results, a data use only": ([one("strathe-results/results/old/x", rights_record=None)], "inputs[0].rights_record"),
+    "open data, neither": ([one("strathe-data-open/x", **NULL)], "inputs[0].data_use_entry", "inputs[0].rights_record"),
     "open own results, no record": ([one("strathe-results/results/old/x", **NULL)], None),
 }
 
@@ -170,6 +175,32 @@ def verdict(kind, name, module=v):
 @pytest.mark.parametrize("kind,name", ALL, ids=lambda x: x)
 def test_case(kind, name):
     assert verdict(kind, name) == [f for f in ALL[kind, name][2] if f]
+
+
+def manifest_of(d):
+    """The example's manifest with all that finalize() takes over from the definition d."""
+    m, given = manifest(), {f"tasks/{i}/attempts/{attempt_id(n)}/": i for i, n in ((0, 1), (1, 2))}
+    kept = [x for x in m["outputs"] if not x["path"].endswith("summary.json")]
+    results = [{**kept[0], "path": at + p, "sha256": f"f{i}{j:062x}"} for at, i in given.items() for j, p in enumerate(d["outputs"]["files"])]
+    return {**m, **{k: d[k] for k in ("git_sha", "image", "seeds")}, "job_id": d["labels"]["job_id"], "outputs": kept + results,
+            "requests": {"class_a_ops": len(kept + results), "class_b_ops": 0},
+            "inputs": [{"sha256": f["sha256"], "rights_record": x["rights_record"]} for x in d["inputs"] for f in x.get("files", [x])],
+            "data_rights_record_ids": sorted({x["rights_record"] for x in d["inputs"]} - {None}),
+            "data_use_entries": sorted({x["data_use_entry"] for x in d["inputs"]} - {None}),
+            "machine": {"type": d["machine"]["type"], "series": d["machine"]["type"].split("-")[0], "cpu_models": ["Test CPU"], "region": d["region"],
+                        "provisioning": d["provisioning"], "threads": d["threads"]}}
+
+
+def refused_manifests(module=v):
+    """The accepted definitions among the cases whose manifest would be refused, so that paid work couldn't be cited."""
+    accepted = {k: on_n2(*x[0]) for k, x in DEFINITIONS.items()}
+    accepted = {k: d for k, d in accepted.items() if not module.check_definition(d)}
+    assert len(accepted) >= sum(x[1] is None for x in DEFINITIONS.values())
+    return {k: e for k, d in accepted.items() if (e := module.check_manifest(manifest_of(d), "pilot-1"))}
+
+
+def test_an_accepted_definition_has_an_accepted_manifest():
+    assert refused_manifests() == {}
 
 
 @pytest.mark.parametrize("text", ["\ud800", "x\udfff/y"])
@@ -282,8 +313,13 @@ BREAKS = [
     ("need(cp[\"interval\"] < d", "need(True or d", D, "a checkpoint at the time limit"),
     ("need(cp[\"interval\"] < d", "need(cp[\"interval\"] <= d", D, "a checkpoint at the time limit"),
     ("need(cp[\"interval\"] < d", "need(cp[\"interval\"] + 1 < d", D, "a checkpoint just before the time limit"),
-    ("OWN_RESULTS - RESTRICTED_BUCKETS", "OWN_RESULTS", D, "restricted, no record"), ("OWN_RESULTS - RESTRICTED_BUCKETS", "set()", D, "open own results, no record"),
-    ("(\"data_use_entry\", OWN_RESULTS)", "(\"data_use_entry\", OWN_RESULTS - RESTRICTED_BUCKETS)", D, "restricted, with its record"),
+    ("bucket in OWN_RESULTS - RESTRICTED_BUCKETS", "bucket in OWN_RESULTS", D, "restricted, neither"),
+    ("bucket in OWN_RESULTS - RESTRICTED_BUCKETS", "False", D, "open own results, no record"),
+    ("bucket in OWN_RESULTS - RESTRICTED_BUCKETS", "True", D, "open data, neither"),
+    ("all(x[k] is None for k in pair)", "any(x[k] is None for k in pair)", D, "open own results, no data use"),
+    ("all(x[k] is None for k in pair)", "any(x[k] is None for k in pair)", D, "open own results, a data use only"),
+    ('pair = ("rights_record", "data_use_entry")', 'pair = ("rights_record",)', D, "restricted, no data use"),
+    ('pair = ("rights_record", "data_use_entry")', 'pair = ("data_use_entry",)', D, "open own results, a data use only"),
     # the manifest
     ("    out += _files_of_attempts(m)\n", "", M, "a file outside every task"),
     ("        if key not in has:", "        if key is None:\n            continue\n        if key not in has:", M, "a file outside every task"),
@@ -313,8 +349,18 @@ SOURCE = (ROOT / "jobs/schema/validate.py").read_text(encoding="utf-8")
 @pytest.mark.parametrize("n", range(len(BREAKS)), ids=lambda n: f"{n}-{BREAKS[n][3]}")
 def test_a_broken_rule_is_noticed(n):
     old, new, kind, name = BREAKS[n]
+    assert verdict(kind, name) != verdict(kind, name, broken(old, new))
+
+
+def broken(old, new):
     assert SOURCE.count(old) == 1, f"{old!r} is in validate.py {SOURCE.count(old)} times"
-    broken = types.ModuleType("broken_validate")
-    broken.__file__ = v.__file__                    # it finds its schemas beside it
-    exec(compile(SOURCE.replace(old, new), "validate.py", "exec"), broken.__dict__)
-    assert verdict(kind, name) != verdict(kind, name, broken)
+    m = types.ModuleType("broken_validate")
+    m.__file__ = v.__file__                         # it finds its schemas beside it
+    exec(compile(SOURCE.replace(old, new), "validate.py", "exec"), m.__dict__)
+    return m
+
+
+def test_a_manifest_that_would_be_refused_is_noticed():
+    """If the data use may be missing, as it could before this rule."""
+    no_use = broken('pair = ("rights_record", "data_use_entry")', 'pair = ("rights_record",)')
+    assert {"restricted, no data use", "open own results, no data use"} <= set(refused_manifests(no_use))

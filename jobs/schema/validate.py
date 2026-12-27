@@ -321,9 +321,12 @@ def _definition_rules(d, approved):
         if bucket in RESTRICTED_BUCKETS:
             need(d["tier"] != "T1", f"{at}.uri: a T1 job may read the open tier only")
             need(d["approval"] == "human", "approval: must be human for a job that reads partner, restricted or sealed data")
-        # Plan section 2d: derived objects are found from the manifests, by record. A restricted input without one would break that chain
-        for k, without in (("rights_record", OWN_RESULTS - RESTRICTED_BUCKETS), ("data_use_entry", OWN_RESULTS)):
-            need(x[k] is not None or bucket in without, f"{at}.{k}: only the project's own results may have none, and in a restricted bucket no rights_record may be missing")
+        # Reading a dataset is a use, so a manifest with a record needs a data use too. And derived objects are found from the manifests, by
+        # record (plan section 2d): a restricted input without one would break that chain.
+        pair = ("rights_record", "data_use_entry")
+        neither = all(x[k] is None for k in pair) and bucket in OWN_RESULTS - RESTRICTED_BUCKETS
+        for k in pair:
+            need(x[k] is not None or neither, f"{at}.{k}: missing; an input has both a rights record and a data use, or neither if it is an open result of ours")
 
     need(d["max_output_bytes"] >= d["max_log_bytes"], "max_output_bytes: below max_log_bytes, but the exported logs count towards it")
     need(job not in NOT_JOBS, f"labels.job_id: {job} is another folder's name")
