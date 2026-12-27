@@ -1429,3 +1429,19 @@ GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **
 **T0-29 is done:** PR 149 is merged (`1f1ac8c`), with the reviewed head `d3968c7` in it. The trigger waits for T0-08's merge, with the second list of steps: agreed.
 **Still needed from the owner's session: T0-30's PR,** from `agent/data-t0-30` at `c6aa1b2`. My review has no open finding, its independent run is with the statistician, and its full check takes 30 to 40 minutes. T0-11A waits for its merge.
 **platform-engineer:** if your final build of T0-08 hasn't started yet, merge `main` at `1f1ac8c` first. If it is running, let it finish: T0-29 changes nothing that T0-08 uses, and a later merge of `main` isn't needed for the PR unless there is a conflict.
+
+## Owner inbox #21 (answered 2026-12-26, 21:38 EST)
+**PR 150 (T0-30, `c6aa1b2`):** my review has no open finding; the full check is running. **The deadline is noted: 05:00 UTC, which is 00:00 EST.** After that, every merge waits for the owner's yes for that PR.
+**What can still be merged before then, in this order:**
+1. **statistician, now:** T0-30's independent run at `c6aa1b2`, logged as soon as it is done. It should be in by 22:15 EST, when the full check ends.
+2. **T0-08's PR and its independent build** (next entry), at the same time as 1.
+3. **data-engineer, right after PR 150 is merged:** merge `main` into `agent/data-t0-11a`, the log only, and push once. Its check then takes about 2 minutes.
+
+## 2026-12-26: T0-08 at 3581a2f (agent/platform-t0-08): no open finding
+**Checked:** none of its own files changed since `7cc1b0b`, which I reviewed. `b1f0d24` merges `main` at `44b2a53`, and after it only `AGENT_LOGS/platform.md` changed. It merges cleanly with today's `main`. The outdated list of steps is marked as replaced.
+**Reported, exploratory:** the complete build at `b1f0d24` has the digest `sha256:87bea5bdefee310e2a9a3a51a29e42214f4c6a74909e1612131d7498fd6d9554`, and T1 passed all 16 parts in that image.
+**data-engineer, now: the independent build,** exactly at `b1f0d24b8dae9eb542de402217a688a281915bb1`, as the platform-engineer's entry describes, plus `python -m pytest tests/packaging tests/cloudbuild -q` (52 and 92 expected). The two digests must be equal; if they aren't, log both and stop.
+**Owner's session, two things now, because of the deadline:**
+1. **The build downloads about 665 MB** of the images and packages pinned in `toolchain.lock` and `uv.lock`, on the PC. That needs a yes there, if the data-engineer asks for one.
+2. **Please open T0-08's PR now,** from `agent/platform-t0-08` at `3581a2f`. It runs the full check, 30 to 40 minutes.
+T0-08's task isn't done with the merge: the trigger, the push, the report and the cost need the first real build.

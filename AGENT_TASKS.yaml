@@ -79,7 +79,7 @@ tasks:
     decisions: ["#9"]
     files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
-    status: in_progress   # the trigger is the owner's step, after A-097 (T0-26)
+    status: review   # the trigger is the owner's step, after A-097 (T0-26)
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
