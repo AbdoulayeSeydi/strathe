@@ -177,3 +177,14 @@ In a clean checkout: `python -m pytest proofs -q`: 231 passed; `python -m pytest
 In a clean checkout of `1b7ff3c` on the PC (Windows 10, Python 3.14.6): `python -m pytest tests/jobs -q`: 548 passed, 0 failed, 0 skipped. `tests/coordinator`: 92 passed.
 **The Low finding is closed:** `results` is refused as a job's name in the definition and in the manifest; each test fails when its rule is taken out.
 **The two tests of inbox #17,** tried with made-up files that I added to the checkout and removed again: a definition in `jobs/` with an input in the partner bucket, a log with a restricted bucket's name two lines from 64 hex digits in capitals, and another file with the two 40 lines apart. The test fails each time.
+
+## 2026-12-26: independent run of T0-30 at c6aa1b2: passed
+On the PC (Windows 10), in clean checkouts of `c6aa1b2`; exploratory.
+1. **`python -m pytest tests/ci -q`** (Python 3.14.6): 125 passed, 0 failed, 0 skipped.
+2. **The calibration suite with and without the listed files** (Python 3.13.5, MuJoCo 3.12.0). In the second checkout I deleted all 64 tracked files that `ci_select.py` lets a PR change without the full suite. Every test file ran in a process of its own, in both checkouts, four at a time.
+   - **All 2,006 tests have the same outcome in both:** `calibration/tests` 1,807 passed, 49 skipped, 7 failed; the fleet files 143 passed. I compared test by test, not only the counts. Two tests have the checkout's path in their name, so I left that part out.
+   - **The 7 failures** are in `test_golden_stonefish.py` and `test_stonefish_export.py`, all with `WinError 1314`: this Windows account may not create symbolic links.
+
+**Why 64 files and 1,807 passed, not the data-engineer's 69 and 1,950:** their run had T0-11A's files too, which aren't in `c6aa1b2`, and their 1,950 is my 1,807 plus the 143 of the fleet.
+**A void try first:** a missing temporary folder made every test stop with an error in both checkouts. I noticed it on two test files, before the full run.
+**Not covered:** the 49 skipped tests, the four fleet smoke runs, and step 1 of the proof (the record of opened files), which I didn't repeat.
