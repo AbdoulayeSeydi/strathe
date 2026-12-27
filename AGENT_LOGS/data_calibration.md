@@ -1043,3 +1043,31 @@ run on made-up attempts. The argument is short: at most N_vm VMs at any moment, 
 **A correction to my entry on T0-11L:** the last record has one try, not five. Its 30 seconds are for that one request. The code is right, my sentence wasn't.
 
 **Next:** T0-09A.
+
+## 2026-12-27 · A-102's final head with (a) to (d), and T0-09A with the physics-engineer's four findings
+
+**T0-11N (A-102): `6d60281` is final unless (e) is answered first.** New since `e701f39`: only the version in `CLAUDE.md` and the count of 102 in `proofs/test_p0_1.py`.
+The plan is unchanged: 411,754 bytes, SHA-256 `8e7063c9...`. `proofs`: 231 passed. `plan_manifest.py`: ok.
+
+**T0-09A (`agent/data-t0-09a`, `66d5fd4`, with `main` at `60446fe` merged in).** Files: `tests/proofs/` only. Stand-ins only, so no P-check is claimed.
+- **1 (medium):** the steps that Cloud Build lists for each build of the commit must be those of the commit's `cloudbuild.yaml`, in order. I compare more than the
+  proposal's three fields: every field except the four that Google's page calls output only (`timing`, `pullTiming`, `status`, `exitCode`; read 27 Dec 2026).
+  Otherwise a step with its own `env` or `allowFailure` would pass. Empty fields count as missing. No steps: refused.
+- **2 (low):** the file's one build command must be, word for word, the one that the program holds (`BUILD`). Lines are joined first, as the shell does, so a
+  comment in the middle of the command is noticed too.
+- **3 (low):** `command` replaces `project`, `region` and `limit` in the list, and all three are read from it. **For the owner's session, the command is:**
+  `gcloud builds list --project=strathe-ci --region=REGION --limit=LIMIT --format=json`. The refusal of exactly 50 builds stays.
+- **4 (low):** the whole digest is the name of an image. The images are also sorted: before, the order of a Python set decided whether the case was noticed.
+
+**Checks**
+- `tests/proofs`: 283 passed on 3.13.5 and on 3.14.6, each with three hash seeds (148 cases, 120 breaks, every break's case passes unbroken first).
+- The new cases on the program at `4fc48aa`: 17 got a wrong "pass". More cases fail there, but only because a message or a field's name is new.
+- `tests/ci` and `tests/cloudbuild`: 217 passed. `stats_lint`: ok.
+
+**What stays open**
+- The form of the steps in a real list hasn't been seen. If Cloud Build adds or rewrites a field, the answer is "not enough evidence", never a pass.
+- `options` beyond the machine type isn't compared: I haven't read that part of Google's page word for word, and it can't undo `--no-cache` on the command line
+  as far as I know.
+
+**Next for others:** A-102's independent reading (physics-engineer), T0-09A's review, then its third run (statistician). **I have no ready task now:** T0-11K waits for
+T0-11L, T0-11M and T0-11N.
