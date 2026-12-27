@@ -1,0 +1,112 @@
+# strathe-t1 (plan §2c, A-043, A-047, A-056): build the official image of one commit, run T1 inside it, keep the report.
+# Only the trigger `strathe-t1` in the project strathe-ci runs this, on the head of a pull request, as sa-build, and only when
+# the owner's session asks for it. How the owner creates the trigger is in T0-08's entries in AGENT_LOGS/platform.md.
+# GitHub shows the result as "strathe-t1 (strathe-ci)". Each step stops at its first error, and only the last one passes T1.
+steps:
+  - id: commit
+    name: &docker docker.io/library/docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
+    script: |
+      #!/bin/sh
+      set -eu
+      date +%s > .git/strathe-started      # .git never goes into the image
+      no() { echo "refused: $1" >&2; exit 1; }
+      [ "$PROJECT_ID" = strathe-ci ] || no "this isn't the project strathe-ci"
+      [ "$TRIGGER_NAME" = strathe-t1 ] || no "the trigger strathe-t1 didn't start this build"
+      [ "$REPO_FULL_NAME" = AbdoulayeSeydi/strathe ] || no "this isn't the repository AbdoulayeSeydi/strathe"
+      [ "$SERVICE_ACCOUNT_EMAIL" = sa-build@strathe-ci.iam.gserviceaccount.com ] || no "the build doesn't run as sa-build"
+      git config --global --add safe.directory /workspace
+      [ "$(git rev-parse HEAD)" = "$COMMIT_SHA" ] || no "the files aren't those of the commit $COMMIT_SHA"
+      changes=$(git status --porcelain --ignored)
+      [ -z "$changes" ] || no "the folder has files that aren't in the commit"
+
+  - id: image
+    name: *docker
+    script: |
+      #!/bin/sh
+      set -eu
+      no() { echo "refused: $1" >&2; exit 1; }
+      pin() { awk -v t="[$1]" '$1 == t { on = 1; next } /^\[/ { on = 0 } on && $1 == "image" { i = $3 } on && $1 == "digest" { d = $3 }
+        END { gsub(/"/, "", i); gsub(/"/, "", d); print i "@" d }' toolchain.lock; }
+      registry=us-central1-docker.pkg.dev
+      repo=$registry/$PROJECT_ID/strathe/strathe
+      wget -q -O - --header 'Metadata-Flavor: Google' \
+        http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token \
+        | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p' | docker login -u oauth2accesstoken --password-stdin "$registry"
+      docker buildx create --name strathe --driver docker-container --driver-opt "image=$(pin buildkit)" --bootstrap
+      # Tags never change. A commit built before is built again and must give the same digest (P-0.8).
+      before=$(docker buildx imagetools inspect "$repo:$COMMIT_SHA" --format '{{.Manifest.Digest}}' 2>/dev/null) || before=
+      if [ -n "$before" ]; then to="name=$repo,push-by-digest=true"; else to="name=$repo:$COMMIT_SHA"; fi
+      docker buildx build --builder strathe --no-cache --platform linux/amd64 --provenance=false --sbom=false --progress plain \
+        --build-arg GIT_SHA="$COMMIT_SHA" --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+        --build-arg COMMIT_TIME="$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)" \
+        --build-arg UV_LOCK_SHA256="$(git show HEAD:uv.lock | sha256sum | cut -d' ' -f1)" \
+        --output "type=image,$to,push=true,oci-mediatypes=true,rewrite-timestamp=true" --metadata-file /tmp/build.json .
+      digest=$(sed -n 's/.*"containerimage.digest": *"\(sha256:[0-9a-f]*\)".*/\1/p' /tmp/build.json)
+      printf %s "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}' || no "the build gave no digest"
+      [ -z "$before" ] || [ "$before" = "$digest" ] || no "this commit gave $before before and $digest now: the build isn't reproducible"
+      docker buildx imagetools inspect --raw "$repo@$digest" | grep -q '"config"' || no "$digest is an index, not one image"
+      docker pull -q "$repo@$digest"
+      label() { docker image inspect --format "{{index .Config.Labels \"$1\"}}" "$repo@$digest"; }
+      [ "$(label org.opencontainers.image.revision)" = "$COMMIT_SHA" ] || no "the image's label isn't this commit"
+      echo "$repo@$digest" > /workspace/image.txt
+
+  # The code of the pull request runs here, without a network: it can't reach the build's Google token.
+  # A failure is kept, so that the report is still saved; the last step stops on it.
+  - id: t1
+    name: *docker
+    script: |
+      #!/bin/sh
+      set -eu
+      mkdir -p /workspace/report
+      code=0
+      docker run --name t1 --network none "$(cat /workspace/image.txt)" \
+        python tests/cloudbuild/t1.py --sha "$COMMIT_SHA" --out /tmp/report || code=$?
+      docker cp t1:/tmp/report/. /workspace/report || code=99
+      echo "$code" > /workspace/t1.exit
+
+  # What changes from one build to the next goes here, never into the image.
+  - id: report
+    name: *docker
+    script: |
+      #!/bin/sh
+      set -eu
+      cp toolchain.lock /workspace/report/toolchain.lock
+      seconds=$(($(date +%s) - $(cat .git/strathe-started)))
+      cost=$(awk -v s="$seconds" -v p="$USD_PER_MINUTE" 'BEGIN { printf "\"minutes\": %.2f, \"usd\": %.4f", s / 60, s / 60 * p }')
+      cat > /workspace/report/build.json <<END
+      {"commit": "$COMMIT_SHA", "build_id": "$BUILD_ID", "image": "$(cat /workspace/image.txt)", "t1_exit": $(cat /workspace/t1.exit),
+       "written_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)", "machine": "$MACHINE", "service_account": "$SERVICE_ACCOUNT_EMAIL",
+       "docker": "$(docker version --format '{{.Client.Version}} / {{.Server.Version}}')", "buildx": "$(docker buildx version)",
+       $cost, "usd_per_minute": $USD_PER_MINUTE,
+       "cost_leaves_out": "fetching the code and this step's image before the first step, saving this report, the last step, storage, network"}
+      END
+      token=$(wget -q -O - --header 'Metadata-Flavor: Google' \
+        http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token \
+        | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+      cd /workspace/report
+      # ifGenerationMatch=0: a report is never overwritten. Each build has its own folder.
+      find . -type f | sed 's#^\./##' | sort > /tmp/files
+      while read -r f; do
+        # This wget sends a file only up to its first zero byte.
+        [ "$(tr -d '\000' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || { echo "refused: $f isn't a text file" >&2; exit 1; }
+        name=$(printf %s "results/ci/$COMMIT_SHA/$BUILD_ID/$f" | sed 's#/#%2F#g')
+        wget -q -O /dev/null --header "Authorization: Bearer $token" --header 'Content-Type: application/octet-stream' --post-file "$f" \
+          "https://storage.googleapis.com/upload/storage/v1/b/strathe-results/o?uploadType=media&ifGenerationMatch=0&name=$name"
+      done < /tmp/files
+      echo "gs://strathe-results/results/ci/$COMMIT_SHA/$BUILD_ID/"
+
+  - id: verdict
+    name: *docker
+    script: |
+      #!/bin/sh
+      set -eu
+      [ "$(cat /workspace/t1.exit)" = 0 ] || { echo "T1 failed: see the step t1" >&2; exit 1; }
+
+timeout: 5400s
+options:
+  machineType: E2_HIGHCPU_8
+  env:
+    - MACHINE=E2_HIGHCPU_8
+    - USD_PER_MINUTE=0.0156      # https://cloud.google.com/build/pricing, 26 Dec 2026; no free minutes for this machine
+  logging: CLOUD_LOGGING_ONLY
+  automapSubstitutions: true
