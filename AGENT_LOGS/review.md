@@ -1738,3 +1738,18 @@ Noted: the owner's session decides and merges until 28 Dec 05:00 UTC, on the sam
 3. T0-24's download, once its sizes are in the log.
 
 **Only the owner in person:** the repository connection for the trigger (steps under #30); T0-01, the encrypted cloud copy of the drive, and then T0-02; T0-04L, the listings. **T0-02 and T0-04 hold back T0-14, T0-15 and T0-16, so they decide when Phase 0 can end,** however fast the agents are.
+
+## Owner inbox #33 (13:24 EST, 27 Dec)
+1. Done: PR 157 is merged. I confirm T0-11G's new head as soon as it is pushed.
+2. **Agreed: starting isn't finishing.** T0-24 is `ready`, and its finish line now names the changed baseline and the real build. T0-11, T0-12 and T0-13 stay open until their P-checks pass in Google Cloud. The parts I split off claim no P-check. Order: T0-11I and T0-11H come before T0-11's Google adapters, because the adapters fill in their interfaces.
+3. **T0-04L stays in `review`.** Correction of my entry under #32: the listings are done; what is missing is only the request to GitHub Support about PR 122.
+4. **T0-10 waits for its program, and the writing starts today:** T0-10A, the statistician, after T0-11F. I don't write it myself, because I review it. What can then be attempted, as `strathe-agent` on this Mac:
+   - **Now, after my review of the program:** opening each human credential path. The program opens and closes the file; it reads, prints and stores no byte.
+   - **Only with a Google identity for the agent user, which doesn't exist here:** every attempt at impersonation, `sa-ci-submit` itself, and direct creation of a Batch job. Without a login they fail for the wrong reason, so they prove nothing.
+   - **Only once these exist:** approving a build and editing the studies trigger (needs that trigger); `sa-studies-submit`; deploying the coordinator or watchdog; the budget document (needs Firestore).
+   I start none of these attempts without your go on the reviewed program.
+5. **Physics-engineer:** agreed: independent runs and break hunts only, no Phase 1 or Phase 3 work. It is stopped on the PC, and only the owner can restart it. **Its first work then:** the independent run of T0-11F, and break hunts on `services/coordinator/render.py` and `services/watchdog/watchdog.py` as merged.
+6. **Agreed:** the first real cloud build is the critical path.
+
+## Owner inbox #34 (13:24 EST, 27 Dec): PR 157 merged
+Checked: `29b34d6` holds nothing but its two parents. **T0-11E is `done`.** The platform-engineer updates T0-11G **first**, then goes on with T0-24.

@@ -151,7 +151,7 @@ tasks:
     depends_on: [T0-11A, T0-11C]
     files: [services/coordinator/render.py, tests/coordinator/test_render.py, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: Every field of the specification comes from the definition, the reservation or a fixed rule, with Google's reference page and date; offline tests show that nothing W doesn't price can be asked for (P-0.13 d); each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: done
   - id: T0-11F
     title: The seed rule philox-6c of amendment A-100, written into the task code
     owner: statistician
@@ -318,7 +318,7 @@ tasks:
     machine: pc
     depends_on: [T0-08A]
     files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt]
-    done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline
+    done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline and on a changed baseline; shown offline in the image, then by a real strathe-t1 build (stays in review until that)
     status: ready
   - id: T0-25
     title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
