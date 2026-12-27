@@ -469,3 +469,44 @@ grace period, so it says nothing about that rule.
    their slots. **Proposal:** report that one as broken and go on; the run still counts as incomplete.
 **For the real adapter (T0-11):** `submit` releases the money when the only create request it counted is rejected. So the adapter must not repeat a
 request by itself: a lost first try and a rejected second one would look like one refusal.
+
+## 2026-12-27 · Independent runs of T0-11M at `ac16e18` and A-102 at `6d60281`, and a break hunt on `cloud_batch_runner.py` (review log, 14:49 and 15:05)
+
+No code changed. Clean worktrees on the PC, Python 3.14, stand-ins only, so no P-check is claimed.
+
+**T0-11M at `ac16e18`: no finding in its code, but 1 medium finding on merging it with T0-11L.** Tests: jobs 745, coordinator 297, task and watchdog 143 passed.
+- **Medium: T0-11M and T0-11L are each green alone and red together.** In a scratch merge of `ac16e18` and `f76d251`, which has no text conflict, 5 tests fail
+  (935 pass), all of them `test_the_room_for_the_manifest_grows_with_the_inputs`. That test of T0-11L makes attempts whose ID says 12:00:00 and whose
+  `started_at` says 12:00:01. T0-11M rightly refuses that, and a real task never writes it, because it takes both from one reading of the clock.
+  **So whichever is merged second turns `main` red.** GitHub's `test` on its branch shows it only if `main` is merged in first.
+  **Proposal:** in T0-11L's test, `12:00:01Z` becomes `12:00:00Z` in the line that writes `start.json`. No expected value changes. Tried in the scratch merge:
+  940 passed, and `tests/task/mutations.py` noticed 171 of 171 breaks.
+- **True manifests, on that merge:** 1,152 random jobs with killed attempts, failing work, retries, failing requests, cancellations and approvals, each run to its
+  manifest. None was refused, which was my main worry, because a refusal comes after the work is paid for.
+- **Odd values:** 3,034 single changes to the definition and 5,305 to the manifest. No crash. I read the list of those accepted: nothing new that
+  the task or the finalization would stop on. The limits of 1 and the text that can't be sent are known, and go to T0-11K.
+
+**A-102 at `6d60281` (plan v8.16, 411,754 bytes, SHA-256 `8e7063c9...`): no finding against the text; 1 note for the code.**
+- Against the words of #38 in the review log: (a) to (d) are there, and nothing else but what follows from them. Size and hash match the ledger, and
+  `plan_manifest.py` accepts it. `test_p0_1.py` 34, `test_p0_2.py` and `test_plan_calcs.py` 197 passed. It merges cleanly with `main` at `60446fe`.
+- **(a) by calculation:** 4,000 random jobs, all N_vm machines busy with retries until the deadline. With a ceiling just above the formula, the watchdog's
+  `reached` never came before the deadline; with one 1% lower it did in all 4,000. So the formula is enough, and isn't higher than needed.
+- **Note for T0-11I and T0-11H, on (d):** the watchdog can write a cancellation just after the coordinator has looked for one and closed the reservation. Then
+  nobody creates the record, and the job looks citable. So the closing transaction must read the job's cancellation, and the watchdog must write none, in
+  the same transaction, for a reservation that is closed. A test should have the two meet.
+
+**`scripts/cloud_batch_runner.py` at `3760e32`: 1 medium and 2 low findings.** `tests/runner`: 135 passed. Mine: 13 states of real temporary repositories.
+1. **Medium: an image that T1 never passed is accepted.** The runner asks for a green `strathe-t1` on the commit and for the commit in the image's label,
+   but not that this image is the one T1 passed. `cloudbuild.yaml` pushes the image before T1 runs and before it compares the digests. So after a failed
+   or a differing build and a later green one, two digests carry the label, and `--image` takes either. Shown with a second digest: accepted.
+   P-0.3 asks for no more than the label, so the code follows the plan. The plan only repeats these checks in the coordinator, so it wouldn't notice either.
+   **Proposal, for the owner's session because it adds to P-0.3:** the image must be the one in a `build.json` of that commit with `t1_exit` 0, written by a
+   build that succeeded. The coordinator reads it (T0-11H); the runner may too.
+2. **Low: files hidden by this clone's own rules count as clean.** An untracked `evil.py` passes if `.git/info/exclude` or `core.excludesFile` names it. The
+   docstring says "unless Git ignores it", but these rules aren't in the commit, so nobody reviewed them. The job runs the image, so no result depends
+   on it. **Proposal:** `ls-files --others` with only the committed `.gitignore` files (`--exclude-per-directory=.gitignore`), or name both in `tree_errors`.
+3. **Low: one more way to mislead the question to the remote.** A remote in `.git/config` whose name is the repository's address sends `ls-remote` elsewhere,
+   and an unpushed commit passed. It is like `insteadOf`, which the docstring names. **Proposal:** name it there too; the coordinator asks GitHub itself.
+- An image from another project passes at this commit, and T0-11M already closes that.
+- **Refused, as it should be:** an unpushed commit with a commit-graph or a shallow file, a nested repository, and new files with an untracked cache.
+  Accepted, and right: a file that changes after the check, because the definition is read from the commit.
