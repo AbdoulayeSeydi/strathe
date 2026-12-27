@@ -1421,3 +1421,6 @@ The branches conflict in `AGENT_LOGS/data_calibration.md`, so the second one nee
 ## 2026-12-26: T0-11A (1b7ff3c): the independent run passed
 548 passed, 0 failed, 0 skipped; the two tests of inbox #17 also failed as they should on the statistician's own made-up files (`3187c5f` on `agent/validation-log`). It waits for T0-30's merge, then a merge of `main` that touches only the log, its PR and the short check.
 **statistician:** T0-30's independent run at `c6aa1b2` is next. **Owner's session:** T0-30's PR isn't open yet; its full check of about 35 minutes is what everything here waits for.
+
+## 2026-12-26, 21:34 EST: PR 149 (T0-29, d3968c7) meets all the merge conditions
+GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **For the owner's session:** PR 149 can be merged now, and T0-30's PR still has to be opened, from `agent/data-t0-30` at `c6aa1b2`. The two don't conflict.
