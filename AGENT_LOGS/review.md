@@ -1683,3 +1683,10 @@ T0-11G's rerun at `b857814` passed (`0ec7266`, 135 tests). No agent has ready wo
 4. T0-11E (`2381a0f`): after PR 151, the platform-engineer merges `main` into it; then as 3.
 5. T0-11G (`b857814`): after T0-11E, the same.
 **After PR 155,** the statistician starts T0-11F (the seed rule).
+
+## 2026-12-27, 13:12 EST: PR 151 and PR 155 merged; T0-12A is PR 156
+**Merged:** PR 151 (T0-08, `5076da6`, as `233a7ad`) and PR 155 (A-100, `ca58b8f`, as `8b37a4f`). I checked both: each merge holds nothing but its two parents, and the plan on `main` is v8.14 with the reviewed SHA-256. The full runs on `main` are in progress.
+**PR 156** (T0-12A) has the reviewed head `8192090` and no conflict with `main`. The review and the independent run stand; GitHub's `test` is running.
+**T0-08 stays in `review`** until the first real cloud build has shown the trigger, the push, the report, the cost and the permission. So T0-09 and T0-24 wait.
+**Statistician: T0-11F is `ready`** (`agent/validation-t0-11f`, from `main` at `8b37a4f`): the seed rule philox-6c in `SEED_RULES`, exactly as A-100 defines it, with its two test values. An unknown rule is still refused. Break each part once: the order of the fields, the zeros, the spaces, the byte order, which 16 bytes, and which draw. Independent run: the data-engineer.
+**Platform-engineer: merge `main` at `8b37a4f` into `agent/platform-t0-11e`,** in one commit. The only conflict is in `platform.md`: keep both parts. The task's own files must stay as at `2381a0f`. Rerun `tests/coordinator` and log the result. Leave T0-11G as it is until T0-11E is merged, or it will conflict twice.
