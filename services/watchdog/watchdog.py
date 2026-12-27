@@ -158,7 +158,7 @@ class _Run:
         self.batch.cancel(job.name)
         accepted = self.now()
         self.report.cancelled[job.name] = reason
-        self.store.run(accept)
+        self.step(f"saving that {job.name} is cancelled", self.store.run, accept)     # if this fails, the job is on its way out all the same
 
     def reservation(self, job: rs.Job) -> dict | None:
         """The one that this job belongs to. None: cancel_unregistered() deals with the job."""

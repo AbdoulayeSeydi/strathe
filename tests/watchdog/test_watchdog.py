@@ -287,6 +287,22 @@ def test_a_job_that_is_cancelled_anyway_doesnt_count_as_one_too_many(world):
     assert world.batch.cancelled == names[:1]
 
 
+def test_a_cancellation_that_batch_accepted_counts_even_if_saving_that_fails(world):
+    names = [world.start("old", max_wall_clock=7200)]
+    world.now += MIN
+    names += [world.start("mid"), world.start("new")]
+    world.settings = rs.Settings("strathe-studies", "900.00", "20.00", "100.00", 2, MIN, 2 * MIN)
+    real = world.store.run
+
+    def run(change):
+        if change.__name__ == "accept":
+            raise rs.Contention
+        return real(change)
+    world.store.run = run
+    report = world.run(2 * HOUR)
+    assert world.batch.cancelled == names[:1] == list(report.cancelled) and not report.heartbeat and world.raised("saving that")
+
+
 # ---------------------------------------------------------------- 5. leases, slots and other alerts
 
 def test_reservations_are_settled_by_reservations_py(world):

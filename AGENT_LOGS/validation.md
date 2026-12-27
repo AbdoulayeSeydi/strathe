@@ -229,3 +229,7 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 **Tests (PC, Windows 10, exploratory; made-up data):** `python -m pytest tests/watchdog -q`: 42 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `python tests/watchdog/mutations.py`: 59 of 59 breaks noticed; at first 3 of 60 weren't: two needed a test, and one rule was redundant and is gone. `tests/coordinator` with them: 253 passed. `tests/ci`: 125 passed. `stats_lint.py`: ok.
 **Not tested:** the real Batch, Firestore, Compute Engine and Cloud Monitoring, and what they really answer. `calibration/` wasn't run, because nothing there changed.
 **Merging:** T0-11D also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
+
+## 2026-12-27: T0-12A, the review at 455ca34: the finding is fixed
+A job whose cancellation Batch accepted no longer counts as running when saving `accepted_at` fails: the failure is reported on its own, and there is still no heartbeat. The new test has the review's case (three jobs, a limit of two, the oldest past its deadline): only the oldest is cancelled.
+**Tests (PC, exploratory):** `tests/watchdog`: 43 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. `mutations.py`: 60 of 60 breaks noticed, the old behaviour among them. With `tests/coordinator`: 254 passed.
