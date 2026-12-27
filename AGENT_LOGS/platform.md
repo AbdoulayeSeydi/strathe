@@ -1026,3 +1026,37 @@ Then a clean third attempt. With the same bytes in both attempts, and with diffe
 
 **Also:** if `say` fails after the commit (standard output closed), `run_task` raises. The commit stands, and a retry finds it.
 **No P-check is claimed.** My tools are in my scratchpad, not in the repository.
+
+## 2026-12-27 · Break hunt on `jobs/schema/validate.py` and the two schemas at `3760e32`: two medium findings on definitions, two on manifests, and low ones
+No code was changed. PC, Windows, Python 3.13, the tests' stand-in for storage, no real job.
+**How:** (a) 27 definitions, each with one suspicious value. (b) 14832 random definitions from edge values, of which the validator accepted 9531. Each accepted one went through E and W, `render.py` and a run of one task, and with up to 3 tasks through all of them and the finalization.
+(c) A real manifest from `finalize()`, made untrue in one point at a time: 26 changes.
+
+**Definitions that pass but can't run**
+1. **Medium: limits that no attempt can work with.** Of the 9531 accepted random definitions, 2125 ended with exit 41 in the task's first check; the other 7406 passed every step. So this is the only kind of failure (b) found.
+   Example: the test's own definition with 100 tasks instead of 2 and the same limits leaves 2 Class A requests for each attempt, which needs 9. Nothing before the task compares them: the money is reserved, the VMs start, and every task ends at once.
+   **Proposal:** the validator refuses a definition whose `shares()` are below `needed()`. The two functions move to where both can import them, so that there is one rule, not two. It needs T0-11L first, which changes both.
+2. **Medium: values that stop the task or its work every time,** most of them only on a VM:
+   - `checkpoint.fingerprint_fields` with a name that isn't a field of the definition: exit 44.
+   - an output below `_attempt/`: exit 44.
+   - outputs `a` and `a/b`: no disk can hold both, so the work fails, possibly after hours of computing. The same for two files of an input folder: exit 1.
+   - an output name of 300 letters fails on this PC. Google allows 1 to 1,024 bytes for the whole object name ([page](https://docs.cloud.google.com/storage/docs/objects)); Linux file systems usually allow 255 bytes for each part.
+   - the job's own output folder as an input: the first attempt's start.json is then a file that isn't declared, so the job stops itself with exit 42.
+   - a `job_seed` of 5,001 digits: Python refuses to write it out. **Proposal:** below 2**64.
+   **Proposal:** a rule and a test for each.
+3. **Low: refused only by `render.py`, after the money is reserved:** a boot disk below 30 GiB, an image in another region. And accepted everywhere: a new disk of 1 GiB, where Google says the minimum is "often 10 GB" ([page](https://docs.cloud.google.com/batch/docs/create-run-job-storage)). **Proposal:** the validator refuses all three.
+4. **Low: accepted, and questionable:** 64 threads on 4 vCPU; any text as `OPENBLAS_CORETYPE`, an Intel AVX-512 name on an AMD machine included (I didn't try what OpenBLAS does with it); a checkpoint interval longer than the task; an estimate above the hard ceiling; an image from another project's registry; results from `strathe-results-restricted` as an input without a rights record.
+   **Proposal:** threads at most the machine's vCPU; the approved core types per machine in `approved.json`; the interval below `timeout_per_task`; estimate at most ceiling; our own registry only; a rights record for every restricted input. The last one is my reading, I found no rule in the plan: for the orchestrator.
+
+**Manifests that pass but aren't true to their own fields.** Of the 26 changes, 24 were accepted. `finalize()` itself writes none of them, except 6: they matter when a manifest is read again, copied or cited, because this check is then the only one.
+5. **Medium: the files don't have to be those of the committed attempts.** Accepted: a committed attempt with none of its files listed; one file left out; the files listed under the attempt that did **not** commit; files of an attempt or a task that the manifest doesn't have; a file outside every task.
+   **Proposal:** every path in `outputs` is a task's COMPLETE.json, or a file of an attempt that the manifest lists; an orphaned attempt has only its two records there; each committed attempt has at least one output, and all of them the same names; each attempt has its start.json.
+6. **Medium: an approval that the definition asks for can be missing.** With `approval: human` in the definition, project `strathe-ci` and no approval in the facts, `finalize()` writes the manifest. The validator asks for one only in `strathe-studies`, and the manifest doesn't say that one was needed. `render.py` does stop such a job before it starts.
+   **Proposal:** `finalize()` refuses it. It has the definition, so the manifest needs no new field.
+7. **Low: times that can't be.** The job ends before its attempts or starts after one; an attempt ID from another time than its start; an approval after the job's end; a cancellation or a deadline before the start.
+   **Proposal:** started_at is the earliest attempt's; an attempt ID's time is its start; the approval isn't after started_at, and the deadline isn't before it. Ends come from different clocks, so allow a stated difference there.
+8. **Low: numbers that can't be.** No requests at all, although each listed object took one Class A request; W below E or W_wall above W; one SHA-256 with two sizes; a rights record that no input names; a committed attempt with exit 43; one seed for all tasks (`finalize()` derives them again, the validator can't without the rule).
+   **Not to be refused:** a committed attempt with exit 45 or without an end, because both really happen.
+
+**What I didn't check:** the YAML and JSON readers against odd text, which T0-11A's tests cover; real Batch and real disks; whether the image and commit exist.
+**No P-check is claimed.** My tools are in my scratchpad, not in the repository.
