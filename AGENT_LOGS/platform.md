@@ -959,3 +959,13 @@ Against `d1cd8c7` only the four points and what follows from them changed (3 fil
 3. **The slot:** closed; point 8 and the finalization say the same.
 4. **An unregistered job's cost:** closed. The weekly check charges what no job explains, and its incident doesn't stop reservations.
 For T0-11I I take over the orchestrator's note on "no finalization can start any more": only after the deadline plus the longest request timeout, and after Batch confirms that there is no `fin-<reservation_id>`; tested with one that appears late.
+
+## 2026-12-27 · T0-11J (A-101) at `76167f2`: second look, no open point
+My own count: 407,935 bytes, SHA-256 `ea255637…25840b162`, as in the ledger; `plan_manifest.py` accepts it; it merges cleanly with `main` at `29b34d6`; `proofs` 231 passed (PC, Windows). `tests/ci` and `tests/jobs` weren't repeated: only the plan, the ledger and the amendments file changed since `d1cd8c7`, where they passed.
+**My four points** are still closed as I logged them for `adc4ef0`.
+**The record for every job (`NO_MANIFEST.json`), read against the permissions and the merged code:**
+- The coordinators' row now names creating it and reading what it needs. It is written only when nothing can commit any more, so it can't contradict a late result.
+- `attempt.py` already keeps back whole runs of the finalization's requests, and one object and its bytes for the manifest. So one more run, as T0-11K adds it, covers the record's listing, reads and create.
+- It is create-only, so a coordinator that stops after writing it can ask again: "exists already" is then the good answer. T0-11H has to test that.
+**One small note, no new commit needed:** to write `cancelled` and its reason, the coordinator reads `cancellations/`, which its row doesn't name (it names `incidents/`). The permission is there, because Firestore's is for the whole database. It can be added with the next amendment.
+**For T0-11I I take over:** the reservation isn't closed until a manifest or this record exists.
