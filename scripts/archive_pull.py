@@ -74,8 +74,10 @@ COPY_OPEN_PREFIX = "Strathe_Data"
 MANIFEST = "MANIFEST.sha256"
 MANIFESTS_DIR = "_manifests"                            # in the second copy
 INCOMING, RUNS = "incoming", "04_cloud/archive_runs"    # our working folder and our own logs: not in the manifest
+# Inside a results bucket (plan 2c): results/<job_id>/, results/ci/ (T1 reports, open bucket only) and ledger/
+JOBS, REPORTS, LEDGER = "results/", "results/ci/", "ledger/"
 RECEIPTS = "ledger/archive"
-NOT_JOBS = {"ci", "ledger"}                             # top folders of the results bucket that aren't jobs
+NOT_JOBS = {"ci", "ledger", "results"}                  # never a job's ID: a folder of that name is something else
 REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
 CHUNK = 1 << 20
 READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
@@ -256,15 +258,17 @@ def load_config(text: str) -> Config:
       private_group  the restricted volume for the owner's own data, the sealed ciphertext and the restricted read log
       records        {data-rights record ID: group}, every record of every partner, such as partner_a_pool: partner_a.
                      All of one partner's records go to that partner's one volume
-      weekly         optional [{"bucket", "prefix", "dest"}]; the default is T1 reports and the ledger
+      weekly         optional [{"bucket", "prefix", "dest"}], such as billing, besides T1 reports and the ledger, which are
+                     always exported
       trial_end      the Free Trial's last day, YYYY-MM-DD
     """
     try:
         raw = json.loads(text)
         volumes = {g: Volume(g, v["uuid"], Path(v["root"])) for g, v in raw["volumes"].items()}
-        cfg = Config(volumes, dict(raw["accounts"]), raw["private_group"], dict(raw["records"]),
-                     raw.get("weekly") or [{"bucket": RESULTS[OPEN], "prefix": f"{x}/", "dest": f"04_cloud/{x}"}
-                                           for x in ("ci", "ledger")],
+        weekly = [{"bucket": RESULTS[OPEN], "prefix": p, "dest": d}
+                  for p, d in ((REPORTS, "04_cloud/ci"), (LEDGER, "04_cloud/ledger"))]
+        weekly += [w for w in raw.get("weekly") or [] if w not in weekly]
+        cfg = Config(volumes, dict(raw["accounts"]), raw["private_group"], dict(raw["records"]), weekly,
                      dt.date.fromisoformat(raw["trial_end"]))
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise Refused(f"config: {type(e).__name__}: {e}") from None
@@ -471,8 +475,11 @@ class GcsStore:
                     o["timeCreated"], str(o["generation"]))
                 for d in self._pages(bucket, prefix=prefix) for o in d.get("items", [])]
 
-    def folders(self, bucket: str) -> list[str]:
-        return [p.rstrip("/") for d in self._pages(bucket, delimiter="/") for p in d.get("prefixes", [])]
+    def level(self, bucket: str, prefix: str) -> tuple[list[str], list[str]]:
+        """What is directly under a prefix, by name: (folders, objects)."""
+        pages = list(self._pages(bucket, prefix=prefix, delimiter="/"))
+        return ([p[len(prefix):-1] for d in pages for p in d.get("prefixes", [])],
+                [o["name"][len(prefix):] for d in pages for o in d.get("items", []) if o["name"] != prefix])
 
     def read(self, bucket: str, name: str):
         with self._open(f"/storage/v1/b/{bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media") as r:
@@ -512,7 +519,7 @@ class Reader:
 
     def __init__(self, store, log: ReadLog):
         self.store, self.log = store, log
-        self.list, self.folders, self.create = store.list, store.folders, store.create
+        self.list, self.level, self.create = store.list, store.level, store.create
 
     def fetch(self, bucket: str, name: str, out) -> str:
         h = hashlib.sha256()
@@ -1013,16 +1020,43 @@ class Archive:
         return Item(safe_rel(rel), obj.size, lambda f: reader.fetch(bucket, obj.name, f),
                     (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None), obj.md5)
 
+    @staticmethod
+    def _jobs(store, tier: str) -> list[str]:
+        """The folders that are jobs, finalised or not."""
+        return sorted(j for j in store.level(RESULTS[tier], JOBS)[0] if JOB_ID.fullmatch(j) and j not in NOT_JOBS)
+
+    def misplaced(self, store, tier: str) -> int:
+        """Reports whatever is in a results bucket at a place that no export reads, and returns how many places. Without
+        this, a change of layout would look like a bucket with nothing to export."""
+        bucket, found, look = RESULTS[tier], [], [""]
+        read = [f"{JOBS}{j}/" for j in self._jobs(store, tier)] + [f"{RECEIPTS}/"] * (tier == RESTRICTED)
+        read += [w["prefix"] for w in self.cfg.weekly if w["bucket"] == bucket]
+        while look:
+            prefix = look.pop()
+            folders, objects = store.level(bucket, prefix)
+            for x in [prefix + x for x in objects] + [f"{prefix}{x}/" for x in folders]:
+                if any(x.startswith(p) for p in read):
+                    continue
+                if x == JOBS or x.endswith("/") and any(p.startswith(x) for p in read):
+                    look.append(x)                                      # an export reads part of it
+                else:
+                    found.append(x)
+        for x in found:
+            self.out(f"NOT ARCHIVED: gs://{bucket}/{x} isn't at a place this script knows (plan 2c)")
+        return len(found)
+
     def export_job(self, tier: str, job_id: str, reader: Reader | None = None) -> str:
         """One finalised job, through all six steps. Returns NOT_FINAL, DELETED, ONE_COPY or SAFE."""
         if not JOB_ID.fullmatch(job_id) or job_id in NOT_JOBS:
             raise Refused(f"{job_id!r} isn't a job ID")
         reader = reader or self.reader(tier)
-        bucket = RESULTS[tier]
-        objs = {o.name[len(job_id) + 1:]: o for o in reader.list(bucket, f"{job_id}/")}
+        bucket, folder = RESULTS[tier], f"{JOBS}{job_id}/"
+        objs = {o.name[len(folder):]: o for o in reader.list(bucket, folder)}
+        if not objs:
+            raise Refused(f"there is nothing at gs://{bucket}/{folder}")
         if "manifest.json" not in objs:
             return "NOT_FINAL"
-        raw = reader.bytes(bucket, f"{job_id}/manifest.json")
+        raw = reader.bytes(bucket, f"{folder}manifest.json")
         job = parse_job_manifest(raw, job_id)
         vol, base = self._volume_for(tier, job_id, job), f"04_cloud/results/{job_id}"
         want = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
@@ -1071,9 +1105,13 @@ class Archive:
                 raise Refused(f"{job_id}: its receipt lists other hashes than the drive holds: an incident") from None
 
     def export_all(self, tier: str, job: str | None = None) -> int:
-        """Every finalised job of a tier. One bad job doesn't stop the others; a missing drive stops them all."""
-        reader, failed = self.reader(tier), 0
-        for j in [job] if job else sorted(set(reader.folders(RESULTS[tier])) - NOT_JOBS):
+        """Every finalised job of a tier. One bad job doesn't stop the others; a missing drive stops them all. Returns
+        how many jobs failed and places aren't known."""
+        reader = self.reader(tier)
+        failed, jobs = self.misplaced(reader, tier), [job] if job else self._jobs(reader, tier)
+        if not jobs:
+            self.out(f"no jobs at gs://{RESULTS[tier]}/{JOBS}")
+        for j in jobs:
             try:
                 self.out(f"{j}: {self.export_job(tier, j, reader)}")
             except DriveGone:
@@ -1085,15 +1123,15 @@ class Archive:
 
     def export_folder(self, tier: str, bucket: str, prefix: str, group: str, dest: str) -> str:
         """A folder that grows: T1 reports, ledger, billing, sealed ciphertext. Only what is new is fetched. An object
-        whose content changed is kept beside the old one, under a name with its hash."""
+        whose content changed is kept beside the old one, under a name with its hash. Returns EMPTY, DELETED, ONE_COPY or
+        SAFE. EMPTY, when the cloud has nothing there, is never SAFE: more likely, it's the wrong place."""
         reader, vol = self.reader(tier), self.cfg.volumes[group]
         self.check_drive(vol)
         with self.lock(vol):
             self._recover(vol)
             have, dead, items = self.manifest(vol), self.tombstones(), []
-            for o in reader.list(bucket, prefix):
-                if o.name.endswith("/"):
-                    continue
+            objs = [o for o in reader.list(bucket, prefix) if not o.name.endswith("/")]
+            for o in objs:
                 rel = safe_rel(o.name[len(prefix):])
                 sha = None
                 if known := have.get(f"{dest}/{rel}"):
@@ -1107,7 +1145,17 @@ class Archive:
             if items:
                 self._bring(vol, "folder-" + dest.replace("/", "-"), dest, items, whole=False)
             entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(dest + "/")}
-            return "SAFE" if self._second_copy(vol, entries) else "ONE_COPY"
+            both = self._second_copy(vol, entries)
+            return "EMPTY" if not objs else "DELETED" if not entries else "SAFE" if both else "ONE_COPY"
+
+    def weekly(self) -> int:
+        """T1 reports, the ledger and billing. Returns how many sources are empty and places aren't known."""
+        bad = self.misplaced(self.reader(OPEN), OPEN)
+        for w in self.cfg.weekly:
+            state = self.export_folder(OPEN, w["bucket"], w["prefix"], OPEN, w["dest"])
+            bad += state == "EMPTY"
+            self.out(f"{w['dest']}: {state}" + f". Nothing is at gs://{w['bucket']}/{w['prefix']}" * (state == "EMPTY"))
+        return bad
 
     def _export_local(self, unit: str, base: str, files: dict[str, Path]) -> str:
         """Files made on this Mac (a bundle, an image), into a new folder on the open volume."""
@@ -1184,14 +1232,16 @@ class Archive:
 
     def status(self, tier: str) -> dict[str, str]:
         """Works without the drive: then a receipt shows that a job was exported, and it counts as ONE_COPY."""
-        store, bucket, out, late = self.stores[tier], RESULTS[tier], {}, 0
+        store, bucket, out, late, unfinished = self.stores[tier], RESULTS[tier], {}, 0, 0
         today = self.now()
         attached = [v for v in self.cfg.volumes.values() if v.tier == tier and v.root.is_dir()]
         for v in attached:
             self.check_drive(v)
-        for j in sorted(set(store.folders(bucket)) - NOT_JOBS):
-            made = next((o.created for o in store.list(bucket, f"{j}/manifest.json")), None)
+        self.misplaced(store, tier)
+        for j in self._jobs(store, tier):
+            made = next((o.created for o in store.list(bucket, f"{JOBS}{j}/manifest.json")), None)
             if made is None:
+                unfinished += 1
                 continue
             states = {self.job_state(v, j) for v in attached} - {"ARCHIVE_PENDING"}
             out[j] = states.pop() if states else \
@@ -1201,6 +1251,7 @@ class Archive:
                 late += 1
         for j, s in out.items():
             self.out(f"{j}: {s}")
+        self.out(f"{len(out)} finalised jobs at gs://{bucket}/{JOBS}, and {unfinished} without a manifest.json")
         if late:
             self.out(f"REMINDER: {late} results have waited {REMIND_DAYS} days or more. Attach the drive and export")
         left = (self.cfg.trial_end - dt.timedelta(days=DEADLINE_DAYS) - today.date()).days
@@ -1344,17 +1395,17 @@ class Archive:
     def cleanup(self, tier: str, job_id: str, retention_days: int) -> tuple[list[str], dict[str, str]]:
         """(objects you may delete, {object: why not}). Both copies are read again now, because a deletion can't be
         undone. This only lists: the archive accounts can't delete, and you run the clean-up yourself."""
-        reader, bucket = self.reader(tier), RESULTS[tier]
-        raw = reader.bytes(bucket, f"{job_id}/manifest.json")
+        reader, bucket, folder = self.reader(tier), RESULTS[tier], f"{JOBS}{job_id}/"
+        raw = reader.bytes(bucket, f"{folder}manifest.json")
         job = parse_job_manifest(raw, job_id)
         vol = self._volume_for(tier, job_id, job)
         self.check_drive(vol)
         listed = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
         with self.lock(vol):
             manifest, why, sound = self.manifest(vol), {}, {}
-            for o in reader.list(bucket, f"{job_id}/"):
-                short = o.name[len(job_id) + 1:]
-                rel, uri = f"04_cloud/results/{o.name}", f"gs://{bucket}/{o.name}#{o.generation}"
+            for o in reader.list(bucket, folder):
+                short = o.name[len(folder):]
+                rel, uri = f"04_cloud/results/{job_id}/{short}", f"gs://{bucket}/{o.name}#{o.generation}"
                 sha, p = manifest.get(rel), vol.root / rel
                 if self.now() < dt.datetime.fromisoformat(o.created) + dt.timedelta(days=retention_days):
                     why[uri] = "its retention period isn't over"
@@ -1661,12 +1712,11 @@ def run(args, out=print) -> int:
     if args.cmd == "export":
         return 1 if archive.export_all(args.tier, args.job) else 0
     if args.cmd == "weekly":
-        for w in cfg.weekly:
-            out(f"{w['dest']}: {archive.export_folder(OPEN, w['bucket'], w['prefix'], OPEN, w['dest'])}")
-        return 0
+        return 1 if archive.weekly() else 0
     if args.cmd == "sealed":
-        out(f"07_sealed: {archive.export_folder(RESTRICTED, SEALED_BUCKET, '', cfg.private_group, '07_sealed')}")
-        return 0
+        state = archive.export_folder(RESTRICTED, SEALED_BUCKET, "", cfg.private_group, "07_sealed")
+        out(f"07_sealed: {state}")
+        return 1 if state == "EMPTY" else 0
     if args.cmd == "repo":
         out(f"05_repo: {archive.export_repo(args.clone)}")
         return 0

@@ -782,6 +782,25 @@ shared function.
 
 **Domain and limits.** As in the entry above: atomic folder creation, so local disks; not checked on network drives. A run that fails to start leaves its empty folder.
 
+## 2026-12-26 · T0-30 · The fast path covers `jobs/`, `services/` and the archive scripts (branch `agent/data-t0-30`)
+**Change:** `jobs/`, `services/` and `scripts/archive_pull.py` are on the list in `scripts/ci_select.py`. `scripts/archive/` already was. A file named `requirements*`, `Dockerfile*`, `conftest.py` or `pyproject.toml` still runs everything, also inside these folders, and so does any path that isn't listed.
+**T0-23's proof, done again for the longer list.** Domain: `main` at `c195028` with PR 147 (`a4513c0`) and T0-11A (`eaa3718`), so that both folders exist; this PC, Windows, Python 3.13.
+1. **Recorded:** the whole suite, with every file logged that it or a Python it starts opens inside the repository. It opened no listed path.
+2. **Deleted:** the whole suite again with all 69 listed files gone. All 112 test files gave the same counts as in the recorded run: 1,950 passed, 49 skipped, 7 failed, and the same 7 tests failed. The four fleet smoke runs passed both times.
+3. **Kept true:** T0-23's test, on every pull request, that no string in calibration's code names a listed path. It covers the new paths.
+- **The 7 failures** are the known ones: this Windows account may not create symbolic links (`WinError 1314`).
+- **Not covered,** as in T0-23: the 49 tests skipped here, and a path built from pieces that don't name it. Every push to `main` still runs everything. The runs are exploratory and prove nothing in the ledger.
+- **A void run first:** a missing temp folder made every test fail with an error in both copies. Their equal counts meant nothing, so I threw that run away.
+
+**One exception in test 3, to look at in the review:** the web app has pages at `/jobs/<form>`, such as `/jobs/calibrate`, which aren't files in `jobs/`. The test excuses the 15 names of those forms, and the bare word `jobs` in three files of the app and its tests. A second test fails if a form's name isn't one the app
+answers, or if `jobs/` ever holds something with such a name. So a job definition can't be called `fleet.yaml` or `calibrate.yaml`, for example.
+
+**Tests:** `tests/ci` 125 passed. 21 breaks, one at a time, all caught, with a control that passes: paths taken off the list or written too wide, the exception made wider, and calibration code that reads one of the new paths.
+**This task's own PR runs in full,** because it changes `scripts/ci_select.py`.
+
+## 2026-12-26 · T0-30 · `main` at `44b2a53` merged in; ready for review (branch `agent/data-t0-30`)
+`tests/ci`: 125 passed, none skipped, now with `jobs/` and `services/` from `main`. Nothing that the suite reads changed on `main` since the proof runs: `calibration/`, `strathe.py`, `data/` and the documents are the same as at `c195028`.
+
 ## 2026-12-26 · T0-11A · The job definition and the job manifest: done, ready for review (branch `agent/data-t0-11a`)
 **Files:** `jobs/schema/job.schema.json`, `jobs/schema/manifest.schema.json`, `jobs/schema/approved.json`, `jobs/schema/validate.py`, `tests/jobs/test_job_schema.py`. No new package.
 **Use:** `check_definition(dict)` and `check_manifest(dict, job_id)` return every refusal, each starting with its field; an empty list means accepted. `read_definition` and `read_manifest` refuse text that can be read two ways (a repeated key, `6:00`, `010`, `NaN`).
