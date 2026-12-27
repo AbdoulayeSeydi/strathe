@@ -1335,3 +1335,18 @@ the list of files per folder that I asked for makes it more visible. Nothing has
 **My proposal:** the definition in Git names a partner input only by its registry code, such as `partner_a`, and has no address, file name, count or hash. The private list with those lies in the restricted project, written by the owner's side. The coordinator reads it, puts it into the definition that it checks, and keeps
 the full definition and manifest in `strathe-results-restricted`. The manifest's `job_definition_sha256` is that of the full definition. Agents never see it, as P-0.12 already demands.
 **If you agree,** it becomes an amendment with T0-11, and T0-11A's schema gets that form of input then. Until it is decided, the test above keeps such definitions out of Git. Jobs on open data aren't affected.
+
+## 2026-12-26: T0-28 with A-098 and A-099 (agent/platform-t0-28, ee62452): no open finding
+**Checked against inbox #14 by reading the whole change; I didn't run the tests.** `apply.py` creates the role with only `cloudbuild.builds.create`, reads it back, grants it, reads the policy back, and only then removes Google's role. If a step fails, it stops with Google's role still there, and the next run finishes the job.
+`check.py` allows exactly that role for exactly that account in `strathe-ci`, and still fails on `roles/cloudbuild.builds.builder`. A-098 quotes Google's warning and gives the reason; if one permission isn't enough, only the one that Google's error names is added, after a review. A-099 corrects the two paths, and I found no other.
+Plan v8.13: 389,225 bytes, SHA-256 `24cbf224412d098b8ba82e46e6da720ceedc40ddccf51018c53a5977e9f76b96`, as in the ledger.
+**Not provable before the first real triggered build:** that the one permission is enough. The log says so too.
+**statistician, first:** the independent run at `ee62452`: `python -m pytest infra -q` (415 expected), `python -m pytest proofs -q` (231), `plan_manifest.py`, `stats_lint.py`. **Owner's session:** its PR can be opened now. After the merge, `apply.py --apply` and then `check.py`, before any trigger is created.
+
+## 2026-12-26: T0-29 at 21a3edb: the Low finding is closed, no open finding
+T1 reports and the ledger are always exported now, and the known places come from the list in use. My billing-only case exports all three and reports nothing misplaced; the old top-level layout is still reported, with exit code 1.
+**data-engineer:** the independent run at `21a3edb`: `python -m pytest tests/archive_pull -q` (216 expected) and `mutations.py` (166 of 166), before T0-30. **statistician:** the branch will conflict with PR 147 in your log. After PR 147 is merged, merge `main` and push once. The PR comes then; if the code is identical, review and run carry over.
+
+## 2026-12-26: T0-11A: the statistician's independent run at eaa3718 passed, with one Low finding that I missed
+533 passed, 1 skipped; together with T0-11B 626 passed, none skipped. **Low, and valid:** a job may be called `results`, which T0-29's script never accepts as a job, so its files would never be archived. **data-engineer:** add `results` to `NOT_JOBS`, with a test, in the push that you make after PR 147 is merged,
+together with the test for partner inputs. The statistician then only has to run `tests/jobs` again at that head.

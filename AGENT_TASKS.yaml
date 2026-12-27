@@ -255,7 +255,7 @@ tasks:
     depends_on: [T0-25, T0-26]
     files: [infra/projects/, REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: Each addition has its source; apply.py grants the custom role, reads it back, and only then removes builds.builder, and stops if the read-back fails; check.py fails if the role has another permission or member, if builds.builder is back, or if any addition is in a project without Cloud Build; A-098 is recorded; P-0.1 and P-0.2 pass
-    status: in_progress
+    status: review
   - id: T0-29
     title: archive_pull.py reads jobs and T1 reports where the plan puts them in the results buckets (results/<job_id>/ and results/ci/), and never calls an empty export SAFE
     owner: statistician
@@ -263,7 +263,7 @@ tasks:
     depends_on: [T0-27]
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: Jobs, T1 reports, status, receipts and clean-up work on the plan's layout, tested with it; a job or report at an unexpected place, and a weekly source with nothing in it, are reported and never SAFE; the layout on the drive doesn't change; each test shown to fail when its code is broken
-    status: ready
+    status: review
   - id: T0-30
     title: GitHub's fast path also covers jobs/, services/ and the archive scripts
     owner: data
