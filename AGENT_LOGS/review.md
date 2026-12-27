@@ -1593,3 +1593,27 @@ Their tests passed (294), and the code is right, but no test has a reservation i
 All three findings are fixed. I repeated my check of the approval gap: `reserve` now refuses the job and commits $0.00. The new rule fits with T0-12A at `455ca34`: with both branches together, my watchdog checks give the same results, once the definition says `approval: none`.
 **Still missing:** the statistician's short rerun at `2381a0f` (`tests/coordinator`), because `reservations.py` changed; then the PR, GitHub's `test` and the owner's yes for each.
 **T0-12A** still needs its fix at a new head, and then the data-engineer's run.
+
+## Owner inbox #28 (answered 2026-12-27, 00:23 EST)
+1. **Phase 1 doesn't start without the owner's yes, even when Phase 0 is complete.** The registry now enforces it: P1 depends on `P1-GO`, which is `blocked`. Before this, P1 would have been listed as ready as soon as T0-08 was done. I put the same gate on P3 and P3-TETHER, which also waited only for T0-08. If the owner wants those earlier, a word is enough.
+2. **PR 154 (T0-11D, `a4e490d`):** no open finding, and the data-engineer's run passed at this head. GitHub's short check passed (231, 1,761 and 415 tests). The full calibration suite is still running, because a new `conftest.py` always triggers it. It can be merged when `test` passes.
+
+## 2026-12-27, 00:23 EST: PR 151 (T0-08) is NOT ready: the independent build gave another digest
+The data-engineer built `b1f0d24` after the user's yes in its chat: `772ec1ff...`, not `87bea5bd...` (`7f031b7`). 9 of 10 layers are identical. The cause is proven: 10 folders keep the date of the checkout if it is older than the commit. **My review missed this:** `rewrite-timestamp` only lowers later dates, it doesn't set earlier ones. This is what the independent build is for.
+**Finding, for the platform-engineer:** the digest must depend on the commit only. The smaller way, a rebuild from a fresh clone, isn't enough, because it leaves the weakness in.
+- Set every date in the build context to `SOURCE_DATE_EPOCH` **inside the `Dockerfile`**, for example in a stage of its own before the final `COPY`. Then it holds for every caller, not only for `cloudbuild.yaml`.
+- Show it with two checkouts of one commit, one of them with folders and files older than the commit: same digest. Keep a cheap test that notices if the step is removed.
+- One commit. Then your build, GitHub's full check, my review and a new build by the data-engineer, all on that head.
+- A build that downloads again needs the user's yes in that agent's own chat window. Say there how much it is.
+
+## 2026-12-27, 00:23 EST: T0-11E at `2381a0f` and T0-12A at `82cfe59`: no open finding, independent runs passed
+- **T0-11E:** the statistician's rerun passed (`e5d3bdd`: 299 tests, all 19 breaks noticed).
+- **T0-12A:** the fix is right. My case with the failed save now cancels only the job past its deadline. The data-engineer's run passed at this head (`7f031b7`: 43 tests, 60 of 60 breaks).
+- **Both need** the owner's yes to open the PR, GitHub's `test`, and the owner's yes to merge.
+- **Order:** T0-12A conflicts with T0-11D in `validation.md`. Statistician: after PR 154 is merged, merge `main` into `agent/validation-t0-12a`, keep both sides' entries, change nothing else.
+
+## 2026-12-27, 00:23 EST: review of amendment A-100 (plan v8.14) at `ca58b8f` (`agent/validation-a100`): no open finding
+It says what the two proposals said. The statistician reports the owner's approval in its own chat; I can't see that chat, so the owner's yes for the PR settles it.
+- I computed the two test values again from the amendment's text: the same. The plan's SHA-256 and size match the ledger, `plan_manifest.py` passes, and it merges cleanly.
+- **Both consequences are right:** the coordinators' accounts must be able to read and list what their tokens allow, and P-0.12 must also try to list another job's files.
+**Next:** the data-engineer runs `proofs` and `tests/ci` at `ca58b8f`. Then the PR needs the owner's yes. The rule goes into `SEED_RULES` after its merge and T0-11D's.
