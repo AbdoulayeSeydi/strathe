@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-100 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-101 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-100, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-101, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -217,3 +217,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-100 | Your approval of 27 Dec 2026 of the orchestrator's two proposals. The statistician found both gaps while writing T0-11D: §6C doesn't say how a job seed and a task index fill its key, how the key is encoded, which bits of the hash are used, or how a task gets one whole number from it; and §2c's token couldn't read the job's own results, which a retry after the commit and the finalization must do | **1. The seed rule `philox-6c` is exact:** the fields (job seed, task index, `"task_seed"`, 0, 0, 0, 0) as a JSON array without spaces, the first 16 bytes of its SHA-256 as the big-endian key of NumPy's Philox, and the first `random_raw()` value as the task seed. Two test values are given; the orchestrator and the statistician computed them separately. **2. A task's token may also read and list its own job's `results/<job_id>/`,** and list its own checkpoints and its declared input folders. It still reaches nothing of another job, and can't overwrite or delete. The coordinators' accounts may therefore read and list `results/` and `checkpoints/`, because a token can't allow more than the account that issues it. P-0.12 now also tries to list another job's files. No job has run yet, so no result is affected | §2c, Phase 0 (P-0.12) | P-0.12 | 27 Dec 2026 |
+
+## v8.14 → v8.15 (27 Dec 2026): amendment A-101
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-101 | Your side decided points 1 and 2 on 26 Dec 2026 (owner inbox #17 and #16). **Points 3 to 6 and the public hash in point 1 are the orchestrator's proposals of 27 Dec 2026 (owner inbox #32), NOT YET DECIDED: this is a draft until they are.** The gaps were found in the reviews and logs of T0-11A, T0-11D, T0-11E and T0-12A | **1. Partner data:** a job definition in Git names a partner dataset by its registry code only. The addresses and hashes are in a private list per job, which your side writes in `strathe-studies`; the studies coordinator merges it and keeps the full definition and manifest in the restricted bucket. The public ledger may give one hash for such a job, that of its whole manifest. **2. Actual cost** goes into the create-only `ledger/actual/<job_id>.json`; the manifest may say `null`. The billing export is read-only to the coordinators, free at the expected size, and turned on before the first job. **3. A reservation keeps** the definition's SHA-256, machine, disks, `vm_overhead`, `max_cost_usd_hard` and the leased runner account, so a changed definition is refused. **4. A forgotten resource** is recorded by the watchdog and charged by the coordinator before its next reservation; one without a price stops new reservations. **5. `sa-watchdog` also writes** `cancellations/`, `incidents/`, reservations and the budget document, and the plan says which part of that limit is code and not a permission. **6. The finalization** runs in a second Batch job of the same reservation, after the first one's VMs are gone and until the same deadline, so W already covers it; the planned duration counts one more round. No job has run yet, so no result is affected | §2c | P-0.3, P-0.4, P-0.5, P-0.11, P-0.12, P-0.13, P-4.7 | 27 Dec 2026 |
