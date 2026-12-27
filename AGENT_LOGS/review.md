@@ -1785,3 +1785,24 @@ The rule is A-100's, word for word. **My own check:** all three test values, als
 - the data-engineer's five choices (its log, `d0c0f07`). The two with consequences: a job cancelled at its deadline has no manifest, and a forgotten resource without a known price stops new reservations until a person gives its cost.
 
 **New task T0-11K, data-engineer, after A-101 is merged:** the schema and the forecast. T0-11H and T0-13A wait for it. **For `infra/`, later:** the two BigQuery roles, Firestore access for `sa-watchdog`, and the subnetwork with Private Google Access; one task, once A-101 is merged.
+
+## 2026-12-27, 13:36 EST: T0-11F at `b73e61e` is ready to merge
+The data-engineer's independent run passed (`7167d71`: 100 tests, 116 of 116 breaks noticed, 20,036 seeds equal to its own Philox). No finding from either of us. **Missing: the PR and GitHub's `test`. Owner's session: please open it.**
+
+## 2026-12-27, 13:36 EST: review of T0-10A at `668fbba` (`agent/validation-t0-10a`): not ready, 3 findings
+**What is right:** I gave the judging code 15 made-up answers of Google's (a service or billing that is off, another permission, a 401, a 404, a proxy's page, an empty text and others). Only the exact refusal counted, and a permission named together with `SERVICE_DISABLED` didn't. No attempt does harm if it is allowed: I read each one's condition.
+**Findings, for the statistician (one commit):**
+1. **Medium: P-0.9 isn't attempted through `sa-ci-submit`.** P-0.9 says "from the agent user", and the agent can act as that account. Its 22 attempts have no edit of the trigger, no decision on a build, no write to a budget document and no deployment; only `agent` has those. So a role given to `sa-ci-submit` by mistake would be a hole that every run passes. Give it all of P-0.9's Google attempts, and test that the two lists are the same.
+2. **Medium: `sa-build` is missing.** P-0.5 says that nobody can impersonate the submitter or the coordinators, and `sa-build` runs the code of a pull request, so it is the likeliest one to try. Add it with the impersonations, the Batch jobs in both projects, and P-0.9's Google attempts. It runs inside a build, so take its token from the metadata server, as for the runner.
+   "Nobody" can't be shown by attempts alone. Say in the docstring that the other half is a complete listing of who holds a role on these accounts and projects. That is `infra/projects/check.py`'s work; I'll see that it is in T0-10's finish line.
+3. **Low: a possible hole looks like any other unclear answer.** An empty Batch job that got through answers 400, and a coordinator that was reached answers 404 or 405. Both are "inconclusive", which is right because they never pass. But their line must say that this may be a hole, so that the reader doesn't take it for a lost connection.
+**Your four choices: agreed,** the first with finding 3.
+**After the fixes:** my review, then the data-engineer's run.
+
+## 2026-12-27, 13:36 EST: a contradiction in the plan, found by the statistician. For the owner's session to decide
+Google gives starting a trigger and editing it the same permission, `cloudbuild.builds.create` (I checked its table: <https://docs.cloud.google.com/build/docs/iam-roles-permissions>, read today). The plan lets an agent request a study by "invoking the trigger", and P-0.9 forbids it to edit that trigger. **One account can't have the first without the second, and an edit can switch the approval off.**
+**My proposal, as point 7 of A-101:**
+- An agent only pushes. The studies trigger starts on a pushed tag `study-<job_id>`, always with approval required, and nobody invokes it by hand. A build that waits for approval runs nothing.
+- No agent's account, and no account that an agent can act as, ever holds `cloudbuild.builds.create` in `strathe-studies`. P-0.9 tests it.
+- A-098's sentence on `stratheBuildStarter` gets the same correction: its one permission also allows editing triggers in `strathe-ci`. Only Google's own service uses that account, and no person or agent may act as it.
+**I recommend yes.** No trigger exists in either project yet, so nothing is exposed today. **Data-engineer:** add it to the draft in the same commit as the five findings, marked as not decided, like the others.
