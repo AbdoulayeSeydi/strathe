@@ -3,11 +3,11 @@
     python tests/proofs/image_builds.py COMMIT RECORDS LIST.json REGISTRY.json [--explained FILE.json] [--pc sha256:...]
 
 RECORDS  a copy of gs://strathe-results/results/ci: RECORDS/COMMIT/BUILD_ID/build.json, as cloudbuild.yaml writes it.
-LIST     Cloud Build's own list, exported by the owner's session: {"project", "region", "trigger_id", "listed_at", "limit", "builds"}.
-         "builds" is the whole answer of `gcloud builds list --region=REGION --limit=LIMIT --format=json`, without a filter. That command
-         gives 50 builds if no limit is named, and those of "global" if no region is (its reference page, read 27 Dec 2026), so a list
-         that reached its limit is refused: the build that is missing could be the one that disproves P-0.8. So is a list of exactly 50,
-         because the limit is typed by hand: export it again after the next build.
+LIST     Cloud Build's own list, exported by the owner's session: {"command", "trigger_id", "listed_at", "builds"}. "builds" is the whole
+         answer of "command", which is `gcloud builds list --project=strathe-ci --region=REGION --limit=LIMIT --format=json`, word for word
+         and without a filter. gcloud gives 50 builds if no limit is named, and those of "global" if no region is (its reference page, read
+         27 Dec 2026), so a list that reached its limit is refused: the build that is missing could be the one that disproves P-0.8. So is
+         a list of exactly 50, in case the command that ran wasn't the one that is written here: export it again after the next build.
 REGISTRY the second source, exported after the last build ended: {"command", "listed_at", "images", "configs"}. "images" is the whole answer
          of REGISTRY_COMMAND below. Google's page on managing images says that --include-tags "shows all versions of images, including
          digests and tags", and the command's own page names no limit but "unlimited" (both read 27 Dec 2026). The list has no labels, so
@@ -19,6 +19,10 @@ A build whose digest differs from the earlier one stops before it saves a record
 is a failure until its log explains it. The digest in an explanation can disprove P-0.8 but never counts as one of the two builds.
 It has pushed its image by then, though, and sa-build can't delete there. So the registry shows what a filtered list of builds would hide.
 What stays unseen is a build that is missing from the list and ended before its push.
+
+A trigger can hold steps of its own or name another file. So the steps that Cloud Build lists for each build must be those of the commit's
+cloudbuild.yaml, and its one build command must be BUILD below, word for word. The form of the steps in a real list hasn't been seen yet: if
+Cloud Build writes them in another way, the answer is "not enough evidence", and a person has to look once.
 
 The answer is one of three, and the exit code says which:
   0  pass                 every digest is the same, in the registry too, and two builds with a record started on different UTC dates, at least 12 hours apart
@@ -35,9 +39,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 PASS, FAIL, NOT_ENOUGH = "pass", "fail", "not enough evidence"
 PROJECT = "strathe-ci"                                  # these four as in cloudbuild.yaml; a test compares them
 REPO = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
+LIST_COMMAND = rf"gcloud builds list --project={PROJECT} --region=(global|[a-z]+-[a-z]+[0-9]+) --limit=([1-9][0-9]*) --format=json"
+# The commit's build command without a cache. No parser of shell or Docker options: a file with another one needs a look, and then a change here.
+BUILD = """docker buildx build --builder strathe --no-cache --platform linux/amd64 --provenance=false --sbom=false --progress plain
+  --build-arg GIT_SHA="$COMMIT_SHA" --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+  --build-arg COMMIT_TIME="$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+  --build-arg UV_LOCK_SHA256="$(git show HEAD:uv.lock | sha256sum | cut -d' ' -f1)"
+  --output "type=image,$to,push=true,oci-mediatypes=true,rewrite-timestamp=true" --metadata-file /tmp/build.json .""".split()
 REGISTRY_COMMAND = f"gcloud artifacts docker images list {REPO.rsplit('/', 1)[0]} --include-tags --format=json"
 LABEL = "org.opencontainers.image.revision"             # as in the Dockerfile
 ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
@@ -48,6 +61,7 @@ COMMIT = "[0-9a-f]{40}"
 # https://docs.cloud.google.com/build/docs/api/reference/rest/v1/projects.builds (read 27 Dec 2026). STATUS_UNKNOWN is refused.
 ENDED = ("SUCCESS", "FAILURE", "INTERNAL_ERROR", "TIMEOUT", "CANCELLED", "EXPIRED")
 NOT_ENDED = ("PENDING", "QUEUED", "WORKING")
+STEP_RESULTS = ("timing", "pullTiming", "status", "exitCode")      # the same page: a step's only output fields. All others say what runs
 
 
 class Refused(Exception):
@@ -81,23 +95,36 @@ def time(value, what):
         raise Refused(f"{what} isn't a time") from None
 
 
+def inputs(steps, what):
+    """What each step runs: its fields without the results, and without the empty ones, which are the same as none."""
+    need(isinstance(steps, list) and steps and all(isinstance(x, dict) for x in steps), f"{what} has no steps")
+    return [{k: v for k, v in x.items() if k not in STEP_RESULTS and v not in (None, "", [], {}, False)} for x in steps]
+
+
 def uncached(cloudbuild):
-    """The commit's own build file builds once, without a cache. A later --no-cache=false would win, so no other word may start like that."""
-    lines = [x for x in cloudbuild.splitlines() if not x.lstrip().startswith("#")]
-    commands = [x.split() for x in re.sub(r"\\\n", " ", "\n".join(lines)).splitlines() if re.search(r"\bbuildctl\b|\bdocker\b.*\b(build|bake)\b", x)]
+    """The steps of the commit's own build file, which builds once, with BUILD."""
+    try:
+        t = yaml.safe_load(cloudbuild)
+    except (yaml.YAMLError, ValueError, RecursionError):
+        raise Refused("the commit's cloudbuild.yaml isn't YAML") from None
+    steps = inputs(t.get("steps") if isinstance(t, dict) else None, "the commit's cloudbuild.yaml")
+    lines = re.sub(r"\\\n", " ", "\n".join(str(x.get("script")) for x in steps)).splitlines()       # first joined, as the shell does
+    commands = [x.split() for x in lines if not x.lstrip().startswith("#") and re.search(r"\bbuildctl\b|\bdocker\b.*\b(build|bake)\b", x)]
     need(len(commands) == 1, "the commit's cloudbuild.yaml doesn't have exactly one build command")
-    need({w for w in commands[0] if w.startswith(("--no-cache", "--cache-from"))} == {"--no-cache"}, "the commit's build file uses a cache")
+    need(commands[0] == BUILD, "the commit's build command isn't the one without a cache that this program knows")
+    return steps
 
 
 def read_list(text, commit, now):
     """({id: build} of this commit, the IDs of the builds that name no commit, the time of the list). Builds of other commits are left out."""
     t = read(text, "the list")
-    need(set(t) == {"project", "region", "trigger_id", "listed_at", "limit", "builds"}, "the list doesn't have exactly its six fields")
-    need(t["project"] == PROJECT, f"the list isn't of the project {PROJECT}")
-    need(isinstance(t["region"], str) and re.fullmatch(r"global|[a-z]+-[a-z]+\d+", t["region"]), "the list doesn't name its region")
+    need(set(t) == {"command", "trigger_id", "listed_at", "builds"}, "the list doesn't have exactly its four fields")
+    typed = re.fullmatch(LIST_COMMAND, t["command"]) if isinstance(t["command"], str) else None
+    need(typed, f"the list isn't the answer of: {LIST_COMMAND}")
+    region, limit = typed[1], int(typed[2])
     need(isinstance(t["trigger_id"], str) and t["trigger_id"].strip(), "the list doesn't name its trigger")
-    need(type(t["limit"]) is int and isinstance(t["builds"], list), "the list has no limit or no builds")
-    need(len(t["builds"]) < t["limit"], "the list reached its limit, so builds may be missing")
+    need(isinstance(t["builds"], list), "the list has no builds")
+    need(len(t["builds"]) < limit, "the list reached its limit, so builds may be missing")
     need(len(t["builds"]) != 50, "the list has exactly 50 builds, Google's own limit, so builds may be missing")
     listed, builds, nameless, seen = time(t["listed_at"], "listed_at"), {}, [], set()
     need(listed <= now, "the list is from the future")
@@ -105,7 +132,7 @@ def read_list(text, commit, now):
         need(isinstance(b, dict) and isinstance(b.get("id"), str) and re.fullmatch("[A-Za-z0-9-]+", b["id"]), "the list has a build without an ID")
         need(b["id"] not in seen, f"the list has the build {b['id']} twice")
         seen.add(b["id"])
-        need(isinstance(b.get("name"), str) and re.fullmatch(rf"projects/[^/]+/locations/{t['region']}/builds/{b['id']}", b["name"]),
+        need(isinstance(b.get("name"), str) and re.fullmatch(rf"projects/[^/]+/locations/{region}/builds/{b['id']}", b["name"]),
              f"the name of the build {b['id']} doesn't show that it is of the list's region")
         given = {} if b.get("substitutions") is None else b["substitutions"]
         need(isinstance(given, dict), f"the substitutions of the build {b['id']} aren't an object")
@@ -126,13 +153,14 @@ def read_list(text, commit, now):
     return builds, nameless, listed
 
 
-def read_build(b, listed):
+def read_build(b, steps, listed):
     """When this build of the list started and ended; both None if it hasn't ended."""
     name, status, options = f"the build {b['id']}", b.get("status"), b.get("options")
     need(status in ENDED + NOT_ENDED, f"{name} has the unknown status {status!r}")
     need(b.get("projectId") == PROJECT, f"{name} is of another project")
     need(b.get("serviceAccount") == f"projects/{PROJECT}/serviceAccounts/{ACCOUNT}", f"{name} ran as another service account")
     need(isinstance(options, dict) and options.get("machineType") == MACHINE, f"{name} ran on another machine")
+    need(inputs(b.get("steps"), name) == steps, f"the steps of {name} aren't those of the commit's cloudbuild.yaml")
     if status in NOT_ENDED:
         return None, None
     end = time(b.get("finishTime"), f"the end of {name}")
@@ -182,7 +210,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
     refused, failed, missing, digests, starts, ends = [], [], [], {}, [], []
     try:
         need(re.fullmatch(COMMIT, commit), "the commit isn't a full commit ID")
-        uncached(cloudbuild)
+        steps = uncached(cloudbuild)
         builds, nameless, listed = read_list(listing, commit, now)
         why = read(explained, "the explanations")
     except Refused as e:
@@ -193,7 +221,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
             refused.append(f"the explanation of {i} is for no build without a record")
     for i, b in sorted(builds.items()):
         try:
-            start, end = read_build(b, listed)
+            start, end = read_build(b, steps, listed)
             ends += [end] if end else []
             if end is None:
                 missing.append(f"the build {i} hadn't ended when the list was made")
@@ -215,7 +243,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
         images, seen = read_registry(registry, now)
         need(all(end <= seen for end in ends), "the registry's list is older than the end of the last build")
         ours, given = {d for d, c in images.items() if c == commit}, set(digests.values())
-        digests |= {f"an image in the registry ({d[7:19]})": d for d in ours}
+        digests |= {f"an image in the registry ({d})": d for d in sorted(ours)}
         need(given <= ours, "a build's digest isn't in the registry's list with this commit's label")
     except Refused as e:
         refused.append(str(e))

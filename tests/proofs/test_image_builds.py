@@ -1,6 +1,7 @@
 """T0-09A: the judgement of P-0.8 on stand-ins. No real build is judged here, so no P-check is claimed. The form of Cloud Build's list is
 taken from Google's reference page, not from a real list. BREAKS, at the end, breaks each rule and checks that its named case notices."""
 import copy
+import functools
 import datetime as dt
 import itertools
 import json
@@ -11,6 +12,7 @@ import types
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "tests/proofs/image_builds.py").read_text(encoding="utf-8")
@@ -31,12 +33,16 @@ def module(source=SOURCE):
 
 
 REAL = module()
+REAL.yaml = types.SimpleNamespace(safe_load=functools.lru_cache(yaml.safe_load), YAMLError=yaml.YAMLError)     # 12,800 cases read one file
+STEPS = yaml.safe_load(CLOUDBUILD)["steps"]
+LISTED = "gcloud builds list --project=strathe-ci --region=global --limit=1000 --format=json"
 
 
 def build(name, start, status="SUCCESS", commit=SHA):
     b = {"id": name, "name": f"projects/123/locations/global/builds/{name}", "projectId": "strathe-ci", "status": status, "createTime": start.isoformat(), "startTime": start.strftime("%Y-%m-%dT%H:%M:%S.123456789Z"),
          "finishTime": (start + HOUR).strftime("%Y-%m-%dT%H:%M:%S.5Z"), "buildTriggerId": "t-1", "substitutions": {"COMMIT_SHA": commit},
-         "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8"}}
+         "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8"},
+         "steps": [copy.deepcopy(x) | {"status": status, "timing": {"startTime": start.isoformat()}, "exitCode": i} for i, x in enumerate(STEPS)]}
     if status in ("PENDING", "QUEUED", "WORKING"):
         del b["finishTime"]
     return b
@@ -52,7 +58,7 @@ class World:
     def __init__(self):
         self.commit, self.cloudbuild, self.explained = SHA, CLOUDBUILD, {}
         self.records = {n: record(n, s) for n, s in (("b1", DAY1), ("b2", DAY1 + 24 * HOUR))}
-        self.list = {"project": "strathe-ci", "region": "global", "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(), "limit": 1000,
+        self.list = {"command": LISTED, "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(),
                      "builds": [build("b1", DAY1), build("b2", DAY1 + 24 * HOUR), build("x", DAY1, commit=OTHER)]}
         self.registry = {"command": f"gcloud artifacts docker images list {HOME} --include-tags --format=json", "listed_at": (DAY1 + 73 * HOUR).isoformat(),
                          "images": [], "configs": {}}
@@ -137,11 +143,22 @@ def name_twice(w):
     w.records["b1"] = json.dumps(w.records["b1"]).replace('"commit"', f'"image": "{A}", "commit"', 1)
 
 
-def yaml(old, new):
+def in_file(old, new):
     def change(w):
         assert w.cloudbuild.count(old) == 1
         w.cloudbuild = w.cloudbuild.replace(old, new)
     return change
+
+
+def typed(old, new):
+    """The list's command is another one."""
+    assert LISTED.count(old) == 1
+    return put("list command", LISTED.replace(old, new))
+
+
+def alike(w):
+    """Two digests with the same first 12 digits: one in the registry only."""
+    w.image(A[:19] + "0" * 52)
 
 
 def fifty(w):
@@ -202,8 +219,8 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a green build explained without a digest": (lambda w: (explain(None)(w), w.list["builds"][-1].update(status="SUCCESS")), OPEN, "succeeded, so it gave a digest"),
     "a green build explained with its digest": (lambda w: (explain(A)(w), w.list["builds"][-1].update(status="SUCCESS")), OK, A),
     "exactly 50 builds": (fifty, OPEN, "exactly 50 builds"),
-    "another region": (put("list region", "europe-west1"), OPEN, "it is of the list's region"),
-    "a region that is a pattern": (put("list region", ".*"), OPEN, "name its region"),
+    "another region": (typed("global", "europe-west1"), OPEN, "it is of the list's region"),
+    "a region that is a pattern": (typed("global", ".*"), OPEN, "the list isn't the answer of"),
     "an ID with a space": (lambda w: w.list["builds"].append(build("a b", DAY1, commit=OTHER)), OPEN, "without an ID"),
     "another image without a digest": (lambda w: w.image("latest", OTHER), OPEN, "without a digest"),
     "an explanation in another form": (lambda w: (w.add(), w.explained.update(b3=["x"])), OPEN, "incomplete"),
@@ -229,12 +246,17 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "exactly 12 hours": (lambda w: w.list["builds"].__setitem__(0, build("b1", DAY1 + 12 * HOUR)) or w.records.update(b1=record("b1", DAY1 + 12 * HOUR)), OK, A),
     "a build still runs": (lambda w: w.add(status="WORKING"), OPEN, "hadn't ended"),
     # the list can't be trusted
-    "a shortened list": (put("list limit", 3), OPEN, "reached its limit"),
-    "no limit": (put("list limit", None), OPEN, "no limit"),
-    "another field": (put("list filter", "status=SUCCESS"), OPEN, "six fields"),
-    "another project's list": (put("list project", "strathe-studies"), OPEN, "isn't of the project"),
-    "no region": (put("list region", ""), OPEN, "name its region"),
-    "a region that can't be": (put("list region", "x"), OPEN, "name its region"),
+    "a shortened list": (typed("1000", "3"), OPEN, "reached its limit"),
+    "no limit": (typed(" --limit=1000", ""), OPEN, "the list isn't the answer of"),
+    "another field": (put("list filter", "status=SUCCESS"), OPEN, "exactly its four fields"),
+    "another project's list": (typed("strathe-ci", "strathe-studies"), OPEN, "the list isn't the answer of"),
+    "no region": (typed(" --region=global", ""), OPEN, "the list isn't the answer of"),
+    "a region that can't be": (typed("global", "x"), OPEN, "the list isn't the answer of"),
+    "a list with a filter": (typed(" --format", " --filter=status=SUCCESS --format"), OPEN, "the list isn't the answer of"),
+    "a limit of no builds": (typed("1000", "0"), OPEN, "the list isn't the answer of"),
+    "a command that is no text": (put("list command", None), OPEN, "the list isn't the answer of"),
+    "builds that are no list": (put("list builds", {}), OPEN, "has no builds"),
+    "a list of 100 with the limit 100": (lambda w: (w.list["builds"].extend(build(f"y{i}", DAY1, commit=OTHER) for i in range(97)), typed("1000", "100")(w)), OPEN, "reached its limit"),
     "no trigger": (put("list trigger_id", ""), OPEN, "name its trigger"),
     "a list older than a build": (put("list listed_at", (DAY1 + 24.6 * HOUR).isoformat()), OPEN, "after the list"),
     "a list from the future": (put("list listed_at", (NOW + HOUR).isoformat()), OPEN, "from the future"),
@@ -261,6 +283,17 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a build of another project": (put("list builds 0 projectId", "x"), OPEN, "another project"),
     "a build as another account": (put("list builds 0 serviceAccount", "projects/strathe-ci/serviceAccounts/x"), OPEN, "ran as another service account"),
     "a build on another machine": (put("list builds 0 options", {"machineType": "E2_HIGHCPU_32"}), OPEN, "ran on another machine"),
+    "a build with a cache in its own steps": (lambda w: w.list["builds"][0]["steps"][1].update(script=STEPS[1]["script"].replace("--no-cache", "--cache-from=x")), OPEN, "steps of the build b1 aren't those"),
+    "a build in another image": (put("list builds 0 steps 1 name", "docker"), OPEN, "steps of the build b1 aren't those"),
+    "a build with another step's ID": (put("list builds 0 steps 1 id", "x"), OPEN, "steps of the build b1 aren't those"),
+    "a step with its own environment": (put("list builds 0 steps 1 env", ["BUILDX_BUILDER=x"]), OPEN, "steps of the build b1 aren't those"),
+    "a step that may fail": (put("list builds 0 steps 4 allowFailure", True), OPEN, "steps of the build b1 aren't those"),
+    "a step that Google fills with empty fields": (lambda w: w.list["builds"][0]["steps"][1].update(env=[], dir="", allowFailure=False, pullTiming={"endTime": "x"}), OK, A),
+    "a step too many": (lambda w: w.list["builds"][0]["steps"].append({"name": "x"}), OPEN, "steps of the build b1 aren't those"),
+    "a step too few": (put("list builds 0 steps 4", GONE), OPEN, "steps of the build b1 aren't those"),
+    "steps in another order": (lambda w: w.list["builds"][0]["steps"].reverse(), OPEN, "steps of the build b1 aren't those"),
+    "a build without steps": (put("list builds 0 steps", GONE), OPEN, "the build b1 has no steps"),
+    "a failed build with other steps, explained": (lambda w: (explain(A)(w), put("list builds 3 steps 0 id", "x")(w)), OPEN, "steps of the build b3 aren't those"),
     "a build that ends before it starts": (put("list builds 0 finishTime", (DAY1 - HOUR).isoformat()), OPEN, "ends before its start"),
     "a build without an end": (put("list builds 0 finishTime", GONE), OPEN, "isn't a time"),
     # a record can't be trusted
@@ -286,15 +319,26 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "an explanation of an unknown build": (lambda w: w.explained.update(b9={"digest": None, "log": "x"}), OPEN, "for no build without a record"),
     # the commit
     "a short commit": (lambda w: setattr(w, "commit", SHA[:7]), OPEN, "full commit ID"),
-    "a build with a cache": (yaml(" --no-cache", ""), OPEN, "uses a cache"),
-    "a cache named": (yaml(" --no-cache", " --no-cache --cache-from=x"), OPEN, "uses a cache"),
-    "no cache, then a cache": (yaml(" --no-cache", " --no-cache --no-cache=false"), OPEN, "uses a cache"),
-    "no cache for one stage": (yaml(" --no-cache", " --no-cache-filter=build"), OPEN, "uses a cache"),
-    "a second build, docker image build": (yaml("      docker pull -q", "      docker image build .\n      docker pull -q"), OPEN, "exactly one build command"),
-    "a second build, bake": (yaml("      docker pull -q", "      docker buildx bake\n      docker pull -q"), OPEN, "exactly one build command"),
-    "a second build, buildctl": (yaml("      docker pull -q", "      buildctl build\n      docker pull -q"), OPEN, "exactly one build command"),
-    "no cache only in a comment": (yaml("docker buildx build --builder strathe --no-cache", "# docker buildx build --no-cache\n      docker buildx build --builder strathe"), OPEN, "uses a cache"),
-    "a second build": (yaml("      docker pull -q", "      docker build .\n      docker pull -q"), OPEN, "exactly one build command"),
+    "a build with a cache": (in_file(" --no-cache", ""), OPEN, "isn't the one without a cache"),
+    "a cache named": (in_file(" --no-cache", " --no-cache --cache-from=x"), OPEN, "isn't the one without a cache"),
+    "no cache, then a cache": (in_file(" --no-cache", " --no-cache --no-cache=false"), OPEN, "isn't the one without a cache"),
+    "no cache for one stage": (in_file(" --no-cache", " --no-cache-filter=build"), OPEN, "isn't the one without a cache"),
+    "a second build, docker image build": (in_file("      docker pull -q", "      docker image build .\n      docker pull -q"), OPEN, "exactly one build command"),
+    "a second build, bake": (in_file("      docker pull -q", "      docker buildx bake\n      docker pull -q"), OPEN, "exactly one build command"),
+    "a second build, buildctl": (in_file("      docker pull -q", "      buildctl build\n      docker pull -q"), OPEN, "exactly one build command"),
+    "no cache only in a comment": (in_file("docker buildx build --builder strathe --no-cache", "# docker buildx build --no-cache\n      docker buildx build --builder strathe"), OPEN, "isn't the one without a cache"),
+    "no cache, in quotes": (in_file(" --no-cache", ' --no-cache "--no-cache=false"'), OPEN, "isn't the one without a cache"),
+    "a cache in quotes": (in_file(" --no-cache", ' --no-cache "--cache-from=x"'), OPEN, "isn't the one without a cache"),
+    "a variable with more options": (in_file(" --no-cache", " --no-cache $MORE"), OPEN, "isn't the one without a cache"),
+    "no cache only behind a #": (in_file(" --no-cache", " # --no-cache"), OPEN, "isn't the one without a cache"),
+    "no cache only in an echo": (in_file("docker buildx build --builder strathe --no-cache", "echo --no-cache; docker buildx build --builder strathe"), OPEN, "isn't the one without a cache"),
+    "a comment that cuts the command": (in_file("        --build-arg GIT_SHA", "        # \\\n        --build-arg GIT_SHA"), OPEN, "isn't the one without a cache"),
+    "a comment about docker build": (in_file("      docker pull -q", "      # docker build isn't run again\n      docker pull -q"), OPEN, "steps of the build b1 aren't those"),
+    "a build file that isn't YAML": (lambda w: setattr(w, "cloudbuild", "a: ["), OPEN, "isn't YAML"),
+    "a build file without steps": (lambda w: setattr(w, "cloudbuild", "steps:"), OPEN, "cloudbuild.yaml has no steps"),
+    "a build file that is a word": (lambda w: setattr(w, "cloudbuild", "x"), OPEN, "cloudbuild.yaml has no steps"),
+    "two digests that begin alike": (alike, NO, "the digests differ"),
+    "a second build": (in_file("      docker pull -q", "      docker build .\n      docker pull -q"), OPEN, "exactly one build command"),
 }
 
 
@@ -350,10 +394,10 @@ def leaves(value, path):
 
 
 def test_no_odd_value_passes_or_stops_the_program():
-    """Every value of the input is taken away and replaced by each odd one. Only these don't matter: when a build was asked for, an image's tags,
+    """Every value of the input is taken away and replaced by each odd one. Only these don't matter: when a build was asked for, a step's results, an image's tags,
     and what a build of another commit says about itself beyond its ID, name and commit."""
     paths = [p for at in ("list", "records", "registry") for p in leaves(getattr(World(), at), at) if " " in p]
-    free = re.compile(r"list builds \d createTime|list builds 2( (?!substitutions|id|name).*)?|registry images \d tags( .*)?")
+    free = re.compile(r"list builds \d createTime|list builds \d steps \d (status|timing|exitCode)( .*)?|list builds 2( (?!substitutions|id|name).*)?|registry images \d tags( .*)?")
     for path in paths:
         for value in (GONE, *ODD):
             w = World()
@@ -470,12 +514,14 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("a failure hides behind a refusal", "return FAIL if failed else", "return FAIL if failed and not refused else", "two digests, and a refused record"),
     ("a refusal passes", "reasons = failed + [f\"refused: {x}\" for x in refused]", "reasons = failed + []", "a record without a build"),
     ("a running build is left out", "missing.append(f\"the build {i} hadn't", "print(f\"the build {i} hadn't", "a build still runs"),
-    ("a shortened list", 'need(len(t["builds"]) < t["limit"]', 'need(len(t["builds"]) <= t["limit"]', "a shortened list"),
-    ("any limit", 'type(t["limit"]) is int and ', "", "no limit"),
-    ("more fields", 'need(set(t) == {"project"', 'need(set(t) >= {"project"', "another field"),
-    ("any project's list", 'need(t["project"] == PROJECT', 'need(True', "another project's list"),
-    ("no region", 'need(isinstance(t["region"], str) and re.fullmatch(r"global', 'need(isinstance(t["region"], str) and re.fullmatch(r"|global', "no region"),
-    ("any region", 'need(isinstance(t["region"], str) and re.fullmatch(', 'need(isinstance(t["region"], str) or re.fullmatch(', "a region that can't be"),
+    ("a shortened list", 'need(len(t["builds"]) < limit', 'need(len(t["builds"]) <= limit', "a list of 100 with the limit 100"),
+    ("no limit is fine", " --limit=([1-9][0-9]*)", "(?: --limit=([1-9][0-9]*))?", "no limit"),
+    ("a limit of 0", "([1-9][0-9]*)", "([0-9]+)", "a limit of no builds"),
+    ("any form of builds", 'need(isinstance(t["builds"], list)', "need(True", "builds that are no list"),
+    ("more fields", 'need(set(t) == {"command", "trigger_id"', 'need(set(t) >= {"command", "trigger_id"', "another field"),
+    ("any project's list", "list --project={PROJECT}", "list --project=[a-z-]+", "another project's list"),
+    ("no region", " --region=(global|", "(?: --region=)?(|global|", "no region"),
+    ("any region", "[a-z]+-[a-z]+[0-9]+", "[a-z]+", "a region that can't be"),
     ("no trigger", 'need(isinstance(t["trigger_id"], str) and t["trigger_id"].strip()', "need(True", "no trigger"),
     ("an old list", "<= end <= listed", "<= end", "a list older than a build"),
     ("a future list", "need(listed <= now", "need(True", "a list from the future"),
@@ -491,15 +537,16 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("only builds without a commit are searched", "need(its == commit or commit[:7]", "need(its is not None or commit[:7]", "our commit beside another one"),
     ("a green build without a digest", 'need(e["digest"] or b["status"] != "SUCCESS"', "need(True", "a green build explained without a digest"),
     ("a green build can't be explained", 'need(e["digest"] or b["status"] != "SUCCESS"', 'need(b["status"] != "SUCCESS"', "a green build explained with its digest"),
-    ("a region may be a pattern", 're.fullmatch(r"global|[a-z]+-[a-z]+\\d+", t["region"])', 't["region"]', "a region that is a pattern"),
+    ("a region may be a pattern", "(global|[a-z]+-[a-z]+[0-9]+)", "([^ ]+)", "a region that is a pattern"),
+    ("any list command", 'need(typed, f"the list', 'typed = typed or re.search("region=(.*?) --limit=(.*?) ", t["command"]); need(True, f"the list', "a list with a filter"),
+    ("a command of any type", ' if isinstance(t["command"], str) else None\n    need(typed', "\n    need(typed", "a command that is no text"),
     ("an ID of any form", 're.fullmatch("[A-Za-z0-9-]+", b["id"])', 'b["id"]', "an ID with a space"),
     ("an image of any name", 're.fullmatch(DIGEST, i["version"])', 'i["version"]', "another image without a digest"),
     ("exactly 50", 'need(len(t["builds"]) != 50', "need(True", "exactly 50 builds"),
     ("more than 50", 'need(len(t["builds"]) != 50', 'need(len(t["builds"]) < 50', "51 builds"),
-    ("a name in another region", "/locations/{t['region']}/", "/locations/[^/]+/", "another region"),
+    ("a name in another region", "/locations/{region}/", "/locations/[^/]+/", "another region"),
     ("no name", 'need(isinstance(b.get("name"), str) and', 'need(b.setdefault("name", None) is None or', "a build without a name"),
     ("another build's name", "/builds/{b['id']}", "/builds/.*", "a build with another's name"),
-    ("a cache after all", '("--no-cache", "--cache-from"))} == {"--no-cache"}', '("--no-cache", "--cache-from"))} >= {"--no-cache"}', "no cache, then a cache"),
     ("docker image build isn't seen", ".*\\b(build|bake)", "( buildx)? (build|bake)", "a second build, docker image build"),
     ("bake isn't seen", "(build|bake)", "(build)", "a second build, bake"),
     ("buildctl isn't seen", "\\bbuildctl\\b|", "", "a second build, buildctl"),
@@ -560,14 +607,24 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
     ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
-    ("a cache", '== {"--no-cache"}, "the', '<= {"--no-cache"}, "the', "a build with a cache"),
-    ("a named cache", '("--no-cache", "--cache-from")', '("--no-cache",)', "a cache named"),
-    ("comments count", ' if not x.lstrip().startswith("#")', "", "no cache only in a comment"),
+    ("comments count", 'not x.lstrip().startswith("#") and ', "", "a comment about docker build"),
+    ("any build command", "need(commands[0] == BUILD", "need(True", "a cache in quotes"),
+    ("more words in the build command", "need(commands[0] == BUILD", "need(set(commands[0]) >= set(BUILD)", "a variable with more options"),
+    ("fewer words in the build command", "need(commands[0] == BUILD", "need(set(commands[0]) <= set(BUILD)", "a build with a cache"),
+    ("the steps aren't compared", "need(inputs(b.get(\"steps\"), name) == steps", "need(inputs(b.get(\"steps\"), name)", "a build with a cache in its own steps"),
+    ("only the scripts are compared", "need(inputs(b.get(\"steps\"), name) == steps", "need([x.get(\"script\") for x in inputs(b.get(\"steps\"), name)] == [x.get(\"script\") for x in steps]", "a build in another image"),
+    ("other fields of a step don't count", "if k not in STEP_RESULTS and", "if k in (\"id\", \"name\", \"script\") and", "a step with its own environment"),
+    ("a step's results count", "if k not in STEP_RESULTS and", "if", "two good builds"),
+    ("empty fields count", ' and v not in (None, "", [], {}, False)', "", "a step that Google fills with empty fields"),
+    ("a build may have no steps", "need(isinstance(steps, list) and steps and all(", "steps = steps or []; need(all(", "a build file without steps"),
+    ("odd YAML stops the program", "except (yaml.YAMLError, ValueError, RecursionError):", "except ZeroDivisionError:", "a build file that isn't YAML"),
+    ("any YAML", 't.get("steps") if isinstance(t, dict) else None', 't.get("steps")', "a build file that is a word"),
+    ("an image is known by 12 digits", "in the registry ({d})", "in the registry ({d[7:19]})", "two digests that begin alike"),
     ("a second build", "need(len(commands) == 1", "need(len(commands) >= 1", "a second build"),
 ]
 
 
-STOPS = {("any limit", "TypeError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
+STOPS = {("no limit is fine", "TypeError"), ("a command of any type", "TypeError"), ("any YAML", "AttributeError"), ("odd YAML stops the program", "ParserError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
          ("odd JSON stops the program", "RecursionError"), ("the calendar's edge stops the program", "OverflowError")}
 
 
@@ -577,6 +634,6 @@ def test_a_broken_rule_is_noticed(why, old, new, name):
     broken = module(SOURCE.replace(old, new))
     try:
         noticed = not as_expected(name, broken)
-    except (TypeError, KeyError, RecursionError, AttributeError, OverflowError) as e:
+    except (TypeError, KeyError, RecursionError, AttributeError, OverflowError, yaml.YAMLError) as e:
         noticed = (why, type(e).__name__) in STOPS      # the broken program stopped, and this is how
     assert noticed
