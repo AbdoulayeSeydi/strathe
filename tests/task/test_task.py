@@ -439,6 +439,29 @@ def test_storage_that_keeps_failing_ends_the_task(job):
     assert job.run() == s.STORAGE and job.slept == [1, 2, 4, 8] and not job.store.names("COMPLETE")
 
 
+@pytest.mark.parametrize("how", ["keeps failing", "another md5", "403"])
+def test_a_storage_stop_is_final_even_if_the_work_catches_it(job, how):
+    real = job.store.create
+
+    def create(bucket, name, data):
+        if "seq-1-" not in name:
+            return real(bucket, name, data)
+        if how == "another md5":
+            return "0" * 32
+        raise s.Transient("503") if how == "keeps failing" else PermissionError("403")
+    job.store.create = create
+
+    def work(task):
+        with pytest.raises(s.Stop):
+            task.checkpoint(b"1")
+        at = len(job.store.log)
+        with pytest.raises(s.Stop):
+            task.checkpoint(b"2")
+        assert len(job.store.log) == at
+        study(task, save=False)
+    assert job.run(work=work) == s.STORAGE and not job.store.names("COMPLETE") and job.store.names("end.json")
+
+
 @pytest.mark.parametrize("part", ["start.json", "fit.json", "COMPLETE.json", ".ckpt"])
 def test_an_object_whose_answer_was_lost_is_ours(job, part):
     lost = []
@@ -533,13 +556,13 @@ def test_the_attempt_id_is_the_one_the_manifest_wants():
 
 # ---------------------------------------------------------------- the finalization
 
-def finished(job):
-    """Task 0: a lost attempt and then a commit. Task 1: a commit, and a retry after it."""
+def finished(job, first=1):
+    """Task 0: a lost attempt, the job's `first`, and then a commit. Task 1: a commit, and a retry after it."""
     kill_at(job, "create", "trace.bin")
     with pytest.raises(Killed):
         job.run()
     assert [job.run(), job.run(1), job.run(1)] == [s.OK] * 3
-    return {job.attempt(1): {"ended_at": None, "exit_code": 50001, "preempted": True}}
+    return {job.attempt(first): {"ended_at": None, "exit_code": 50001, "preempted": True}}
 
 
 def test_the_manifest_is_accepted_and_the_archive_script_reads_it(job):
@@ -564,18 +587,33 @@ def test_the_manifest_is_accepted_and_the_archive_script_reads_it(job):
 
 
 def test_the_requests_in_the_manifest_are_never_too_low(job):
+    """With what the bucket doesn't show: a refused finalization, an attempt lost before start.json, and tries that fail at the end."""
+    kill_at(job, "create", "start.json")
+    with pytest.raises(Killed):
+        job.run()
+    vanished = finished(job, 2)
+    refused(job)                                                              # it sends requests, and then finds no word on attempt 2
+    left = [3]
+
+    def hook(op, name, done):
+        if op == "create" and name.endswith("manifest.json") and not done and left[0]:
+            left[0] -= 1
+            raise s.Transient("503")
+    job.store.hook = hook
+    m, (class_a, class_b), share = job.finalize(vanished=vanished, finalize_runs=2), a.finalize_requests(job.d), a.shares(job.d)
+    assert left == [0] and len(job.store.names("start.json")) == job.n - 1
+    ends = [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
+    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 2 * share.class_a + 2 * class_a + 1,
+                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 2 * share.class_b + 2 * class_b}
+    assert job.store.count("create", "list") + 1 <= m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"]
+    assert job.store.count("get") <= m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
+
+
+def test_what_batch_counted_must_fit_what_is_there(job):
     job.run()
     job.run(1)
-    m = job.finalize()
-    assert m["requests"] == {"class_a_ops": job.store.count("create", "list"), "class_b_ops": job.store.count("get")}
-    assert m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
-
-
-def test_a_lost_attempt_counts_with_its_whole_share(job):
-    vanished, share = finished(job), a.shares(job.d)
-    m, ends = job.finalize(vanished=vanished), [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
-    assert len(ends) == 3 and m["requests"]["class_a_ops"] > sum(e["class_a_ops"] for e in ends) + share.class_a
-    assert m["requests"]["class_a_ops"] >= job.store.count("create", "list") and m["requests"]["class_b_ops"] >= job.store.count("get")
+    assert "facts.attempts" in refused(job, attempts=1) and "facts.finalize_runs" in refused(job, finalize_runs=0)
+    assert "over its own limits" in refused(job, s.LIMIT, finalize_runs=99) and "over its own limits" in refused(job, s.LIMIT, attempts=99)
 
 
 def refused(job, code=s.REFUSED, **facts):
@@ -639,7 +677,7 @@ def test_no_manifest_for_a_job_over_its_own_limits(job):
     job.run()
     job.run(1)
     job.d["max_objects"] = len(job.store.names("results/")) + 1               # the log export's object is added by facts()
-    assert "over its own limits" in refused(job)
+    assert "over its own limits" in refused(job, s.LIMIT)
 
 
 def test_the_manifest_is_created_once(job):

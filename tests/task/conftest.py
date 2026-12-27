@@ -165,6 +165,7 @@ class Job:
         log = {"path": "logs/batch.jsonl", **s.hashes(b"{}\n")}
         return {"project": "strathe-ci", "job_definition_sha256": "b" * 64, "uv_lock_sha256": "c" * 64, "approval": None, "cancellation": None,
                 "logs": [log], "classes": {"fit.json": "C", "tables/a.csv": "B", "tables/b.csv": "B", "trace.bin": "B"}, "vanished": {},
+                "attempts": self.n, "finalize_runs": 1,
                 "cost": {"e_usd": "2.10", "w_usd": "8.70", "w_wall_usd": "8.00", "deadline": "2027-01-10T13:15:00Z", "accrued_usd": "1.02",
                          "actual_usd": None}, **more}
 

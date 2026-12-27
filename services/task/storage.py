@@ -7,7 +7,7 @@ A store does exactly one HTTP request per call, and never retries by itself, so 
     get(bucket, name, sink)      writes the object to sink.write(); Class B
     list(bucket, prefix, page)   ([Item], next page or None); Class A
 
-It raises Exists, Missing, or Transient for a failure worth another try. Any other exception ends the task. The real store comes with
+It raises Exists, Missing, or Transient for a failure worth another try. Any other exception ends the attempt. The real store comes with
 T0-11; the tests have a stand-in."""
 from __future__ import annotations
 
@@ -118,8 +118,8 @@ def hashes(data: bytes | Path) -> dict:
 
 
 class Metered:
-    """Counts every request, object and byte before it is sent, and stops the attempt instead of passing a limit. A stop is final: every
-    later call stops too, even if the work caught the first one. `reserve` is kept back for the attempt's last record."""
+    """Counts every request, object and byte before it is sent, and stops the attempt instead of passing a limit, or when storage fails.
+    Every stop is final: each later call stops too, even if the work caught the first one. `reserve` is kept back for the attempt's last record."""
 
     def __init__(self, store, limits: Limits, deadline: Deadline | None = None, reserve: Limits = Limits(0, 0, 0, 0, 0), sleep=time.sleep):
         self.store, self.limits, self.reserve, self.deadline, self.sleep = store, limits, reserve, deadline, sleep
@@ -127,6 +127,12 @@ class Metered:
 
     def requests(self) -> dict:
         return {"class_a_ops": self.used["class_a"], "class_b_ops": self.used["class_b"]}
+
+    def _halt(self, code: int, why: str) -> Stop:
+        """The stop to raise, recorded so that every later call raises it too. The first one stays."""
+        with self.lock:
+            self.stopped = self.stopped or Stop(code, why)
+        return Stop(code, why)
 
     def _spend(self, last=False, **amounts) -> None:
         with self.lock:
@@ -156,8 +162,12 @@ class Metered:
                 raise
             except Transient as e:
                 if i == tries - 1:
-                    raise Stop(STORAGE, f"storage still fails after {tries} tries: {e}") from e
+                    raise self._halt(STORAGE, f"storage still fails after {tries} tries: {e}") from e
                 self.sleep(2**i)
+            except Missing:
+                raise
+            except Exception as e:
+                raise self._halt(STORAGE, f"{type(e).__name__}: {e}") from e
 
     def create(self, bucket: str, name: str, data: bytes | Path, kind="output_bytes", last=False) -> dict:
         """Creates the object, or raises Exists. Returns its size and hashes."""
@@ -173,7 +183,7 @@ class Metered:
             if md5 != entry["md5"]:
                 raise
         if md5 != entry["md5"]:
-            raise Stop(STORAGE, f"{name}: the stored object's MD5 is {md5}, not {entry['md5']}")
+            raise self._halt(STORAGE, f"{name}: the stored object's MD5 is {md5}, not {entry['md5']}")
         return entry
 
     def fetch(self, bucket: str, name: str, dest: Path) -> dict:

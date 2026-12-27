@@ -8,9 +8,14 @@ What the bucket can't show comes from the coordinator, as `facts`:
     project, job_definition_sha256, uv_lock_sha256, approval, cancellation, logs and cost: as in jobs/schema/manifest.schema.json
     classes    {output file: "A", "B" or "C"} (plan section 2d), for each of the definition's outputs.files
     vanished   {attempt_id: {"ended_at", "exit_code", "preempted"}}, from Batch's records, for each attempt without an end.json
+    attempts       how many attempts Batch started, over all tasks. One that ended before its start.json left nothing in the bucket
+    finalize_runs  how many times the finalization was started, this time included
 
 Attempts that didn't commit stay in the bucket and are listed as orphaned. Their files aren't in `outputs`, which names the job's results.
-An attempt without an end.json never reported its requests, so its whole share is counted: the sum is then too high, never too low."""
+
+`requests` is an upper bound on what the job sent until manifest.json was created: what each end.json reports; the whole share of an
+attempt that reported nothing; all that is kept back for one run of the finalization, for each run; and one for the log export. It
+can't count requests after that moment: an answer to a finalization that finds the manifest there."""
 from __future__ import annotations
 
 import importlib.util
@@ -21,13 +26,14 @@ from pathlib import Path
 
 from services.task.attempt import (ATTEMPT_ID, OWN, encode, finalize_requests, read_commit, shares, stamp, task_folder, task_seed,
                                    verify_commit)
-from services.task.storage import DISAGREE, REFUSED, Exists, Limits, Metered, Stop, hashes, utcnow
+from services.task.storage import DISAGREE, LIMIT, REFUSED, Exists, Limits, Metered, Stop, hashes, utcnow
 
 _spec = importlib.util.spec_from_file_location("strathe_job_schema", Path(__file__).resolve().parents[2] / "jobs" / "schema" / "validate.py")
 schema = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(schema)
 
-FACTS = {"project", "job_definition_sha256", "uv_lock_sha256", "approval", "cancellation", "logs", "cost", "classes", "vanished"}
+FACTS = {"project", "job_definition_sha256", "uv_lock_sha256", "approval", "cancellation", "logs", "cost", "classes", "vanished",
+         "attempts", "finalize_runs"}
 
 
 def _record(io: Metered, bucket: str, name: str, fields: dict) -> tuple[dict, dict]:
@@ -59,6 +65,8 @@ def finalize(d: dict, facts: dict, *, store, bucket: str, seed_rules=None, now=u
         raise Stop(REFUSED, f"facts: missing or unknown: {sorted(set(facts) ^ FACTS)}")
     if set(facts["classes"]) != set(d["outputs"]["files"]):
         raise Stop(REFUSED, "facts.classes: must name exactly the definition's output files")
+    if type(facts["finalize_runs"]) is not int or facts["finalize_runs"] < 1:
+        raise Stop(REFUSED, "facts.finalize_runs: must be 1 or more, because this run counts")
     job, prefix = d["labels"]["job_id"], d["outputs"]["prefix"]
     a, b = finalize_requests(d)
     io = Metered(store, Limits(a, b, 1, d["max_output_bytes"], 0), deadline, sleep=sleep)
@@ -124,6 +132,11 @@ def finalize(d: dict, facts: dict, *, store, bucket: str, seed_rules=None, now=u
         tasks.append({"index": i, "seed": seed, "attempts": history})
     if not starts:
         raise Stop(REFUSED, "no attempt ever started, so there is nothing to finalize")
+    if type(facts["attempts"]) is not int or facts["attempts"] < len(starts):
+        raise Stop(REFUSED, f"facts.attempts: {facts['attempts']}, but {len(starts)} attempts left their records")
+    silent, runs = facts["attempts"] - len(starts), facts["finalize_runs"]
+    requests = {"class_a_ops": used["class_a_ops"] + silent * share.class_a + runs * a + 1,
+                "class_b_ops": used["class_b_ops"] + silent * share.class_b + runs * b}
 
     entries = [{"sha256": f["sha256"], "rights_record": x["rights_record"]} for x in d["inputs"] for f in x.get("files", [x])]
     m = d["machine"]
@@ -135,12 +148,14 @@ def finalize(d: dict, facts: dict, *, store, bucket: str, seed_rules=None, now=u
         "machine": {"type": m["type"], "series": m["type"].split("-")[0], "cpu_models": sorted(cpus), "region": d["region"],
                     "provisioning": d["provisioning"], "threads": d["threads"]},
         "seeds": d["seeds"], "started_at": min(starts), "ended_at": stamp(now()), "tasks": tasks, "outputs": outputs,
-        "requests": {"class_a_ops": used["class_a_ops"] + io.used["class_a"] + 1, "class_b_ops": used["class_b_ops"] + io.used["class_b"]}}
+        "requests": requests}
     if errors := schema.check_manifest(manifest, job):
         raise Stop(REFUSED, f"the manifest would be refused: {errors[:3]}")
     raw, stored = encode(manifest), sum(x.size for x in there.values())
-    if stored + len(raw) > d["max_output_bytes"] or len(there) + 1 > d["max_objects"]:
-        raise Stop(REFUSED, f"the job has {len(there) + 1} objects and {stored + len(raw)} bytes, over its own limits")
+    totals = {"max_output_bytes": stored + len(raw), "max_objects": len(there) + 1, "max_class_a_ops": requests["class_a_ops"],
+              "max_class_b_ops": requests["class_b_ops"]}
+    if over := {k: n for k, n in totals.items() if n > d[k]}:
+        raise Stop(LIMIT, f"the job is over its own limits: {over}")
     try:
         io.create(bucket, prefix + "manifest.json", raw)
     except Exists:

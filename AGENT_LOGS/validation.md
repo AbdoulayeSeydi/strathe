@@ -242,3 +242,13 @@ Once, outside the suite: on 20,000 random jobs with the real prices, W is never 
 - `python tests/task/mutations.py`: 96 of 96 breaks noticed. At first 7 of 97 weren't: six tests checked too little and are sharper now, and one rule was redundant, so I deleted it.
 - `python -m pytest tests -q`: 1,638 passed, before those last changes, which touched only T0-11D's files. `python -m pytest proofs -q`: 231 passed. `stats_lint.py`: ok.
 - **Not tested:** real Cloud Storage and Batch, Linux, and `/proc/cpuinfo` on a real VM. The `calibration/` suite wasn't run, because nothing there changed.
+
+## 2026-12-26: T0-11D, the review at d12b2b2: both findings fixed
+1. **`manifest.requests` is now an upper bound.** It adds what each `end.json` reports, the whole share of every attempt that reported nothing, all that is kept back for one run of the finalization, for every run, and one request for the log export. **The coordinator has to give two more facts:** `attempts`, how many Batch started, because one lost before `start.json` leaves nothing in the bucket; and `finalize_runs`, how often the finalization was started. This replaces the last sentence of choice 3. If the sum passes the job's own limit, there is no manifest (exit code 41).
+   **What it leaves out, as the docstring says:** requests after `manifest.json` was created, by a finalization that finds it there.
+2. **Every stop that `Metered` raises is final,** the storage ones too. Any other error of the store, such as a 403, now also stops the attempt for good (exit code 45), where the work could have caught it.
+
+**Tests (PC, exploratory):** `tests/task`: 93 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. The new test of finding 2 fails on the old code in all three of its cases: storage that keeps failing, another MD5, a 403. The new test of finding 1 has a refused finalization, an attempt lost before `start.json`, and a `manifest.json` that needs four tries. `mutations.py`: 107 of 107 breaks noticed. `tests/jobs` and `tests/coordinator` pass too, and `stats_lint.py` is ok.
+**Random histories:** 1,188 made-up jobs of two tasks, with lost VMs and failing requests in the attempts and in the finalization. 1,163 got a manifest; its requests were never below what the stand-in received, and never above the job's limits. My first version of this check failed every read of a larger file, so it never got a manifest and proved nothing; I corrected it before counting.
+
+**The proposed seed rule:** with NumPy 2.5.1 I get the same two test values as the review log. Neither amendment is started: both wait for the owner's yes.
