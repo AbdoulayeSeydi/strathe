@@ -215,3 +215,18 @@ Clean checkout on the PC (Windows 10): `python -m pytest tests/coordinator -q`: 
 **Source:** https://docs.cloud.google.com/iam/docs/downscoping-short-lived-credentials, read 27 Dec 2026: at most 10 rules, several roles in one rule, and `objectListPrefix` for listings.
 **Tests:** `plan_manifest.py`: ok. `proofs`: 231 passed. `tests/ci`: 125 passed. `stats_lint.py`: ok. The text's own example gives its two test values.
 **After its merge:** the rule goes into `SEED_RULES` in T0-11D's `services/task/attempt.py`, with the two test values. Until then every job is still refused.
+
+## 2026-12-27: independent run of T0-11G at dc3cea2: passed, with two low findings
+In a clean checkout of `dc3cea2` on the PC (Windows 10): `python -m pytest tests/runner -q`: 112 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5.
+**My own checks, on real temporary Git repositories and stand-ins:**
+- **Pushed or not:** 100 random histories with merges, up to 3 branches and sometimes a tag, against my own walk over the parents: 0 wrong (47 were on a branch).
+- **GitHub's answers:** 87,480 random ones: 0 wrongly accepted, 0 wrongly refused.
+- **14 single Git cases:** 8 as I expected, among them a nested repository, `git add -N`, a shallow clone, a linked worktree and a repository without a commit. The other 6 are finding 1.
+
+**Low 1: `tree_errors` promises more than it does.** Its docstring says "every difference between the working tree and HEAD, whatever the local settings say about showing it". Four changes to a tracked file were still accepted: a clean filter in the local settings, `core.worktree` pointing to another folder, a same-sized change with the old date put back (`core.checkStat=minimal`, `core.trustctime=false`), and a rename by case only with `core.ignorecase=true`. **That last setting is on in this PC's repository,** so no trick is needed for it.
+The check for a pushed commit can be misled in the same way, by `.git/info/grafts` or by a `url.*.insteadOf` for the repository's address.
+**No protection is lost:** the job runs the image, not the working tree; the coordinator is to repeat the check of the commit; and the script says that whoever controls the computer can go around it. Correcting the sentence is enough.
+**Low 2: no test has a check that ended as `neutral`.** With `neutral` accepted like `success`, all 69 tests that aren't themselves breaks still pass. The code is right.
+
+**15 breaks of my own,** one at a time in a temporary copy, run with those 69 tests; without a break they pass. 10 were noticed. Not noticed: `neutral` (Low 2), and four without a wrong result in these cases: a label compared without regard to case, the image looked up after a refused definition, the definition's inner parts changed in place, and no time limit for a Git command.
+**Not run by me:** the Linux run and the 80 scripted changes. Exploratory, offline.
