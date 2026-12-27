@@ -320,6 +320,15 @@ def t1_is_running(w): w.run.update(status="in_progress", conclusion=None)
 def t1_says_success_but_isnt_completed(w): w.run["status"] = "in_progress"
 
 
+# Every other conclusion and status that GitHub lists: https://docs.github.com/en/rest/checks/runs, read 27 Dec 2026.
+CONCLUSIONS = ("action_required", "cancelled", "failure", "neutral", "skipped", "stale", "timed_out")
+STATUSES = ("queued", "in_progress", "waiting", "requested", "pending")
+for _c in CONCLUSIONS:
+    CASES[f"t1 ended as {_c}"] = (lambda w, c=_c: w.run.update(conclusion=c), rf"strathe-t1: completed, {_c} on ")
+for _s in STATUSES:
+    CASES[f"t1 is {_s}"] = (lambda w, s=_s: w.run.update(status=s), rf"strathe-t1: {_s}, success on ")
+
+
 @case(NOT_GREEN)
 def one_of_two_runs_failed(w):
     w.answer["check_runs"].append({**w.run, "conclusion": "failure"})
@@ -535,7 +544,10 @@ BREAKS = [
     ("any app", 'r["app"]["id"] == APP and ', "", "another_app_uses_the_name"),
     ("any commit's check", ' and r["head_sha"] == sha]', "]", "the_check_is_of_another_commit"),
     ("a part is enough", ' or len(runs) != answer["total_count"]', "", "github_sent_only_a_part"),
-    ("skipped counts as passed", '!= ("completed", "success")]', 'not in (("completed", "success"), ("completed", "skipped"))]', "t1_was_skipped"),
+    *((f"{c} counts as passed", '!= ("completed", "success")]', f'not in (("completed", "success"), ("completed", "{c}"))]', f"t1 ended as {c}")
+      for c in CONCLUSIONS),
+    *((f"{s} counts as completed", '!= ("completed", "success")]', f'not in (("completed", "success"), ("{s}", "success"))]', f"t1 is {s}")
+      for s in STATUSES),
     ("only the conclusion counts", '(r["status"], r["conclusion"]) != ("completed", "success")', 'r["conclusion"] != "success"', "t1_says_success_but_isnt_completed"),
     ("only the first run counts", "for r in runs if", "for r in runs[:1] if", "one_of_two_runs_failed"),
     ("the image isn't checked", "step(\"the image\", lambda: image_errors(registry.labels(image), sha))", "pass", "the_image_is_of_another_commit"),

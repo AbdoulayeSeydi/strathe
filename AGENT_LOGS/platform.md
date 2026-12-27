@@ -643,3 +643,12 @@ log proposes. It also fills in `outputs.prefix` and `checkpoint.uri_prefix`, whi
 **Rule 7:** 43 broken copies in `BREAKS`, each noticed by its named case. A second check changed every condition, filter and result by a script: 79 of 80 noticed; the last replaces `[]` by `[]`.
 **Failures on the way:** a definition that is only a list got misleading reasons (fixed in the code). The first run on Linux used an image without Git: all tests ended in errors, so its "78 noticed" was worthless and I
 repeated it. The first valid run missed 9 of 80; new tests cover them.
+
+### T0-11G, after the statistician's run (`a9412b5`): two low findings fixed (27 Dec 2026)
+1. **The docstring of `tree_errors` promised too much.** It said "every difference, whatever the local settings say", and so did my entry above in effect. It now names what can't hide a change and what still can: a clean filter,
+   `core.worktree`, an unchanged size and date, a rename by case only with `core.ignorecase=true`, and a hidden file mode. The docstring of `pushed_errors` now names `.git/info/grafts` and `url.*.insteadOf`. Nothing depends on
+   these: the job runs the image, and the coordinator asks GitHub itself.
+2. **No test had a check that ended as `neutral`.** Now every conclusion and status on GitHub's page has a case and a break: 7 conclusions other than `success`, 5 statuses other than `completed`
+   (<https://docs.github.com/en/rest/checks/runs>, read 27 Dec 2026).
+
+**The code is unchanged:** without docstrings, the syntax tree is the same as at `dc3cea2` (compared by a script). **Tests:** `tests/runner` 135 passed on Windows and on Linux (12 new cases; 54 breaks, 11 more than before, all noticed).

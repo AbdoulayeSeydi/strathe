@@ -67,7 +67,10 @@ def git(root, *args, stdin=""):
 
 
 def tree_errors(root):
-    """Every difference between the working tree and HEAD, whatever the local settings say about showing it."""
+    """What `git status` finds changed against HEAD. These can't hide a change: status.showUntrackedFiles, a submodule's ignore setting,
+    core.fsmonitor, assume-unchanged and skip-worktree. These still can: a clean filter, core.worktree, a file whose size and date are
+    unchanged, a rename by case only with core.ignorecase=true (usual on Windows), and a file mode with core.fileMode=false. The job runs
+    the image and not the working tree, so nothing depends on them."""
     changes = git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none").decode(errors="replace").split("\0")
     out = [f"the working tree isn't clean: {', '.join(c for c in changes if c)[:300]}"] if any(changes) else []
     # `ls-files -v` marks a skip-worktree file with S and an assume-unchanged one with a small letter: `git status` hides changes in both.
@@ -76,7 +79,8 @@ def tree_errors(root):
 
 
 def pushed_errors(root, sha, repository):
-    """The remote is asked now. Its branches that aren't in this clone can't be searched, so they don't count."""
+    """The remote is asked now. Its branches that aren't in this clone can't be searched, so they don't count. .git/info/grafts and a
+    url.*.insteadOf setting for the repository's address can still mislead this; the coordinator asks GitHub itself."""
     tips = {line.split("\t")[0] for line in git(root, "ls-remote", "--heads", repository).decode().splitlines()}
     kinds = [line.split() for line in git(root, "cat-file", "--batch-check", stdin="".join(f"{t}\n" for t in sorted(tips))).decode().splitlines()]
     known = [k[0] for k in kinds if k[1] == "commit"]
