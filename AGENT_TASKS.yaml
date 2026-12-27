@@ -127,7 +127,7 @@ tasks:
     depends_on: [T0-11A]
     files: [services/task/, tests/task/]
     done_when: P-0.6 and every case (a) to (e) of P-0.7 are tested offline on a stand-in for Cloud Storage; a task past its deadline or over an object or request limit stops with an exit code that is never retried; the manifest it writes passes jobs/schema/validate.py and archive_pull.py reads it; each rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: review
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform

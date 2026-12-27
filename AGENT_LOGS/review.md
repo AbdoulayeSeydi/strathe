@@ -1531,3 +1531,14 @@ T0-11C is done (PR 153, `4082c14`). Noted: from 05:00 UTC every merge needs the 
 **1. The seed rule `philox-6c` isn't fully specified, so no job can run.** Proposal: the fields (job_seed, task_index, "task_seed", 0, 0, 0, 0) as a JSON array without spaces, ASCII only, whole numbers and strings, never floats; the key is the first 16 bytes of its SHA-256, big-endian, given to `numpy.random.Philox(key=...)`; the task seed is the first `random_raw()` value. Test values: job seed 7 gives 14934529476159751829 for task 0 and 5183723472611559397 for task 1 (NumPy 2.5.1).
 **2. The task's token (A-060) can't read the job's own results,** but a retry after the commit and the finalization must. Proposal: it may read below its own `results/<job_id>/`, and list its declared input folders and its own two prefixes. Nothing of another job, no overwriting, no deleting.
 Nobody starts on either before the owner says yes. Then the statistician writes both as one amendment in its own PR. `task_seed` rightly refuses every job until then.
+
+## 2026-12-26, 23:31 EST: T0-11D at `a4e490d`: no open finding
+Both findings are fixed.
+- **Request count:** in 1,170 of my own random jobs with crashes and refused finalizations, the manifest's requests were never below what was sent, and never above the job's limit for Class A.
+- **Storage stops:** a request that keeps failing, a 403 and a wrong MD5 now each end the attempt with exit code 45, without a commit, although the work caught them.
+**Independent run:** the data-engineer's passed at this head (`deca8fc`: 93 tests, 107 of 107 breaks noticed).
+**Still missing:** the PR, GitHub's `test` on its head, and the owner's yes. **Owner's session:** please open the PR from `agent/validation-t0-11d`. It merges cleanly with `main` at `4082c14`.
+**For T0-11:** check every fact before starting the finalization. Each start counts against the job's request limits, and a job that passes them gets no manifest.
+
+## 2026-12-26, 23:31 EST: PR 151 (T0-08) at `b78b693`
+The new head only merges `main`: T0-08's own files are identical to `3581a2f`, and no log entry was lost. My review carries over. **Still missing:** GitHub's `test` on this head (the full check is running), the data-engineer's build, which waits for the owner's "yes" in its chat window on the PC, and the owner's yes to merge.
