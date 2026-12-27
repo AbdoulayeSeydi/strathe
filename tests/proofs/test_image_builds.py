@@ -1,0 +1,402 @@
+"""T0-09A: the judgement of P-0.8 on stand-ins. No real build is judged here, so no P-check is claimed. The form of Cloud Build's list is
+taken from Google's reference page, not from a real list. BREAKS, at the end, breaks each rule and checks that its named case notices."""
+import copy
+import datetime as dt
+import itertools
+import json
+import re
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = (ROOT / "tests/proofs/image_builds.py").read_text(encoding="utf-8")
+CLOUDBUILD = (ROOT / "cloudbuild.yaml").read_text(encoding="utf-8")
+SHA, OTHER = "a" * 40, "b" * 40
+A, B = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+DAY1 = dt.datetime(2027, 1, 10, 9, tzinfo=dt.timezone.utc)
+NOW = DAY1 + dt.timedelta(days=5)
+ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
+HOUR = dt.timedelta(hours=1)
+
+
+def module(source=SOURCE):
+    m = types.ModuleType("image_builds_under_test")
+    exec(compile(source, "image_builds.py", "exec"), m.__dict__)
+    return m
+
+
+REAL = module()
+
+
+def build(name, start, status="SUCCESS", commit=SHA):
+    b = {"id": name, "projectId": "strathe-ci", "status": status, "createTime": start.isoformat(), "startTime": start.strftime("%Y-%m-%dT%H:%M:%S.123456789Z"),
+         "finishTime": (start + HOUR).strftime("%Y-%m-%dT%H:%M:%S.5Z"), "buildTriggerId": "t-1", "substitutions": {"COMMIT_SHA": commit},
+         "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8"}}
+    if status in ("PENDING", "QUEUED", "WORKING"):
+        del b["finishTime"]
+    return b
+
+
+def record(name, start, digest=A):
+    return {"commit": SHA, "build_id": name, "image": f"us-central1-docker.pkg.dev/strathe-ci/strathe/strathe@{digest}", "t1_exit": 0,
+            "written_at": (start + HOUR / 2).strftime("%Y-%m-%dT%H:%M:%SZ"), "machine": "E2_HIGHCPU_8", "service_account": ACCOUNT}
+
+
+class World:
+    """Two good builds a day apart, and a build of another commit. Each case changes one thing."""
+    def __init__(self):
+        self.commit, self.cloudbuild, self.explained = SHA, CLOUDBUILD, {}
+        self.records = {n: record(n, s) for n, s in (("b1", DAY1), ("b2", DAY1 + 24 * HOUR))}
+        self.list = {"project": "strathe-ci", "region": "global", "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(), "limit": 1000,
+                     "builds": [build("b1", DAY1), build("b2", DAY1 + 24 * HOUR), build("x", DAY1, commit=OTHER)]}
+
+    def add(self, name="b3", start=DAY1 + 30 * HOUR, status="FAILURE", digest=None):
+        self.list["builds"].append(build(name, start, status))
+        if digest:
+            self.records[name] = record(name, start, digest) | {"t1_exit": 0 if status == "SUCCESS" else 1}
+
+    def move(self, start):
+        """The second build starts at this time instead."""
+        self.list["builds"][1], self.records["b2"] = build("b2", start), record("b2", start)
+
+    def judge(self, m=REAL):
+        text = lambda v: v if v is None or isinstance(v, str) else json.dumps(v)
+        return m.judge(self.commit, {k: text(v) for k, v in self.records.items()}, text(self.list), self.cloudbuild, text(self.explained), now=NOW)
+
+
+def put(path, value):
+    """A case that sets one value: put("list builds 0 status", "FAILURE"). Without a value it takes the entry away."""
+    def change(w):
+        first, *keys, last = path.split()
+        at = getattr(w, first)
+        for k in keys:
+            at = at[int(k) if isinstance(at, list) else k]
+        if value is GONE:
+            del at[last]
+        else:
+            at[int(last) if isinstance(at, list) else last] = value
+    return change
+
+
+GONE = object()
+OK, NO, OPEN = REAL.PASS, REAL.FAIL, REAL.NOT_ENOUGH
+MIDNIGHT = dt.datetime(2027, 1, 11, tzinfo=dt.timezone.utc)
+
+
+def explain(digest, log="step image: this commit gave another digest before", **more):
+    def change(w):
+        w.add()
+        w.explained["b3"] = {"digest": digest, "log": log, **more}
+    return change
+
+
+def at_midnight(w):
+    w.list["builds"][0], w.records["b1"] = build("b1", MIDNIGHT - HOUR), record("b1", MIDNIGHT - HOUR)
+    w.move(MIDNIGHT + HOUR)
+
+
+def alone(w):
+    del w.records["b2"], w.list["builds"][1]
+
+
+def alone_and_explained(w):
+    alone(w)
+    explain(A)(w)
+
+
+def never_started(w):
+    w.add(status="EXPIRED")
+    del w.list["builds"][-1]["startTime"]
+
+
+def never_started_but_recorded(w):
+    w.add(status="EXPIRED", digest=A)
+    del w.list["builds"][-1]["startTime"]
+
+
+def twice(w):
+    w.list["builds"].append(copy.deepcopy(w.list["builds"][0]))
+
+
+def name_twice(w):
+    w.records["b1"] = json.dumps(w.records["b1"]).replace('"commit"', f'"image": "{A}", "commit"', 1)
+
+
+def yaml(old, new):
+    def change(w):
+        assert w.cloudbuild.count(old) == 1
+        w.cloudbuild = w.cloudbuild.replace(old, new)
+    return change
+
+
+CASES = {  # name: (change, verdict, words in the reasons)
+    "two good builds": (lambda w: None, OK, A),
+    "three good builds": (lambda w: w.add(status="SUCCESS", digest=A), OK, "3 builds"),
+    "T1 failed, the digest counts": (lambda w: w.add(digest=A), OK, "3 builds"),
+    "a failed build, explained": (explain(None), OK, "2 builds"),
+    "a failed build with the same digest": (explain(A), OK, "2 builds"),
+    "another trigger's build of another commit": (put("list builds 2 buildTriggerId", "t-2"), OK, A),
+    "another trigger's build of no commit": (lambda w: w.list["builds"][2].update(buildTriggerId="t-2", substitutions={}), OK, A),
+    # disproved
+    "two digests": (put("records b2 image", record("b2", DAY1, B)["image"]), NO, "the digests differ"),
+    "a third digest": (lambda w: w.add(digest=B), NO, "the digests differ"),
+    "the log shows another digest": (explain(B), NO, "the digests differ"),
+    "a build without a record": (lambda w: w.add(), NO, "b3 (FAILURE) has no record"),
+    "a green build without a record": (lambda w: w.add(status="SUCCESS"), NO, "b3 (SUCCESS) has no record"),
+    "a folder without build.json": (lambda w: (w.add(), w.records.update(b3=None)), NO, "b3 (FAILURE) has no record"),
+    "a build that expired in the queue": (never_started, NO, "b3 (EXPIRED) has no record"),
+    "two digests, and a refused record": (lambda w: (w.add(digest=B), w.add("b4"), w.records.update(b4={})), NO, "the digests differ"),
+    # too little
+    "one build": (alone, OPEN, "two are needed"),
+    "one build and a log": (alone_and_explained, OPEN, "two are needed"),
+    "one day": (lambda w: w.move(DAY1 + 13 * HOUR), OPEN, "not on two UTC dates"),
+    "around midnight": (at_midnight, OPEN, "not on two UTC dates"),
+    "a second less than 12 hours": (lambda w: w.move(DAY1 + 24 * HOUR) or w.list["builds"].__setitem__(0, build("b1", DAY1 + 12 * HOUR + dt.timedelta(seconds=1)))
+                                    or w.records.update(b1=record("b1", DAY1 + 12 * HOUR + dt.timedelta(seconds=1))), OPEN, "not on two UTC dates"),
+    "exactly 12 hours": (lambda w: w.list["builds"].__setitem__(0, build("b1", DAY1 + 12 * HOUR)) or w.records.update(b1=record("b1", DAY1 + 12 * HOUR)), OK, A),
+    "a build still runs": (lambda w: w.add(status="WORKING"), OPEN, "hadn't ended"),
+    # the list can't be trusted
+    "a shortened list": (put("list limit", 3), OPEN, "reached its limit"),
+    "no limit": (put("list limit", None), OPEN, "no limit"),
+    "another field": (put("list filter", "status=SUCCESS"), OPEN, "six fields"),
+    "another project's list": (put("list project", "strathe-studies"), OPEN, "isn't of the project"),
+    "no region": (put("list region", ""), OPEN, "region"),
+    "a list older than a build": (put("list listed_at", (DAY1 + 24.6 * HOUR).isoformat()), OPEN, "after the list"),
+    "a list from the future": (put("list listed_at", (NOW + HOUR).isoformat()), OPEN, "from the future"),
+    "a list without a time zone": (put("list listed_at", "2027-01-13T09:00:00"), OPEN, "no time zone"),
+    "a list without a time": (put("list listed_at", 5), OPEN, "isn't a time"),
+    "a build twice": (twice, OPEN, "twice"),
+    "a build without an ID": (put("list builds 2 id", GONE), OPEN, "without an ID"),
+    "a build of ours without a commit": (put("list builds 2 substitutions", GONE), OPEN, "doesn't say which commit"),
+    "not JSON": (lambda w: setattr(w, "list", "[" * 100000), OPEN, "isn't JSON"),
+    "not an object": (lambda w: setattr(w, "list", "[]"), OPEN, "isn't an object"),
+    # a build can't be trusted
+    "another trigger built this commit": (put("list builds 0 buildTriggerId", "t-2"), OPEN, "wasn't started by the trigger"),
+    "an unknown status": (put("list builds 0 status", "STATUS_UNKNOWN"), OPEN, "unknown status"),
+    "a build of another project": (put("list builds 0 projectId", "x"), OPEN, "another project"),
+    "a build as another account": (put("list builds 0 serviceAccount", "projects/strathe-ci/serviceAccounts/x"), OPEN, "ran as another service account"),
+    "a build on another machine": (put("list builds 0 options", {"machineType": "E2_HIGHCPU_32"}), OPEN, "ran on another machine"),
+    "a build that ends before it starts": (put("list builds 0 finishTime", (DAY1 - HOUR).isoformat()), OPEN, "ends before its start"),
+    "a build without an end": (put("list builds 0 finishTime", GONE), OPEN, "isn't a time"),
+    # a record can't be trusted
+    "a record without a build": (lambda w: w.records.update(b9=record("b9", DAY1)), OPEN, "the list has no build b9"),
+    "one record in two folders": (put("records b2 build_id", "b1"), OPEN, "is of another build"),
+    "a record of another commit": (put("records b1 commit", OTHER), OPEN, "is of another commit"),
+    "a record of another account": (put("records b1 service_account", "x"), OPEN, "names another service account"),
+    "a record of another machine": (put("records b1 machine", "PC"), OPEN, "names another machine"),
+    "the base image's digest": (put("records b1 image", f"docker.io/library/python@{A}"), OPEN, "digest of our image"),
+    "a tag, not a digest": (put("records b1 image", f"us-central1-docker.pkg.dev/strathe-ci/strathe/strathe:{SHA}"), OPEN, "digest of our image"),
+    "a short digest": (put("records b1 image", record("b1", DAY1)["image"][:-1]), OPEN, "digest of our image"),
+    "green, but T1 failed": (put("records b1 t1_exit", 1), OPEN, "disagree on T1"),
+    "no T1 result": (put("records b1 t1_exit", None), OPEN, "disagree on T1"),
+    "a record from before the build": (put("records b1 written_at", (DAY1 - HOUR).isoformat()), OPEN, "while the build ran"),
+    "a record from after the build": (put("records b1 written_at", (DAY1 + 2 * HOUR).isoformat()), OPEN, "while the build ran"),
+    "a record of a build that never started": (never_started_but_recorded, OPEN, "while the build ran"),
+    "a name twice": (name_twice, OPEN, "gives a name twice"),
+    # an explanation can't be trusted
+    "an explanation without words": (explain(None, " "), OPEN, "incomplete"),
+    "an explanation with more": (explain(None, by="x"), OPEN, "incomplete"),
+    "an explanation with a bad digest": (explain("sha256:1"), OPEN, "malformed digest"),
+    "an explanation of a build with a record": (lambda w: w.explained.update(b1={"digest": None, "log": "x"}), OPEN, "for no build without a record"),
+    "an explanation of an unknown build": (lambda w: w.explained.update(b9={"digest": None, "log": "x"}), OPEN, "for no build without a record"),
+    # the commit
+    "a short commit": (lambda w: setattr(w, "commit", SHA[:7]), OPEN, "full commit ID"),
+    "a build with a cache": (yaml(" --no-cache", ""), OPEN, "uses a cache"),
+    "a cache named": (yaml(" --no-cache", " --no-cache --cache-from=x"), OPEN, "uses a cache"),
+    "no cache only in a comment": (yaml("docker buildx build --builder strathe --no-cache", "# docker buildx build --no-cache\n      docker buildx build --builder strathe"), OPEN, "uses a cache"),
+    "a second build": (yaml("      docker pull -q", "      docker build .\n      docker pull -q"), OPEN, "exactly one build command"),
+}
+
+
+def as_expected(name, m=REAL):
+    change, verdict, words = CASES[name]
+    w = World()
+    change(w)
+    got, reasons = w.judge(m)
+    return got == verdict and any(words in r for r in reasons)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_case(name):
+    assert as_expected(name)
+
+
+def test_every_combination_of_three_builds():
+    """8 x 8 x 8 states and 5 x 5 start times: the verdict is the one that the rule in the plan gives, written here a second time."""
+    states = {"record A": A, "record B": B, "nothing": None, "log A": A, "log B": B, "log, no digest": None, "runs": None, "bad record": None}
+    offsets = [dt.timedelta(hours=h) for h in (0, 11, 14.99, 15, 26)]        # from 09:00: midnight comes after 15 hours
+    n = 0
+    for kinds in itertools.product(states, repeat=3):
+        for second, third in itertools.product(offsets, repeat=2):
+            w, starts = World(), [DAY1, DAY1 + second, DAY1 + third]
+            w.records, w.list["builds"] = {}, []
+            for i, (kind, start) in enumerate(zip(kinds, starts)):
+                w.add(f"b{i}", start, "WORKING" if kind == "runs" else "FAILURE", states[kind] if kind.startswith("record") else None)
+                if kind == "bad record":
+                    w.records[f"b{i}"] = "{}"
+                if kind.startswith("log"):
+                    w.explained[f"b{i}"] = {"digest": states[kind], "log": "x"}
+            recorded = [s for k, s in zip(kinds, starts) if k.startswith("record")]
+            two_days = any(x.date() != y.date() and abs(x - y) >= 12 * HOUR for x in recorded for y in recorded)
+            if "nothing" in kinds or {"record A", "log A"} & set(kinds) and {"record B", "log B"} & set(kinds):
+                expected = NO
+            else:
+                expected = OK if two_days and not {"runs", "bad record"} & set(kinds) else OPEN
+            assert w.judge()[0] == expected, (kinds, second, third)
+            n += 1
+    assert n == 8 ** 3 * 25
+
+
+def test_the_constants_are_those_of_the_build_file():
+    assert REAL.PROJECT == "strathe-ci" and '[ "$PROJECT_ID" = strathe-ci ]' in CLOUDBUILD
+    assert f'"$SERVICE_ACCOUNT_EMAIL" = {REAL.ACCOUNT} ]' in CLOUDBUILD
+    assert f"machineType: {REAL.MACHINE}\n" in CLOUDBUILD and f"- MACHINE={REAL.MACHINE}\n" in CLOUDBUILD
+    registry = re.search(r"registry=(\S+)\n\s+repo=\$registry/\$PROJECT_ID/(\S+)", CLOUDBUILD)
+    assert REAL.REPO == f"{registry[1]}/{REAL.PROJECT}/{registry[2]}"
+    saved = CLOUDBUILD.split("build.json <<END")[1].split("END")[0]
+    assert set(record("b", DAY1)) <= set(re.findall(r'"(\w+)":', saved))
+    assert "results/ci/$COMMIT_SHA/$BUILD_ID/$f" in CLOUDBUILD
+
+
+def test_the_pcs_digest_is_only_reported():
+    texts = {"b1": json.dumps(record("b1", DAY1)), "b3": None}
+    assert REAL.about_pc(A, texts).endswith("build gave " + A + ": the same as the cloud's")
+    assert "NOT the same" in REAL.about_pc(B, texts)
+    assert "NOT the same" in REAL.about_pc(A, texts | {"b2": json.dumps(record("b2", DAY1, B))})
+    assert "no cloud digest" in REAL.about_pc(A, {})
+    assert "malformed" in REAL.about_pc(A[:-1], texts)
+
+
+@pytest.fixture(scope="module")
+def commit(tmp_path_factory):
+    """A small repository that has our cloudbuild.yaml in one commit."""
+    folder = tmp_path_factory.mktemp("repo")
+    (folder / "cloudbuild.yaml").write_text(CLOUDBUILD, encoding="utf-8", newline="\n")
+    for c in (["init", "-q"], ["add", "."], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-q", "-m", "x"]):
+        subprocess.run(["git", "-C", str(folder), "-c", "core.autocrlf=false", *c], check=True)
+    return folder, subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def command(m, commit, tmp_path, capsys, change=None, *more):
+    repo, sha = commit
+    w = World()
+    if change:
+        change(w)
+    for name, r in w.records.items():
+        (tmp_path / "ci" / sha / name).mkdir(parents=True)
+        if r is not None:
+            (tmp_path / "ci" / sha / name / "build.json").write_text(json.dumps(r).replace(SHA, sha), encoding="utf-8")
+    (tmp_path / "list.json").write_text(json.dumps(w.list).replace(SHA, sha), encoding="utf-8")
+    (tmp_path / "why.json").write_text(json.dumps(w.explained), encoding="utf-8")
+    code = m.main([sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), "--explained", str(tmp_path / "why.json"), "--repo", str(repo), *more], NOW)
+    return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name, code", [("two good builds", 0), ("two digests", 1), ("a folder without build.json", 1), ("the log shows another digest", 1), ("one build", 2)])
+def test_the_command(name, code, commit, tmp_path, capsys):
+    got, out = command(REAL, commit, tmp_path, capsys, CASES[name][0])
+    assert got == code and out.startswith(CASES[name][1] + ":") and CASES[name][2] in out
+
+
+@pytest.mark.parametrize("pc", [A, B, "x"])
+def test_the_pc_never_changes_the_exit_code(pc, commit, tmp_path, capsys):
+    code, out = command(REAL, commit, tmp_path, capsys, None, "--pc", pc)
+    assert code == 0 and "the PC's" in out.splitlines()[-1]
+    (tmp_path / "again").mkdir()
+    assert command(REAL, commit, tmp_path / "again", capsys, alone, "--pc", pc)[0] == 2
+
+
+def test_missing_input(commit, tmp_path, capsys):
+    repo, sha = commit
+    assert command(REAL, commit, tmp_path, capsys)[0] == 0
+    good = [sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), "--repo", str(repo)]
+    assert REAL.main(good, NOW) == 0
+    (tmp_path / "ci" / SHA).mkdir()
+    capsys.readouterr()
+    for at, value, words in ((0, SHA, "cloudbuild.yaml can't be read"), (0, "../ci/" + sha, "isn't a full commit ID"), (1, str(tmp_path), "refused"),
+                             (2, str(tmp_path / "none.json"), "refused")):
+        assert REAL.main(good[:at] + [value] + good[at + 1:], NOW) == 2 and words in capsys.readouterr().out, value
+    (tmp_path / "ci" / sha / "b1" / "build.json").write_bytes(b"\xff\xfe")
+    assert REAL.main(good, NOW) == 2
+
+
+BREAKS = [  # what breaks, the old text, the new text, the case that must notice
+    ("the hours don't count", " or max(starts) - min(starts) < APART", "", "around midnight"),
+    ("the date doesn't count", "min(starts).date() == max(starts).date() or ", "", "one day"),
+    ("less than 12 hours", "hours=12", "hours=11", "a second less than 12 hours"),
+    ("more than 12 hours", "min(starts) < APART", "min(starts) <= APART", "exactly 12 hours"),
+    ("one build is enough", "if len(starts) < 2:", "if len(starts) < 1:", "one build"),
+    ("a log counts as a build", 'digests[i] = e["digest"]', 'digests[i] = e["digest"]; starts.append(start)', "one build and a log"),
+    ("the log's digest is ignored", 'digests[i] = e["digest"]', "pass", "the log shows another digest"),
+    ("differing digests pass", "if len(set(digests.values())) > 1:", "if False:", "two digests"),
+    ("three digests are needed", "if len(set(digests.values())) > 1:", "if len(set(digests.values())) > 2:", "a third digest"),
+    ("a missing record passes", "failed.append(f\"the build {i} ({b['status']}) has", "print(f\"the build {i} ({b['status']}) has", "a build without a record"),
+    ("a failure hides behind a refusal", "return FAIL if failed else", "return FAIL if failed and not refused else", "two digests, and a refused record"),
+    ("a refusal passes", "reasons = failed + [f\"refused: {x}\" for x in refused]", "reasons = failed + []", "a record without a build"),
+    ("a running build is left out", "missing.append(f\"the build {i} hadn't", "print(f\"the build {i} hadn't", "a build still runs"),
+    ("a shortened list", 'need(len(t["builds"]) < t["limit"]', 'need(len(t["builds"]) <= t["limit"]', "a shortened list"),
+    ("any limit", 'type(t["limit"]) is int and ', "", "no limit"),
+    ("more fields", 'need(set(t) == {"project"', 'need(set(t) >= {"project"', "another field"),
+    ("any project's list", 'need(t["project"] == PROJECT', 'need(True', "another project's list"),
+    ("no region", "need(all(isinstance(t[k], str) and t[k]", "need(all(isinstance(t[k], str)", "no region"),
+    ("an old list", "<= end <= listed", "<= end", "a list older than a build"),
+    ("a future list", "need(listed <= now", "need(True", "a list from the future"),
+    ("no time zone", "need(t.tzinfo is not None", "need(True", "a list without a time zone"),
+    ("a build twice", 'need(b["id"] not in seen', "need(True", "a build twice"),
+    ("an unnamed build", 'and isinstance(b.get("id"), str) and b["id"], "the', 'and b.setdefault("id", "?"), "the', "a build without an ID"),
+    ("an unnamed commit", "need(its or not ours", "need(True", "a build of ours without a commit"),
+    ("other triggers' builds need a commit", "need(its or not ours", "need(its", "another trigger's build of no commit"),
+    ("any trigger", 'need(ours, f"the build', 'need(True, f"the build', "another trigger built this commit"),
+    ("other commits count", "if its == commit:", "if its:", "two good builds"),
+    ("any status", "need(status in ENDED + NOT_ENDED", "need(True", "an unknown status"),
+    ("any project's build", 'need(b.get("projectId") == PROJECT', "need(True", "a build of another project"),
+    ("any account", 'need(b.get("serviceAccount") ==', 'need(True or b.get("serviceAccount") ==', "a build as another account"),
+    ("any machine", 'need(isinstance(options, dict) and options.get("machineType") == MACHINE', "need(True", "a build on another machine"),
+    ("an end before the start", "need((start or end) <= end", "need(end", "a build that ends before it starts"),
+    ("a build that never started stops the program", ' if "startTime" in b else None', "", "a build that expired in the queue"),
+    ("a record without a build", "sorted(set(records) - set(builds))", "()", "a record without a build"),
+    ("any build's record", 'need(r.get("build_id") == b["id"]', "need(True", "one record in two folders"),
+    ("any commit's record", 'need(r.get("commit") == commit', "need(True", "a record of another commit"),
+    ("any account in a record", 'need(r.get("service_account") == ACCOUNT', "need(True", "a record of another account"),
+    ("any machine in a record", 'need(r.get("machine") == MACHINE', "need(True", "a record of another machine"),
+    ("any image", 'rf"{re.escape(REPO)}@{DIGEST}", r["image"]', 'rf".*@{DIGEST}", r["image"]', "the base image's digest"),
+    ("any end of the digest", "[0-9a-f]{64}", "[0-9a-f]+", "a short digest"),
+    ("T1's result isn't compared", '(b["status"] != "SUCCESS" or r["t1_exit"] == 0)', "True", "green, but T1 failed"),
+    ("T1's result may be missing", 'type(r.get("t1_exit")) is int and (b["status"] != "SUCCESS" or r["t1_exit"] == 0)', 'not r.get("t1_exit")', "no T1 result"),
+    ("T1 must pass", '(b["status"] != "SUCCESS" or r["t1_exit"] == 0)', 'r["t1_exit"] == 0', "T1 failed, the digest counts"),
+    ("written before", "and start <= written <= end", "and written <= end", "a record from before the build"),
+    ("written after", "and start <= written <= end", "and start <= written", "a record from after the build"),
+    ("a record without a start", "need(start is not None and start <=", "need(start is None or start <=", "a record of a build that never started"),
+    ("a name twice", "need(len({k for k, _ in pairs}) == len(pairs)", "need(True", "a name twice"),
+    ("odd JSON stops the program", "except (ValueError, RecursionError):", "except ValueError:", "not JSON"),
+    ("any JSON", "need(isinstance(value, dict)", "need(True", "not an object"),
+    ("empty words", ' and e["log"].strip()', "", "an explanation without words"),
+    ("more in an explanation", 'set(e) == {"digest", "log"}', 'set(e) >= {"digest", "log"}', "an explanation with more"),
+    ("any digest in an explanation", 'isinstance(e["digest"], str) and re.fullmatch(DIGEST, e["digest"])', "True", "an explanation with a bad digest"),
+    ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
+    ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
+    ("a short commit", 'need(re.fullmatch("[0-9a-f]{40}", commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
+    ("a cache", 'need("--no-cache" in commands[0] and not', "need(not", "a build with a cache"),
+    ("a named cache", ' and not any(w.startswith("--cache-from") for w in commands[0])', "", "a cache named"),
+    ("comments count", ' if not x.lstrip().startswith("#")', "", "no cache only in a comment"),
+    ("a second build", "need(len(commands) == 1", "need(len(commands) >= 1", "a second build"),
+]
+
+
+STOPS = {("any limit", "TypeError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
+         ("odd JSON stops the program", "RecursionError")}
+
+
+@pytest.mark.parametrize("why, old, new, name", BREAKS, ids=[b[0] for b in BREAKS])
+def test_a_broken_rule_is_noticed(why, old, new, name):
+    assert SOURCE.count(old) >= 1 and as_expected(name)
+    broken = module(SOURCE.replace(old, new))
+    try:
+        noticed = not as_expected(name, broken)
+    except (TypeError, KeyError, RecursionError, AttributeError) as e:
+        noticed = (why, type(e).__name__) in STOPS      # the broken program stopped, and this is how
+    assert noticed
