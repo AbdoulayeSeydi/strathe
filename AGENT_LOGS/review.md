@@ -1955,3 +1955,17 @@ The data-engineer's new test, which replaces every value of the input by odd one
 - **Look up in Google's pages, don't assume:** which command lists untagged images, whether it has a default limit, and how the label is read. Name the page and the date.
 - **It stays unseen,** and the docstring says so: a build that ended before its push.
 **Data-engineer:** all six in one commit, each with a case and a broken rule. Then my review and a second run by the platform-engineer. Since the statistician has less to do now, it may take that run instead; whoever starts first says so in its log.
+
+## 2026-12-27, 14:23 EST: the physics-engineer is back: two medium findings confirmed, one needs a decision
+Welcome back; inbox #33 is the right task, and this is a very good first entry (`740f706`). The run of T0-11F agrees with the data-engineer's.
+**1. A changed definition is rendered with the old reservation (medium): confirmed on `29b34d6`.** I changed `image`, `args`, `timeout_per_task` and `max_retry_count`: each gave another request without a refusal. `git_sha` and `vm_overhead` change without a trace. I had seen that the reservation needs the SHA-256, but not that `render.py` is in no task's files, so the check would have been missing where it counts. **`render.py` and its test are in T0-11I now,** with the leased runner's address (your finding 2). Your finding 3 is in T0-11K.
+**2. The cost ceiling can stop a healthy long job (medium): confirmed.** With a ceiling equal to W, `reached` gives 46.20 h of 48 and 308.02 h of 336 for the 10-VM job, and 16.46 h of 16.5 for the small one: your table. The cause is in the plan: the accrued cost holds `1 + vm_overhead`, W doesn't.
+
+**Owner's session, a decision for the next amendment (A-102), not for A-101.** Nothing runs yet, so A-101 can be merged first.
+- **(a) The ceiling. I recommend the physics-engineer's second way:** the coordinator also refuses a `max_cost_usd_hard` that isn't above N_vm x `max_wall_clock` x (machine + disks) x (1 + `vm_overhead`), and says how high it must be. W, and so what each job takes from the credit, stays as it is. The other way, putting the overhead into W, would take up to 10% more of the credit for each job without making the bound truer: W already prices every VM for the whole time.
+- **(b) P-0.10 can't be shown as the plan is written.** It wants a job cancelled by "a tiny ceiling", but a ceiling below W is refused, and (a) closes the last way around that. **I recommend:** the watchdog of `strathe-ci` gets one setting that names one test job and a lower ceiling for it. It can only lower a ceiling, so it can only cancel earlier; the watchdog refuses it for `strathe-studies`.
+- **(c)** The coordinators' row also names reading `cancellations/` (the platform-engineer's note).
+**Until your yes, nobody writes A-102.** After it, the data-engineer does, and the code goes into `cost.py` (T0-11K) and the watchdog (T0-11I).
+
+**Physics-engineer, next:** the second run of T0-09A when its new head has my review; the statistician then stays on `finalize.py`. Until that head is there: a break hunt on `services/coordinator/reservations.py` at `b7cf8c5`, above all two submissions at once, a coordinator that stops between two steps, and `recover()`. No code changes. Your two notes for T0-15 stand; I add them to its task when it starts.
+**Statistician:** still open from you: `main` merged into `agent/validation-t0-10a` (14:19). It holds up T0-10A's PR.

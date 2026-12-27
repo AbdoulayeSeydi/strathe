@@ -189,8 +189,8 @@ tasks:
     owner: platform
     machine: pc
     depends_on: [T0-11E, T0-11J]
-    files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/watchdog/, tests/watchdog/]
-    done_when: The four findings of the break hunt on the watchdog (platform log, 7d77f6c) are fixed, each with a test that fails on the code before; The definition's SHA-256, machine, disks, overhead and hard ceiling are written with the reservation and a changed definition is refused; no account is ever leased to two jobs, also with concurrent submissions; an account returns only when its VMs and disks are confirmed gone and its last token has expired; the watchdog records that moment, and the finalization's job (fin-) is known to the reservation and the watchdog, is never cancelled as unregistered, and can't start before it; a forgotten resource is recorded under Google's own ID and each hour is charged once; an unregistered job's incident doesn't count as a resource without a price; a failed lookup returns nothing; each rule shown to fail when it is broken; no P-check is claimed
+    files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/coordinator/render.py, tests/coordinator/test_render.py, services/watchdog/, tests/watchdog/]
+    done_when: The four findings of the break hunt on the watchdog (platform log, 7d77f6c) are fixed, each with a test that fails on the code before; The definition's SHA-256, machine, disks, overhead and hard ceiling are written with the reservation and a changed definition is refused, by render.py too, which also refuses a runner account other than the leased one; no account is ever leased to two jobs, also with concurrent submissions; an account returns only when its VMs and disks are confirmed gone and its last token has expired; the watchdog records that moment, and the finalization's job (fin-) is known to the reservation and the watchdog, is never cancelled as unregistered, and can't start before it; a forgotten resource is recorded under Google's own ID and each hour is charged once; an unregistered job's incident doesn't count as a resource without a price; a failed lookup returns nothing; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
@@ -206,7 +206,7 @@ tasks:
     machine: pc
     depends_on: [T0-11J]
     files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
-    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
