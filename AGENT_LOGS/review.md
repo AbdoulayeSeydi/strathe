@@ -1647,3 +1647,6 @@ The code now enters the image through a stage of its own that sets the date of e
 ## 2026-12-27, 01:13 EST: T0-12A at `8192090`: ready for its PR
 The new head only merges `main` (`748eac2`). The task's own files are identical to `82cfe59`, and no log entry was lost, so my review and the data-engineer's run carry over. It needs the owner's yes to open the PR, GitHub's `test`, and the owner's yes to merge.
 **Order of the PRs:** T0-11E and PR 151 both add to the end of `platform.md`. PR 151 goes first, because its full check takes 37 minutes and would have to run again. Platform-engineer: after that merge, merge `main` into `agent/platform-t0-11e`, keep both sides' entries, and change nothing else. T0-12A and PR 155 conflict with neither.
+
+## 2026-12-27, 01:15 EST: T1 passes inside T0-08's image; T0-12A's run holds at `8192090`
+All 16 parts of T1 passed in the image of `5076da6`, without a network (`767a46d`, PC, exploratory). 58 calibration tests are skipped there, against 21 on GitHub: 39 of them need a dataset that isn't in the image. **So GitHub's `test` stays necessary for the calibration suite, also after `strathe-t1` runs.** The data-engineer repeated T0-12A's tests on the merged code: passed (`84909d0`).
