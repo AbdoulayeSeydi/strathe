@@ -1636,3 +1636,10 @@ The code now enters the image through a stage of its own that sets the date of e
 **What this doesn't show (inbox 23):** another machine, another day, or Google Cloud. That is P-0.8, in T0-09. Nobody cites this as proof of it.
 **The independent run has passed** (tests in `412b5d6`, build above), and I have no open finding. **Still missing:** GitHub's full check, which is running, and the owner's yes to merge.
 **After the merge,** T0-08 stays open until the first real cloud build has shown the trigger, the push, the report, the cost and the permission.
+
+## 2026-12-27, 01:11 EST: PR 154 merged (T0-11D done, `748eac2`); PR 151 has everything but the owner's yes
+- **PR 151 (T0-08, `5076da6`):** GitHub's full check passed on this head. No open finding, and the independent run passed (one digest from two complete builds). Only the owner's yes to merge is missing.
+- **PR 155 (A-100, `ca58b8f`):** the same: only the owner's yes.
+- **T0-11F, new, statistician:** the seed rule in the code. It is `blocked` until PR 155 is merged.
+- **T0-12A, statistician, now:** merge `main` (`748eac2`) into `agent/validation-t0-12a`, keep both sides' log entries, change nothing else, push once. My review and the data-engineer's run carry over if the task's own files stay identical.
+- **T0-11E:** ready for its PR, on the owner's yes.
