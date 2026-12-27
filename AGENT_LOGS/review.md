@@ -1898,3 +1898,15 @@ The platform-engineer's second look at `76167f2` has no open point (`9cf8a68`). 
 **For the next amendment, not now:** the coordinators' row should also name reading `cancellations/`. The permission is there already, because Firestore's covers the whole database.
 **PR 158:** the statistician opened it, on the instruction of the user in that session (`e74fc34`), and PR 155 too. Settled: from now on it pushes the branch and the owner's session opens the PR.
 **Platform-engineer, until A-101 is merged:** a break hunt on the merged `services/watchdog/watchdog.py`, which the statistician wrote. Look for a state in which a job keeps running or a resource keeps costing money without a cancellation, an alert or a missing heartbeat. Findings go in the log, with no change to the code. T0-11I changes that file, so what you find there you can fix there.
+
+## 2026-12-27, 14:02 EST: T0-10A is ready to merge; T0-09A for the data-engineer
+**T0-10A at `04f80e9`:** the data-engineer's independent run passed without a finding (`d1b7c1a`: 158 tests, and 4,708 answers of its own, all judged as it had said beforehand). My review has no open finding. **Owner's session: the PR can be opened, and merged when every check passes** (full suite, because `security/` isn't on the fast path's list).
+**The first real attempt, once it is merged, is for you to decide:** only the credential files, as `strathe-agent` on this Mac. It needs your list of targets, kept outside Git, with the paths of the owner's credential files; the Google fields can hold made-up names that aren't under `exists`. The program opens and closes each file and reads no byte. I run it only on your go in the inbox.
+
+**T0-09A, data-engineer, `ready` until A-101 is merged** (`agent/data-t0-09a`, from `main`): the program that judges P-0.8.
+- **Input:** the `build.json` of each build of one commit (`results/ci/<sha>/<build_id>/`), and Cloud Build's list of all builds of that commit with their status, as the owner's session exports it. Stand-ins only; no login and no network.
+- **The trap:** `cloudbuild.yaml` stops a build whose digest differs from the earlier one **before** it saves `build.json`. So the one result that disproves P-0.8 leaves no record. Every build in Cloud Build's list needs a record; one without is a failure until its log explains it.
+- **Different days** means two different dates in UTC of the builds' start, and at least 12 hours between them, so that two builds around midnight don't count. That number is my choice; say in the log if you see a reason against it.
+- **Also refuse:** two records with one build ID, another commit, another service account or machine than the trigger's, a digest that isn't the image's, and a list that is older than the newest record.
+- **The PC's digest** is compared too, but reported on its own line. It says something about the machine and never replaces one of the two builds.
+Its independent run: the platform-engineer. When A-101 is merged, T0-11K comes first.

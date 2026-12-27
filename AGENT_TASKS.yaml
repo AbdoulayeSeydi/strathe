@@ -88,11 +88,19 @@ tasks:
     files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
     status: review   # the trigger is the owner's step, after A-097 (T0-26)
+  - id: T0-09A
+    title: The comparison for P-0.8 as a program (plan section 2c, A-047) - offline, split from T0-09
+    owner: data
+    machine: pc
+    depends_on: [T0-08A]
+    files: [tests/proofs/]
+    done_when: From the build records of one commit and Cloud Build's own list of its builds, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
+    status: ready
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
     machine: pc
-    depends_on: [T0-08]
+    depends_on: [T0-08, T0-09A]
     files: [tests/proofs/test_p0_8.py]
     done_when: Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
     status: pending
