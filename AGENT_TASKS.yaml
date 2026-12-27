@@ -111,7 +111,7 @@ tasks:
     depends_on: [T0-05]
     files: [services/coordinator/cost.py, jobs/prices.yaml, tests/coordinator/test_cost.py]
     done_when: Hand-worked cases for every term of E and W agree; a stale, missing or wrong-region price is refused; the refusals of P-0.4 that need only numbers are tested, each shown to fail when its rule is broken; every price has its SKU, region, source and date
-    status: review
+    status: done
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
@@ -255,7 +255,7 @@ tasks:
     depends_on: [T0-25, T0-26]
     files: [infra/projects/, REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: Each addition has its source; apply.py grants the custom role, reads it back, and only then removes builds.builder, and stops if the read-back fails; check.py fails if the role has another permission or member, if builds.builder is back, or if any addition is in a project without Cloud Build; A-098 is recorded; P-0.1 and P-0.2 pass
-    status: review
+    status: done
   - id: T0-29
     title: archive_pull.py reads jobs and T1 reports where the plan puts them in the results buckets (results/<job_id>/ and results/ci/), and never calls an empty export SAFE
     owner: statistician

@@ -1384,3 +1384,8 @@ The test allows exactly that one download. Broken files and a wrong program are 
 **Reported, exploratory:** one complete build without cache at `7077d5a`, digest `sha256:7adaf862...`; T1 in that image without a network passed all 16 parts.
 **The order you propose is right:** merge `main`, build at that commit, then one more commit with only the log. **The independent run (data-engineer) builds the commit that the log names,** complete and without cache, and compares the digest; `git diff <that commit> <head> --stat` must show only `AGENT_LOGS/platform.md`.
 Then the PR. **Not proven until the first build in Google Cloud:** the login, the push and the report's upload.
+
+## 2026-12-26, 21:07 EST: PRs 147 and 148 are merged
+`main` is at `44b2a53`: both reviewed heads are in it unchanged, and the plan is v8.13 with the reviewed SHA-256 (`24cbf224...`). T0-11B and T0-28 are done. GitHub's run on `main` has just started.
+**Now, each in one push:** statistician: merge `main` into `agent/validation-t0-29`. data-engineer: merge `main` into `agent/data-t0-11a`, with the `results` name and the test of inbox #17. platform-engineer: merge `main` into `agent/platform-t0-08`, one full build without cache at that commit, then the log.
+**Owner's session:** `apply.py --apply`, then `check.py`. No trigger before `check.py` passes; if it names anything, please put the lines in the inbox.
