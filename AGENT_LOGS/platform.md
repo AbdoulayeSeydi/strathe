@@ -566,6 +566,58 @@ refuses it too.
 - The plan is now 389,225 bytes, SHA-256 `24cbf224412d098b8ba82e46e6da720ceedc40ddccf51018c53a5977e9f76b96`. `main` at `c195028` is merged in.
 - `python -m pytest proofs -q`: 231 passed; `plan_manifest.py`, `stats_lint.py`: ok. `python -m pytest infra -q`: 415 passed.
 
+## 2026-12-26 · T0-11C: reservations and their recovery (branch `agent/platform-t0-11c`, from `main` at `e5bb18e`)
+
+**Status: complete, for review and the statistician's independent run.** Offline, on stand-ins. No P-check is claimed.
+
+**Domain.** `services/coordinator/reservations.py` is the logic of section 2c, point 8, for job definitions that `jobs/schema/validate.py` has passed. It holds if the store's transactions are serializable
+and a create request reaches Batch within `request_timeout` or never. The tests use a stand-in for each service. That the real ones behave this way is for T0-11's adapters and P-0.11 itself.
+If a request does arrive later than that, the job is cancelled and recorded as an incident: case (f).
+
+**What it does**
+- `reserve`: one transaction reads the budget, asks `cost.decide`, and writes W, the slot, the lease and the job_id together. A refusal writes nothing. There is no second cost calculation.
+- `submit`: counts the create request in a transaction, then creates `rsv-<reservation_id>`, then saves the UID. It can be repeated safely.
+- `recover`: `RESERVED` past its lease becomes `RECOVERING`; a job that is found keeps its reservation; two confirmed absences more than the grace period apart release it; a failed lookup changes nothing.
+- `follow`: frees the slot once Batch gives a final state. `reconcile`: replaces W by the actual cost. `cancel_unregistered`: records an incident, then cancels.
+
+**Choices the plan leaves open, please check them**
+1. "If submission fails, a second transaction releases the reservation": only if Batch **answered** with a refusal, and it was the only create request ever sent for that reservation. After a lost answer, an
+   earlier request may still create the job, so the money stays until recovery settles it.
+2. The grace period runs from the first lookup's answer to the second one's question, and must be longer than the longest request timeout. `Settings` refuses anything else. T0-11 sets both values.
+3. One live reservation for each `job_id`, because its results folder is written once. After a release the `job_id` can be used again.
+4. The deadline counts from the reservation, a little before the submission, so a job can only live shorter than W assumes.
+5. A submitted job that Batch no longer shows keeps its money and its slot, and is reported as `job missing`. A person has to look.
+6. A missing or malformed budget document stops everything. It is never read as zero.
+
+**Sources, read 26 Dec 2026.** Lease of 10 minutes: plan section 2c, point 8. Final job states: <https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs>. Rule for job IDs: the same
+reference, `jobs/create`. A transaction may run more than once, and its reads come first: <https://docs.cloud.google.com/firestore/docs/manage-data/transactions>. W $39.18 and E $81.66: Appendix A's job, by hand
+in `test_cost.py`.
+
+**P-0.11's cases, offline**
+
+| Case | What is tested |
+|---|---|
+| (a) | 20 threads that have all read the same budget before any of them writes: 4 of 20 fit the allowance, 3 of 20 the slots; the others write nothing, also when the store gives up. On a store that doesn't check for conflicts, the same tests fail |
+| (b), (c) | The process is killed before and after each outside call from the reservation to the saved UID (8 steps), and again at every step of both recoveries. A job that exists always ends with its UID and its money; if there is none, the money is released |
+| (d) | Five failed lookups, and one after the first absence: nothing is released |
+| (e) | A repeated create, and 20 at once: one job |
+| (f) | A job that appears after the release: an incident and a cancellation. Live jobs aren't touched |
+| (g) | The actual cost replaces W, once; a cost above W is reported |
+| All | 400 random sequences of 40 actions each, with lost, late and refused requests, failed lookups and kills. After every action, the committed total, the slots and the jobs are compared with the reservations |
+
+**Tests:** `tests/coordinator/test_reservations.py`: 119 passed. The coordinator's tests also pass on Linux with Python 3.14, in T0-08's first image. `python -m pytest tests proofs -q`, before the last 20 tests
+were added: 1,879 passed.
+
+**Rule 7:** 69 breaks are part of the test file, and each is noticed. Then I changed every comparison, condition, and/or and bare call in the module mechanically, one at a time: 189 changes. **The first time,
+13 weren't noticed.** The module was right in all 13, but the tests lacked races in which another process acts between a request and its answer. After the new tests, all 189 are noticed.
+
+**Left for T0-11:** the real adapters; the heartbeat gate; the approval's authenticity; rendering the Batch specification; the audit copy in `ledger/spend/`; computing open reservations again after a price rise.
+**For T0-11 and P-0.10:** the cost of a job cancelled as unregistered isn't in any reservation. The weekly project-level check has to charge it to the allowance.
+
+**Merging:** T0-08's branch also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
+
+**Files:** `services/coordinator/reservations.py`, `tests/coordinator/test_reservations.py`, this log. **Plan references:** section 2c, point 8; A-055, A-061; P-0.11.
+
 ## 2026-12-26 · T0-08 · The build `strathe-t1`, T1 inside the image, and the merge script (branch `agent/platform-t0-08`)
 
 **Status:** the code is ready for review. **Nothing has run in Google Cloud,** so `done_when` isn't met: that needs the owner's steps
@@ -824,3 +876,8 @@ run builds the commit that the log names,** and `git diff <that commit> HEAD --s
 
 **Not proven until the first build in Google Cloud:** the trigger, the registry login, the push, the report's upload, the cost, and that `cloudbuild.builds.create` is enough (A-098).
 **Plan references:** section 2c, A-043, A-047, A-097, A-098. No P-check is claimed.
+
+### T0-08, addition: `main` at `4082c14` merged in after T0-11C (PR 153)
+- The only conflict was the end of this log. Both sides' entries are kept.
+- **The image's digest still belongs to `b1f0d24`,** and the independent build is of that commit. Since then the branch has gained T0-29, T0-30, T0-11A and T0-11C from `main`, and log entries. None of them
+  changes `Dockerfile`, `toolchain.lock`, `uv.lock` or `pyproject.toml`.

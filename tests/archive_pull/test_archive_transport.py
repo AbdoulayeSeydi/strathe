@@ -35,8 +35,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in s.redirects:
             return self.reply(307, Location=s.redirects[u.path])
         if u.path == "/storage/v1/b/bkt/o":
-            if "delimiter" in q:
-                return self.reply(200, json.dumps({"prefixes": ["job1/", "job2/"]}).encode())
+            if "delimiter" in q:                        # as Google does: folders and loose objects, over two pages
+                pages = {"": {"prefixes": ["results/"], "items": [{"name": "loose"}], "nextPageToken": "2"},
+                         "2": {"prefixes": ["ledger/"]}} if q.get("prefix", "") == "" else \
+                    {"": {"items": [{"name": "results/"}, {"name": "results/x"}], "nextPageToken": "2"},
+                     "2": {"prefixes": ["results/job1/", "results//"]}}
+                return self.reply(200, json.dumps(pages[q.get("pageToken", "")]).encode())
             names = [n for n in sorted(s.objects) if n.startswith(q["prefix"])]
             i = int(q.get("pageToken", 0))
             page = {"items": [{"name": n, "size": str(len(s.objects[n])), "timeCreated": "2026-12-20T00:00:00.5Z",
@@ -90,7 +94,9 @@ def test_cloud_storage_calls(server):
     listed = g.list("bkt", "job1/")
     assert [o.name for o in listed] == sorted(names)                            # over three pages
     assert listed[0].md5 == hashlib.md5(names[0].encode()).hexdigest() and listed[0].generation == "7"
-    assert g.list("bkt", "none/") == [] and g.folders("bkt") == ["job1", "job2"]
+    assert g.list("bkt", "none/") == []
+    assert g.level("bkt", "") == (["results", "ledger"], ["loose"])
+    assert g.level("bkt", "results/") == (["job1", ""], ["x"])                  # not the placeholder of the folder itself
     assert b"".join(g.read("bkt", names[0])) == names[0].encode()
     g.create("bkt", "ledger/r.json", b"1")
     with pytest.raises(ap.Exists):

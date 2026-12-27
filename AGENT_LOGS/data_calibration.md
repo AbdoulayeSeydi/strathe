@@ -781,3 +781,93 @@ shared function.
 `main` was merged in afterwards (PR 139); it changes nothing under `calibration/`.
 
 **Domain and limits.** As in the entry above: atomic folder creation, so local disks; not checked on network drives. A run that fails to start leaves its empty folder.
+
+## 2026-12-26 · T0-30 · The fast path covers `jobs/`, `services/` and the archive scripts (branch `agent/data-t0-30`)
+**Change:** `jobs/`, `services/` and `scripts/archive_pull.py` are on the list in `scripts/ci_select.py`. `scripts/archive/` already was. A file named `requirements*`, `Dockerfile*`, `conftest.py` or `pyproject.toml` still runs everything, also inside these folders, and so does any path that isn't listed.
+**T0-23's proof, done again for the longer list.** Domain: `main` at `c195028` with PR 147 (`a4513c0`) and T0-11A (`eaa3718`), so that both folders exist; this PC, Windows, Python 3.13.
+1. **Recorded:** the whole suite, with every file logged that it or a Python it starts opens inside the repository. It opened no listed path.
+2. **Deleted:** the whole suite again with all 69 listed files gone. All 112 test files gave the same counts as in the recorded run: 1,950 passed, 49 skipped, 7 failed, and the same 7 tests failed. The four fleet smoke runs passed both times.
+3. **Kept true:** T0-23's test, on every pull request, that no string in calibration's code names a listed path. It covers the new paths.
+- **The 7 failures** are the known ones: this Windows account may not create symbolic links (`WinError 1314`).
+- **Not covered,** as in T0-23: the 49 tests skipped here, and a path built from pieces that don't name it. Every push to `main` still runs everything. The runs are exploratory and prove nothing in the ledger.
+- **A void run first:** a missing temp folder made every test fail with an error in both copies. Their equal counts meant nothing, so I threw that run away.
+
+**One exception in test 3, to look at in the review:** the web app has pages at `/jobs/<form>`, such as `/jobs/calibrate`, which aren't files in `jobs/`. The test excuses the 15 names of those forms, and the bare word `jobs` in three files of the app and its tests. A second test fails if a form's name isn't one the app
+answers, or if `jobs/` ever holds something with such a name. So a job definition can't be called `fleet.yaml` or `calibrate.yaml`, for example.
+
+**Tests:** `tests/ci` 125 passed. 21 breaks, one at a time, all caught, with a control that passes: paths taken off the list or written too wide, the exception made wider, and calibration code that reads one of the new paths.
+**This task's own PR runs in full,** because it changes `scripts/ci_select.py`.
+
+## 2026-12-26 · T0-30 · `main` at `44b2a53` merged in; ready for review (branch `agent/data-t0-30`)
+`tests/ci`: 125 passed, none skipped, now with `jobs/` and `services/` from `main`. Nothing that the suite reads changed on `main` since the proof runs: `calibration/`, `strathe.py`, `data/` and the documents are the same as at `c195028`.
+
+## 2026-12-26 · T0-11A · The job definition and the job manifest: done, ready for review (branch `agent/data-t0-11a`)
+**Files:** `jobs/schema/job.schema.json`, `jobs/schema/manifest.schema.json`, `jobs/schema/approved.json`, `jobs/schema/validate.py`, `tests/jobs/test_job_schema.py`. No new package.
+**Use:** `check_definition(dict)` and `check_manifest(dict, job_id)` return every refusal, each starting with its field; an empty list means accepted. `read_definition` and `read_manifest` refuse text that can be read two ways (a repeated key, `6:00`, `010`, `NaN`).
+From the command line: `python jobs/schema/validate.py FILE...`.
+
+**Tests: 508 passed** on the PC (Windows, Python 3.13).
+- The definition's 39 fields are compared with the plan's own table, read from `REMEDIATION_PLAN.md`. Region and buckets are compared with `infra/projects/config.json`.
+- Every field of both schemas: missing, of every wrong type, blank, and outside what it allows. An unknown field in every object. Raw Batch JSON.
+- Accepted manifests are read by `archive_pull.py`'s and `delete_partner.py`'s own parsers, and a path accepted here is accepted by both.
+- **Broken on purpose, all caught, with an unbroken control that passes:** every rule and every schema constraint removed one at a time (169), and 29 breaks by hand of the reading, path, time and rounding code. The first valid sweep missed 89: some constraints did
+  nothing and were removed, and the others got tests.
+- Also passed, before the last two format changes: `tests` 1,344, `proofs` 231, `infra` 362, `stats_lint.py`, the registry.
+- By hand, with T0-11B at `54e4a50`: a definition this validator accepts is priced by its `cost.py`. Both files aren't on one branch yet, so this isn't a test in the suite.
+
+**Sources:** Google's pages on Batch (exit codes, retries, limits), labels and persistent disks, read on 26 Dec 2026; the addresses are in the schema. **Domain:** what can be checked from the file alone. Whether the image, commit, inputs or rights records exist, and all prices and
+budgets, are the coordinator's. No P-check is claimed.
+
+**Decisions needed**
+1. **The approved machines and the disk cap.** The plan asks for both and gives neither. `approved.json` is empty, so **every definition is refused** until they are filled in. Beside your three proposed types, it needs the minimum CPU platforms allowed for each and the largest disk size.
+2. **Where a job's files are in the bucket.** Section 2c's table and the T1 reports use `results/<job_id>/` and `results/ci/` inside `strathe-results`. `archive_pull.py` looks for `<job_id>/manifest.json`, `ci/` and `ledger/` at the top of the bucket, and the plan's ledger citation has no
+   `results/` either. As they stand, the archive tool wouldn't find the T1 reports or the jobs. I followed the table; the script isn't in my task.
+3. **The actual cost can't be added later.** The manifest is create-only, but the billing export comes about a day after the job. I allow `actual_usd: null`, meaning not known yet. Where the reconciled figure goes, and whether a manifest with null is complete for P-4.7, isn't settled.
+
+**My readings, please confirm**
+- The definition is checked as submitted, with final values. A file in the repository can't hold its own commit's SHA, so T0-11's runner must fill in `git_sha`, `image` and `job_id`.
+- An input is one object and one access rule, so at most 7 inputs. A folder isn't accepted: a token for it would open files the job didn't declare (P-0.12).
+- `checkpoint` may be null, for a `STANDARD` job only. `SPOT` needs a checkpoint and a retry on exit code 50001.
+- Retries are allowed on 50001, 50002, 50003 and 50006. 50004 and 50005 are left out, because the task itself can cause them. 50002 can also come from a VM short of memory. If `max_retry_count` is above 0, codes are required: without them, Batch retries every failure.
+- `machine` has no series field, following your interface; the series is the type's first part. The manifest has it.
+- A definition that reads partner, restricted or sealed data needs `approval: human` and can't be T1. The $25 threshold is the coordinator's.
+- `resources` lists what the job may create and must match `machine` and `disks` exactly.
+- A label can't hold `P-2.12`, so `ledger_claim` is `p-2_12`.
+- Your rule on logs is in: `max_output_bytes` can't be below `max_log_bytes`.
+- Added to the manifest because the plan's cost section meters storage from them: `size_bytes` for each file, and the counted Class A and B requests. CPU models are a list, since a job's VMs may differ.
+
+**For later:** a change in `jobs/` runs the full calibration suite, because `scripts/ci_select.py` doesn't list the folder. That is safe but slow.
+
+## 2026-12-26 · T0-11A · The Medium finding is fixed: an input may be a folder (branch `agent/data-t0-11a`)
+**Change:** an input's `uri` may end in `/`. It then has `files`, a list of `{path, sha256}` for every file in the folder, and no `sha256` of its own. One object keeps `sha256` and has no `files`.
+- The limit of 7 counts inputs, not files, so the 29 sessions of a dataset fit in one input.
+- Refused: a folder without `files` or with an empty list, a file with `files`, a path that leaves the folder or isn't plain, a path listed twice, and an input inside another input's folder, in either order. The bucket, rights and approval rules apply to a folder as to a file.
+- File names that differ only in case are accepted, because they are different objects in Cloud Storage.
+- **Not checked here, and the schema says so:** that the folder holds exactly those files. The coordinator checks it before it gives a token.
+
+**Tests: 533 passed** in `tests/jobs` (PC, Windows, Python 3.13), 25 of them new. The two break sweeps catch all of their breaks (176 and 33), with a control that passes. The first run missed one, an empty file list; it has a test now.
+`main` at `c195028` is merged in. After that: `tests` 1,395 passed, `proofs` 231, `infra` 362, `stats_lint.py` and the registry are fine. `calibration/` isn't touched and its suite wasn't run here.
+**Not opened yet:** the PR. It waits for the review and the statistician's independent run.
+
+## 2026-12-26 · T0-11A · The approved machines and the disk limit are in (branch `agent/data-t0-11a`)
+**Change:** `approved.json` holds the owner's decision (owner inbox 16, point 3): `n2-standard-4` and `n2-standard-8` with "Intel Ice Lake", `n2d-standard-4` with "AMD Milan", and 107374182400 bytes (100 GiB) for one disk.
+**Compared with Google's pages on 26 Dec 2026:** [the sizes](https://docs.cloud.google.com/compute/docs/general-purpose-machines) are right; [both platform names](https://docs.cloud.google.com/compute/docs/instances/specify-min-cpu-platform) are written as Google wants them;
+[all four zones of `us-central1`](https://docs.cloud.google.com/compute/docs/regions-zones) list N2, N2D, Ice Lake and Milan. That page lists series and platforms separately: it doesn't say how many Ice Lake N2 machines a zone has.
+**Tests: 533 passed, 1 skipped** in `tests/jobs`, both break sweeps complete again (176 of 176, 33 of 33). The test that nothing was approved is replaced by one that accepts exactly the owner's list, up to 100 GiB, and refuses other types, platforms and sizes.
+**The skipped test** compares the approved machines, disk types and region with T0-11B's `jobs/prices.yaml`. It runs by itself once `cost.py` is on the branch. I ran it in a scratch copy with PR 147 at `a4513c0`: `tests/jobs` and `tests/coordinator`, 626 passed, none skipped. Six breaks of `approved.json` and
+five of `prices.yaml` are all caught. **Best order:** PR 147 first, then I merge `main` here, so that GitHub's check runs this test too.
+
+## 2026-12-26 · T0-11A · Private inputs stay out of Git, and `results` isn't a job's name (branch `agent/data-t0-11a`)
+**Two tests, for owner inbox 17, point 3.** They are in `tests/jobs`, which GitHub's `short` part runs on every pull request, also when the calibration suite is skipped:
+- **`jobs/`:** no tracked YAML file has an address in one of the three private buckets, wherever it stands in the file. Comments don't count.
+- **Every tracked file:** none names one of those buckets and also holds a 64-digit hex value, capital letters included. In `AGENT_LOGS/*.md` they count as together within 3 lines.
+- **Shown to fail** on made-up files that I really added to Git (one in `infra/`, one in `AGENT_LOGS/`, one in `jobs/`), and on 10 breaks of the rule. The first run missed one break, a hash far above the bucket's name in a log; it has a case now.
+- **Measured:** nothing on this branch breaks the rule, nor any file that another branch on GitHub adds or changes. **Limits:** it can't see a hash that is cut or written another way, and it looks at the files as they are now, not at Git's history.
+
+**`results` is refused** as a job's name, beside `ci` and `ledger`, in the definition and in the manifest. Each of the three names has a test that fails without it.
+
+## 2026-12-26 · T0-11A · `main` at `44b2a53` merged in; ready for the independent run and the PR (branch `agent/data-t0-11a`)
+**Tests after the merge (PC, Windows, Python 3.13), 0 failed, 0 skipped:** `tests` 1,502 passed, of them `tests/jobs` 548; `proofs` 231; `infra` 415. `stats_lint.py` and the registry are fine. The test that compares `approved.json` with `prices.yaml` runs now, and passes.
+**Break sweeps on the final code:** 176 of 176 and 33 of 33 caught, control passed. I had to throw away one earlier pair of sweeps after the merge: its control failed, because the two new tests that read the Git repository can't run in the sweep's small copies. The sweeps leave those two out; their own breaks are in the entry above.
+**The code changed since `eaa3718`:** `validate.py` in one line (`NOT_JOBS`), and the test file. The schemas and `approved.json` are the same.
+**The PR** waits for the independent run. I'll ask the user before opening it; the owner's session may also open it.

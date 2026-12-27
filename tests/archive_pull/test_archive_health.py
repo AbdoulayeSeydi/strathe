@@ -41,11 +41,11 @@ def test_the_copy_is_made_from_verified_files_only(w):
     w.damage(A)
     with pytest.raises(ap.Refused, match="run the check"):
         w.archive.export_job("open", "job1")
-    w.cloud.add("strathe-results", "ci/x.json", b"report")
-    w.new(copy=False).export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci")
+    w.cloud.add("strathe-results", "results/ci/x.json", b"report")
+    w.new(copy=False).export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci")
     w.damage("04_cloud/ci/x.json")
     with pytest.raises(ap.Refused, match="run the check"):
-        w.archive.export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci")
+        w.archive.export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci")
     assert w.copy.files == {}
 
 
@@ -176,19 +176,19 @@ def test_an_export_skips_what_was_deleted_on_request(w):
 def test_a_file_already_deleted_from_the_cloud_doesnt_block_the_rest(w):
     w.cloud.add_job("open", "job1", FILES)
     w.tombstone(FILES["out/a.csv"])
-    del w.cloud.objects["strathe-results", "job1/out/a.csv"]
+    del w.cloud.objects["strathe-results", "results/job1/out/a.csv"]
     assert w.archive.export_job("open", "job1") == "SAFE"
 
 
 def test_unlisted_and_weekly_objects_are_skipped_too(w):
     w.tombstone(b"deleted")
     w.cloud.add_job("open", "job1", FILES, unlisted={"extra": b"deleted"})
-    w.cloud.add("strathe-results", "ci/x.json", b"deleted")
+    w.cloud.add("strathe-results", "results/ci/x.json", b"deleted")
     w.archive.export_job("open", "job1")
-    w.archive.export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci")
+    w.archive.export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci")
     assert not any(p.read_bytes() == b"deleted" for p in w.on_drive().values())
     reads = [u for _, u in w.cloud.reads]               # read once, to learn its hash; never written, even to incoming/
-    assert [reads.count(f"gs://strathe-results/{n}") for n in ("job1/extra", "ci/x.json")] == [1, 1]
+    assert [reads.count(f"gs://strathe-results/results/{n}") for n in ("job1/extra", "ci/x.json")] == [1, 1]
 
 
 def test_a_request_that_arrives_during_the_copy_is_honoured(w, monkeypatch):
@@ -351,9 +351,9 @@ GONE = FILES["out/a.csv"]
 def test_a_file_known_only_by_its_md5_is_never_exported(w, listed_md5):
     w.tombstone(by_place=[GONE])
     w.cloud.add_job("open", "job1", FILES, unlisted={"extra": GONE}, listed_md5=listed_md5)
-    w.cloud.add("strathe-results", "ci/x.json", GONE, md5=listed_md5)
+    w.cloud.add("strathe-results", "results/ci/x.json", GONE, md5=listed_md5)
     assert w.archive.export_job("open", "job1") == "SAFE"
-    assert w.archive.export_folder("open", "strathe-results", "ci/", "open", "04_cloud/ci") == "SAFE"
+    assert w.archive.export_folder("open", "strathe-results", "results/ci/", "open", "04_cloud/ci") == "DELETED"
     assert f"{JOB}/out/b.csv" in w.on_drive() and GONE not in [p.read_bytes() for p in w.on_drive().values()]
     assert GONE not in w.copy.files.values()
     assert w.archive.export_job("open", "job1") == "SAFE" and A not in w.on_drive()     # and not the week after
@@ -392,8 +392,8 @@ def test_a_file_on_the_drive_known_only_by_its_md5_isnt_sent_to_the_second_copy(
 
 
 def test_a_growing_folder_isnt_sent_to_the_second_copy_either(w):
-    w.cloud.add("strathe-results", "ci/x.json", GONE)
-    ci = "open", "strathe-results", "ci/", "open", "04_cloud/ci"
+    w.cloud.add("strathe-results", "results/ci/x.json", GONE)
+    ci = "open", "strathe-results", "results/ci/", "open", "04_cloud/ci"
     assert w.new(copy=False).export_folder(*ci) == "ONE_COPY"
     w.tombstone(by_place=[GONE])
     w.archive.export_folder(*ci)
@@ -431,7 +431,7 @@ def test_after_the_deletion_the_job_manifests_md5_explains_what_is_missing(w):
     w.cloud.add_job("open", "job1", FILES, manifest_md5=True)
     assert w.archive.export_job("open", "job1") == "SAFE"
     w.tombstone(by_place=[GONE])
-    del w.cloud.objects["strathe-results", "job1/out/a.csv"], w.copy.files["open", A]
+    del w.cloud.objects["strathe-results", "results/job1/out/a.csv"], w.copy.files["open", A]
     os.chmod(w.on_drive()[A], 0o600)
     w.on_drive()[A].unlink()
     w.drop_lines(A)
@@ -467,7 +467,7 @@ def test_an_md5_in_capitals_counts(w):
 def test_status_with_and_without_the_drive(job):
     job.cloud.add_job("open", "old", FILES, created="2026-12-19T00:00:00Z")
     job.cloud.add_job("open", "new", FILES, created="2026-12-25T00:00:00Z")
-    job.cloud.add("strathe-results", "unfinished/x", b"")
+    job.cloud.add("strathe-results", "results/unfinished/x", b"")
     assert job.archive.status("open") == {"job1": "SAFE", "new": "ARCHIVE_PENDING", "old": "ARCHIVE_PENDING"}
     assert "REMINDER: 1 results" in job.text() and "DEADLINE" not in job.text()
     os.rename(job.roots["open"], job.tmp / "unplugged")
@@ -484,8 +484,8 @@ def test_status_with_and_without_the_drive(job):
 
 def test_clean_up_lists_only_objects_with_two_verified_copies(job):
     may, why = job.archive.cleanup("open", "job1", 1)
-    assert len(may) == 4 and why == {} and all(u.startswith("gs://strathe-results/job1/") for u in may)
-    assert len([k for k in job.cloud.objects if k[1].startswith("job1/")]) == 4                          # nothing deleted
+    assert len(may) == 4 and why == {} and all(u.startswith("gs://strathe-results/results/job1/") for u in may)
+    assert len([k for k in job.cloud.objects if k[1].startswith("results/job1/")]) == 4                          # nothing deleted
 
 
 def keep(w, days=1, copy=True):
@@ -507,7 +507,7 @@ def test_clean_up_refuses_everything_else(job):
     assert "drive's copy" in keep(job)["out/a.csv"]
     job.damage(A, FILES["out/a.csv"])
     assert keep(job) == {}
-    job.cloud.add("strathe-results", "job1/out/a.csv", b"replaced")
+    job.cloud.add("strathe-results", "results/job1/out/a.csv", b"replaced")
     assert "isn't the one" in keep(job)["out/a.csv"]
 
 
@@ -517,7 +517,7 @@ def test_clean_up_compares_the_drive_with_the_jobs_own_manifest(job):
     p.write_text(p.read_text().replace(sha(FILES["out/a.csv"]), sha(b"other")))
     job.damage(A, b"other")
     job.copy.files["open", A] = b"other"
-    job.cloud.add("strathe-results", "job1/out/a.csv", FILES["out/a.csv"], md5=False)
+    job.cloud.add("strathe-results", "results/job1/out/a.csv", FILES["out/a.csv"], md5=False)
     assert set(keep(job)) == {"out/a.csv"}
 
 

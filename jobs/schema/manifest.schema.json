@@ -1,0 +1,463 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Job manifest",
+  "description": "results/<job_id>/manifest.json (plan section 2c). outputs and logs together list every file in the job's folder but manifest.json. The rules between fields are in jobs/schema/validate.py",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+    },
+    "project": {
+      "type": "string",
+      "enum": [
+        "strathe-ci",
+        "strathe-studies"
+      ]
+    },
+    "git_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+-docker\\.pkg\\.dev/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$"
+    },
+    "job_definition_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "uv_lock_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "data_rights_record_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "uniqueItems": true
+    },
+    "data_use_entries": {
+      "description": "The data-use-ledger entries this job updated",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "inputs": {
+      "description": "rights_record is null for the project's own outputs",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "rights_record": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        },
+        "required": [
+          "sha256",
+          "rights_record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "machine": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$"
+        },
+        "series": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*$"
+        },
+        "cpu_models": {
+          "description": "Every model read from /proc/cpuinfo: a job's VMs may differ",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "us-central1"
+          ]
+        },
+        "provisioning": {
+          "type": "string",
+          "enum": [
+            "STANDARD",
+            "SPOT"
+          ]
+        },
+        "threads": {
+          "type": "object",
+          "properties": {
+            "OMP_NUM_THREADS": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "OPENBLAS_NUM_THREADS": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "OPENBLAS_CORETYPE": {
+              "type": "string"
+            },
+            "MKL_CBWR": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "OMP_NUM_THREADS",
+            "OPENBLAS_NUM_THREADS",
+            "OPENBLAS_CORETYPE"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "series",
+        "cpu_models",
+        "region",
+        "provisioning",
+        "threads"
+      ],
+      "additionalProperties": false
+    },
+    "seeds": {
+      "type": "object",
+      "properties": {
+        "job_seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "task_seed_rule": {
+          "description": "The counter-based scheme of plan section 6C, keyed by the job seed and the task index, never by the attempt",
+          "type": "string",
+          "enum": [
+            "philox-6c"
+          ]
+        }
+      },
+      "required": [
+        "job_seed",
+        "task_seed_rule"
+      ],
+      "additionalProperties": false
+    },
+    "started_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+    },
+    "ended_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "description": "ended_at and exit_code are null if the VM vanished before either was recorded",
+              "type": "object",
+              "properties": {
+                "attempt_id": {
+                  "description": "The attempt's UTC start time and a random UUID (A-049)",
+                  "type": "string",
+                  "pattern": "^\\d{8}T\\d{6}Z-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+                },
+                "started_at": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+                },
+                "ended_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+                },
+                "exit_code": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "preempted": {
+                  "type": "boolean"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "committed",
+                    "orphaned"
+                  ]
+                }
+              },
+              "required": [
+                "attempt_id",
+                "started_at",
+                "ended_at",
+                "exit_code",
+                "preempted",
+                "outcome"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "index",
+          "seed",
+          "attempts"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "cancellation": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "approval": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "build_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "at",
+        "build_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "md5": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "class": {
+            "description": "Plan section 2d",
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "md5",
+          "size_bytes",
+          "class"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "logs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "md5": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "md5",
+          "size_bytes"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "requests": {
+      "description": "Counted by the storage wrapper; storage is metered from these and from size_bytes (A-062, A-068)",
+      "type": "object",
+      "properties": {
+        "class_a_ops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "class_b_ops": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "class_a_ops",
+        "class_b_ops"
+      ],
+      "additionalProperties": false
+    },
+    "cost": {
+      "type": "object",
+      "properties": {
+        "e_usd": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+        },
+        "w_usd": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+        },
+        "w_wall_usd": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+        },
+        "deadline": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "accrued_usd": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+        },
+        "actual_usd": {
+          "description": "Per service; null until the billing export has it",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string"
+              },
+              "usd": {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+              }
+            },
+            "required": [
+              "service",
+              "usd"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "e_usd",
+        "w_usd",
+        "w_wall_usd",
+        "deadline",
+        "accrued_usd",
+        "actual_usd"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "job_id",
+    "project",
+    "git_sha",
+    "image",
+    "job_definition_sha256",
+    "uv_lock_sha256",
+    "data_rights_record_ids",
+    "data_use_entries",
+    "inputs",
+    "machine",
+    "seeds",
+    "started_at",
+    "ended_at",
+    "tasks",
+    "cancellation",
+    "approval",
+    "outputs",
+    "logs",
+    "requests",
+    "cost"
+  ],
+  "additionalProperties": false
+}

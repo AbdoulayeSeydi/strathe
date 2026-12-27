@@ -26,6 +26,9 @@ TABLE = [
     (["data_registry/schema.json", "scripts/registry_check.py", "tests/registry/test_registry_check.py"], SKIP),
     (["scripts/archive/archive_copy.py", ".claude/agents/reviewer.md", "setup/create_agent_user.sh"], SKIP),
     (["tests/packaging/test_packaging.py"], SKIP),
+    (["jobs/schema/job.schema.json", "jobs/schema/validate.py", "jobs/prices.yaml", "tests/jobs/test_job_schema.py"], SKIP),
+    (["services/coordinator/cost.py", "tests/coordinator/test_cost.py"], SKIP),
+    (["scripts/archive_pull.py", "scripts/archive/delete_partner.py", "tests/archive_pull/test_archive_pull.py"], SKIP),
     # the review's list of what always runs it
     (["calibration/dynamics_model.py"], FULL),
     (["calibration/README.md"], FULL),
@@ -42,6 +45,10 @@ TABLE = [
     (["Dockerfile"], FULL),
     (["infra/Dockerfile"], FULL),
     (["infra/Dockerfile.gpu"], FULL),
+    (["services/coordinator/Dockerfile"], FULL),
+    (["services/coordinator/requirements.txt"], FULL),
+    (["services/pyproject.toml"], FULL),
+    (["jobs/conftest.py"], FULL),
     ([".github/workflows/tests.yml"], FULL),
     ([".github/CODEOWNERS"], FULL),
     (["scripts/ci_select.py"], FULL),
@@ -69,6 +76,14 @@ TABLE = [
     (["PROJECT_STATUS.md"], FULL),
     (["infra"], FULL),                          # a folder replaced by a file, link or submodule
     (["infra2/a.py"], FULL),
+    (["jobs"], FULL),
+    (["services"], FULL),
+    (["strathe_jobs/x.yaml"], FULL),
+    (["Jobs/x.yaml"], FULL),
+    (["calibration/jobs/x.yaml"], FULL),
+    (["scripts/archive_pull.py.bak"], FULL),
+    (["scripts/archive_pull/a.py"], FULL),
+    (["services/coordinator/cost.py", "calibration/objective.py"], FULL),
     (["infrastructure.md"], FULL),
     (["x/infra/a.py"], FULL),
     (["x/CLAUDE.md"], FULL),
@@ -253,11 +268,25 @@ def test_the_list_holds_exact_folders_and_files_that_exist():
         assert f in tracked and c.why_full(f) is None, f
 
 
-def _names_a_listed_path(text):
+# The web app (calibration/strathe_web.py) has pages at /jobs/<form>, which are addresses and not the folder jobs/. The app and two of its
+# tests also use the bare word, for a job's page and for a folder of their own in tmp_path.
+WEB_FORMS = {"arena", "calibrate", "comms_study", "describe_stonefish", "describe_vehicle", "export_sim", "export_stonefish", "fit_link", "fit_sim",
+             "fit_stonefish", "fleet", "free_decay", "ingest", "setup_docker", "train_fleet"}
+JOBS_WORD_IN = {"calibration/strathe_web.py", "calibration/tests/test_strathe_cli.py", "calibration/tests/test_cli_same_second.py"}
+
+
+def _is_the_web_apps(rest, file):
+    """Whether jobs + rest is the web app's address or its tests' own folder, not the repository's jobs/."""
+    return (rest or "/").strip("/.") in WEB_FORMS or rest in (None, "/") and file in JOBS_WORD_IN
+
+
+def _names_a_listed_path(text, file=""):
     """The listed path that this string names, if any. The suite has its own tests/ folder, so tests/... counts only if calibration/ lacks it."""
     for listed in [d.rstrip("/") for d in c.SKIP_DIRS] + list(c.SKIP_FILES):
         for m in re.finditer(rf"(?<![\w.-]){re.escape(listed)}(?![\w-])(/[\w./-]*)?", text.replace("\\", "/")):
             if listed == "tests" and (ROOT / "calibration" / m.group(0).rstrip("./")).exists():
+                continue
+            if listed == "jobs" and _is_the_web_apps(m.group(1), file):
                 continue
             if m.group(1) or text.strip() == listed or "." in listed:
                 return m.group(0)
@@ -280,16 +309,36 @@ def test_the_calibration_code_names_no_listed_path():
         else:
             continue
         seen += len(texts)
-        found += [f"{f}:{line} names {name}" for line, text in texts if (name := _names_a_listed_path(text))]
+        found += [f"{f}:{line} names {name}" for line, text in texts if (name := _names_a_listed_path(text, f))]
     assert seen > 10_000 and not found, "\n".join(found)
 
 
+def test_the_web_apps_addresses_are_not_files_in_jobs():
+    """So the exception can't hide a real file: each address is one that the app answers, and jobs/ holds nothing of that name."""
+    app = (ROOT / "calibration/strathe_web.py").read_text(encoding="utf-8")
+    assert WEB_FORMS == set(re.findall(r'path == "/jobs/(\w+)"', app)) | set(re.findall(r"action=/jobs/(\w+)", app))
+    assert not WEB_FORMS & {f.split("/")[1].split(".")[0] for f in _tracked("jobs")}
+    assert JOBS_WORD_IN <= set(_tracked("calibration"))
+
+
 @pytest.mark.parametrize("text, name", [
+    ("jobs", "jobs"), ("jobs/", "jobs/"), ("../jobs/prices.yaml", "jobs/prices.yaml"), ("jobs/schema/validate.py", "jobs/schema/validate.py"),
+    ("services", "services"), ("..\\services\\coordinator", "services/coordinator"), ("scripts/archive_pull.py", "scripts/archive_pull.py"),
+    ("jobs/calibrate/x", "jobs/calibrate/x"), ("POST /jobs/calibrate", None), ("strathe_jobs/x", None), ("two jobs run", None),
+    ("the services it needs", None),
     ("infra", "infra"), ("../proofs/LEDGER.md", "proofs/LEDGER.md"), ("..\\infra\\projects", "infra/projects"), ("AGENT_TASKS.yaml", "AGENT_TASKS.yaml"),
     ("tests/registry/test_registry_check.py", "tests/registry/test_registry_check.py"), ("scripts/archive", "scripts/archive"),
     ("tests", None), ("tests/test_tether.py", None), ("the proofs are in TETHER_MATH.md", None), ("LIMITS.md", None)])
 def test_the_search_for_listed_paths_finds_them(text, name):
     assert _names_a_listed_path(text) == name
+
+
+def test_the_bare_word_jobs_is_excused_only_in_the_web_apps_files():
+    app = "calibration/strathe_web.py"
+    assert _names_a_listed_path("jobs", app) is _names_a_listed_path("/jobs/", app) is None
+    assert _names_a_listed_path("../jobs/prices.yaml", app) == "jobs/prices.yaml"
+    assert _names_a_listed_path("services", app) == "services"
+    assert _names_a_listed_path("/jobs/", "calibration/objective.py") == "jobs/"
 
 
 # ---------------------------------------------------------------- the workflow that uses it

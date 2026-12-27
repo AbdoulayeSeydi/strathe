@@ -53,7 +53,7 @@ class Cloud:
         for e in [*man["outputs"], *man["logs"]] if manifest_md5 else []:
             e["md5"] = md5(files[e["path"]])
         for r, b in {**files, **(unlisted or {}), "manifest.json": json.dumps(man).encode()}.items():
-            self.add(bucket, f"{job_id}/{r}", b, created, listed_md5)
+            self.add(bucket, f"results/{job_id}/{r}", b, created, listed_md5)
 
 
 class Store:
@@ -76,9 +76,10 @@ class Store:
         return [ap.Obj(n, len(d), hashlib.md5(d).hexdigest() if m else None, t, "1")
                 for (b, n), (d, t, m) in sorted(self.c.objects.items()) if b == bucket and n.startswith(prefix)]
 
-    def folders(self, bucket):
-        self._check(bucket, "")
-        return sorted({n.split("/")[0] for b, n in self.c.objects if b == bucket and "/" in n})
+    def level(self, bucket, prefix):
+        self._check(bucket, prefix)
+        names = [n[len(prefix):] for b, n in self.c.objects if b == bucket and n.startswith(prefix) and n != prefix]
+        return sorted({n.split("/")[0] for n in names if "/" in n}), sorted(n for n in names if "/" not in n)
 
     def read(self, bucket, name):
         self._check(bucket, name)

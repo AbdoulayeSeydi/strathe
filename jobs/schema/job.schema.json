@@ -1,0 +1,516 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Job definition",
+  "description": "A job as it is submitted (plan section 2c): every value is final, no placeholder is accepted. Durations are whole seconds, sizes whole bytes, money strings of US dollars. The rules between fields are in jobs/schema/validate.py, which refuses any schema keyword it doesn't know, and any blank text",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "ledger_claims": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]+-\\d+(\\.\\d+)?[a-z]?$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "tier": {
+      "type": "string",
+      "enum": [
+        "T1",
+        "T2",
+        "T3"
+      ]
+    },
+    "image": {
+      "description": "Artifact Registry URI, by digest; a tag is refused",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+-docker\\.pkg\\.dev/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$"
+    },
+    "git_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "command": {
+      "type": "string"
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "machine": {
+      "description": "The series is the type's first part, such as n2",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "vcpu": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_cpu_platform": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "vcpu",
+        "memory_bytes",
+        "min_cpu_platform"
+      ],
+      "additionalProperties": false
+    },
+    "threads": {
+      "type": "object",
+      "properties": {
+        "OMP_NUM_THREADS": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "OPENBLAS_NUM_THREADS": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "OPENBLAS_CORETYPE": {
+          "type": "string"
+        },
+        "MKL_CBWR": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "OPENBLAS_CORETYPE"
+      ],
+      "additionalProperties": false
+    },
+    "region": {
+      "description": "The declared region, compute_region in infra/projects/config.json",
+      "type": "string",
+      "enum": [
+        "us-central1"
+      ]
+    },
+    "provisioning": {
+      "type": "string",
+      "enum": [
+        "STANDARD",
+        "SPOT"
+      ]
+    },
+    "task_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "Batch's limit for one task group: https://docs.cloud.google.com/batch/quotas, read 26 Dec 2026"
+    },
+    "parallelism": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000,
+      "description": "Batch's limit for one job: the same page"
+    },
+    "timeout_per_task": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_retry_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Batch's range, 0 to 10 (plan section 2c)"
+    },
+    "retry_exit_codes": {
+      "description": "Infrastructure failures only: Spot preemption, Batch lost contact with the VM, VM rebooted, VM recreated. Batch's other two codes, 50004 (unresponsive past the time limit) and 50005 (over its maximum run time), can be the task's own doing. https://docs.cloud.google.com/batch/docs/troubleshooting, read 26 Dec 2026",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "enum": [
+          50001,
+          50002,
+          50003,
+          50006
+        ]
+      },
+      "uniqueItems": true
+    },
+    "checkpoint": {
+      "description": "null for a job without checkpoints",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "interval": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "uri_prefix": {
+          "type": "string"
+        },
+        "fingerprint_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "interval",
+        "uri_prefix",
+        "fingerprint_fields"
+      ],
+      "additionalProperties": false
+    },
+    "inputs": {
+      "description": "One access rule of the job's token each, so at most 7 (A-067). rights_record and data_use_entry are null only for the project's own results",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "description": "One object, or a folder, which ends in /",
+            "type": "string",
+            "pattern": "^gs://[a-z0-9][a-z0-9._-]*/[^\\s*?\\[\\]#]+$"
+          },
+          "sha256": {
+            "description": "Of one object. A folder has files instead",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "files": {
+            "description": "Every file in the folder, by its path below it. The job may read these and no others. That the folder holds exactly these files is checked by the coordinator, before it gives a token",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "rights_record": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "data_use_entry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "uri",
+          "rights_record",
+          "data_use_entry"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 7
+    },
+    "seeds": {
+      "type": "object",
+      "properties": {
+        "job_seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "task_seed_rule": {
+          "description": "The counter-based scheme of plan section 6C, keyed by the job seed and the task index, never by the attempt",
+          "type": "string",
+          "enum": [
+            "philox-6c"
+          ]
+        }
+      },
+      "required": [
+        "job_seed",
+        "task_seed_rule"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "prefix": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "prefix",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "resource_gate": {
+      "type": "object",
+      "properties": {
+        "runtime_per_task": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "failure_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "runtime_per_task",
+        "memory_bytes",
+        "failure_rate"
+      ],
+      "additionalProperties": false
+    },
+    "max_estimated_cost_usd": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+    },
+    "max_cost_usd_hard": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$"
+    },
+    "max_wall_clock": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1209600,
+      "description": "From submission. Batch ends a running job after 14 days: https://docs.cloud.google.com/batch/quotas, read 26 Dec 2026"
+    },
+    "boot_allowance": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "vm_overhead": {
+      "description": "A fraction as text, such as 0.10 for 10%, so that it stays exact",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)(\\.\\d+)?$"
+    },
+    "tasks_per_vm": {
+      "type": "integer",
+      "enum": [
+        1
+      ]
+    },
+    "disks": {
+      "description": "Exactly one boot disk and at most one new one. Persistent disk types whose price is by size: https://docs.cloud.google.com/compute/docs/disks/persistent-disks, read 26 Dec 2026. pd-extreme is left out: its IOPS are set separately and W has no term for them",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boot",
+              "new"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "pd-standard",
+              "pd-balanced",
+              "pd-ssd"
+            ]
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "kind",
+          "type",
+          "size_bytes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "resources": {
+      "description": "Everything the job may create (A-062). Must be exactly what machine and disks ask for",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "cpu_vm",
+          "boot_disk",
+          "new_disk"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "max_output_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Exported logs count towards this and max_objects, so that W covers them"
+    },
+    "max_checkpoint_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_objects": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_class_a_ops": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_class_b_ops": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_log_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "network": {
+      "type": "object",
+      "properties": {
+        "external_ip": {
+          "type": "boolean",
+          "enum": [
+            false
+          ]
+        },
+        "private_google_access": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "region_only": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "external_ip",
+        "private_google_access",
+        "region_only"
+      ],
+      "additionalProperties": false
+    },
+    "approval": {
+      "type": "string",
+      "enum": [
+        "none",
+        "human"
+      ]
+    },
+    "labels": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "description": "Also names the job's folders. A Google label value: at most 63 of a-z, 0-9, _ and -. https://docs.cloud.google.com/compute/docs/labeling-resources, read 26 Dec 2026",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "t1",
+            "t2",
+            "t3"
+          ]
+        },
+        "ledger_claim": {
+          "description": "One of ledger_claims as a label value: lower case, _ for the dot",
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,63}$"
+        }
+      },
+      "required": [
+        "job_id",
+        "tier",
+        "ledger_claim"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "purpose",
+    "ledger_claims",
+    "tier",
+    "image",
+    "git_sha",
+    "command",
+    "args",
+    "machine",
+    "threads",
+    "region",
+    "provisioning",
+    "task_count",
+    "parallelism",
+    "timeout_per_task",
+    "max_retry_count",
+    "retry_exit_codes",
+    "checkpoint",
+    "inputs",
+    "seeds",
+    "outputs",
+    "resource_gate",
+    "max_estimated_cost_usd",
+    "max_cost_usd_hard",
+    "max_wall_clock",
+    "boot_allowance",
+    "vm_overhead",
+    "tasks_per_vm",
+    "disks",
+    "resources",
+    "max_output_bytes",
+    "max_checkpoint_bytes",
+    "max_objects",
+    "max_class_a_ops",
+    "max_class_b_ops",
+    "max_log_bytes",
+    "network",
+    "approval",
+    "labels"
+  ],
+  "additionalProperties": false
+}
