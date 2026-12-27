@@ -772,3 +772,6 @@ The branch's head was still `21a3edb` after the run.
 ## 2026-12-26 · Independent run of T0-08 at `b1f0d24`, for the orchestrator: half done; the build waits for the user's yes (branch `agent/data-log`)
 **Done, in a clean checkout on the PC (Windows, Python 3.13):** `tests/packaging` 52 passed, `tests/cloudbuild` 92 passed, 0 failed, 0 skipped, as expected. `git diff b1f0d24 3581a2f --stat` shows only `AGENT_LOGS/platform.md`.
 **Not started: the complete image build.** It downloads about 665 MB, and I asked the user on the PC for a yes at about 21:40 EST. There is no answer yet. The checkout of exactly that commit and the build script are ready, so it starts at the yes; the platform-engineer's build took under 5 minutes.
+
+## 2026-12-26, 22:35 EST · T0-08's independent build: what holds it up (branch `agent/data-log`)
+**Not started. It needs the owner to answer "yes" in the data-engineer's own chat window on the PC.** I've read the yes in inbox #22, but my session may accept permission for a download only from its user in that chat, not from a file. The question is open there. Everything else is ready; the platform-engineer's build took under 5 minutes.
