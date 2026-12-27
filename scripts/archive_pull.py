@@ -258,15 +258,17 @@ def load_config(text: str) -> Config:
       private_group  the restricted volume for the owner's own data, the sealed ciphertext and the restricted read log
       records        {data-rights record ID: group}, every record of every partner, such as partner_a_pool: partner_a.
                      All of one partner's records go to that partner's one volume
-      weekly         optional [{"bucket", "prefix", "dest"}]; the default is T1 reports and the ledger
+      weekly         optional [{"bucket", "prefix", "dest"}], such as billing, besides T1 reports and the ledger, which are
+                     always exported
       trial_end      the Free Trial's last day, YYYY-MM-DD
     """
     try:
         raw = json.loads(text)
         volumes = {g: Volume(g, v["uuid"], Path(v["root"])) for g, v in raw["volumes"].items()}
-        cfg = Config(volumes, dict(raw["accounts"]), raw["private_group"], dict(raw["records"]),
-                     raw.get("weekly") or [{"bucket": RESULTS[OPEN], "prefix": p, "dest": d}
-                                           for p, d in ((REPORTS, "04_cloud/ci"), (LEDGER, "04_cloud/ledger"))],
+        weekly = [{"bucket": RESULTS[OPEN], "prefix": p, "dest": d}
+                  for p, d in ((REPORTS, "04_cloud/ci"), (LEDGER, "04_cloud/ledger"))]
+        weekly += [w for w in raw.get("weekly") or [] if w not in weekly]
+        cfg = Config(volumes, dict(raw["accounts"]), raw["private_group"], dict(raw["records"]), weekly,
                      dt.date.fromisoformat(raw["trial_end"]))
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise Refused(f"config: {type(e).__name__}: {e}") from None
@@ -1026,12 +1028,19 @@ class Archive:
     def misplaced(self, store, tier: str) -> int:
         """Reports whatever is in a results bucket at a place that no export reads, and returns how many places. Without
         this, a change of layout would look like a bucket with nothing to export."""
-        bucket, known = RESULTS[tier], {JOBS + j for j in self._jobs(store, tier)} | {JOBS[:-1], LEDGER[:-1]}
-        known |= {REPORTS[:-1]} if tier == OPEN else {RECEIPTS}         # weekly exports read the open bucket only
-        found = []
-        for prefix in ("", JOBS) if tier == OPEN else ("", JOBS, LEDGER):
+        bucket, found, look = RESULTS[tier], [], [""]
+        read = [f"{JOBS}{j}/" for j in self._jobs(store, tier)] + [f"{RECEIPTS}/"] * (tier == RESTRICTED)
+        read += [w["prefix"] for w in self.cfg.weekly if w["bucket"] == bucket]
+        while look:
+            prefix = look.pop()
             folders, objects = store.level(bucket, prefix)
-            found += [f"{prefix}{x}/" for x in folders if prefix + x not in known] + [prefix + x for x in objects]
+            for x in [prefix + x for x in objects] + [f"{prefix}{x}/" for x in folders]:
+                if any(x.startswith(p) for p in read):
+                    continue
+                if x == JOBS or x.endswith("/") and any(p.startswith(x) for p in read):
+                    look.append(x)                                      # an export reads part of it
+                else:
+                    found.append(x)
         for x in found:
             self.out(f"NOT ARCHIVED: gs://{bucket}/{x} isn't at a place this script knows (plan 2c)")
         return len(found)

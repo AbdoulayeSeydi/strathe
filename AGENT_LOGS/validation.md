@@ -158,3 +158,12 @@ In a clean checkout of `be96735` on the PC (Windows 10, Python 3.14.6):
 2. `sa-archive-open` may create receipts "under `results/ledger/archive/`". I read that as the results bucket's `ledger/archive/`, as your review does. The permission must be given on `ledger/archive/`, or every export stops at its receipt.
 
 **Not checked:** the real buckets. **Next:** the orchestrator's review, then an independent run by another agent.
+
+## 2026-12-26: T0-29, the review at 1600055
+**The Low finding is right, and fixed both ways.**
+- T1 reports and the ledger are always exported. `weekly` in the config only adds sources, such as billing; one given twice is exported once.
+- The known places now come from what is really read: the jobs, the weekly list in use, and in the restricted bucket the receipts. If a source is only part of a folder (`exports/billing/`), the rest of that folder is still reported.
+
+**Tests (PC, Windows, exploratory):** `tests/archive_pull`, run as three files in parallel: 216 passed (120 + 82 + 14), 0 failed, 0 skipped. Two tests are new, and the restricted bucket's test also covers a bucket without jobs. `mutations.py`: 166 of 166 breaks noticed, all in one run.
+`tests/ci` and `tests/delete_partner`: 327 passed.
+**Next:** the orchestrator's confirmation, the PR, and the independent run (platform-engineer, or the data-engineer).

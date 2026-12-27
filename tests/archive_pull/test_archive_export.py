@@ -305,6 +305,8 @@ def test_whatever_is_at_an_unknown_place_is_reported(job, name, shown):
 
 
 def test_the_restricted_bucket_holds_only_jobs_and_receipts(w):
+    w.cloud.add("strathe-results-restricted", "results/", b"")
+    assert w.archive.export_all("restricted") == 0                              # no job yet: nothing is wrong
     w.cloud.add_job("restricted", "job2", FILES)
     assert w.archive.export_all("restricted") == 0                              # its receipt is at ledger/archive/
     for n, name in enumerate(("results/ci/x.xml", "ledger/spend/job2.json"), 1):  # no weekly export reads this bucket
@@ -325,6 +327,31 @@ def test_an_empty_weekly_source_is_never_safe(w):
     w.lines.clear()
     assert w.archive.weekly() == 1 and "04_cloud/ci: SAFE" not in w.lines       # even with last week's on the drive
     assert w.archive.export_folder("restricted", ap.SEALED_BUCKET, "", "owner_private", "07_sealed") == "EMPTY"
+
+
+def test_the_config_can_add_a_weekly_source_but_not_drop_one(w):
+    billing = {"bucket": "strathe-results", "prefix": "exports/billing/", "dest": "04_cloud/billing"}
+    for name in ("results/ci/a.xml", "ledger/spend/a.json", "exports/billing/dec.csv"):
+        w.cloud.add("strathe-results", name, b"1")
+    assert w.archive.weekly() == 1 and "NOT ARCHIVED: gs://strathe-results/exports/ " in w.text()       # nothing reads it yet
+    default = w.cfg.weekly
+    w.cfg = ap.load_config(json.dumps({**w.raw, "weekly": [billing, default[0]]}))
+    assert w.cfg.weekly == [*default, billing]                                  # and one given twice is exported once
+    w.lines.clear()
+    assert w.new().weekly() == 0
+    assert w.lines == ["04_cloud/ci: SAFE", "04_cloud/ledger: SAFE", "04_cloud/billing: SAFE"]
+    w.cloud.add("strathe-results", "exports/other/x", b"1")                     # beside it, and read by nothing
+    w.cloud.add("strathe-results", "exports/loose", b"1")
+    w.lines.clear()
+    assert w.new().weekly() == 2
+    assert "strathe-results/exports/other/ " in w.text() and "strathe-results/exports/loose " in w.text()
+
+
+def test_a_source_in_another_bucket_doesnt_make_a_place_known(w):
+    w.cfg = ap.load_config(json.dumps({**w.raw, "weekly": [
+        {"bucket": "strathe-data-open", "prefix": "billing/", "dest": "04_cloud/billing"}]}))
+    w.cloud.add("strathe-results", "billing/dec.csv", b"1")
+    assert w.new().export_all("open") == 1 and "NOT ARCHIVED: gs://strathe-results/billing/ " in w.text()
 
 
 def test_a_weekly_source_deleted_on_request_isnt_safe_either(w):
