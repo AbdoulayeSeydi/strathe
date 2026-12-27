@@ -855,3 +855,13 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 - **`infra/` (no task has it yet):** the two BigQuery roles, and Firestore access for `sa-watchdog`.
 **Tests (PC, exploratory):** `proofs` 231 passed; `tests/ci` and `tests/jobs` 673 passed; `plan_manifest.py` ok; 0 failed, 0 skipped. With the old plan, ledger and amendment files in place, the two updated tests fail and the other 32 in that file pass.
 **Not shown:** that the design works in Google Cloud. No P-check is claimed.
+
+## 2026-12-27 · Independent run of T0-11F at `b73e61e` (`agent/validation-t0-11f`): passed
+**Run before the orchestrator's review.** It holds for this exact head only; a new head needs a new run.
+**Tests (PC, exploratory; Python 3.13.5, NumPy 2.5.2), 0 failed, 0 skipped:** `tests/task` 100 passed; `tests/coordinator`, `tests/watchdog` and `tests/jobs` together 890 passed. `stats_lint.py` and `plan_manifest.py` are ok.
+**Breaks:** `mutations.py`: 116 of 116 noticed.
+**The new tests on the old `attempt.py`:** 8 fail, the other 92 pass.
+**The seeds, computed separately:** I wrote Philox4x64-10 without NumPy, with the constants of Salmon et al. 2011, and built the key text without `json`. It first reproduces Random123's known answer for a zero counter and a zero key, which I gave from memory and didn't look up. Then it gives both test values of A-100, and the same seed as the code in all 20,036 cases: 36 chosen ones, with job seeds from 0 to 2^128, and 20,000 random ones, with job seeds of up to 130 bits and task indexes of up to 40.
+**Different tasks, different seeds:** the 20,000 tasks of job seed 3 all have different seeds. That is one sample, not a proof.
+**Domain:** whole numbers from 0. Floats, booleans, strings and negative numbers are refused, and tested.
+**No finding.** The change touches only the task's files and the log.
