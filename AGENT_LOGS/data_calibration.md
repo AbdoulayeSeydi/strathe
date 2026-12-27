@@ -821,3 +821,8 @@ In a clean checkout on the PC (Windows, Python 3.13.5): `proofs` **231 passed**,
 In a clean checkout on the PC (Windows, Python 3.13.5): `tests/packaging` **55 passed**, `tests/cloudbuild` **92 passed**, 0 failed, 0 skipped.
 **The new tests on broken code:** with the old `Dockerfile` 4 tests fail, most of them only because the new stage is missing. So I also broke the date step itself in six ways: files only, folders only, only newer dates, today's date, not the top folder, an error ignored. All six are noticed, and the unchanged file passes. Links aren't tested on Windows.
 **The build** from a fresh clone is prepared and waits for the user's yes to the download in my chat. I'll log my digest before I read the platform-engineer's.
+
+## 2026-12-27 · T0-08's independent build at `5076da6`: my digest, logged before I read the platform-engineer's
+The user said yes to this download in my chat (about 665 MB). One complete build, PC only, exploratory (plan rule 9).
+**My digest:** `sha256:e3ccc83de2f95e3e706836cfae0d03e1a55959f7bc6d109916a1684e60682ad2`
+**How:** a fresh clone of exactly `5076da6f6677919fe94ea447d4a10fc11e8df637`, a new builder from the pinned BuildKit with an empty cache, `--no-cache`, and the build command of `cloudbuild.yaml` with a file as output. Exit code 0. Started 00:32:46 EST. Free disk space: 110,418,423,808 bytes before, 99070185472 after; another build ran on this PC at the same time, so the difference isn't only mine.
