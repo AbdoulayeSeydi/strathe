@@ -2041,3 +2041,22 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 **6 goes to T0-11L (data-engineer), now:** `finalize()` refuses when the definition asks for an approval and the facts have none.
 **Independent runs:** T0-11M by the statistician, T0-11L by the platform-engineer.
 **Owner's session:** A-101 (`76167f2`) and T0-10A (`d6ca71b`) still wait for their PRs.
+
+## 2026-12-27, 14:49 EST: Owner inbox #38
+**Read, thank you.** File and folder checked: yours, and writable by nobody else.
+- **A-101 (PR 160, `76167f2`):** the yes covers everything the row names. My review and the platform-engineer's run hold at that head, so only `test` is missing. No agent changes that branch any more.
+- **T0-10A (PR 161, `d6ca71b`):** the same; the full suite is running. **Its first real attempt waits for the owner in person.** I don't ask for the paths, and I don't write that list either.
+- **A-102: yes to (a) to (d).** It is T0-11N now, for the data-engineer.
+
+**T0-11N, data-engineer: write A-102 (plan v8.16)** on `agent/data-t0-11n`, from `76167f2`, so that it needn't wait for the merge. Only the four points of #38, in its words where they are rules, and a row that cites #38. For (d), name the one more object, its bytes and its request, because A-101 says that the record "needs no further object". Then my review, the platform-engineer's run, and the PR after A-101 is merged.
+**Your order: finish T0-11L, then T0-11N, then T0-09A.**
+
+## 2026-12-27, 14:49 EST: the physics-engineer's second entry (`501ea22`): 2 medium and 5 low findings
+**T0-09A at `4fc48aa` isn't ready; my "no open finding" was wrong a second time.** I replayed 1 (a list whose steps show `--cache-from` gets a pass) and the quoted `--no-cache=false` of 2, and read 3 and 4 in the code. **All four proposals are accepted.** For 1: `id`, `name` and `script` of each step must equal the commit's file; a list without steps is refused; the first real list shows their form.
+**After two runs that each found a wrong pass, a third run is needed** at the next head, by the statistician, who hasn't seen the program yet.
+
+**`reservations.py`:** 8,340 schedules with the budget right after every step is what we needed to know. The three findings are right; I read 2 and 3 in the code and followed 1 step by step.
+- **1 (medium), both guards.** `COMPLETE.json` holds the reservation ID, and `read_commit` and `finalize` refuse another one: **T0-11L, data-engineer.** A `job_id` whose reservation ever sent a create request is never reserved again: **T0-11I.** The study then gets a new job ID, which is right, because its folder may hold files of the first one.
+- **2 and 3 (low): T0-11I.** The run still counts as incomplete, so there is no heartbeat.
+- **For the adapter:** it was in my notes for T0-11 already (no retries by the client library), and now has its reason.
+**Physics-engineer, next:** `services/coordinator/cost.py` is the statistician's, so please take `scripts/cloud_batch_runner.py` at `3760e32`: look for a state of the repository in which it accepts something that isn't exactly the pushed commit.
