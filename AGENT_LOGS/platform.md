@@ -969,3 +969,18 @@ My own count: 407,935 bytes, SHA-256 `ea255637…25840b162`, as in the ledger; `
 - It is create-only, so a coordinator that stops after writing it can ask again: "exists already" is then the good answer. T0-11H has to test that.
 **One small note, no new commit needed:** to write `cancelled` and its reason, the coordinator reads `cancellations/`, which its row doesn't name (it names `incidents/`). The permission is there, because Firestore's is for the whole database. It can be added with the next amendment.
 **For T0-11I I take over:** the reservation isn't closed until a manifest or this record exists.
+
+## 2026-12-27 · Break hunt on the merged `services/watchdog/watchdog.py` (`main` at `29b34d6`): 1 medium and 3 low findings
+**Searched for:** a state in which money is spent, but a complete run (with a heartbeat) cancels nothing and raises no alert.
+**How:** every combination of 7 job states, 7 reservation states, 3 UID cases, with and without a cancellation record, cancelling possible or refused, and 3 times (1,764); and of 5 kinds of resource, 5 labels, 3 attachments, 5 ages, 3 types and 2 sizes (2,250). It uses T0-12A's stand-ins, so it shows the rules, not Google's behaviour. Then each finding was replayed alone. No code changed.
+1. **Medium: a cancellation that the watchdog didn't ask for is never checked.** A job in `CANCELLATION_IN_PROGRESS` or `DELETION_IN_PROGRESS` skips the deadline and the ceiling, and `slow` speaks only if there is a record under `cancellations/`. Only the watchdog writes one.
+   So if a person cancels or deletes a job in the console and that gets stuck, nothing is said. Replayed to 72 h past the deadline: 1,062 runs, 0 alerts, 1,062 heartbeats, while the VM ran on. With the test job's 10 VMs that is 10 × $19.74 = $197.40, against W = $39.18.
+   The control is right: the same job cancelled by the watchdog raises "slow cancellation".
+   **Proposal:** for a stopping job without a record, write one, with the reason "not asked for by the watchdog" and the time it was first seen, or its deadline if that is earlier. Then `slow` works as it is.
+2. **Low: two resources with one name count as one.** Names are unique only in a zone, and the alert's key and the report use kind and name. With a sink that tells the same key once, as the contract allows, a 5,000 GiB disk at $850 a month stayed hidden behind a 10 GiB one. **Proposal:** Google's own ID in both, which A-101 needs anyway.
+3. **Low: a disk of unknown size is reported as "$0.00 a month".** `Resource.size_bytes` is 0 if the adapter doesn't fill it. Once the coordinator charges by this price (A-101), it would charge nothing. **Proposal:** a size of 0 has no price, so a person must give it.
+4. **Low: a resource with a creation time in the future is never reported.** A VM dated 30 days ahead: 100 runs, no alert, 100 heartbeats. It needs a wrong clock or a mistake in the adapter. **Proposal:** a creation time more than a few minutes ahead is an error, which stops the heartbeat.
+
+**No gap found:** every other state past its deadline is cancelled, raises an alert or has no heartbeat, also a job state that Google doesn't have today. A failed lookup never passes as a complete run.
+**For T0-12's adapters:** the ceiling sees only what `attempts(job)` shows. If Batch's task records leave out a VM that starts but never gets to its task, a boot loop costs money that only the deadline stops. The first real job should show it.
+**I propose to fix all four in T0-11I,** which changes this file, each with a test that fails on today's code.
