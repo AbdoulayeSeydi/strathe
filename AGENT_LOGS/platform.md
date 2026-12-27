@@ -623,6 +623,9 @@ below and one real pull request. One test fails on purpose until request 1 is gr
 7. **Which check decides after this?** `strathe-t1` has no datasets, so it skips 58 calibration tests where GitHub's `test` skips 21. Should
    `merge.sh` also require GitHub's `test`? The plan names only `strathe-t1`, so it doesn't now.
 
+> **REPLACED on 26 Dec 2026: don't follow this list.** Its comment control would start a paid build on every push to a pull request. Use the list in the entry "T0-08 · Finding 2 (git in the
+> image), the cost record, and T1 in the new image", under "The owner's steps, after the merges of T0-08, T0-25 and A-097", with `--comment-control=COMMENTS_ENABLED`.
+
 **The owner's steps, after the merge and request 5** (not run or tested by me; compare them with `gcloud ... --help` first)
 1. `gcloud services enable cloudbuild.googleapis.com --project=strathe-ci`
 2. `gcloud iam service-accounts create sa-build --project=strathe-ci`
@@ -791,3 +794,33 @@ The 74 earlier copies of the packaging files, repeated on the current ones: all 
 that head is the one to compare with the independent run. A log can't hold the digest of its own commit, so the digest goes into one more commit that changes only this file; **the independent
 run builds the commit that the log names,** and `git diff <that commit> HEAD --stat` must show only `AGENT_LOGS/platform.md`.
 **Plan references:** section 2c, A-043, A-047, A-097. No P-check is claimed: P-0.8 needs the builds in the cloud.
+
+## 2026-12-26 · T0-08 · The final build, at `b1f0d24b8dae9eb542de402217a688a281915bb1`
+
+**Status: complete, for the independent run.** `main` at `44b2a53` is merged in (PRs 147 and 148). After the commit above, only this log changed: `git diff b1f0d24 HEAD --stat` shows only
+`AGENT_LOGS/platform.md`.
+
+**The build to compare with:** commit `b1f0d24b8dae9eb542de402217a688a281915bb1`, digest
+
+`sha256:87bea5bdefee310e2a9a3a51a29e42214f4c6a74909e1612131d7498fd6d9554`
+
+- Complete, from nothing: a new builder with an empty cache and `--no-cache`; no step came from a cache; under 5 minutes. PC, `linux/amd64`, BuildKit v0.35.2 as pinned in `toolchain.lock`.
+- It used the `commit` step's script and the `image` step's build command in the pinned `docker:29.10.2-cli`. Only the output differs: a file, not the registry.
+- **For the independent run (data-engineer):** a clean checkout of exactly that commit with LF line ends; a new builder made with the image in `toolchain.lock`; `--no-cache`; and the build arguments, `--provenance=false`,
+  `--sbom=false` and `rewrite-timestamp=true` as in `cloudbuild.yaml`, with `COMMIT_SHA` that commit. It downloads about 665 MB, which needs the user's yes on the PC. The digest is in `containerimage.digest` of the metadata file.
+
+**T1 in that image** (`--network none`, no memory kill; exploratory, plan rule 9): **all 16 parts passed.** I ran T1's own `main()` in two containers at the same time, calibration in one (8 CPUs, 8 GB) and the other
+15 parts in the other (6 CPUs, 6 GB), to save time. The build itself runs them in one.
+
+| Part | Result |
+|---|---|
+| plan_manifest, stats_lint, registry_check, agent_tasks, archive, ruff, four smoke runs | passed; archive: 0 skipped |
+| proofs, repository, billing_stop, projects, fleet | 231, 1,067, 15, 400 and 143 tests: 0 failed, 0 skipped |
+| calibration | 1,863 tests: 0 failed, 58 skipped, the same ones for the same reasons as at `7077d5a` |
+
+**On the PC,** after the merge: `tests/packaging` 52, `tests/ci` 96, `tests/cloudbuild` 92, `infra` 415, `proofs` 231, `tests/coordinator` 92 passed; 0 failed.
+
+**The outdated list of owner's steps** in my first T0-08 entry is now marked as replaced, at its top.
+
+**Not proven until the first build in Google Cloud:** the trigger, the registry login, the push, the report's upload, the cost, and that `cloudbuild.builds.create` is enough (A-098).
+**Plan references:** section 2c, A-043, A-047, A-097, A-098. No P-check is claimed.
