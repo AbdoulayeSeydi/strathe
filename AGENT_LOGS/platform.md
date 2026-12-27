@@ -617,3 +617,294 @@ were added: 1,879 passed.
 **Merging:** T0-08's branch also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
 
 **Files:** `services/coordinator/reservations.py`, `tests/coordinator/test_reservations.py`, this log. **Plan references:** section 2c, point 8; A-055, A-061; P-0.11.
+
+## 2026-12-26 · T0-08 · The build `strathe-t1`, T1 inside the image, and the merge script (branch `agent/platform-t0-08`)
+
+**Status:** the code is ready for review. **Nothing has run in Google Cloud,** so `done_when` isn't met: that needs the owner's steps
+below and one real pull request. One test fails on purpose until request 1 is granted. The PR waits for PR 137.
+
+**Files changed:** `cloudbuild.yaml`, `scripts/merge.sh`, `tests/cloudbuild/t1.py`, `tests/cloudbuild/test_cloudbuild.py` (new); this log.
+
+**What it does**
+- `cloudbuild.yaml`: checks that it is the right project, trigger, repository, account and commit, with no extra file; builds with the pinned
+  BuildKit and pushes; refuses an index, a wrong label, or a digest that differs from an earlier build of the same commit; runs T1 in the
+  pushed image; saves the report; and only then passes or fails.
+- T1 runs with `--network none`: the pull request's code can't reach the build's Google token.
+- The report goes to `gs://strathe-results/results/ci/<sha>/<build id>/`. One folder per build: a second build of a commit may not overwrite
+  the first (`ifGenerationMatch=0`, and the bucket's retention).
+- `tests/cloudbuild/t1.py` runs all 16 parts even after a failure, and names every skipped pytest test and its reason in `t1.json`.
+- `scripts/merge.sh [--check] <PR>` is for the owner. It refuses unless `strathe-t1 (strathe-ci)` from GitHub app 10529 is `completed` and
+  `success` on the exact head, then merges with `--match-head-commit`. It is a procedure, not enforcement.
+
+**Sources, read on 26 Dec 2026**
+- App 10529 is Google Cloud Build: <https://api.github.com/apps/google-cloud-build>.
+- The check's name, `<trigger> (<project>)`: not in Google's pages. Seen on real pull requests of google/osv.dev, google/oss-fuzz and
+  google/clusterfuzz. They also end as `neutral`, so only `success` counts.
+- Price of `E2_HIGHCPU_8`: $0.0156 a minute (<https://docs.cloud.google.com/build/pricing>). The 90-minute limit caps a build at $1.41 of
+  the credit. Google's 2,500 free minutes a month are for `e2-standard-2` only.
+- Step image: `docker.io/library/docker:29.10.2-cli`, digest from Docker Hub. Its Dockerfile installs git and buildx. I haven't downloaded it.
+
+**Tests:** 75 in `tests/cloudbuild`; the steps' real scripts and `merge.sh` run in a shell with stand-ins for docker, git, wget and gh.
+**Rule 7:** 68 broken copies of `cloudbuild.yaml`, `t1.py` and `merge.sh`, one change each; the tests catch all 68. Two weren't caught at first (object names
+  sent unescaped, and a head that isn't a commit), so I sharpened those two tests.
+
+**Tried on the PC** (exploratory, plan rule 9)
+- T1 in the image of `222ffca` with this branch's files, no network, 8 CPUs, 8 GB (no memory kill; one reading showed 4.7 GB): about 28 minutes.
+  Calibration 1,853 tests, 0 failed, 58 skipped; fleet 143, proofs 231, projects 259 and billing_stop 15 passed; the four smoke runs, the
+  plan's hash, the statistics lint, the registry and the task list passed. **T1 as a whole failed,** for the reasons in the requests.
+- That run predates two changes: `archive` now uses its own runner, and a test helper was fixed. I repeated those two parts afterwards:
+  `tests/` without the outdated file, 411 passed and 1 failed (request 1); `archive`, 10 failed and 6 skipped (request 4).
+- The push commands, with the pinned BuildKit, a tiny image and a stand-in registry: a second build gave the same digest, and the earlier
+  tag was found.
+- The upload, with busybox `wget` and a stand-in server: a second write is refused. This `wget` cuts a file at its first zero byte (300,000
+  bytes arrived as 6), so the step refuses such a file.
+
+**Requests to the orchestrator**
+1. **`toolchain.lock` and `tests/packaging/test_packaging.py` in T0-08's files.** §2c wants the step image in the lock. Add
+   `[cloud_build_step]` with `image = "docker.io/library/docker:29.10.2-cli"` and
+   `digest = "sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439"`; the packaging test must then leave that entry out of
+   its comparison with the Dockerfile, as it does for BuildKit. `test_the_step_image_is_in_the_toolchain_lock` fails until then.
+2. **`calibration/arena.py:346` names `CurrentConfig`, which isn't defined or imported** (ruff F821). T1's `ruff` part fails until its owner
+   fixes it. T1 runs ruff's E9, F63, F7 and F82 rules; its default rules report 3,173 findings today, which is a separate decision.
+3. **`tests/test_dynamics_regressions.py`** stops pytest in `tests/`. T0-23 deletes it.
+4. **The image has no `git`,** and it can't be installed without a pinned source. 10 tests of `scripts/archive/test_archive_copy.py` and 18 of
+   T0-23's `tests/ci` need it, and 6 archive tests need rclone. Both files test tools that never run in the image, and T0-23's check on GitHub
+   runs both. Proposal: T1 leaves these two out, by name, and says so in its report. I haven't done it: it takes tests out of T1.
+5. **`infra/projects` must learn the new account, roles and service,** or `check.py` fails after the owner's steps.
+6. **Type checks:** I propose mypy. It needs `pyproject.toml` and `uv.lock`, so a task of its own.
+7. **Which check decides after this?** `strathe-t1` has no datasets, so it skips 58 calibration tests where GitHub's `test` skips 21. Should
+   `merge.sh` also require GitHub's `test`? The plan names only `strathe-t1`, so it doesn't now.
+
+> **REPLACED on 26 Dec 2026: don't follow this list.** Its comment control would start a paid build on every push to a pull request. Use the list in the entry "T0-08 · Finding 2 (git in the
+> image), the cost record, and T1 in the new image", under "The owner's steps, after the merges of T0-08, T0-25 and A-097", with `--comment-control=COMMENTS_ENABLED`.
+
+**The owner's steps, after the merge and request 5** (not run or tested by me; compare them with `gcloud ... --help` first)
+1. `gcloud services enable cloudbuild.googleapis.com --project=strathe-ci`
+2. `gcloud iam service-accounts create sa-build --project=strathe-ci`
+3. Three roles for `sa-build@strathe-ci.iam.gserviceaccount.com`, and no others: `roles/logging.logWriter` on the project;
+   `roles/artifactregistry.writer` on the repository `strathe` in `us-central1`; `roles/storage.objectCreator` on `gs://strathe-results`, with
+   the condition `resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/ci/")`.
+4. In the console, connect the GitHub repository to Cloud Build in `strathe-ci`, region `us-central1`, and only that repository.
+5. `gcloud builds triggers create github --name=strathe-t1 --project=strathe-ci --region=us-central1 --repo-owner=AbdoulayeSeydi
+   --repo-name=strathe --pull-request-pattern='^main$' --comment-control=COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY
+   --build-config=cloudbuild.yaml --service-account=projects/strathe-ci/serviceAccounts/sa-build@strathe-ci.iam.gserviceaccount.com`
+   **Keep the comment control:** the repository is public, so without it anyone's pull request could run code as `sa-build` and use the credit.
+6. Show that it works: on one PR, `scripts/merge.sh --check <PR>` refuses before the build ends, refuses a failing head, and accepts a passing one.
+
+**Limitations**
+- Only a live build shows the trigger, the accounts, the registry login, the push of a commit built before, the time and the cost.
+- Someone who can push a branch can change `cloudbuild.yaml` in it, so a pull request that touches this task's files needs a careful review.
+- The golden `stand_in` subset doesn't exist yet (Phase 4). No test is marked `slow` or `proof`; the whole of `proofs/` runs.
+
+**Plan references:** §2 rule 6, §2a, §2c (A-043, A-047, A-056), A-040, A-060, A-090, A-091, §14 #9; Phase 0 step 7. No P-check is claimed.
+
+## 2026-12-26 · Independent run of PR 136 (T0-14A) at `d9208f5`: passed
+
+A clean detached worktree at the exact head, on the PC (Windows, Python 3.13). I wrote none of this code.
+- `python -m pytest tests/archive_pull -q`: 175 passed, 0 failed, 0 skipped.
+- `python tests/archive_pull/mutations.py`: 116 of 116 breaks noticed, exit 0.
+
+I ran the tests; I didn't review the code. The tests use stand-ins on this PC, not the drive or Google Cloud.
+
+## 2026-12-26 · T0-08 · Fixes for the review of head 1408e7d
+
+**Status:** finding 1 and request 1 are done. Finding 2 (git in the image) waits for the owner's yes to a download. Nothing has run in Google Cloud.
+
+**Files changed:** `scripts/merge.sh`, `tests/cloudbuild/test_cloudbuild.py`, `toolchain.lock`, `tests/packaging/test_packaging.py`, this log.
+
+**Finding 1, `merge.sh` also requires GitHub's `test`:** the same function now checks both: the name, the app, the exact head, `completed` and
+`success`, and that GitHub listed every run. App 15368 is GitHub Actions (<https://api.github.com/apps/github-actions>). GitHub's real answer for
+PR 137's head has the form the script expects: one run, `test`, app 15368, completed, success.
+
+**Request 1:** the step image is in `toolchain.lock`. `tests/cloudbuild` compares it with `cloudbuild.yaml`; the packaging test takes out only that
+entry and BuildKit, and still compares every other one with the Dockerfile.
+
+**Tests:** `tests/cloudbuild` and `tests/packaging`: 119 passed, 0 failed, 0 skipped (PC, Windows).
+**Rule 7:** 26 broken copies of `merge.sh` and `toolchain.lock`, all caught. They include: `test` not required, `strathe-t1` not required, `test`
+from any app, a refusal that is ignored, the step image missing from the lock or another version, and an extra image nobody uses.
+The 49 broken copies of `cloudbuild.yaml` and `t1.py` weren't repeated: neither file changed, nor the tests that cover them.
+
+**Finding 2, what the download would be:** git 2.47.3-0+deb13u1 and the 30 packages it needs that the image lacks, without recommended ones:
+31 packages, 23.6 MB, by the sizes on packages.debian.org today; plus the snapshot's package lists. The snapshot's versions may differ slightly.
+Showing that two builds give one digest also means building the whole image again, about 640 MB, because I removed that cache.
+
+**Still missing from T1, as the plan requires them:** type checks (T0-24) and the golden `stand_in` subset (Phase 4).
+
+## 2026-12-26 · Independent run of T0-23 at `a626607`: passed
+
+A clean detached worktree at the exact head of `agent/data-t0-23`, on the PC (Windows, Python 3.13). I wrote none of this code.
+`python -m pytest tests/ci -q`: 96 passed, 0 failed, 0 skipped.
+I ran the tests; I didn't review the code. GitHub's run on the PR is the first one of the Linux job.
+In the official image, which has no `git`, 18 of these tests fail today; T0-08's finding 2 (git in the image) is the fix.
+
+## 2026-12-26 · Independent run of PR 140 (T0-21) at `be96735`: passed
+
+A clean detached worktree at the exact head, on the PC (Windows, Python 3.13.5). I wrote none of this code. The head of `agent/data-t0-21` was still `be96735`.
+- `python -m pytest proofs -q`: 231 passed, 0 failed, 0 skipped.
+- `python proofs/plan_manifest.py`: ok, `ae575106cd64f53713380aceb00a19cf923f684d64e3a8d0145ee2990ce2e550`. `sha256sum` gives the same for the file and for
+  the version in Git (383,378 bytes).
+- `python proofs/stats_lint.py`: ok, 176 uses in 47 files, 0 not in the baseline.
+
+## 2026-12-26 · T0-08 · Finding 2 (git in the image), the cost record, and T1 in the new image
+
+**Status:** the code is ready for review. T1 can't pass yet: see request 1 below. Nothing has run in Google Cloud.
+
+**Files changed:** `Dockerfile`, `toolchain.lock`, `cloudbuild.yaml`, `tests/cloudbuild/`, `tests/packaging/`, this log. `main` at `c3a974b` is merged in.
+
+**git in the image** (owner inbox #7, point 2)
+- `toolchain.lock` lists all 31 packages with name, version, size and SHA-256: 23,649,548 bytes. They come from snapshot.debian.org at
+  `20261218T000000Z`, the day the base image was made from, and the hashes from Debian's signed package lists.
+- apt checks Debian's signature; only the lists' expiry is off. Before anything is installed, every file is compared with the lock. One
+  file more, less or different stops the build. What apt leaves behind is removed in the same step.
+- **Tried for real:** with one digit of git's hash changed, the build stopped with "the packages aren't those in toolchain.lock".
+
+**Two builds, one digest:** `sha256:b3bd48c5fd129a633ebb516c63f88c304f8823f714e8c11d86c3a59ccf182964`, from the build step's own script, in the pinned
+step image and with the pinned BuildKit, written to a file instead of the registry. **The second wasn't a full rebuild:** the final stage, git included,
+was built twice; the stage with the Python packages came from one uncached build of the same day. That stage didn't change since T0-06, where two
+uncached builds gave one digest. The files were those of `f73105d`; the label named its parent `d9418dd`, because my trial script passed that.
+
+**The step image, for real:** `docker:29.10.2-cli` runs the `commit` and `image` scripts. The first accepts the right commit and refuses another
+commit and an extra file. The registry login, the push and the report's upload were tried only with stand-ins.
+
+**Cost record** (point 3): `build.json` has the minutes since the first step, the cost at $0.0156 a minute, and what that leaves out. The price stands
+next to the machine type in `cloudbuild.yaml`. A missing start time fails the report step.
+
+**T1 in the new image** (no network, 8 CPUs, 8 GB, no memory kill, 26 minutes, code of `f73105d` with the runner of `3b327ec`; exploratory, plan rule 9)
+
+| Part | Result |
+|---|---|
+| plan_manifest, stats_lint, registry_check, agent_tasks, four smoke runs | passed |
+| proofs, billing_stop, projects, fleet | 231, 15, 274 and 143 tests: 0 failed, 0 skipped |
+| calibration | 1,853 tests: 0 failed, 58 skipped: 39 for data, 8 for Docker images or tools of simulators, 8 for `lcm`, 3 for other systems |
+| repository | **failed** on `tests/test_dynamics_regressions.py`, which T0-23 has since deleted. Run again with the code after the merge: 711 passed, 0 skipped |
+| ruff | **failed**: `CurrentConfig` in `calibration/arena.py`, which is T0-20's |
+| archive | **failed**: 0 tests failed, 6 skipped for lack of rclone, and its runner ends with an error if anything is skipped |
+
+**Found on the way:** two tests of T0-23 ask git which files the repository has, and the image has no `.git`. T1 now gives its copy of the code a git index of
+exactly the image's files, without a commit. The image holds the same 884 files as the commit. All 96 tests in `tests/ci` pass there.
+
+**Tests:** `tests/cloudbuild` 92 and `tests/packaging` 42 passed, 0 skipped (PC, Windows); both also pass in the image, inside the 711.
+**Rule 7:** 160 broken copies, and the tests notice every one:
+- 37 of the new parts: 29 of the `Dockerfile` and `toolchain.lock` (`trusted=yes`, unauthenticated packages, another mirror, hashes not compared,
+  installing before the check, no fixed date, leftovers kept) and 8 of the cost record. Two went unnoticed at first, so I sharpened two tests.
+- 3 of T1's git list: files left out, no list, a commit added.
+- 75 of `cloudbuild.yaml`, `t1.py`, `merge.sh` and `toolchain.lock`, and 45 of the packaging files: the earlier ones, repeated on the current files.
+
+**Requests to the orchestrator**
+1. **`archive` can't pass without rclone.** You allowed its 6 tests to skip, but the runner counts a skip as a failure, on purpose. I haven't changed
+   that. I propose rclone 1.74.3 in the image, pinned by the SHA-256 that T0-23 already uses in `tests.yml`; that needs the owner's yes to the
+   download. Or T1 leaves `archive` out and says so, since GitHub's `test`, which `merge.sh` also requires, runs it with rclone.
+2. **T0-25's PR waits for the user's yes on the PC,** asked for since about 16:35 EST. The branch is still at `a305787`.
+3. **T0-11:** noted that `md5` is required for every output and log in the job manifest.
+
+**The owner's steps, after the merges of T0-08, T0-25 and A-097. They replace all steps in my first T0-08 entry**
+1. `python3 infra/projects/apply.py`, read it, then `--apply`, then `check.py`. This makes `sa-build` with its three roles. Send me any FAIL line.
+2. In the console, connect the GitHub repository to Cloud Build in `strathe-ci`, region `us-central1`, and only that repository.
+3. `gcloud builds triggers create github --name=strathe-t1 --project=strathe-ci --region=us-central1 --repo-owner=AbdoulayeSeydi
+   --repo-name=strathe --pull-request-pattern='^main$' --comment-control=COMMENTS_ENABLED
+   --build-config=cloudbuild.yaml --service-account=projects/strathe-ci/serviceAccounts/sa-build@strathe-ci.iam.gserviceaccount.com`
+   **`COMMENTS_ENABLED` matters:** without it every push starts a paid build, and anyone's pull request could run code as `sa-build`. Only the owner's
+   session asks for a build (owner inbox #7). Not run by me; compare it with `gcloud builds triggers create github --help` first.
+4. Show that it works: on one PR, `scripts/merge.sh --check <PR>` refuses before the build ends, refuses a failing head, and accepts a passing one.
+
+**Still missing from T1, as the plan requires them:** type checks (T0-24) and the golden `stand_in` subset (Phase 4).
+**Plan references:** section 2c, A-043, A-047; decision #17. No P-check is claimed.
+
+## 2026-12-26 · T0-08 · rclone in the image, a complete build, and T1 passing in it
+
+**Status: ready for review, but one more build is due** (last paragraph). It answers the three points of the review of `010a198`. `main` at `c195028` is merged in, with T0-20.
+
+**Files changed:** `Dockerfile`, `toolchain.lock`, `tests/packaging/test_packaging.py`, this log.
+
+**1. rclone, pinned**
+- `toolchain.lock` has a table `[rclone]`: version 1.74.3, the address of the GitHub release file, 29,254,672 bytes, SHA-256 `dbee7ccd7a5d617e4ed4cd4555c16669b511abfe8d31164f61be35ac9e999bd2`. The
+  hash is the same in rclone's own list (<https://downloads.rclone.org/v1.74.3/SHA256SUMS>, read 26 Dec 2026) and in `tests.yml`.
+- A stage of its own downloads it with BuildKit's `ADD --checksum`, compares size, hash and version with the lock **before opening it**, takes out only the program, and runs `rclone version`.
+  Only `/usr/local/bin/rclone` goes into the image (78,778,530 bytes, mode 755).
+- **Tried for real:** a wrong size stops the build with "rclone isn't the file in toolchain.lock"; a wrong hash stops it with BuildKit's "digest mismatch".
+- `test_nothing_unpinned_is_fetched_during_the_build` banned every `ADD`. It now allows exactly this one line, equal to the lock, and still nothing else.
+
+**2. One complete build from nothing,** at commit `7077d5a`: a new builder with an empty cache, `--no-cache`, the script of `cloudbuild.yaml` with the output to a file instead of the registry.
+Digest `sha256:7adaf862211e34d6afa631d0505f38a38fac6b77a13196f24d5311d7a567ebe7`. The label names that commit.
+
+**3. T1 in that image** (`docker run --network none`, 8 CPUs, 8 GB, 31 minutes, no memory kill; exploratory, plan rule 9): **exit 0, all 16 parts passed.**
+
+| Part | Result |
+|---|---|
+| plan_manifest, stats_lint, registry_check, agent_tasks, ruff, four smoke runs | passed |
+| archive | 0 failed, 0 skipped |
+| proofs, repository, billing_stop, projects, fleet | 231, 975, 15, 347 and 143 tests: 0 failed, 0 skipped |
+| calibration | 1,863 tests: 0 failed, 58 skipped: 39 for data, 8 for `lcm`, 8 for simulators' images or tools, 3 for other systems |
+
+**Tests on the PC:** `tests/packaging` 52 (10 new) and `tests/ci` 96, together 148 passed; `tests/cloudbuild` 92 passed; 0 skipped.
+**Rule 7:** 21 broken copies of the rclone step, all noticed. One wasn't at first (the program not executable, which Windows can't show by running), so I added a check of the instruction.
+The 74 earlier copies of the packaging files, repeated on the current ones: all noticed.
+
+**Not tried for real, as before:** the registry login, the push and the report's upload. They need Google Cloud.
+
+**The final build.** PR 148 changes files that are in the image, and both branches add to this log. So after its merge I merge `main` here, and the new head has another label and another digest. The build at
+that head is the one to compare with the independent run. A log can't hold the digest of its own commit, so the digest goes into one more commit that changes only this file; **the independent
+run builds the commit that the log names,** and `git diff <that commit> HEAD --stat` must show only `AGENT_LOGS/platform.md`.
+**Plan references:** section 2c, A-043, A-047, A-097. No P-check is claimed: P-0.8 needs the builds in the cloud.
+
+## 2026-12-26 · T0-08 · The final build, at `b1f0d24b8dae9eb542de402217a688a281915bb1`
+
+**Status: complete, for the independent run.** `main` at `44b2a53` is merged in (PRs 147 and 148). After the commit above, only this log changed: `git diff b1f0d24 HEAD --stat` shows only
+`AGENT_LOGS/platform.md`.
+
+**The build to compare with:** commit `b1f0d24b8dae9eb542de402217a688a281915bb1`, digest
+
+`sha256:87bea5bdefee310e2a9a3a51a29e42214f4c6a74909e1612131d7498fd6d9554`
+
+- Complete, from nothing: a new builder with an empty cache and `--no-cache`; no step came from a cache; under 5 minutes. PC, `linux/amd64`, BuildKit v0.35.2 as pinned in `toolchain.lock`.
+- It used the `commit` step's script and the `image` step's build command in the pinned `docker:29.10.2-cli`. Only the output differs: a file, not the registry.
+- **For the independent run (data-engineer):** a clean checkout of exactly that commit with LF line ends; a new builder made with the image in `toolchain.lock`; `--no-cache`; and the build arguments, `--provenance=false`,
+  `--sbom=false` and `rewrite-timestamp=true` as in `cloudbuild.yaml`, with `COMMIT_SHA` that commit. It downloads about 665 MB, which needs the user's yes on the PC. The digest is in `containerimage.digest` of the metadata file.
+
+**T1 in that image** (`--network none`, no memory kill; exploratory, plan rule 9): **all 16 parts passed.** I ran T1's own `main()` in two containers at the same time, calibration in one (8 CPUs, 8 GB) and the other
+15 parts in the other (6 CPUs, 6 GB), to save time. The build itself runs them in one.
+
+| Part | Result |
+|---|---|
+| plan_manifest, stats_lint, registry_check, agent_tasks, archive, ruff, four smoke runs | passed; archive: 0 skipped |
+| proofs, repository, billing_stop, projects, fleet | 231, 1,067, 15, 400 and 143 tests: 0 failed, 0 skipped |
+| calibration | 1,863 tests: 0 failed, 58 skipped, the same ones for the same reasons as at `7077d5a` |
+
+**On the PC,** after the merge: `tests/packaging` 52, `tests/ci` 96, `tests/cloudbuild` 92, `infra` 415, `proofs` 231, `tests/coordinator` 92 passed; 0 failed.
+
+**The outdated list of owner's steps** in my first T0-08 entry is now marked as replaced, at its top.
+
+**Not proven until the first build in Google Cloud:** the trigger, the registry login, the push, the report's upload, the cost, and that `cloudbuild.builds.create` is enough (A-098).
+**Plan references:** section 2c, A-043, A-047, A-097, A-098. No P-check is claimed.
+
+### T0-08, addition: `main` at `4082c14` merged in after T0-11C (PR 153)
+- The only conflict was the end of this log. Both sides' entries are kept.
+- **The image's digest still belongs to `b1f0d24`,** and the independent build is of that commit. Since then the branch has gained T0-29, T0-30, T0-11A and T0-11C from `main`, and log entries. None of them
+  changes `Dockerfile`, `toolchain.lock`, `uv.lock` or `pyproject.toml`.
+
+### T0-08, the independent build of `b1f0d24` gave another digest: cause confirmed and fixed (27 Dec 2026)
+**The digest `sha256:87bea5bd...` is withdrawn.** The data-engineer's build of the same commit gave `sha256:772ec1ff...` (`7f031b7`).
+
+**Cause, confirmed in my own image and checkout.** In my code layer, 1,014 of 1,024 entries have the commit's time and 10 folders have 21:13:53 or 21:13:54 UTC, from before the commit. My builds used one clone that I had moved
+from commit to commit, not a fresh one: git wrote every file again and kept those 10 folders. **I called it a clean clone in this log. Its content was clean, its dates weren't.** `rewrite-timestamp` only moves dates that are
+later than the commit back to it. An older date stays, of a file as well as of a folder. Section 2c asks for every date to be the commit's, so the `Dockerfile` didn't do what the plan says.
+
+**Fix, in the `Dockerfile`, so it holds for every caller:** the code enters through a stage of its own, `source`, which sets the date of every file, folder and link to `SOURCE_DATE_EPOCH`. The final stage copies from there.
+
+**Shown with BuildKit 0.35.2.** The new lines, taken from the `Dockerfile` itself, on the pinned base image, with `--no-cache` (only the pinned images came from the cache; nothing was downloaded). The code of `b1f0d24` in four checkouts:
+
+| Dates in the checkout | New lines | Old line |
+|---|---|---|
+| today, after the commit | `5c4434e1...` | `23e89e13...` |
+| all 1 January 2020 | `5c4434e1...` | `b7c4ff4b...` |
+| all 1 January 2035 | `5c4434e1...` | `23e89e13...` |
+| another date for each entry, from 2020 on | `5c4434e1...` | `fe1f070f...` |
+
+In the new layer all 1,024 entries have one date; in the old one, 552 dates. These are digests of a small trial image with only the base and the code, not of the official image.
+**BuildKit's cache doesn't look at dates.** Two builds that share a cache can agree for that reason alone, so a comparison only counts with `--no-cache`, as `cloudbuild.yaml` has it.
+
+**Tests:** `tests/packaging` 55 passed (3 new), on the PC and on Linux with Python 3.14, where links are tested too. They run the `Dockerfile`'s own line on trees with old, new and mixed dates. `tests/cloudbuild` 92, `tests/ci` 125,
+`proofs` 231 passed.
+**Rule 7:** 18 broken copies of the `Dockerfile` (no dates set, files only, folders only, links followed, only newer dates, an error ignored, the old `COPY` back, and others), all noticed on Linux.
+
+**Still to do, on this commit:** my complete build and its digest, GitHub's full check, the orchestrator's review, and a new independent build. The two complete builds must start from a fresh clone and from an older checkout.
