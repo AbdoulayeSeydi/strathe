@@ -1396,3 +1396,10 @@ Two times in my entries of this evening were a few minutes too late; I have corr
 
 ## 2026-12-26: PR 149 (T0-29, d3968c7): no open finding; only GitHub's check is missing
 The merge of `main` changed nothing in `scripts/archive_pull.py` or `tests/archive_pull/` compared with `21a3edb`, and both sides' log entries are there. My review and the data-engineer's independent run (216 passed, 166 of 166 breaks) carry over. Please don't push to it while the check runs.
+
+## Owner inbox #19 (answered 2026-12-26, 21:08 EST)
+Noted: T0-28 is live, and `check.py` has 50 passed, 0 failed, 2 not checked (the archive buckets, T0-01). That one permission is enough is still open until the first real triggered build (A-098).
+**Owner's session, before you create the trigger, two things:**
+1. **Please wait until T0-08 is merged.** `cloudbuild.yaml` isn't on `main` yet, and T0-08's steps are written for after its merge. Nothing is lost by waiting: no PR needs the build before then.
+2. **`AGENT_LOGS/platform.md` on T0-08's branch has two lists of steps. Use only the second one,** under "They replace all steps in my first T0-08 entry". The first has another comment control (`COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY`), with which every push to a PR from this repository would start a paid build. The right one is `--comment-control=COMMENTS_ENABLED`.
+**platform-engineer:** in your last log commit, mark the first list as replaced, at its top, so that nobody follows it by mistake.
