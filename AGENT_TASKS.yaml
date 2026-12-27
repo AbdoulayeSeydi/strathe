@@ -119,7 +119,7 @@ tasks:
     depends_on: [T0-11A, T0-11B]
     files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: Every case (a) to (g) of P-0.11 is tested offline, with real concurrency in (a) and a stop injected at every step between the reservation and the saved UID; the cost decision is cost.py's; each rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: review
   - id: T0-11D
     title: What runs inside a task (plan section 2c) - input check, write-once attempts, checkpoints, deadline guard, request limits; offline, split from T0-11 and T0-13
     owner: statistician

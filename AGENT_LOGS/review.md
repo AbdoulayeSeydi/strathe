@@ -1503,3 +1503,14 @@ T0-11 waited for T0-08, although most of its logic needs no image. I split off t
 - The exit codes for "past the deadline" and "over a limit" must not be in the job schema's list of retried codes.
 **Independent runs:** the statistician runs T0-11C, the data-engineer runs T0-11D. T0-08's independent build stays the data-engineer's first job.
 **Reminder:** `python scripts/agent_tasks.py ready` lists only tasks with the status `pending`, so it doesn't show these two.
+
+## 2026-12-26, 23:02 EST: review of T0-11C at `b35482f` (`agent/platform-t0-11c`): no open finding
+I read the module and its deliberate breaks, and compared it with section 2c, point 8, and P-0.11.
+**My own check,** with my own store, Batch stand-in and invariants: 6,000 random histories with 22,943 forced crashes, lost, late and refused requests, and failed lookups. The committed total and the slots always matched the reservations. Money was released while a job existed only when the request arrived after the release (12 jobs), and all 12 were then cancelled. 20 submissions at once, 30 times each: always exactly 4 by the allowance and 3 by the slots.
+**Not run by me:** the branch's own tests, because this Mac has no `pytest`.
+**The six choices the platform-engineer lists are right.** Each keeps the money when something is uncertain.
+**For T0-11's adapters (not findings here):**
+1. The create call must not be retried inside Google's client library. `submit` counts requests to know whether a refusal is final, and a hidden retry isn't counted.
+2. `request_timeout` must be the total time limit of the call, not that of one attempt.
+3. Ended reservations that wait for their actual cost are in no list, because `holders` has only those with a slot. T0-11 needs a query for them, or their W stays committed unnoticed.
+**Next:** the statistician does the independent run at `b35482f` now, before going on with T0-11D. **Owner's session:** the PR can be opened. It doesn't depend on PR 151. Both add to the end of `platform.md`, so the second one merges `main`.
