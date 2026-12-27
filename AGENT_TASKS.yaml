@@ -188,7 +188,7 @@ tasks:
     title: The reservation keeps the job's facts and leases a runner account in the same transaction (plan section 2c, A-067) - offline, split from T0-11
     owner: platform
     machine: pc
-    depends_on: [T0-11E, T0-11J]
+    depends_on: [T0-11E, T0-11J, T0-11M]
     files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/coordinator/render.py, tests/coordinator/test_render.py, services/watchdog/, tests/watchdog/]
     done_when: A job ID whose reservation ever sent a create request is never reserved again; one job or document that fails never keeps the others from being cancelled, recovered or followed; the watchdog's setting of A-102 (b) can only lower one test job's ceiling and is refused for strathe-studies; The four findings of the break hunt on the watchdog (platform log, 7d77f6c) are fixed, each with a test that fails on the code before; The definition's SHA-256, machine, disks, overhead and hard ceiling are written with the reservation and a changed definition is refused, by render.py too, which also refuses a runner account other than the leased one; no account is ever leased to two jobs, also with concurrent submissions; an account returns only when its VMs and disks are confirmed gone and its last token has expired; the watchdog records that moment, and the finalization's job (fin-) is known to the reservation and the watchdog, is never cancelled as unregistered, and can't start before it; a forgotten resource is recorded under Google's own ID and each hour is charged once; an unregistered job's incident doesn't count as a resource without a price; a failed lookup returns nothing; each rule shown to fail when it is broken; no P-check is claimed
     status: ready
@@ -221,9 +221,9 @@ tasks:
     owner: platform
     machine: pc
     depends_on: [T0-11A]
-    files: [jobs/schema/, tests/jobs/]
+    files: [jobs/schema/, tests/jobs/, services/coordinator/render.py, tests/coordinator/test_render.py]
     done_when: Findings 2 to 5, 7 and 8 of the break hunt on validate.py (platform log, 8e62739) are fixed as the review log says, each with a test that fails on the code before; every manifest that finalize() writes in tests/task is still accepted; each new rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: in_progress
   - id: T0-11N
     title: Amendment A-102 (plan v8.16) - the ceiling, the test job's ceiling, the coordinators' reading of cancellations, a cancelled job with a manifest
     owner: data

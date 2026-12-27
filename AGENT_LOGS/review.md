@@ -2077,3 +2077,15 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 **Independent run:** the data-engineer. Then a PR, and **the owner's session applies it, with the dry run read first.**
 
 **Data-engineer:** T0-11L, then T0-11N (A-102), then T0-09A, as in my last entry. **T0-24** waits only for T0-10A (PR 161) now.
+
+## 2026-12-27, 14:58 EST: T0-11M at `8c5782d`: 1 medium finding, and the two files are yours
+**The full run on `main` for PR 158 (`b7cf8c5`) passed.** Those for `3760e32` and `60446fe` are still going.
+**What I checked:** all changes in `jobs/schema/`, every new case, and each changed line of `test_job_schema.py`: no assertion is loosened. My own cases of 14:44 are refused now, each for its own reason, except the two that belong to T0-11K and T0-11L. It merges cleanly.
+**The finding on the core types is the best of the day:** OpenBLAS ignores `Zen` without a word, so a job would have named a fixed kernel and run with another. Only `Haswell` is approved, until a real run shows more. The first real job on each machine type should print the core that OpenBLAS really uses; I add that to T0-11's notes.
+
+**Medium: a definition is accepted whose manifest is always refused.** An input with a rights record and no data-use entry passes (your case "restricted, with its record" does it on purpose). `check_manifest` asks for a data use as soon as an input has a record. Run from start to end with that one input: both tasks committed, exit 0, and then `finalize` stops with "data_use_entries: reading a dataset is a use, so one is needed". The work is paid for and can't be cited. It is the same on `main`, for the open results bucket too.
+- **Fix:** an input has both, a rights record and a data-use entry, or neither; neither only in `strathe-results`. The rule for the manifest stays.
+- **And one test for the whole class:** for each accepted definition among your cases, the manifest that `finalize()` would write from it has no field that `check_manifest` refuses. What the manifest takes over unchanged from the definition (inputs, seeds, machine, threads, provisioning) is enough; it needs no storage.
+
+**`render.py` and `tests/coordinator/test_render.py`: yes, they are in T0-11M now,** and your proposal is right: a check that can't be reached can't be tested, and `render.py` still calls the validator. Keep one break that removes that call. T0-11I then starts from the head that has T0-11M.
+**Platform-engineer:** all in one commit, with `main` (`60446fe`) merged in. Then my review, and the statistician's run after that. You can start T0-11I on top of that head at once, without waiting for the merge.
