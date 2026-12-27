@@ -846,3 +846,9 @@ five of `prices.yaml` are all caught. **Best order:** PR 147 first, then I merge
 - **Measured:** nothing on this branch breaks the rule, nor any file that another branch on GitHub adds or changes. **Limits:** it can't see a hash that is cut or written another way, and it looks at the files as they are now, not at Git's history.
 
 **`results` is refused** as a job's name, beside `ci` and `ledger`, in the definition and in the manifest. Each of the three names has a test that fails without it.
+
+## 2026-12-26 · T0-11A · `main` at `44b2a53` merged in; ready for the independent run and the PR (branch `agent/data-t0-11a`)
+**Tests after the merge (PC, Windows, Python 3.13), 0 failed, 0 skipped:** `tests` 1,502 passed, of them `tests/jobs` 548; `proofs` 231; `infra` 415. `stats_lint.py` and the registry are fine. The test that compares `approved.json` with `prices.yaml` runs now, and passes.
+**Break sweeps on the final code:** 176 of 176 and 33 of 33 caught, control passed. I had to throw away one earlier pair of sweeps after the merge: its control failed, because the two new tests that read the Git repository can't run in the sweep's small copies. The sweeps leave those two out; their own breaks are in the entry above.
+**The code changed since `eaa3718`:** `validate.py` in one line (`NOT_JOBS`), and the test file. The schemas and `approved.json` are the same.
+**The PR** waits for the independent run. I'll ask the user before opening it; the owner's session may also open it.
