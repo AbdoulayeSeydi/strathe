@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "tests/proofs/image_builds.py").read_text(encoding="utf-8")
 CLOUDBUILD = (ROOT / "cloudbuild.yaml").read_text(encoding="utf-8")
 SHA, OTHER = "a" * 40, "b" * 40
-A, B = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+A, B, C = ("sha256:" + x * 64 for x in "123")
+HOME = "us-central1-docker.pkg.dev/strathe-ci/strathe"
 DAY1 = dt.datetime(2027, 1, 10, 9, tzinfo=dt.timezone.utc)
 NOW = DAY1 + dt.timedelta(days=5)
 ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
@@ -33,7 +34,7 @@ REAL = module()
 
 
 def build(name, start, status="SUCCESS", commit=SHA):
-    b = {"id": name, "projectId": "strathe-ci", "status": status, "createTime": start.isoformat(), "startTime": start.strftime("%Y-%m-%dT%H:%M:%S.123456789Z"),
+    b = {"id": name, "name": f"projects/123/locations/global/builds/{name}", "projectId": "strathe-ci", "status": status, "createTime": start.isoformat(), "startTime": start.strftime("%Y-%m-%dT%H:%M:%S.123456789Z"),
          "finishTime": (start + HOUR).strftime("%Y-%m-%dT%H:%M:%S.5Z"), "buildTriggerId": "t-1", "substitutions": {"COMMIT_SHA": commit},
          "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8"}}
     if status in ("PENDING", "QUEUED", "WORKING"):
@@ -47,12 +48,20 @@ def record(name, start, digest=A):
 
 
 class World:
-    """Two good builds a day apart, and a build of another commit. Each case changes one thing."""
+    """Two good builds a day apart, a build of another commit, and the image of each commit. Each case changes one thing."""
     def __init__(self):
         self.commit, self.cloudbuild, self.explained = SHA, CLOUDBUILD, {}
         self.records = {n: record(n, s) for n, s in (("b1", DAY1), ("b2", DAY1 + 24 * HOUR))}
         self.list = {"project": "strathe-ci", "region": "global", "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(), "limit": 1000,
                      "builds": [build("b1", DAY1), build("b2", DAY1 + 24 * HOUR), build("x", DAY1, commit=OTHER)]}
+        self.registry = {"command": f"gcloud artifacts docker images list {HOME} --include-tags --format=json", "listed_at": (DAY1 + 73 * HOUR).isoformat(),
+                         "images": [], "configs": {}}
+        self.image(A)
+        self.image(C, OTHER)
+
+    def image(self, digest, commit=SHA):
+        self.registry["images"].append({"package": f"{HOME}/strathe", "version": digest, "tags": []})
+        self.registry["configs"][digest] = {"config": {"Labels": {"org.opencontainers.image.revision": commit}}}
 
     def add(self, name="b3", start=DAY1 + 30 * HOUR, status="FAILURE", digest=None):
         self.list["builds"].append(build(name, start, status))
@@ -65,7 +74,7 @@ class World:
 
     def judge(self, m=REAL):
         text = lambda v: v if v is None or isinstance(v, str) else json.dumps(v)
-        return m.judge(self.commit, {k: text(v) for k, v in self.records.items()}, text(self.list), self.cloudbuild, text(self.explained), now=NOW)
+        return m.judge(self.commit, {k: text(v) for k, v in self.records.items()}, text(self.list), text(self.registry), self.cloudbuild, text(self.explained), now=NOW)
 
 
 def put(path, value):
@@ -135,6 +144,25 @@ def yaml(old, new):
     return change
 
 
+def fifty(w):
+    w.list["builds"] += [build(f"y{i}", DAY1, commit=OTHER) for i in range(47)]
+
+
+def hidden(w):
+    """The build that disproved P-0.8 isn't in the list, but its image is in the registry."""
+    w.image(B)
+
+
+def by_hand(**more):
+    """The third build was started without a trigger."""
+    def change(w):
+        b = w.list["builds"][2]
+        del b["buildTriggerId"]
+        b.update({"substitutions": {}} | more)
+    return change
+
+
+LABELS = f"registry configs {A} config Labels"
 CASES = {  # name: (change, verdict, words in the reasons)
     "two good builds": (lambda w: None, OK, A),
     "three good builds": (lambda w: w.add(status="SUCCESS", digest=A), OK, "3 builds"),
@@ -142,8 +170,46 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a failed build, explained": (explain(None), OK, "2 builds"),
     "a failed build with the same digest": (explain(A), OK, "2 builds"),
     "another trigger's build of another commit": (put("list builds 2 buildTriggerId", "t-2"), OK, A),
-    "another trigger's build of no commit": (lambda w: w.list["builds"][2].update(buildTriggerId="t-2", substitutions={}), OK, "they name no commit: x"),
-    "it is named beside a failure too": (lambda w: (w.add(), w.list["builds"][2].update(buildTriggerId="t-2", substitutions=None)), NO, "they name no commit: x"),
+    "a build without a trigger or a commit": (by_hand(), OK, "they name no commit: x"),
+    "it is named beside a failure too": (lambda w: (w.add(), by_hand()(w)), NO, "they name no commit: x"),
+    "51 builds": (lambda w: (fifty(w), w.list["builds"].append(build("z", DAY1, commit=OTHER))), OK, A),
+    "an image twice in the registry": (lambda w: w.image(A), OK, A),
+    # the registry
+    "a hidden build's image": (hidden, NO, "the digests differ"),
+    "a hidden build's image, without a record": (lambda w: (alone(w), w.image(B)), NO, "the digests differ"),
+    "a record's image isn't there": (lambda w: (w.registry["images"].pop(0), w.registry["configs"].pop(A)), OPEN, "isn't in the registry"),
+    "a record's image has another commit's label": (put(f"{LABELS} org.opencontainers.image.revision", OTHER), OPEN, "with this commit's label"),
+    "the registry's list is too old": (put("registry listed_at", (DAY1 + 24.9 * HOUR).isoformat()), OPEN, "older than the end"),
+    "the registry's list at the last end": (put("registry listed_at", (DAY1 + 25 * HOUR + dt.timedelta(seconds=0.5)).isoformat()), OK, A),
+    "older than a failed build's end": (lambda w: (explain(None)(w), put("registry listed_at", (DAY1 + 26 * HOUR).isoformat())(w)), OPEN, "older than the end"),
+    "the registry's list from the future": (put("registry listed_at", (NOW + HOUR).isoformat()), OPEN, "registry's list is from the future"),
+    "without the untagged images": (put("registry command", f"gcloud artifacts docker images list {HOME} --format=json"), OPEN, "isn't the answer of"),
+    "a field more in the registry's list": (put("registry limit", 5), OPEN, "four fields"),
+    "no images": (put("registry images", None), OPEN, "no images"),
+    "an image without a digest": (put("registry images 0 version", "latest"), OPEN, "without a digest"),
+    "an image of another registry": (put("registry images 0 package", "docker.io/library/python"), OPEN, "isn't in our registry"),
+    "an image without a label": (put(LABELS, {}), OPEN, "doesn't name a commit"),
+    "an image without labels": (put(LABELS, None), OPEN, "doesn't name a commit"),
+    "an image without a config": (put(f"registry configs {C}", GONE), OPEN, "doesn't name a commit"),
+    "a label that is no commit": (put(f"{LABELS} org.opencontainers.image.revision", SHA[:7]), OPEN, "doesn't name a commit"),
+    "a config without an image": (put(f"registry configs {B}", {}), OPEN, "a config of an image"),
+    "the registry's list isn't JSON": (lambda w: setattr(w, "registry", "x"), OPEN, "registry's list isn't JSON"),
+    # passed over
+    "another trigger's build of no commit": (lambda w: w.list["builds"][2].update(buildTriggerId="t-2", substitutions={}), OPEN, "a trigger started the build x"),
+    "our commit only as REVISION_ID": (by_hand(substitutions={"REVISION_ID": SHA}), OPEN, "names this commit, but not as its own"),
+    "our commit in its short form": (by_hand(tags=[SHA[:7].upper()]), OPEN, "names this commit, but not as its own"),
+    "our commit beside another one": (put("list builds 2 sourceProvenance", {"resolvedRepoSource": {"commitSha": SHA}}), OPEN, "names this commit, but not as its own"),
+    "a green build explained without a digest": (lambda w: (explain(None)(w), w.list["builds"][-1].update(status="SUCCESS")), OPEN, "succeeded, so it gave a digest"),
+    "a green build explained with its digest": (lambda w: (explain(A)(w), w.list["builds"][-1].update(status="SUCCESS")), OK, A),
+    "exactly 50 builds": (fifty, OPEN, "exactly 50 builds"),
+    "another region": (put("list region", "europe-west1"), OPEN, "it is of the list's region"),
+    "a region that is a pattern": (put("list region", ".*"), OPEN, "name its region"),
+    "an ID with a space": (lambda w: w.list["builds"].append(build("a b", DAY1, commit=OTHER)), OPEN, "without an ID"),
+    "another image without a digest": (lambda w: w.image("latest", OTHER), OPEN, "without a digest"),
+    "an explanation in another form": (lambda w: (w.add(), w.explained.update(b3=["x"])), OPEN, "incomplete"),
+    "an explanation whose log is no text": (explain(None, 5), OPEN, "incomplete"),
+    "a build without a name": (put("list builds 2 name", GONE), OPEN, "it is of the list's region"),
+    "a build with another's name": (put("list builds 2 name", "projects/123/locations/global/builds/b1"), OPEN, "it is of the list's region"),
     # disproved
     "two digests": (put("records b2 image", record("b2", DAY1, B)["image"]), NO, "the digests differ"),
     "a third digest": (lambda w: w.add(digest=B), NO, "the digests differ"),
@@ -222,6 +288,11 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a short commit": (lambda w: setattr(w, "commit", SHA[:7]), OPEN, "full commit ID"),
     "a build with a cache": (yaml(" --no-cache", ""), OPEN, "uses a cache"),
     "a cache named": (yaml(" --no-cache", " --no-cache --cache-from=x"), OPEN, "uses a cache"),
+    "no cache, then a cache": (yaml(" --no-cache", " --no-cache --no-cache=false"), OPEN, "uses a cache"),
+    "no cache for one stage": (yaml(" --no-cache", " --no-cache-filter=build"), OPEN, "uses a cache"),
+    "a second build, docker image build": (yaml("      docker pull -q", "      docker image build .\n      docker pull -q"), OPEN, "exactly one build command"),
+    "a second build, bake": (yaml("      docker pull -q", "      docker buildx bake\n      docker pull -q"), OPEN, "exactly one build command"),
+    "a second build, buildctl": (yaml("      docker pull -q", "      buildctl build\n      docker pull -q"), OPEN, "exactly one build command"),
     "no cache only in a comment": (yaml("docker buildx build --builder strathe --no-cache", "# docker buildx build --no-cache\n      docker buildx build --builder strathe"), OPEN, "uses a cache"),
     "a second build": (yaml("      docker pull -q", "      docker build .\n      docker pull -q"), OPEN, "exactly one build command"),
 }
@@ -248,7 +319,9 @@ def test_every_combination_of_three_builds():
     for kinds in itertools.product(states, repeat=3):
         for second, third in itertools.product(offsets, repeat=2):
             w, starts = World(), [DAY1, DAY1 + second, DAY1 + third]
-            w.records, w.list["builds"] = {}, []
+            w.records, w.list["builds"], w.registry["images"], w.registry["configs"] = {}, [], [], {}
+            for digest in sorted({states[k] for k in kinds} - {None}):
+                w.image(digest)                         # what each build pushed
             for i, (kind, start) in enumerate(zip(kinds, starts)):
                 w.add(f"b{i}", start, "WORKING" if kind == "runs" else "FAILURE", states[kind] if kind.startswith("record") else None)
                 if kind == "bad record":
@@ -277,18 +350,28 @@ def leaves(value, path):
 
 
 def test_no_odd_value_passes_or_stops_the_program():
-    """Every value of the input is taken away and replaced by each odd one. Only these don't matter: when a build was asked for, and what a build
-    of another commit says about itself beyond its trigger and commit, if it has an ID at all."""
-    also_an_id = [("list builds 2 id", v) for v in (SHA[:7], SHA.upper())]
-    paths = [p for at in ("list", "records") for p in leaves(getattr(World(), at), at) if " " in p]
-    free = re.compile(r"list builds \d createTime|list builds 2( (?!substitutions|id).*)?")
+    """Every value of the input is taken away and replaced by each odd one. Only these don't matter: when a build was asked for, an image's tags,
+    and what a build of another commit says about itself beyond its ID, name and commit."""
+    paths = [p for at in ("list", "records", "registry") for p in leaves(getattr(World(), at), at) if " " in p]
+    free = re.compile(r"list builds \d createTime|list builds 2( (?!substitutions|id|name).*)?|registry images \d tags( .*)?")
     for path in paths:
         for value in (GONE, *ODD):
             w = World()
             put(path, value)(w)
             verdict, _ = w.judge()                      # no exception
-            assert verdict != OK or free.fullmatch(path) or (path, value) in also_an_id or w.records == World().records and w.list == World().list, (path, value)
+            assert verdict != OK or free.fullmatch(path) or vars(w) == vars(World()), (path, value)
     assert len(paths) > 60
+
+
+def test_every_registry_beside_two_good_builds():
+    """Each of three digests is labelled with our commit, with another one, or not in the registry. The builds gave A."""
+    for of in itertools.product((SHA, OTHER, None), repeat=3):
+        w = World()
+        w.registry["images"], w.registry["configs"] = [], {}
+        for digest, commit in zip((A, B, C), of):
+            if commit:
+                w.image(digest, commit)
+        assert w.judge()[0] == (NO if SHA in of[1:] else OK if of[0] == SHA else OPEN), of
 
 
 def test_the_constants_are_those_of_the_build_file():
@@ -299,6 +382,7 @@ def test_the_constants_are_those_of_the_build_file():
     assert REAL.REPO == f"{registry[1]}/{REAL.PROJECT}/{registry[2]}"
     saved = CLOUDBUILD.split("build.json <<END")[1].split("END")[0]
     assert set(record("b", DAY1)) <= set(re.findall(r'"(\w+)":', saved))
+    assert f"LABEL {REAL.LABEL}=$GIT_SHA" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "results/ci/$COMMIT_SHA/$BUILD_ID/$f" in CLOUDBUILD
 
 
@@ -331,8 +415,9 @@ def command(m, commit, tmp_path, capsys, change=None, *more):
         if r is not None:
             (tmp_path / "ci" / sha / name / "build.json").write_text(json.dumps(r).replace(SHA, sha), encoding="utf-8")
     (tmp_path / "list.json").write_text(json.dumps(w.list).replace(SHA, sha), encoding="utf-8")
+    (tmp_path / "registry.json").write_text(json.dumps(w.registry).replace(SHA, sha), encoding="utf-8")
     (tmp_path / "why.json").write_text(json.dumps(w.explained), encoding="utf-8")
-    code = m.main([sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), "--explained", str(tmp_path / "why.json"), "--repo", str(repo), *more], NOW)
+    code = m.main([sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), str(tmp_path / "registry.json"), "--explained", str(tmp_path / "why.json"), "--repo", str(repo), *more], NOW)
     return code, capsys.readouterr().out
 
 
@@ -353,12 +438,12 @@ def test_the_pc_never_changes_the_exit_code(pc, commit, tmp_path, capsys):
 def test_missing_input(commit, tmp_path, capsys):
     repo, sha = commit
     assert command(REAL, commit, tmp_path, capsys)[0] == 0
-    good = [sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), "--repo", str(repo)]
+    good = [sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), str(tmp_path / "registry.json"), "--repo", str(repo)]
     assert REAL.main(good, NOW) == 0
     (tmp_path / "ci" / SHA).mkdir()
     capsys.readouterr()
     for at, value, words in ((0, SHA, "cloudbuild.yaml can't be read"), (0, "../ci/" + sha, "isn't a full commit ID"), (1, str(tmp_path), "refused"),
-                             (2, str(tmp_path / "none.json"), "refused")):
+                             (2, str(tmp_path / "none.json"), "refused"), (3, str(tmp_path / "none.json"), "refused")):
         assert REAL.main(good[:at] + [value] + good[at + 1:], NOW) == 2 and words in capsys.readouterr().out, value
     (tmp_path / "ci" / sha / "b1" / "build.json").write_bytes(b"\xff\xfe")
     assert REAL.main(good, NOW) == 2
@@ -399,7 +484,42 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("an unnamed build", 'isinstance(b.get("id"), str) and re.fullmatch("[A-Za-z0-9-]+", b["id"])', 'b.setdefault("id", "?")', "a build without an ID"),
     ("any ID", 're.fullmatch("[A-Za-z0-9-]+", b["id"])', 'b["id"]', "a build with a blank ID"),
     ("an unnamed commit", "need(its is not None or not ours", "need(True", "a build of ours without a commit"),
-    ("other triggers' builds need a commit", "need(its is not None or not ours", "need(its is not None", "another trigger's build of no commit"),
+    ("every build needs a commit", "need(its is not None or not ours", "need(its is not None", "a build without a trigger or a commit"),
+    ("another trigger's silence counts", 'need(its is not None or "buildTriggerId" not in b', "need(True", "another trigger's build of no commit"),
+    ("our commit elsewhere in a build", "need(its == commit or commit[:7] not in json.dumps(b).lower()", "need(True", "our commit beside another one"),
+    ("only the full commit is looked for", "commit[:7] not in", "commit not in", "our commit in its short form"),
+    ("only builds without a commit are searched", "need(its == commit or commit[:7]", "need(its is not None or commit[:7]", "our commit beside another one"),
+    ("a green build without a digest", 'need(e["digest"] or b["status"] != "SUCCESS"', "need(True", "a green build explained without a digest"),
+    ("a green build can't be explained", 'need(e["digest"] or b["status"] != "SUCCESS"', 'need(b["status"] != "SUCCESS"', "a green build explained with its digest"),
+    ("a region may be a pattern", 're.fullmatch(r"global|[a-z]+-[a-z]+\\d+", t["region"])', 't["region"]', "a region that is a pattern"),
+    ("an ID of any form", 're.fullmatch("[A-Za-z0-9-]+", b["id"])', 'b["id"]', "an ID with a space"),
+    ("an image of any name", 're.fullmatch(DIGEST, i["version"])', 'i["version"]', "another image without a digest"),
+    ("exactly 50", 'need(len(t["builds"]) != 50', "need(True", "exactly 50 builds"),
+    ("more than 50", 'need(len(t["builds"]) != 50', 'need(len(t["builds"]) < 50', "51 builds"),
+    ("a name in another region", "/locations/{t['region']}/", "/locations/[^/]+/", "another region"),
+    ("no name", 'need(isinstance(b.get("name"), str) and', 'need(b.setdefault("name", None) is None or', "a build without a name"),
+    ("another build's name", "/builds/{b['id']}", "/builds/.*", "a build with another's name"),
+    ("a cache after all", '("--no-cache", "--cache-from"))} == {"--no-cache"}', '("--no-cache", "--cache-from"))} >= {"--no-cache"}', "no cache, then a cache"),
+    ("docker image build isn't seen", ".*\\b(build|bake)", "( buildx)? (build|bake)", "a second build, docker image build"),
+    ("bake isn't seen", "(build|bake)", "(build)", "a second build, bake"),
+    ("buildctl isn't seen", "\\bbuildctl\\b|", "", "a second build, buildctl"),
+    ("the registry isn't compared", "digests |= {", "_ = {", "a hidden build's image"),
+    ("other commits' images count", "if c == commit}", "if c}", "two good builds"),
+    ("a record's image may be missing", "need(given <= ours", "need(True", "a record's image isn't there"),
+    ("its label isn't compared", "need(given <= ours", "need(given <= set(images)", "a record's image has another commit's label"),
+    ("an old list of images", "need(all(end <= seen", "need(True or all(end <= seen", "the registry's list is too old"),
+    ("the last end itself is too old", "need(all(end <= seen", "need(all(end < seen", "the registry's list at the last end"),
+    ("only recorded builds have an end", "ends += [end] if end else []", "ends += [end] if end and records.get(i) else []", "older than a failed build's end"),
+    ("a future list of images", 'need(listed <= now, "the registry', 'need(True, "the registry', "the registry's list from the future"),
+    ("any command", 'need(t["command"] == REGISTRY_COMMAND', "need(True", "without the untagged images"),
+    ("more fields in the registry's list", 'need(set(t) == {"command"', 'need(set(t) >= {"command"', "a field more in the registry's list"),
+    ("any form of images", 'need(isinstance(t["images"], list) and', 't["images"] = t["images"] or []; need(', "no images"),
+    ("any version", 'isinstance(i.get("version"), str) and re.fullmatch(DIGEST, i["version"])', "True", "an image without a digest"),
+    ("any registry", 'i["package"].startswith(REPO.rsplit("/", 1)[0] + "/")', "True", "an image of another registry"),
+    ("an image without a label is left out", 'need(isinstance(its, str) and re.fullmatch(COMMIT, its), f"the label', 'its = its or "?"; need(True, f"the label', "an image without a config"),
+    ("any label", "re.fullmatch(COMMIT, its), f\"the label", "its, f\"the label", "a label that is no commit"),
+    ("configs left over", 'need(set(t["configs"]) == set(commits)', "need(True", "a config without an image"),
+    ("the registry isn't needed", "        refused.append(str(e))\n    if len(set", "        seen = now\n    if len(set", "the registry's list isn't JSON"),
     ("any form of commit", "isinstance(its, str) and re.fullmatch(COMMIT, its)", "True", "a short commit in the list"),
     ("capitals in a commit", "re.fullmatch(COMMIT, its)", "re.fullmatch(COMMIT, its.lower())", "a commit in capitals"),
     ("spaces in a commit", "re.fullmatch(COMMIT, its)", "re.fullmatch(COMMIT, its.strip())", "a commit with a space"),
@@ -407,7 +527,7 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("only the trigger's commits have a form", "need(its is None or isinstance", "need(not ours or its is None or isinstance", "another trigger's malformed commit"),
     ("an empty commit is one", 'its = None if its == "" else its', "pass", "an empty commit"),
     ("any form of substitutions", "need(isinstance(given, dict)", "given = given if isinstance(given, dict) else {}; need(True", "substitutions in another form"),
-    ("a build is left out silently", " if nameless else []", " if False else []", "another trigger's build of no commit"),
+    ("a build is left out silently", " if nameless else []", " if False else []", "a build without a trigger or a commit"),
     ("it isn't named beside a failure", "reasons + notes", "reasons", "it is named beside a failure too"),
     ("the calendar's edge stops the program", "(TypeError, ValueError, OverflowError)", "(TypeError, ValueError)", "a build from the edge of the calendar"),
     ("any trigger", 'need(ours, f"the build', 'need(True, f"the build', "another trigger built this commit"),
@@ -440,8 +560,8 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
     ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
-    ("a cache", 'need("--no-cache" in commands[0] and not', "need(not", "a build with a cache"),
-    ("a named cache", ' and not any(w.startswith("--cache-from") for w in commands[0])', "", "a cache named"),
+    ("a cache", '== {"--no-cache"}, "the', '<= {"--no-cache"}, "the', "a build with a cache"),
+    ("a named cache", '("--no-cache", "--cache-from")', '("--no-cache",)', "a cache named"),
     ("comments count", ' if not x.lstrip().startswith("#")', "", "no cache only in a comment"),
     ("a second build", "need(len(commands) == 1", "need(len(commands) >= 1", "a second build"),
 ]

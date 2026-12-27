@@ -1,19 +1,27 @@
 """Judges P-0.8 (plan section 2c, A-047) from what Cloud Build left behind: do uncached builds of one commit on different days give one digest?
 
-    python tests/proofs/image_builds.py COMMIT RECORDS LIST.json [--explained FILE.json] [--pc sha256:...]
+    python tests/proofs/image_builds.py COMMIT RECORDS LIST.json REGISTRY.json [--explained FILE.json] [--pc sha256:...]
 
 RECORDS  a copy of gs://strathe-results/results/ci: RECORDS/COMMIT/BUILD_ID/build.json, as cloudbuild.yaml writes it.
 LIST     Cloud Build's own list, exported by the owner's session: {"project", "region", "trigger_id", "listed_at", "limit", "builds"}.
          "builds" is the whole answer of `gcloud builds list --region=REGION --limit=LIMIT --format=json`, without a filter. That command
          gives 50 builds if no limit is named, and those of "global" if no region is (its reference page, read 27 Dec 2026), so a list
-         that reached its limit is refused: the build that is missing could be the one that disproves P-0.8.
+         that reached its limit is refused: the build that is missing could be the one that disproves P-0.8. So is a list of exactly 50,
+         because the limit is typed by hand: export it again after the next build.
+REGISTRY the second source, exported after the last build ended: {"command", "listed_at", "images", "configs"}. "images" is the whole answer
+         of REGISTRY_COMMAND below. Google's page on managing images says that --include-tags "shows all versions of images, including
+         digests and tags", and the command's own page names no limit but "unlimited" (both read 27 Dec 2026). The list has no labels, so
+         "configs" gives for each digest the answer of `docker buildx imagetools inspect IMAGE@DIGEST --format '{{json .Image}}'`: its
+         config.Labels holds the commit (Docker's page on that command, and config.md of the OCI image specification).
 FILE     {BUILD_ID: {"digest": "sha256:..." or null, "log": "what the build's log says"}} for builds without a record.
 
 A build whose digest differs from the earlier one stops before it saves a record. So each build in the list needs a record, and one without
 is a failure until its log explains it. The digest in an explanation can disprove P-0.8 but never counts as one of the two builds.
+It has pushed its image by then, though, and sa-build can't delete there. So the registry shows what a filtered list of builds would hide.
+What stays unseen is a build that is missing from the list and ended before its push.
 
 The answer is one of three, and the exit code says which:
-  0  pass                 every digest is the same, and two builds with a record started on different UTC dates, at least 12 hours apart
+  0  pass                 every digest is the same, in the registry too, and two builds with a record started on different UTC dates, at least 12 hours apart
   1  fail                 two digests differ, or a build has no record and no explanation
   2  not enough evidence  anything else, any input that can't be trusted included
 Only the digests are judged. P-0.8 also asks that the image contains no build-time values, and T1's result is another check: neither is
@@ -30,6 +38,8 @@ from pathlib import Path
 PASS, FAIL, NOT_ENOUGH = "pass", "fail", "not enough evidence"
 PROJECT = "strathe-ci"                                  # these four as in cloudbuild.yaml; a test compares them
 REPO = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
+REGISTRY_COMMAND = f"gcloud artifacts docker images list {REPO.rsplit('/', 1)[0]} --include-tags --format=json"
+LABEL = "org.opencontainers.image.revision"             # as in the Dockerfile
 ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
 MACHINE = "E2_HIGHCPU_8"
 APART = dt.timedelta(hours=12)                          # the orchestrator's choice: two builds around midnight aren't two days
@@ -72,11 +82,11 @@ def time(value, what):
 
 
 def uncached(cloudbuild):
-    """The commit's own build file builds once, without a cache."""
+    """The commit's own build file builds once, without a cache. A later --no-cache=false would win, so no other word may start like that."""
     lines = [x for x in cloudbuild.splitlines() if not x.lstrip().startswith("#")]
-    commands = [x.split() for x in re.sub(r"\\\n", " ", "\n".join(lines)).splitlines() if re.search(r"\bbuildx build\b|\bdocker build\b", x)]
+    commands = [x.split() for x in re.sub(r"\\\n", " ", "\n".join(lines)).splitlines() if re.search(r"\bbuildctl\b|\bdocker\b.*\b(build|bake)\b", x)]
     need(len(commands) == 1, "the commit's cloudbuild.yaml doesn't have exactly one build command")
-    need("--no-cache" in commands[0] and not any(w.startswith("--cache-from") for w in commands[0]), "the commit's build file uses a cache")
+    need({w for w in commands[0] if w.startswith(("--no-cache", "--cache-from"))} == {"--no-cache"}, "the commit's build file uses a cache")
 
 
 def read_list(text, commit, now):
@@ -88,12 +98,15 @@ def read_list(text, commit, now):
     need(isinstance(t["trigger_id"], str) and t["trigger_id"].strip(), "the list doesn't name its trigger")
     need(type(t["limit"]) is int and isinstance(t["builds"], list), "the list has no limit or no builds")
     need(len(t["builds"]) < t["limit"], "the list reached its limit, so builds may be missing")
+    need(len(t["builds"]) != 50, "the list has exactly 50 builds, Google's own limit, so builds may be missing")
     listed, builds, nameless, seen = time(t["listed_at"], "listed_at"), {}, [], set()
     need(listed <= now, "the list is from the future")
     for b in t["builds"]:
         need(isinstance(b, dict) and isinstance(b.get("id"), str) and re.fullmatch("[A-Za-z0-9-]+", b["id"]), "the list has a build without an ID")
         need(b["id"] not in seen, f"the list has the build {b['id']} twice")
         seen.add(b["id"])
+        need(isinstance(b.get("name"), str) and re.fullmatch(rf"projects/[^/]+/locations/{t['region']}/builds/{b['id']}", b["name"]),
+             f"the name of the build {b['id']} doesn't show that it is of the list's region")
         given = {} if b.get("substitutions") is None else b["substitutions"]
         need(isinstance(given, dict), f"the substitutions of the build {b['id']} aren't an object")
         its = given.get("COMMIT_SHA")
@@ -102,7 +115,10 @@ def read_list(text, commit, now):
         # Google's pages don't say that the list shows this value. Until a real list does, its absence is never a pass.
         need(its is not None or not ours, f"the list doesn't say which commit the build {b['id']} is of")
         need(its is None or isinstance(its, str) and re.fullmatch(COMMIT, its), f"the build {b['id']} names a malformed commit")
-        if its is None:                                 # not the trigger's, and then cloudbuild.yaml refuses to run
+        # A build may be passed over only if it shows another commit, or if no trigger started it: then cloudbuild.yaml refuses to run.
+        need(its is not None or "buildTriggerId" not in b, f"a trigger started the build {b['id']}, but the list doesn't say of which commit")
+        need(its == commit or commit[:7] not in json.dumps(b).lower(), f"the build {b['id']} names this commit, but not as its own")
+        if its is None:
             nameless.append(b["id"])
         elif its == commit:
             need(ours, f"the build {b['id']} of this commit wasn't started by the trigger")
@@ -140,9 +156,30 @@ def read_record(text, commit, b, start, end):
     return r["image"].split("@")[1]
 
 
-def judge(commit, records, listing, cloudbuild, explained="{}", *, now):
+def read_registry(text, now):
+    """({digest: the commit in its label}, the time of the list) of every image in the registry."""
+    t = read(text, "the registry's list")
+    need(set(t) == {"command", "listed_at", "images", "configs"}, "the registry's list doesn't have exactly its four fields")
+    need(t["command"] == REGISTRY_COMMAND, f"the registry's list isn't the answer of: {REGISTRY_COMMAND}")
+    need(isinstance(t["images"], list) and isinstance(t["configs"], dict), "the registry's list has no images or no configs")
+    listed, commits = time(t["listed_at"], "the registry's listed_at"), {}
+    need(listed <= now, "the registry's list is from the future")
+    for i in t["images"]:
+        need(isinstance(i, dict) and isinstance(i.get("version"), str) and re.fullmatch(DIGEST, i["version"]), "the registry's list has an image without a digest")
+        digest, config = i["version"], t["configs"].get(i["version"])
+        need(isinstance(i.get("package"), str) and i["package"].startswith(REPO.rsplit("/", 1)[0] + "/"), f"the image {digest} isn't in our registry")
+        labels = config.get("config") if isinstance(config, dict) else None
+        labels = labels.get("Labels") if isinstance(labels, dict) else None
+        its = labels.get(LABEL) if isinstance(labels, dict) else None
+        need(isinstance(its, str) and re.fullmatch(COMMIT, its), f"the label of the image {digest} doesn't name a commit")
+        commits[digest] = its
+    need(set(t["configs"]) == set(commits), "the registry's list has a config of an image that isn't in it")
+    return commits, listed
+
+
+def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now):
     """(verdict, reasons). records: {folder name: text of build.json, or None if the folder has none}."""
-    refused, failed, missing, digests, starts = [], [], [], {}, []
+    refused, failed, missing, digests, starts, ends = [], [], [], {}, [], []
     try:
         need(re.fullmatch(COMMIT, commit), "the commit isn't a full commit ID")
         uncached(cloudbuild)
@@ -157,6 +194,7 @@ def judge(commit, records, listing, cloudbuild, explained="{}", *, now):
     for i, b in sorted(builds.items()):
         try:
             start, end = read_build(b, listed)
+            ends += [end] if end else []
             if end is None:
                 missing.append(f"the build {i} hadn't ended when the list was made")
             elif records.get(i) is not None:
@@ -166,12 +204,21 @@ def judge(commit, records, listing, cloudbuild, explained="{}", *, now):
                 e = why[i]
                 need(isinstance(e, dict) and set(e) == {"digest", "log"} and isinstance(e["log"], str) and e["log"].strip(), f"the explanation of {i} is incomplete")
                 need(e["digest"] is None or isinstance(e["digest"], str) and re.fullmatch(DIGEST, e["digest"]), f"the explanation of {i} has a malformed digest")
+                need(e["digest"] or b["status"] != "SUCCESS", f"the build {i} succeeded, so it gave a digest and saved a record")
                 if e["digest"]:
                     digests[i] = e["digest"]
             else:
                 failed.append(f"the build {i} ({b['status']}) has no record, and nothing explains it")
         except Refused as e:
             refused.append(str(e))
+    try:
+        images, seen = read_registry(registry, now)
+        need(all(end <= seen for end in ends), "the registry's list is older than the end of the last build")
+        ours, given = {d for d, c in images.items() if c == commit}, set(digests.values())
+        digests |= {f"an image in the registry ({d[7:19]})": d for d in ours}
+        need(given <= ours, "a build's digest isn't in the registry's list with this commit's label")
+    except Refused as e:
+        refused.append(str(e))
     if len(set(digests.values())) > 1:
         failed.append("the digests differ: " + ", ".join(f"{i} gave {d}" for i, d in sorted(digests.items())))
     if len(starts) < 2:
@@ -183,7 +230,7 @@ def judge(commit, records, listing, cloudbuild, explained="{}", *, now):
     if reasons:
         return FAIL if failed else NOT_ENOUGH, reasons + notes
     return PASS, [f"{len(starts)} builds, from {min(starts):%Y-%m-%d %H:%M} to {max(starts):%Y-%m-%d %H:%M} UTC, all gave {next(iter(digests.values()))}",
-                  f"as Cloud Build's list of {listed:%Y-%m-%d %H:%M} UTC shows"] + notes
+                  f"as Cloud Build's list of {listed:%Y-%m-%d %H:%M} UTC and the registry's of {seen:%Y-%m-%d %H:%M} UTC show"] + notes
 
 
 def about_pc(pc, records):
@@ -204,10 +251,11 @@ def main(argv=None, now=None):
 
 
 def command(argv, now):
-    p = argparse.ArgumentParser(description="Judge P-0.8's digests from the build records and Cloud Build's own list.")
+    p = argparse.ArgumentParser(description="Judge P-0.8's digests from the build records, Cloud Build's own list and the registry's.")
     p.add_argument("commit")
     p.add_argument("records", type=Path)
     p.add_argument("list", type=Path)
+    p.add_argument("registry", type=Path)
     p.add_argument("--explained", type=Path)
     p.add_argument("--pc", help="the digest of a build of this commit on the PC")
     p.add_argument("--repo", default=".", help="a clone that has the commit")
@@ -218,7 +266,7 @@ def command(argv, now):
         records = {f.name: (f / "build.json").read_text(encoding="utf-8") if (f / "build.json").exists() else None for f in folder.iterdir()}
         git = subprocess.run(["git", "-C", a.repo, "show", f"{a.commit}:cloudbuild.yaml"], capture_output=True, text=True, encoding="utf-8")
         need(git.returncode == 0, "the commit's cloudbuild.yaml can't be read")
-        verdict, reasons = judge(a.commit, records, a.list.read_text(encoding="utf-8"), git.stdout,
+        verdict, reasons = judge(a.commit, records, a.list.read_text(encoding="utf-8"), a.registry.read_text(encoding="utf-8"), git.stdout,
                                  a.explained.read_text(encoding="utf-8") if a.explained else "{}", now=now or dt.datetime.now(dt.timezone.utc))
     except (Refused, OSError, UnicodeError) as e:
         records, verdict, reasons = {}, NOT_ENOUGH, [f"refused: {e}"]
