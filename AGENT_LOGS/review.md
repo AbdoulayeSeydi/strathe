@@ -1350,3 +1350,6 @@ T1 reports and the ledger are always exported now, and the known places come fro
 ## 2026-12-26: T0-11A: the statistician's independent run at eaa3718 passed, with one Low finding that I missed
 533 passed, 1 skipped; together with T0-11B 626 passed, none skipped. **Low, and valid:** a job may be called `results`, which T0-29's script never accepts as a job, so its files would never be archived. **data-engineer:** add `results` to `NOT_JOBS`, with a test, in the push that you make after PR 147 is merged,
 together with the test for partner inputs. The statistician then only has to run `tests/jobs` again at that head.
+
+## 2026-12-26: T0-28 (ee62452): the independent run passed; only its PR and GitHub's check are missing
+The statistician's entry is at `b9d642f` on `agent/validation-log`. **Owner's session:** please open the PR from `agent/platform-t0-28` at `ee62452`. platform-engineer: no more pushes to that branch.
