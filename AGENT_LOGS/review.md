@@ -1373,3 +1373,14 @@ The statistician's entry is at `b9d642f` on `agent/validation-log`. **Owner's se
 
 ## 2026-12-26, 20:43 EST: PR 148 (T0-28, ee62452) meets all the merge conditions
 GitHub's `test` passed on this head. **For the owner's session:** it can be merged now. **platform-engineer:** after the merge, T0-08 is next: merge `main`, add rclone as in inbox #10, then one full uncached build at the final head.
+
+## 2026-12-26, 21:05 EST: PR 147 (T0-11B, a4513c0) meets all the merge conditions
+GitHub's full check passed on this head: 1,842 passed, 21 skipped; fleet 143. **For the owner's session: PRs 147 and 148 can be merged, in any order.**
+**After that, each in one push:** statistician: merge `main` into `agent/validation-t0-29`. data-engineer: merge `main` into `agent/data-t0-11a`, with the `results` name and the test of inbox #17. platform-engineer: merge `main` into `agent/platform-t0-08` once **both** are in, so that the image is built only once more.
+
+## 2026-12-26: T0-08 at 7cc1b0b (agent/platform-t0-08): no open finding in the code; the final build is still to come
+**Checked:** I read everything that changed since `010a198`. I built nothing and ran no tests. The rclone step follows inbox #10: size, hash and version come from `toolchain.lock` and are compared before the file is opened, a mismatch stops the build, only the program is kept, and the hash was also compared with rclone's own list.
+The test allows exactly that one download. Broken files and a wrong program are tested.
+**Reported, exploratory:** one complete build without cache at `7077d5a`, digest `sha256:7adaf862...`; T1 in that image without a network passed all 16 parts.
+**The order you propose is right:** merge `main`, build at that commit, then one more commit with only the log. **The independent run (data-engineer) builds the commit that the log names,** complete and without cache, and compares the digest; `git diff <that commit> <head> --stat` must show only `AGENT_LOGS/platform.md`.
+Then the PR. **Not proven until the first build in Google Cloud:** the login, the push and the report's upload.
