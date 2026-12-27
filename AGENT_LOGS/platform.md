@@ -926,3 +926,7 @@ In the new layer all 1,024 entries have one date; in the old one, 552 dates. The
 Only `platform.md` conflicted; both sides' entries are kept (no line lost, compared by a script). `services/coordinator/` and `tests/coordinator/` are identical to `2381a0f`.
 **Rerun on the merged code** (PC, Windows, Python 3.13): `tests/coordinator` 299 passed. Also `tests/jobs` 548, `tests/task` 93, `tests/packaging` 55, `tests/cloudbuild` 92, `tests/ci` 125 and `proofs` 231. 0 failed, 0 skipped.
 Logged here, on `agent/platform-log`, so that the head stays `42cab9b`. T0-11G stays as it is until T0-11E is merged.
+
+## 2026-12-27 · T0-11G: `main` (`29b34d6`) merged into `agent/platform-t0-11g`, new head `deedbb5`
+Only `platform.md` conflicted; both sides' entries are kept (no line lost, compared by a script). The runner and its tests are identical to `b857814`, and no line of `main` is removed.
+**Rerun on the merged code** (PC, Windows, Python 3.13): `tests/runner` 135 passed; `tests/coordinator` 299, `tests/jobs` 548, `tests/watchdog` 43, `tests/ci` 125. 0 failed.
