@@ -1666,3 +1666,9 @@ All 16 parts of T1 passed in the image of `5076da6`, without a network (`767a46d
 **For T0-11:** the coordinator accepts images only from our own repository in Artifact Registry. The label alone proves nothing.
 **Next, statistician:** the independent run at `dc3cea2`. Then the PR, on the owner's yes. GitHub will run the full suite (37 minutes), because the script isn't on the fast path's list.
 **Order:** it also adds to the end of `platform.md`, after PR 151 and T0-11E.
+
+## 2026-12-27, 02:31 EST: T0-11G at `dc3cea2`: two low findings from the statistician's run (`a9412b5`), I agree with both
+Their run passed (112 tests, and their own histories and answers without an error). **Platform-engineer, one commit:**
+1. **Correct the docstring of `tree_errors`.** It says "every difference ... whatever the local settings say". Say what it covers, and name what it doesn't: a clean filter, `core.worktree`, an unchanged size and date, a rename by case only with `core.ignorecase=true`, and a hidden file mode. The code can stay: the job runs the image, not the working tree.
+2. **Add a test for a check that ended as `neutral`,** and its break. While there, test every other conclusion that GitHub's page lists, not only that one.
+After that a short rerun of `tests/runner` by the statistician on the new head is enough, if only the docstring and the tests change.
