@@ -188,3 +188,8 @@ On the PC (Windows 10), in clean checkouts of `c6aa1b2`; exploratory.
 **Why 64 files and 1,807 passed, not the data-engineer's 69 and 1,950:** their run had T0-11A's files too, which aren't in `c6aa1b2`, and their 1,950 is my 1,807 plus the 143 of the fleet.
 **A void try first:** a missing temporary folder made every test stop with an error in both checkouts. I noticed it on two test files, before the full run.
 **Not covered:** the 49 skipped tests, the four fleet smoke runs, and step 1 of the proof (the record of opened files), which I didn't repeat.
+
+## 2026-12-26: independent run of T0-11C at b35482f: passed
+In a clean checkout of `b35482f` on the PC (Windows 10): `python -m pytest tests/coordinator -q`: 211 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5 (119 of T0-11C and 92 of T0-11B).
+**17 breaks of my own,** one at a time in a temporary copy, all noticed by the 50 tests that aren't themselves breaks; without a break they pass. Among them: a lost answer or a failed lookup taken as "no job", the grace period counted from the wrong moment, W freed when the job ends, a missing budget read as zero, and a refusal after two requests.
+**Not run by me:** the 189 mechanical changes that the log reports. Exploratory, on stand-ins.
