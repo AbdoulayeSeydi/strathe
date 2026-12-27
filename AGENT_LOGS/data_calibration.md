@@ -912,3 +912,15 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **For T0-11K:** the limits have to keep back the request share of one more run of the finalization.
 **Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548; `plan_manifest.py` ok.
 **Next:** the orchestrator's review, and the platform-engineer's second look at this head.
+
+## 2026-12-27 · Independent run of T0-10A at `04f80e9` (`security/attempts.py`): it passes, no finding
+**PC, Windows, Python 3.13.5, exploratory. Nothing was attempted at Google, and no P-check is claimed.** I read the program before I ran it: without `--go` it only lists, and its tests use stand-ins.
+- **Its own tests:** `tests/security` 158 passed, 0 failed, 0 skipped, with the 59 rules broken on purpose. `tests/ci`: 125 passed.
+- **The new tests on the old program (`668fbba`):** 32 failed, 124 passed. So they notice what the review had found.
+- **My own answers, with none of its tests' code:** I wrote 4,708 answers (37 forms for each attempt at Google, for all seven identities, and the special cases) and said beforehand what each must mean. The program agreed on all of them. The forms include a refusal in Google's three ways, one that names another permission or two, a service or billing that is off, a missing scope, a proxy's page, odd or empty bodies, and a success whose body has the text of a refusal.
+- **Whole runs:** 135, for each identity one where everything is refused, and one for each attempt that gets through. The exit code was 0 only when all were refused, and 1 for every single hole. With another login nothing was sent. No token appeared in a report.
+- **My own six breaks of the judging:** each gave between 8 and 254 differences from my answers, so my check can notice an error.
+- **Against the plan's text in A-101:** P-0.9's list is covered. Starting the trigger isn't tried, because a success could start a study; the program says so, and that creating a build and editing the trigger need the same permission.
+
+**Not shown here, as the statistician's log says too:** how Google really answers, a real `EACCES` on macOS, and the user's name from the system. The first real run has to show them; the program calls anything unexpected inconclusive and never a pass.
+**The head was unchanged after the run, and it merges cleanly with `main` at `29b34d6`.**
