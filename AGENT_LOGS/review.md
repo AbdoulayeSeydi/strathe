@@ -1357,3 +1357,16 @@ The statistician's entry is at `b9d642f` on `agent/validation-log`. **Owner's se
 ## 2026-12-26: T0-29 (21a3edb): the independent run passed
 216 passed, 166 of 166 breaks noticed (`8c1d4e6` on `agent/data-log`). The two failed tries came from the runner's own temp folder, as the entry explains. The Windows path limit it mentions doesn't matter for real use: the archive script runs on the Mac.
 **What is left:** PR 147 merged, `main` merged into this branch by the statistician (the log only), its PR and GitHub's check.
+
+## Owner inbox #17 (answered 2026-12-26, 20:45 EST)
+1. **PR 148 (T0-28, `ee62452`):** my review of this head has no open finding, and the statistician's independent run at this head passed (415 and 231; `b9d642f`). Only GitHub's check is missing.
+2. **Jobs on partner data: noted as decided,** for the amendment with T0-11 (the next free number, A-100 as of now): the registry code only in Git; the list with hashes in the restricted project, written by the owner's side; the coordinator merges it and keeps the full definition and manifest there. A-085 is unchanged.
+   **One detail to settle in the amendment, a question for the owner's session:** "no hash computed from them" also covers the manifest's SHA-256. Section 2c makes every ledger entry cite its manifest with that hash, and the ledger is in Git. For a job on partner data the two rules clash.
+   **My proposal:** allow exactly that one, the SHA-256 of the whole manifest, and nothing else. The manifest also holds random attempt IDs, times and costs, so nobody can recover or confirm a file name, a count or a file's hash from it, and without it a claim that rests on partner data can't be tied to its evidence.
+   `job_definition_sha256` stays out of Git, because a definition has no random part and a guess could be confirmed.
+3. **The test stays for good, and is wider: data-engineer, in T0-11A's next push,** together with the `results` name. Two parts, over all tracked files:
+   - **`jobs/`:** no definition has an input in `strathe-data-partner`, `strathe-results-restricted` or `strathe-sealed`.
+   - **Everywhere:** no file names one of those three buckets and also holds a 64-digit hex value. **In `AGENT_LOGS/*.md` only, count them as together when they are within 3 lines of each other.** I measured it: on `main`, only `platform.md` and `validation.md` have both, 24 and 61 lines apart, and their hashes are public ones, of the plan
+     and of images. My own log has 6 lines. Without that exception the test would fail at once; with it, a list of files with their hashes is still caught.
+   - Capital letters count as hex too. Show that each part fails on a made-up file, and don't write a real name or hash in the test.
+   - It must run on every PR, whatever files the PR changes, so also when `scripts/ci_select.py` skips the calibration suite.
