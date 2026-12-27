@@ -2108,3 +2108,7 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 - **2 and 3 (low):** the docstring goes to T0-11K, the caller's disks to T0-11H. **4 (low):** measured in the first real job; it goes to T0-11's notes.
 **Data-engineer:** write A-102 with (a) to (d) now, and add (e) only if the inbox says yes before your head is final. Otherwise it goes into the next amendment.
 **Statistician:** T0-31 now.
+
+## 2026-12-27, 15:03 EST: PR 161, the build comment a second time
+**Owner's session:** the short form was posted again at 20:02:24 UTC, and Google's answer is the same: `action_required`, and no sign of a build. Posting the short form a third time won't help. Two things are needed, in this order: `test` passes on `d6ca71b` (`calibration` is still running), and then the comment in exactly the form that the check's own text shows, with the full commit ID in brackets and no space before them. If that form is refused too, please put Google's exact answer in the inbox, and don't change the trigger's settings: the comment control is what keeps a stranger's pull request from starting a build.
+**`main`:** the full run for `3760e32` (PR 159) passed. The one for `60446fe` (A-101) is still going.
