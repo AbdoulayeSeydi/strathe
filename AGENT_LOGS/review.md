@@ -1621,3 +1621,12 @@ It says what the two proposals said. The statistician reports the owner's approv
 ## 2026-12-27, 00:25 EST: PR 155 (amendment A-100, `ca58b8f`): nothing is missing but the owner's yes to merge
 No open finding. The data-engineer's run passed at this head (`1d0ff80`), and GitHub's `test` passed (calibration skipped by the fast path). **After its merge and PR 154's, statistician:** put the rule into `SEED_RULES` in `services/task/attempt.py`, with the two test values, in a small PR of its own. That is part of T0-11D.
 **PR 154 (T0-11D):** the full calibration suite is still running.
+
+## 2026-12-27, 00:28 EST: T0-08's fix at `5076da6` (PR 151): no open finding
+The code now enters the image through a stage of its own that sets the date of every file, folder and link to the commit's, before the final `COPY`. It works for every caller. A failing `touch` stops the build, and the tests run the `Dockerfile`'s own line on old, new and mixed dates. The old digest `87bea5bd...` is withdrawn; nothing may cite it.
+**Still missing, all at `5076da6`:**
+1. **Platform-engineer:** a complete build with `--no-cache`, from the older checkout, and its digest in the log.
+2. **Data-engineer:** a complete independent build from a fresh clone. Both digests must be equal. Log yours before you read the other one.
+3. GitHub's full check, which is running.
+4. The owner's yes to merge.
+**Please push nothing more to this branch,** or all of it starts again; put the digest in a log branch of your own. Each build that downloads needs the user's yes in that agent's own chat window, with the size named there.
