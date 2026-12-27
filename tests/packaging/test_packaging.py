@@ -285,7 +285,57 @@ def test_it_runs_as_a_numeric_user_who_cannot_change_the_code():
     users = [i for i in final if i.startswith("USER")]
     assert users == ["USER 10001:10001"]
     assert [i for i in final[final.index(users[0]):] if i.startswith(("RUN", "COPY"))] == []
-    assert "COPY --chown=0:0 --chmod=0755 . /opt/strathe" in final
+    assert "COPY --from=source /opt/strathe /opt/strathe" in final and code_stage()[2] == "COPY --chown=0:0 --chmod=0755 . /opt/strathe"
+
+
+# ---- the digest doesn't depend on the age of the checkout ----
+
+def code_stage():
+    """The stage `source`: FROM, ARG, COPY and one RUN."""
+    lines = instructions()
+    start = lines.index("FROM base AS source")
+    return lines[start:next(n for n in range(start + 1, len(lines)) if lines[n].startswith("FROM"))]
+
+
+def test_the_code_enters_only_through_the_stage_that_sets_its_dates():
+    stage = code_stage()
+    assert len(stage) == 4 and stage[1] == "ARG SOURCE_DATE_EPOCH" and stage[3].startswith("RUN find /opt/strathe ")
+    local = [i for i in instructions() if i.startswith(("COPY", "ADD")) and "--from=" not in i and "https://" not in i]
+    assert local == ["COPY pyproject.toml uv.lock ./", stage[2]]        # the first is in the stage `build`, which gives only /opt/venv
+
+
+def dates(tmp_path, name, when, epoch="1798305479"):
+    """Run the Dockerfile's own instruction on a small tree whose entries have the dates that `when` gives. Returns every entry's date."""
+    if sys.platform == "darwin" or not shutil.which("sh"):
+        pytest.skip("needs a shell with GNU tools, as in the image")
+    root = tmp_path / name / "code"
+    (root / "a folder" / ".hidden").mkdir(parents=True)
+    (root / "empty").mkdir()
+    for f in ("top.txt", "-n", "a folder/x y.txt", "a folder/.hidden/z"):
+        (root / f).write_text("x")
+    try:
+        (root / "link").symlink_to("not there")
+    except OSError:
+        pass                                            # Windows needs a permission for links; Linux tests them
+    entries = sorted([root, *root.rglob("*")])
+    for n, p in enumerate(reversed(entries)):           # a folder last, because writing into it changes its date
+        os.utime(p, (when(n), when(n)), **({"follow_symlinks": False} if p.is_symlink() else {}))
+    script = code_stage()[3][4:].replace("/opt/strathe", root.as_posix())
+    run = subprocess.run([shutil.which("sh"), "-c", script], env={**os.environ, "SOURCE_DATE_EPOCH": epoch}, capture_output=True, text=True)
+    return run.returncode, {p.relative_to(root).as_posix(): p.lstat().st_mtime for p in entries}
+
+
+def test_every_date_becomes_the_commits(tmp_path):
+    """1798305479 is the commit's time. Older, newer and mixed dates, of files, folders and links, all give the same tree."""
+    old, new = 1577836800, 2051222400                   # 1 January 2020 and 1 January 2035
+    trees = [dates(tmp_path, name, when) for name, when in
+             (("old", lambda n: old), ("new", lambda n: new), ("mixed", lambda n: old if n % 2 else new), ("each", lambda n: old + 86400 * n))]
+    assert all(t == trees[0] for t in trees) and trees[0][0] == 0
+    assert set(trees[0][1].values()) == {1798305479} and len(trees[0][1]) >= 8
+
+
+def test_a_missing_commit_time_stops_the_build(tmp_path):
+    assert dates(tmp_path, "none", lambda n: 1577836800, epoch="")[0] != 0
 
 
 def test_git_and_everything_git_ignores_stay_out():

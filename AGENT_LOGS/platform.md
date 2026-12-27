@@ -881,3 +881,30 @@ run builds the commit that the log names,** and `git diff <that commit> HEAD --s
 - The only conflict was the end of this log. Both sides' entries are kept.
 - **The image's digest still belongs to `b1f0d24`,** and the independent build is of that commit. Since then the branch has gained T0-29, T0-30, T0-11A and T0-11C from `main`, and log entries. None of them
   changes `Dockerfile`, `toolchain.lock`, `uv.lock` or `pyproject.toml`.
+
+### T0-08, the independent build of `b1f0d24` gave another digest: cause confirmed and fixed (27 Dec 2026)
+**The digest `sha256:87bea5bd...` is withdrawn.** The data-engineer's build of the same commit gave `sha256:772ec1ff...` (`7f031b7`).
+
+**Cause, confirmed in my own image and checkout.** In my code layer, 1,014 of 1,024 entries have the commit's time and 10 folders have 21:13:53 or 21:13:54 UTC, from before the commit. My builds used one clone that I had moved
+from commit to commit, not a fresh one: git wrote every file again and kept those 10 folders. **I called it a clean clone in this log. Its content was clean, its dates weren't.** `rewrite-timestamp` only moves dates that are
+later than the commit back to it. An older date stays, of a file as well as of a folder. Section 2c asks for every date to be the commit's, so the `Dockerfile` didn't do what the plan says.
+
+**Fix, in the `Dockerfile`, so it holds for every caller:** the code enters through a stage of its own, `source`, which sets the date of every file, folder and link to `SOURCE_DATE_EPOCH`. The final stage copies from there.
+
+**Shown with BuildKit 0.35.2.** The new lines, taken from the `Dockerfile` itself, on the pinned base image, with `--no-cache` (only the pinned images came from the cache; nothing was downloaded). The code of `b1f0d24` in four checkouts:
+
+| Dates in the checkout | New lines | Old line |
+|---|---|---|
+| today, after the commit | `5c4434e1...` | `23e89e13...` |
+| all 1 January 2020 | `5c4434e1...` | `b7c4ff4b...` |
+| all 1 January 2035 | `5c4434e1...` | `23e89e13...` |
+| another date for each entry, from 2020 on | `5c4434e1...` | `fe1f070f...` |
+
+In the new layer all 1,024 entries have one date; in the old one, 552 dates. These are digests of a small trial image with only the base and the code, not of the official image.
+**BuildKit's cache doesn't look at dates.** Two builds that share a cache can agree for that reason alone, so a comparison only counts with `--no-cache`, as `cloudbuild.yaml` has it.
+
+**Tests:** `tests/packaging` 55 passed (3 new), on the PC and on Linux with Python 3.14, where links are tested too. They run the `Dockerfile`'s own line on trees with old, new and mixed dates. `tests/cloudbuild` 92, `tests/ci` 125,
+`proofs` 231 passed.
+**Rule 7:** 18 broken copies of the `Dockerfile` (no dates set, files only, folders only, links followed, only newer dates, an error ignored, the old `COPY` back, and others), all noticed on Linux.
+
+**Still to do, on this commit:** my complete build and its digest, GitHub's full check, the orchestrator's review, and a new independent build. The two complete builds must start from a fresh clone and from an older checkout.

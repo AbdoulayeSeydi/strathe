@@ -43,6 +43,13 @@ RUN --mount=type=bind,source=toolchain.lock,target=/tmp/toolchain.lock set -eu; 
     chmod 0755 /usr/local/bin/rclone; \
     [ "$(/usr/local/bin/rclone version | head -n 1)" = "rclone v$v" ] || no "the program isn't rclone $v"
 
+# The code, with every date set to the commit's. BuildKit's rewrite-timestamp only moves later dates back to it, so a file or folder
+# older than the commit would keep its own date, and the digest would depend on the age of the checkout.
+FROM base AS source
+ARG SOURCE_DATE_EPOCH
+COPY --chown=0:0 --chmod=0755 . /opt/strathe
+RUN find /opt/strathe -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+
 FROM base AS final
 # git, which the tests need, and all that it brings in: exactly the packages in toolchain.lock, from Debian's archive as it was on
 # the date there. apt checks Debian's signature (only the lists' expiry is off, as they are old), then each file is compared with
@@ -76,7 +83,7 @@ RUN echo 'strathe:x:10001:10001::/home/strathe:/usr/sbin/nologin' >> /etc/passwd
     && echo 'strathe:x:10001:' >> /etc/group && install -d -o 10001 -g 10001 -m 0755 /home/strathe
 COPY --from=build /opt/venv /opt/venv
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
-COPY --chown=0:0 --chmod=0755 . /opt/strathe
+COPY --from=source /opt/strathe /opt/strathe
 WORKDIR /opt/strathe
 USER 10001:10001
 CMD ["python"]
