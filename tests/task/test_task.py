@@ -955,7 +955,7 @@ def test_the_room_for_the_manifest_grows_with_the_inputs(job, n, name, output):
     for i in (0, 1):
         for k in range(4):                                                    # the records that four attempts leave, without the inputs
             at = f"results/pilot-1/tasks/{i}/attempts/{job.new_id(T0)}/"
-            job.put(at + "_attempt/start.json", a.encode({"started_at": "2027-01-10T12:00:01Z", "cpu_model": f"CPU {i}{k}" * 10}), RESULTS)
+            job.put(at + "_attempt/start.json", a.encode({"started_at": "2027-01-10T12:00:00Z", "cpu_model": f"CPU {i}{k}" * 10}), RESULTS)
             job.put(at + "_attempt/end.json", a.encode({"ended_at": "2027-01-10T12:00:02Z", "exit_code": 0, "class_a_ops": 9, "class_b_ops": 9}), RESULTS)
         job.put(at + output, b"x", RESULTS)
         job.put(job.commit(i), a.encode({"job_id": "pilot-1", "reservation_id": job.reservation, "task_index": i, "attempt_id": at.split("/")[5], "seed": 7000 + i, "files": {output: s.hashes(b"x")}}), RESULTS)
