@@ -945,3 +945,23 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **A new test that would have caught both:** it takes away each of the 61 values of the input, and puts 16 odd ones in its place. None may stop the program, and only values that don't matter may still give a pass; the test names them. **It found two more gaps at once, both fixed:** the program accepted a blank or made-up region, and a blank build ID.
 **Tests (PC, exploratory), 0 failed, 0 skipped:** `tests/proofs` 166 passed on Python 3.13.5 and on 3.14.6, with 80 cases and 72 broken rules. On the reviewed program (`09b5332`), the new tests without the broken rules: 15 failed, 79 passed, 72 deselected in 5.99s. Before the last change (the build ID), `tests/ci`: 125 passed, `stats_lint.py`: ok; neither reads these two files' rules.
 **Next:** the review, then the platform-engineer's independent run.
+
+## 2026-12-27 · T0-09A · the five findings at `116a541` are fixed, and the registry is the second source (`4fc48aa`)
+**The platform-engineer was right on all five** (`60255cd`).
+1. **A build with `SUCCESS`** can't be explained by "no digest".
+2. **A build stays out only if it has no `buildTriggerId` at all and names no commit.** My addition: a build that shows another commit is refused too if ours appears anywhere in it, also in the short form of 7 digits.
+3. **Exactly 50 builds** are refused.
+4. **The region** is compared with each build's `name`, whose form Google's page gives; a build without one is refused.
+5. **The build file:** any other word that starts with `--no-cache` is refused, and `docker image build`, `docker buildx bake` and `buildctl` count as builds.
+6. **The registry, required for a pass:** every image with our commit's label has one digest, otherwise "fail". Every digest of a build is there **with our commit's label**; my own test found that I had first compared only the digest. The list is from after the end of the last build. An image without a label is refused.
+
+**What Google's and Docker's pages say (read 27 Dec 2026):**
+- **Untagged images:** `gcloud artifacts docker images list … --include-tags`. The page on managing images says that the flag "shows all versions of images, including digests and tags". The word "untagged" is on none of the five pages that I had read for this, so **the first real list has to show one.**
+- **A limit:** that command's page names none but "unlimited".
+- **Labels:** the list has none. They come from each image with `docker buildx imagetools inspect IMAGE@DIGEST --format '{{json .Image}}'`, under `config.Labels` (Docker's page, and the OCI image specification).
+- **Not documented:** the names `package` and `version` in the command's JSON answer. Another name ends in "not enough evidence".
+
+**For the owner's session, the second export:** `{"command": "gcloud artifacts docker images list us-central1-docker.pkg.dev/strathe-ci/strathe --include-tags --format=json", "listed_at": …, "images": [its whole answer], "configs": {digest: the answer of imagetools for that image}}`. The command is compared word for word.
+**What stays unseen, as the docstring says:** a build that is missing from the list and ended before its push. The program also believes that the two exports are what the commands gave.
+**Tests (PC, exploratory), 0 failed, 0 skipped:** `tests/proofs` 243 passed on Python 3.13.5 and on 3.14.6: 121 cases, 107 broken rules, 27 registries, and the odd values now for 84 places. With the reviewed rules, without the broken rules: 36 failed, 100 passed. I also took out each check and each part of one, 94 in all: four change no verdict in the cases or odd values. Two of them are the command's own checks, which another test covers, and two are said twice by other checks. Before the last five cases, `tests/ci` and `tests/cloudbuild`: 217 passed; `stats_lint.py` ok.
+**Next:** the review, then the second independent run.
