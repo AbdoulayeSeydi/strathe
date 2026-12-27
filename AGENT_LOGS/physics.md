@@ -426,3 +426,46 @@ My own key and Philox4x64-10, written without NumPy, gave the same seed in all 2
 
 **For T0-15, two notes that were missing here:** hold `incoming/.lock` while a `MANIFEST.sha256` changes, and clear the partner's file names from
 `health.jsonl`, `reads.jsonl` and the receipts.
+
+## 2026-12-27 · Second independent run of T0-09A at `4fc48aa`, and a break hunt on `reservations.py` (review log, 14:23 and 14:28)
+
+No code changed. Clean worktrees on the PC, Python 3.14, stand-ins only, so no P-check is claimed.
+
+**T0-09A at `4fc48aa`: 1 medium and 3 low findings.** `tests/proofs/test_image_builds.py`: 243 passed.
+**What holds:** 66,093 made-up histories of 1 to 5 builds, exported with a lost build, a lost record, both, a missing explanation or an old registry
+list. No pass when two digests existed or the days were too close, and every complete export got the verdict I had worked out. In 1,311 single
+changes (each value removed or replaced), the only one that changes the meaning and still passes is the collision in 4.
+1. **Medium: nothing shows that the builds ran the commit's `cloudbuild.yaml`.** `uncached()` reads the file in Git, but a trigger can hold its
+   own steps or name another file. Cloud Build's build resource has the `steps` that ran, and `judge` ignores them: with
+   steps that show `--cache-from`, with other steps and with none, the answer was "pass". Two builds with a cache can agree and prove nothing.
+   **Proposal:** each build's steps (id, image, script) must equal those of the commit's file; missing or different steps are refused. Their
+   exact form in a real list has to be looked at once, like the form of the labels.
+2. **Low: `uncached()` reads words, not the shell.** These pass: `"--no-cache=false"` and `"--cache-from=..."` in quotes, `$MORE` after
+   `--no-cache`, and `--no-cache` only behind a `#` or in an `echo` on the same line. **Proposal:** no parser. Compare the command's option
+   words with the ones the file has today, so that any change needs a look.
+3. **Low: a wrong `limit` is noticed only at 50 builds.** With 500 typed by hand and a list of exactly 100, the answer is "pass". The registry
+   shows a hidden build only if it pushed. **Proposal:** a `command` field, compared as the registry's is, with the limit read from it.
+4. **Low: images are named by the first 12 digits of their digest (`d[7:19]`), and one with the same 12 replaces the other.** Two digests then got a
+   pass. It needs 48 equal bits, so it won't happen by chance; the whole digest as the key costs nothing.
+
+**`services/coordinator/reservations.py` at `b7cf8c5`: 1 medium and 2 low findings.** Its tests: 122 passed.
+**What holds:** 8,340 random schedules of up to 2 submitters and 2 watchdogs at once, with refused, lost, late and missing answers and a stop at
+any store or Batch call. The committed total, the slots and the limits were right after every step, no reservation made two jobs, and at the end none
+was left unsettled and no job ran on without its money.
+**Its limits:** of four rules that I broke, it noticed three (two only by counts or errors that the real code never gives). It didn't notice a missing
+grace period, so it says nothing about that rule.
+1. **Medium: two jobs with one `job_id` can run at once, and the new one accepts the old one's results.** Replayed: a coordinator stands still for
+   longer than the lease and the grace period, between `begin` and `create`. The reservation is released, the same `job_id` is
+   reserved again, and then the first request arrives. Both jobs run until the watchdog's next run cancels the first. Until
+   then it may commit a task. `COMPLETE.json` names the job, task, attempt and seed, but not the reservation, commit or definition, so
+   `read_commit` accepts it for a definition with other arguments and another commit. The manifest would then give the new commit for
+   the old one's results. I replayed the two halves separately, not a whole job. It is rare, but nothing would show it.
+   **Proposal:** `COMPLETE.json` holds the reservation ID, which the task already gets as `STRATHE_RESERVATION_ID`, and `read_commit` and
+   `finalize` refuse another one. That is T0-11L's files. A simpler second guard: a released `job_id` that ever sent a create request is never used again.
+2. **Low: one job that can't be cancelled protects all the others.** `cancel_unregistered` catches only `Contention` and `Unavailable`. With a
+   `PermissionError` for the first of three unregistered jobs, the other two were never cancelled, in three runs. The watchdog does raise
+   an alert and writes no heartbeat. **Proposal:** catch every error for each job, and report it as "not cancelled".
+3. **Low: the same in `recover` and `follow`.** With one reservation document missing, `Broken` ends the loop, and two jobs that had ended kept
+   their slots. **Proposal:** report that one as broken and go on; the run still counts as incomplete.
+**For the real adapter (T0-11):** `submit` releases the money when the only create request it counted is rejected. So the adapter must not repeat a
+request by itself: a lost first try and a rejected second one would look like one refusal.
