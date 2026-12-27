@@ -879,3 +879,12 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **For `infra/`, later:** Google's older build account needs `stratheBuildStarter` in `strathe-studies` too, or its trigger can't create a build. A-098 covers only `strathe-ci`.
 **Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548; `plan_manifest.py` ok.
 **When points 3 to 7 are decided:** I replace the sentence in A-101's row and in `PLAN_AMENDMENTS.md`, and update the plan's hash. Nothing else changes.
+
+## 2026-12-27 · T0-11J · A-101 is final, for review (branch `agent/data-t0-11j`, `d1cd8c7`; plan v8.15, 404788 bytes, SHA-256 `364fb00e…`)
+**Decided:** the owner answered "Approve all" in this session's chat on 27 Dec 2026, about 13:40 EST. The question was about all open points of the draft `d1365d7`: points 3 to 7, the public hash, and my own choices. The draft marks are gone.
+**The finding of 13:39 EST is right and fixed:** an approval counts for one job only. The studies coordinator takes only the build's ID, reads the build from Cloud Build, and refuses a build of another trigger, one not approved or approved by another account, one that isn't running, another commit's definition or another job ID, and a second use. P-0.4 has these cases, and `sa-coordinator-studies` gets `cloudbuild.builds.get` only.
+**This rule wasn't in the text that the owner approved.** A-101's row says so. **Owner's session: please name it when you ask for the yes to merge.**
+**Fields on Google's reference page for builds (read 27 Dec 2026):** `buildTriggerId`, `status` (`WORKING`), `approval.state`, `approval.result.decision` and `approval.result.approverAccount`.
+**Missing, as you asked me to say:** no page that I read tells which field holds the tag or the commit of a build that a GitHub tag started. `sourceProvenance.resolvedRepoSource` can hold `tagName` or `commitSha`, but only one of the two, and the page doesn't say that a GitHub trigger fills it. I didn't write around it: the first studies build has to show the field, and until then the coordinator refuses every studies job.
+**Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548; `plan_manifest.py` ok. With the plan of `main` in place, 2 of the 34 tests in `test_p0_1.py` fail (shown on the first draft; that file hasn't changed since).
+**No conflict with `main`** at `29b34d6`. **Next:** the review, an independent run by another agent, and the PR.
