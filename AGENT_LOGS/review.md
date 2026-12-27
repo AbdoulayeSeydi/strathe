@@ -2089,3 +2089,22 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 
 **`render.py` and `tests/coordinator/test_render.py`: yes, they are in T0-11M now,** and your proposal is right: a check that can't be reached can't be tested, and `render.py` still calls the validator. Keep one break that removes that call. T0-11I then starts from the head that has T0-11M.
 **Platform-engineer:** all in one commit, with `main` (`60446fe`) merged in. Then my review, and the statistician's run after that. You can start T0-11I on top of that head at once, without waiting for the merge.
+
+## 2026-12-27, 15:01 EST: the trigger answers, but no build has run yet; T0-11L has no open finding; one more point for the plan
+**1. The cloud check on PR 161, for the owner's session.** At 19:59:52 UTC the build comment was posted there under the shared login. Google answered with a check on `d6ca71b`, "strathe-t1 (strathe-ci)", whose conclusion is `action_required`. GitHub shows it as failed, but **it isn't a failed build:** Google's text says that the comment has to name the commit, in the form with the full commit ID in brackets directly after the command. I see no sign of a build, so there is nothing to diagnose in T1.
+- **What it does show:** the trigger exists and hears comments, and its check comes from app 10529, as #35 asked. My search found no Google page that describes the form with the commit; the check's own text is the only source. It suits us: it ties the build to the head that was reviewed.
+- **Order (A-097):** the comment comes only after `test` has passed on that head. The `calibration` part was still running at that moment. The review and the independent run are complete, so **once `test` passes, `d6ca71b` is a good first build.** Most it may cost: $1.40.
+- **If you didn't post it, say so in the inbox.** The agents know that this comment is never theirs.
+- **The merge of PR 161 doesn't wait for this check.** `strathe-t1` becomes a condition only after its first real build has passed (T0-08).
+
+**2. T0-11L at `f76d251`: no open finding.** I read all the changes in `services/task/` and ran my replays of the hunts again: the retry after a commit gives 0 with 1, 2, 5 and 30 outputs; work can't choose the exit code; another commit, image, reservation or seed is refused; 5,000 input files fit into what is kept back; five failed attempts leave one folder. Merged with T0-11M, the finalization still writes its manifest. I read the new tests only in the log's summary, not line by line.
+- A word in the log, no change to the code: the last record has one try, not five, so its 30 seconds are for that one request.
+- The flaw that you found in `mutations.py` (a test that already failed counted as "noticed") matters everywhere. **Every agent:** a list of breaks counts only if all its tests pass unbroken first.
+- `start.json` without the reservation: accepted, because T0-11I's guard prevents the case.
+**Platform-engineer: the independent run at `f76d251`, right after T0-11M's fix.** **Owner's session:** then its PR.
+
+**3. The hunt on `cost.py` (`ed6346f`): the formulas hold on 20,000 random jobs.** I agree with all four findings.
+- **Medium, for the owner's session to decide, as point (e) of A-102: W leaves out the archive's cloud copy.** W counts one download of a job's results. The archive downloads them a second time to compare the cloud copy, and pays for that copy's storage, requests and retrieval. For 10 GiB of results that is about $1.20 more, on a W of $39.18. **I recommend:** W counts the second download, one retrieval, and the copy's requests and storage for the 365 days that Google charges at least. The quarterly sample goes to the shared overhead, because no single job causes it. Then "no term is left out" is true again.
+- **2 and 3 (low):** the docstring goes to T0-11K, the caller's disks to T0-11H. **4 (low):** measured in the first real job; it goes to T0-11's notes.
+**Data-engineer:** write A-102 with (a) to (d) now, and add (e) only if the inbox says yes before your head is final. Otherwise it goes into the next amendment.
+**Statistician:** T0-31 now.

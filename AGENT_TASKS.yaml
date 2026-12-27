@@ -199,7 +199,7 @@ tasks:
     depends_on: [T0-07, T0-11J]
     files: [infra/projects/]
     done_when: apply.py and check.py know the accounts sa-ci-submit, sa-studies-submit, both coordinators, sa-watchdog and the sa-runner accounts, each with exactly the permissions of plan 2c's table and each permission with its Google page; check.py fails on any other role, member, key or condition, and lists who holds each role completely; the jobs network has Private Google Access, no external addresses and no way in; Firestore exists in both compute projects; what IAM can't express is listed; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
-    status: ready
+    status: in_progress
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -215,7 +215,7 @@ tasks:
     depends_on: [T0-11D, T0-11F]
     files: [services/task/attempt.py, services/task/storage.py, services/task/finalize.py, tests/task/]
     done_when: COMPLETE.json names the reservation, and the task and the finalization refuse another one's; The findings of the break hunts on finalize.py (validation log, 7c632f5; without 5 and the parts that need A-101) and on attempt.py and storage.py (platform log, d7d3e60) are fixed as the review log says, and finalize() refuses a job whose definition asks for an approval that the facts don't have, each with a test that fails on the code before; each new rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: review
   - id: T0-11M
     title: The validator refuses definitions that can't run and manifests that contradict themselves (plan section 2c, P-0.4) - offline, split from T0-11K
     owner: platform
