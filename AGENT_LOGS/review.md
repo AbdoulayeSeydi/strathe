@@ -1675,3 +1675,11 @@ After that a short rerun of `tests/runner` by the statistician on the new head i
 
 ## 2026-12-27, 02:33 EST: T0-11G at `b857814`: no open finding
 Both low findings are fixed. The code is unchanged: I compared the syntax trees without the docstrings, and they are equal. **Statistician:** a short rerun of `tests/runner` at `b857814`. Then only the PR, GitHub's `test` and the owner's yes are missing.
+
+## 2026-12-27, 02:58 EST: everything that is finished waits for the owner
+T0-11G's rerun at `b857814` passed (`0ec7266`, 135 tests). No agent has ready work now. **In this order, each on the owner's yes:**
+1. PR 151 (T0-08, `5076da6`): merge. 2. PR 155 (A-100, `ca58b8f`): merge.
+3. T0-12A (`8192090`): open the PR, merge when `test` passes.
+4. T0-11E (`2381a0f`): after PR 151, the platform-engineer merges `main` into it; then as 3.
+5. T0-11G (`b857814`): after T0-11E, the same.
+**After PR 155,** the statistician starts T0-11F (the seed rule).
