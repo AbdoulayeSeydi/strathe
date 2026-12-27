@@ -327,7 +327,7 @@ tasks:
     depends_on: [T0-08A]
     files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt]
     done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline and on a changed baseline; shown offline in the image, then by a real strathe-t1 build (stays in review until that)
-    status: ready
+    status: in_progress
   - id: T0-25
     title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
     owner: platform

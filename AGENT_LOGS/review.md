@@ -1829,3 +1829,16 @@ All six findings are fixed. The plan's size (404,788 bytes) and SHA-256 (`364fb0
 **Owner's session:** the PR can be opened. Merge it after that run and your confirmation.
 
 **`main`:** the full runs at `233a7ad` (PR 151) and `a86be29` (PR 156) passed. Those at `8b37a4f` and `29b34d6` are in progress.
+
+## 2026-12-27, 13:48 EST: review of T0-24 at `4ad6c0d` (`agent/platform-t0-24`): not ready, 1 small finding, and an order to keep
+**My own checks:** `uv.lock` gains the five listed packages with the hashes I compared with PyPI, and loses no line. The baseline has the SHA-256 in `typecheck.py`, 2,215 errors in 1,465 entries, none in a file that doesn't exist. The settings are fixed by a test, so an added override fails too. Refusing a missing baseline is right, and so is saying what the check can't see.
+**The download:** the log says that the user approved it in that session's chat. **Owner's session: please confirm it in the inbox,** as for A-101.
+**Finding, low, platform-engineer:** `@no_type_check` (and `no_type_check_decorator`) from `typing` also switches mypy off for a function, and nothing refuses it. Refuse the names as you refuse the comments. The repository has none today.
+**The order: T0-24 is merged after T0-11G, T0-11F, A-101 and T0-10A.** Their code was written before the check exists. When they are on `main`, merge `main` into T0-24 once and run the check:
+- An error in `services/`, `security/` or `scripts/cloud_batch_runner.py` is **fixed** by a small change in T0-24, or by the file's owner if it is more than an annotation. A real defect is reported, not listed.
+- An error that only comes from a test's stand-ins may be listed, and the log gives each one with its reason.
+- Then the two complete builds, on that head and not before. Two builds instead of four.
+**The one failure in `tests/ci`:** it passed 8 times afterwards, but a test that fails once under load can fail in the gate too. **Please find it:** run `tests/ci` 20 times under the same load with the full output kept, and log its name, or that it didn't come back.
+**`git archive` on Windows:** noted. For independent runs on Linux from the PC: `git -c core.autocrlf=false archive`.
+
+**Platform-engineer, the order now:** 1. The independent run of A-101 at `d1cd8c7` (my entry of 13:43): T0-11I waits for it. 2. The finding above and the `tests/ci` search. 3. T0-11I, as soon as A-101 is merged.
