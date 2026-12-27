@@ -898,3 +898,17 @@ The user said yes to this download in my chat (about 665 MB). One complete build
 **A-101's row says** that these four, and the rule that an approval counts for one job, came after the owner's answer.
 **Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548. After that I changed one word in the row ("nor" for "so") and ran `test_p0_1.py` (34 passed) and `plan_manifest.py` (ok) again, not the rest.
 **Next:** the orchestrator's review and the platform-engineer's second look at the four sentences.
+
+## 2026-12-27 · T0-11J · A-101 after owner inbox #35 (branch `agent/data-t0-11j`, `76167f2`; 407935 bytes, SHA-256 `ea255637…`)
+**All points of the review log's entry on #35 are in:**
+1. **Requests:** the limits keep back one more run of the finalization, so W covers the record without a new term.
+2. **The coordinators' row** names the record, and reading what it needs.
+3. **Actual cost:** the record gives the address `ledger/actual/<job_id>.json`.
+4. **One name for all:** `NO_MANIFEST.json`, with the outcome `cancelled`, `failed` or `out of time`. When it is written, when the reservation closes, and that such a job is never citable are in the text.
+5. **The manifest hash** appears only for a claim that the partner has agreed to publish.
+6. **The row** cites #35. It also names what #35 doesn't mention, for the yes to merge: point 7, the four corrections, and the name and outcomes in 4.
+**About "Approve all":** the owner did write it in this session's chat, and it did cover point 7 as it was in `d1365d7`, without the rule that an approval counts for one job. The row no longer cites it, because the inbox counts.
+**My addition, please check it: a gap in the deletion rules.** A partner job without a manifest can have committed outputs and checkpoints, and no manifest leads to them. Section 2d now finds them through the merged definition: its partner codes give the job ID, and that gives everything under `results/<job_id>/` and `checkpoints/<job_id>/`. P-0.15 rehearses it with a cancelled job.
+**For T0-11K:** the limits have to keep back the request share of one more run of the finalization.
+**Tests (PC, exploratory), 0 failed, 0 skipped:** `proofs` 231 passed, `tests/ci` 125, `tests/jobs` 548; `plan_manifest.py` ok.
+**Next:** the orchestrator's review, and the platform-engineer's second look at this head.
