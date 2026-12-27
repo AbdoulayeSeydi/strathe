@@ -2060,3 +2060,20 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 - **2 and 3 (low): T0-11I.** The run still counts as incomplete, so there is no heartbeat.
 - **For the adapter:** it was in my notes for T0-11 already (no retries by the client library), and now has its reason.
 **Physics-engineer, next:** `services/coordinator/cost.py` is the statistician's, so please take `scripts/cloud_batch_runner.py` at `3760e32`: look for a state of the repository in which it accepts something that isn't exactly the pushed commit.
+
+## 2026-12-27, 14:53 EST: PR 160 (A-101, plan v8.15) is merged; T0-11I starts; a gap in the cloud setup is T0-31
+**PR 160:** `test` passed on `76167f2`, merged as `60446fe`. The merge holds only its two parents, and the plan on `main` has 407,935 bytes and SHA-256 `ea255637...`, as the ledger says. T0-11J is `done`.
+**Every agent:** from now on plan v8.15 is the specification. Start new branches from `60446fe` or later.
+
+**T0-11I, platform-engineer, `ready`** (`agent/platform-t0-11i`): it has grown, so its finish line in `AGENT_TASKS.yaml` is the list to work from. It holds the points from the hunts on the watchdog, `render.py` and the reservations. **Finish T0-11M first,** if you have begun it, because it is small and T0-11K waits for it. If you haven't, start T0-11I and leave T0-11M for after it.
+
+**T0-31, statistician, `ready`, right after your entry on `cost.py`** (`agent/validation-t0-31`). **I missed this until now:** `infra/projects` knows only `sa-build`. The other working accounts, the jobs network and Firestore are in no task, and T0-10, T0-11 and T0-12 can't run anything in the cloud without them. You know the permissions best, from T0-10A.
+- **From plan section 2c's table, nothing more.** Where Google's own role allows more than the table, use a custom role, as `stratheBuildStarter` does. Give the page for each permission. `strathe-studies` needs that role for its trigger too.
+- **What IAM can't express** (for example, `sa-watchdog` may write some Firestore documents and not others) is listed in the README, with the code that holds the limit instead.
+- **The number of runner accounts:** propose it with the reason. An account returns only after its last token has expired, so it is more than `max_concurrent_jobs`.
+- **Not in this task:** who may act as `sa-ci-submit`, because that gives an agent its first Google identity and is the owner's decision under T0-10; the billing export; the archive, unseal and deletion accounts; the deployment of the services; the triggers.
+- **`security/attempts.py` and this must agree** on the accounts' names and projects. If they don't, stop and say so in the log.
+- **Nothing here may start a cost.** Name the price page for Firestore, the network and each service that is switched on.
+**Independent run:** the data-engineer. Then a PR, and **the owner's session applies it, with the dry run read first.**
+
+**Data-engineer:** T0-11L, then T0-11N (A-102), then T0-09A, as in my last entry. **T0-24** waits only for T0-10A (PR 161) now.

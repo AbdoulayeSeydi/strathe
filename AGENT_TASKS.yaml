@@ -116,7 +116,7 @@ tasks:
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
     machine: mac
-    depends_on: [T0-07, T0-10A]
+    depends_on: [T0-07, T0-10A, T0-31]
     files: [security/]
     done_when: P-0.5 and P-0.9 pass, run as strathe-agent
     status: pending
@@ -183,7 +183,7 @@ tasks:
     depends_on: [T0-11D]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py, CLAUDE.md]
     done_when: The amendment holds only what the owner's side decided, each with its reason; the plan's manifest and P-0.1 pass
-    status: review
+    status: done
   - id: T0-11I
     title: The reservation keeps the job's facts and leases a runner account in the same transaction (plan section 2c, A-067) - offline, split from T0-11
     owner: platform
@@ -191,7 +191,15 @@ tasks:
     depends_on: [T0-11E, T0-11J]
     files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/coordinator/render.py, tests/coordinator/test_render.py, services/watchdog/, tests/watchdog/]
     done_when: A job ID whose reservation ever sent a create request is never reserved again; one job or document that fails never keeps the others from being cancelled, recovered or followed; the watchdog's setting of A-102 (b) can only lower one test job's ceiling and is refused for strathe-studies; The four findings of the break hunt on the watchdog (platform log, 7d77f6c) are fixed, each with a test that fails on the code before; The definition's SHA-256, machine, disks, overhead and hard ceiling are written with the reservation and a changed definition is refused, by render.py too, which also refuses a runner account other than the leased one; no account is ever leased to two jobs, also with concurrent submissions; an account returns only when its VMs and disks are confirmed gone and its last token has expired; the watchdog records that moment, and the finalization's job (fin-) is known to the reservation and the watchdog, is never cancelled as unregistered, and can't start before it; a forgotten resource is recorded under Google's own ID and each hour is charged once; an unregistered job's incident doesn't count as a resource without a price; a failed lookup returns nothing; each rule shown to fail when it is broken; no P-check is claimed
-    status: pending
+    status: ready
+  - id: T0-31
+    title: infra/projects gets the working accounts, their roles, the jobs network and Firestore of plan section 2c's table (offline; the owner applies)
+    owner: statistician
+    machine: pc
+    depends_on: [T0-07, T0-11J]
+    files: [infra/projects/]
+    done_when: apply.py and check.py know the accounts sa-ci-submit, sa-studies-submit, both coordinators, sa-watchdog and the sa-runner accounts, each with exactly the permissions of plan 2c's table and each permission with its Google page; check.py fails on any other role, member, key or condition, and lists who holds each role completely; the jobs network has Private Google Access, no external addresses and no way in; Firestore exists in both compute projects; what IAM can't express is listed; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
+    status: ready
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -236,7 +244,7 @@ tasks:
     title: Coordinator, reservations and price table (step 10)
     owner: platform
     machine: pc
-    depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D, T0-11E, T0-11F, T0-11G, T0-11H, T0-11I, T0-11J, T0-11K]
+    depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D, T0-11E, T0-11F, T0-11G, T0-11H, T0-11I, T0-11J, T0-11K, T0-31]
     files: [services/coordinator/, scripts/cloud_batch_runner.py, tests/coordinator/]
     done_when: P-0.3, P-0.4, P-0.6 and P-0.11 pass
     status: pending
