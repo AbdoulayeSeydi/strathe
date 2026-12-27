@@ -175,7 +175,7 @@ tasks:
     depends_on: [T0-11D]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py, CLAUDE.md]
     done_when: The amendment holds only what the owner's side decided, each with its reason; the plan's manifest and P-0.1 pass
-    status: review
+    status: in_progress
   - id: T0-11I
     title: The reservation keeps the job's facts and leases a runner account in the same transaction (plan section 2c, A-067) - offline, split from T0-11
     owner: platform
@@ -190,15 +190,15 @@ tasks:
     machine: pc
     depends_on: [T0-11G, T0-11I, T0-11K]
     files: [services/coordinator/submission.py, tests/coordinator/test_submission.py]
-    done_when: Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a stale heartbeat refuses; a crash after any step never loses or doubles a job or its money; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a stale heartbeat refuses; a crash after any step never loses or doubles a job or its money; every ended job has a manifest or a record of why not; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
     owner: data
     machine: pc
     depends_on: [T0-11J]
-    files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py]
-    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; each rule shown to fail when it is broken; no P-check is claimed
+    files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, tests/task/]
+    done_when: A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)

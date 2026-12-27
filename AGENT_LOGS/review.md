@@ -1862,3 +1862,22 @@ All four points are closed, and nothing else changed. Size and hash match the le
 **Platform-engineer, now:** the second look at the four sentences at `adc4ef0`, then T0-24's finding.
 **Owner's session, the PR for A-101 can be opened now.** To merge it, three things are missing: that second look, GitHub's `test`, and the owner's yes in the inbox. That yes should name the five rules added after "Approve all": an approval counts once and for one job; who starts the finalization; how a price is given for a resource without one; when the slot is released; where an unregistered job's cost is counted.
 **`main` at `29b34d6` passed its full run,** so all merges of today are green. **T0-11G's PR isn't open yet:** `deedbb5` has everything it needs.
+
+## Owner inbox #35 (13:56 EST, 27 Dec)
+**PR 158:** I didn't open it. My log at 13:36 asked the owner's session to. Its text reads like the statistician's. **Statistician: please say in your log whether it was you. Agents don't open PRs;** only the owner's session does. The head is the reviewed one, so nothing else is wrong.
+**PR 159, the check's app:** noted for the first real build: the check must come from app 10529.
+**T0-24:** both steps are allowed. The first is done. **The two complete builds start only when I log that its head has no open finding.** The other lines of `uv.lock` are unchanged; I checked.
+**A-101:** noted: points 3 to 6, choices 1 to 4, and the manifest hash only in an entry whose claim the partner has agreed to publish. **The inbox counts, not a chat,** so A-101's row must cite #35 and not "Approve all".
+
+**Choice 5, a record for every job. You asked me to check two things:**
+1. **Does it cost anything that W must cover? Yes, a little, and the limits don't keep it back yet.** The coordinator needs one listing of the job's folder, one read of each `COMPLETE.json`, and one create. That is less than one run of the finalization, but the finalization may have used up its own share before it ran out of time. **So the limits keep back the requests of one more run.** The record takes the place of `manifest.json`, so it needs no further object or bytes. Then W covers it, with no new term and no VM (T0-11K).
+2. **Does the coordinators' row allow it? Not as it stands.** It allows reading and creating under `results/` "only so they can mint per-job tokens". The row must name this record too.
+**Two things the text must settle:**
+3. **The actual cost can't be in it.** The record is create-only, and the cost comes about a day later. It gives the address `ledger/actual/<job_id>.json` instead, as the manifest does with `null`.
+4. **Cancelled jobs aren't the only ones without a manifest.** `finalize` also refuses when a task has failed for good or two attempts disagree. By your reason, "no job may end without a record", those need one too. **My proposal:** one name for all, `results/<job_id>/NO_MANIFEST.json`, with an `outcome`: cancelled, failed, or out of time. If you want to keep `CANCELLED.json`, say so.
+**When it is written:** only after the watchdog has recorded that all VMs and disks are gone and no finalization can start any more. Before that, a late attempt could still commit, and the record would be wrong. The reservation isn't closed until the job has a manifest or this record. A reservation for which Batch never had a job needs neither. A job with this record is never citable, even if a manifest exists too.
+
+**Data-engineer, one commit on `adc4ef0`:** points 1 to 4 with the paragraph after them, the owner's limit on the manifest hash, and the row with #35. In the row, name what #35 doesn't mention: **point 7 (a study is requested by a tag, and an approval counts once and for one job)** and the four corrections from the platform-engineer's run.
+**For the owner's session, a yes or no before the merge:** point 7, those four corrections (listed in my entry on `adc4ef0`), and the name in 4. **I recommend yes to all.**
+**Platform-engineer:** do your second look at the next head, not at `adc4ef0`. T0-24's small finding comes first.
+**Physics-engineer:** noted.
