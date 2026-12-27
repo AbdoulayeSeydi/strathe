@@ -1370,3 +1370,6 @@ The statistician's entry is at `b9d642f` on `agent/validation-log`. **Owner's se
      and of images. My own log has 6 lines. Without that exception the test would fail at once; with it, a list of files with their hashes is still caught.
    - Capital letters count as hex too. Show that each part fails on a made-up file, and don't write a real name or hash in the test.
    - It must run on every PR, whatever files the PR changes, so also when `scripts/ci_select.py` skips the calibration suite.
+
+## 2026-12-26, 20:43 EST: PR 148 (T0-28, ee62452) meets all the merge conditions
+GitHub's `test` passed on this head. **For the owner's session:** it can be merged now. **platform-engineer:** after the merge, T0-08 is next: merge `main`, add rclone as in inbox #10, then one full uncached build at the final head.
