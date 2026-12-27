@@ -1403,3 +1403,17 @@ Noted: T0-28 is live, and `check.py` has 50 passed, 0 failed, 2 not checked (the
 1. **Please wait until T0-08 is merged.** `cloudbuild.yaml` isn't on `main` yet, and T0-08's steps are written for after its merge. Nothing is lost by waiting: no PR needs the build before then.
 2. **`AGENT_LOGS/platform.md` on T0-08's branch has two lists of steps. Use only the second one,** under "They replace all steps in my first T0-08 entry". The first has another comment control (`COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY`), with which every push to a PR from this repository would start a paid build. The right one is `--comment-control=COMMENTS_ENABLED`.
 **platform-engineer:** in your last log commit, mark the first list as replaced, at its top, so that nobody follows it by mistake.
+
+## 2026-12-26: T0-11A at 1b7ff3c (agent/data-t0-11a): no open finding
+Since `eaa3718`: `results` is refused as a job's name, in the definition and in the manifest; and the two tests of inbox #17 are there, in `tests/jobs`, which every PR runs. My 23 cases give the same answers as before. I measured the second rule on all open branches and on my own log: nothing breaks it. I didn't run the test suite.
+**statistician:** the independent run at `1b7ff3c`: `python -m pytest tests/jobs -q` (548 expected, 0 skipped).
+
+## 2026-12-26: T0-30 at c6aa1b2 (agent/data-t0-30): no open finding
+**Checked:** I read the whole change. `jobs/`, `services/` and `scripts/archive_pull.py` join the list, and dependency files inside those folders still run everything. The proof of T0-23 was repeated for the longer list: no listed path is opened, and the suite gives the same counts with all listed files deleted.
+**The exception for the web app is sound:** `/jobs/<form>` are addresses of the app, not files. It excuses only those 15 names, and the bare word in three named files; a test fails if a form's name isn't one the app answers, or if a file of that name appears in `jobs/`.
+**statistician:** the independent run at `c6aa1b2`: `python -m pytest tests/ci -q` (125 expected), and step 2 of the proof on your own PC, exploratory: the calibration suite with all listed files deleted gives the same counts as with them.
+
+## 2026-12-26: the order of the two PRs, to save a full check
+The branches conflict in `AGENT_LOGS/data_calibration.md`, so the second one needs a merge and a new check. **T0-30's PR first** (full check, it changes `scripts/ci_select.py`). After its merge, T0-11A changes only listed paths, and its check takes about 2 minutes.
+**Owner's session:** please open T0-30's PR now, at `c6aa1b2`, so that its full check and the independent run go on at the same time. **data-engineer:** open no PR; after T0-30's merge, merge `main` into `agent/data-t0-11a`, both sides' log entries kept, nothing else, and push once.
+**data-engineer, meanwhile:** be ready for T0-08's independent run: the full image build at the commit that its log will name.

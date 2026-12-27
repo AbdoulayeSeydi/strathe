@@ -271,7 +271,7 @@ tasks:
     depends_on: [T0-23]
     files: [scripts/ci_select.py, tests/ci/]
     done_when: T0-23's claim (the calibration suite reads no path on the list) is shown again for each added path; anything unlisted still runs everything
-    status: ready
+    status: review
   - id: T0-20
     title: Import CurrentConfig for type checkers in arena.py; give each generated `strathe fleet` experiment its own file and output folder (two runs started in the same second overwrite each other)
     owner: data
