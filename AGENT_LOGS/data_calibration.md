@@ -1219,3 +1219,49 @@ The program at `c403cf1` and this one give the same verdict and the same lines o
 - Of the build file's other fields, only the machine is compared.
 
 **Next:** the platform-engineer's type check and its run with the simulation, on `de69b38`.
+
+## 2026-12-27 · For T0-11K: the rule that matches Batch's attempts to ours (review log, 21:13), to read before I code it
+
+**In short:** each attempt writes down the number that Batch gave it. We match by that number, never by the closest time. **If an attempt can't be matched, its ending is "unknown" in the manifest, and the paid work is kept.**
+
+**Google's pages (read 27 Dec 2026)**
+- Batch gives each attempt `BATCH_TASK_RETRY_ATTEMPT`: how often this task was tried before, so 0 for the first (https://docs.cloud.google.com/batch/docs/create-run-basic-job, https://docs.cloud.google.com/batch/docs/automate-task-retries).
+- A task's record is a list of events with a time, a state and, for a failure, an exit code. **It holds no attempt number** (https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks and its `StatusEvent`). 50001 means that a Spot VM was taken away.
+- The records are deleted 60 days after the job, so the coordinator saves them in `facts.json`.
+- **Not found:** whether the event list is always complete, whether a preemption counts in the number, and a plain sentence that containers get the variable (Google's container examples use its sister, `BATCH_TASK_INDEX`).
+
+**The rule**
+1. **`start.json` gets one more field, `batch_attempt`:** the variable's value, or `null` if it is missing or no whole number from 0 to `max_retry_count`. The work goes on either way.
+2. **Only an attempt without `end.json` needs Batch.** Our own record always comes first.
+3. **Batch's list of a task is trusted only if all of this holds.** Otherwise it isn't used for that task at all:
+   - its times are in order; nothing follows a success; only a success has the exit code 0;
+   - it has an end for each attempt number that we saw, and no more than `max_retry_count` + 1;
+   - each attempt that we saw has exactly one `RUNNING` before its end, and no attempt has two;
+   - each of our attempts started after the end before it and before its own, give or take the clocks' difference;
+   - where we have an `end.json`, Batch gives the same exit code, or one of its own (50001 to 50006), because a VM can be lost after our record.
+4. **Then attempt number k gets the k-th end** of the list: its time, its exit code, and `preempted` if the code is 50001.
+5. **Everything else is unknown:** a list that isn't trusted, no number, or two attempts with the same number. Then `ended_at`, `exit_code` and `preempted` are `null`. Nothing is guessed.
+
+**What happens to paid work if an attempt can't be matched**
+
+| Case | Result | Manifest |
+|---|---|---|
+| The task has its `COMPLETE.json` | Kept. It is checked by its own SHA-256s and seed, and Batch's list has no part in that | Written, with "unknown" for that attempt |
+| The unmatched attempt is the one that committed, and only its `end.json` is missing | Kept, for the same reason | Written, the same |
+| The task has no `COMPLETE.json` | There was none to lose | As today: none, or `NO_MANIFEST.json` |
+| Two attempts wrote different files | Refused, as today (P-4.6) | None. Matching has no part in that either |
+
+**The requests stay an upper bound:** an attempt without `end.json` counts its whole share. If Batch's list isn't trusted, the number of attempts is the most that the job allows, and the shares are made so that this fits the job's limits.
+
+**Tried on 400,000 made-up tasks** (seed 7; no real record of Batch):
+- **Right lists:** the ending was found every time, and was right every time (74,424 tasks with a lost attempt).
+- **One event missing, doubled or out of order:** "unknown", or still right. Wrong in 264 of 37,289 where one end was missing; never for the other three kinds.
+- **An attempt that is missing completely:** wrong in 1,240 of 37,110. Two attempts must be lost for that, and one of them must have left nothing in the bucket.
+- **A wrong exit code in Google's own record can't be seen,** because there is no second source.
+- **The worst that a wrong match can do** is a wrong ending for an attempt whose files aren't used. It can't change a result.
+
+**To decide, orchestrator**
+1. **"Unknown" instead of a refusal.** The platform-engineer proposed to refuse if the rule can't match. I recommend "unknown": a refusal would throw away checked results for a gap in Google's list. The manifest's schema already allows `null` for `ended_at` and `exit_code`; **`preempted` would allow it too.** P-4.7 asks for every field, and the field is there. If you see that differently, it needs the owner.
+2. **The coordinator gives the finalization Batch's events as they are, and the finalization applies the rule.** Then the rule is in one place, with its tests. So in `facts.json`, `vanished` and `attempts` become one field with the events of each task. **This changes what T0-11H writes.**
+
+**For the first real job (T0-11):** one Spot task with a retry, to see whether the variable is there and what a real list looks like. Until then the worst case is "unknown".
