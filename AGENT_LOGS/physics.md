@@ -520,3 +520,34 @@ Compared with `6d60281`, whose points (a) to (d) I had read. Clean worktree on t
 - **The example is right:** 10 GiB x ($0.12 + $0.05 + 12 x $0.0012) = $1.844, and it says that the requests come on top.
 - **Numbers:** 413,466 bytes, SHA-256 `66e1795e...`, as in the ledger, and `plan_manifest.py` accepts it. `proofs`: 231 passed (34, 194 and 3).
   It merges with `main` at `539f2d1` without a conflict.
+
+## 2026-12-27 · Independent run of T0-11I at `8059b68` (review log, 20:41): 2 low findings, nothing that keeps it from its PR
+
+Clean worktree on the PC, Python 3.14, stand-ins only, so no P-check is claimed. No code changed. I read all of `reservations.py`, `watchdog.py` and the change
+to `render.py`.
+
+**Its own tests:** reservations 283 passed, its 176 breaks included; render and cost 179; watchdog 79, and 88 of 88 breaks noticed; task and jobs 845.
+It merges without a conflict with `main` at `539f2d1`, and with T0-11L at `075735e`.
+
+**My own simulation:** the coordinator, the whole `run()` of the watchdog, a person who cancels jobs, and a cloud with VMs and disks. Any of them may act in the
+middle of another's call or transaction. Requests are lost, late or refused, lookups fail, and the clock jumps.
+- **1,272 runs, about 7,700 reservations: no rule broken.** After each step: the committed sum is right; no two jobs share a runner account; no account
+  comes back while a token is valid; no manifest closes a reservation beside a cancellation that it doesn't name, or for a job that Batch shows as
+  cancelled. In the end every slot and account is free, every reservation is settled, and the heartbeat is back.
+- **Without faults:** in 329 runs with 2,101 finished jobs there was no alert, no cancellation and no problem.
+- **Does it notice a broken rule?** Of five that I broke, it noticed four. It misses the fifth, a cancellation written for a closed reservation. T0-11I's own
+  list of breaks has that one.
+- My first versions gave false alarms from my own cloud, for example a job that ran again after it had ended. I traced each kind and corrected them.
+
+**Findings, both in what happens to the heartbeat. Neither loses money or a record:**
+1. **Low: two runs of the watchdog at once raise a false alert.** Cloud Scheduler starts one every 5 minutes, and nothing in the code keeps a slow run from
+   meeting the next. Both see that a job's resources are gone, the first gives the account back, and the second reports `broken: Broken: reservation ...
+   doesn't hold its runner account`. So that run has no heartbeat, and a person is asked to look at nothing. 44 times in 304 runs with overlaps; nothing else
+   went wrong in them. **Proposal:** `gone()` in `follow()` also returns if `r["runner_returned_at"]` is set. With that line: 353 runs with overlaps, none.
+2. **Low, depends on how Batch answers: an unregistered job that is stopping is cancelled again at every run.** `cancel_unregistered()` leaves out only `FINAL`, while
+   `watchdog.py` leaves its own stopping jobs alone. If Batch refuses the second request, that is a problem in each run, so there is no heartbeat, and no new job is
+   accepted, until the stray job is gone. Shown with a stand-in that refuses; I don't know what the real Batch does. **Proposal:** no request for
+   a job in `STOPPING`; the incident and the alert stay.
+
+**Note for T0-11H:** a finalization must also be started for a job that was cancelled or failed. Otherwise the slot and the account stay taken until the
+deadline: 17 hours in my case, and up to `max_wall_clock` in general. `start_finalization()` allows it already.
