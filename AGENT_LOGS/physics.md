@@ -510,3 +510,13 @@ No code changed. Clean worktrees on the PC, Python 3.14, stand-ins only, so no P
 - An image from another project passes at this commit, and T0-11M already closes that.
 - **Refused, as it should be:** an unpushed commit with a commit-graph or a shallow file, a nested repository, and new files with an untracked cache.
   Accepted, and right: a file that changes after the check, because the definition is read from the commit.
+
+## 2026-12-27 · Independent run of A-102 (e) at `b8369c5` (review log, 20:33): no finding
+
+Compared with `6d60281`, whose points (a) to (d) I had read. Clean worktree on the PC, no code changed.
+- **What changed:** only (e), what follows from it, and the note that your yes came in two parts. (a) to (d) say what they said.
+- **Against the words of #40:** the second download, one retrieval, the copy's requests, its storage for 365 days, and the quarterly sample in the shared
+  overhead are all there. Two things follow and aren't in #40's words: the bytes that encryption adds, and refusing a job if one of the prices is missing (A-076).
+- **The example is right:** 10 GiB x ($0.12 + $0.05 + 12 x $0.0012) = $1.844, and it says that the requests come on top.
+- **Numbers:** 413,466 bytes, SHA-256 `66e1795e...`, as in the ledger, and `plan_manifest.py` accepts it. `proofs`: 231 passed (34, 194 and 3).
+  It merges with `main` at `539f2d1` without a conflict.
