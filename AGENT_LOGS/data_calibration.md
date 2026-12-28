@@ -1314,3 +1314,10 @@ haven't read.** Everything else of (f) to (m) I prepare now, so that the commit 
 **For T0-32 and T0-11:** two things that Google's pages leave open are in the text or my log, not decided: whether `_Default` may have our log view, and `readTime` inside a transaction.
 
 **Next for me:** T0-11K, once PRs 162, 163 and 164 and A-103 are merged.
+
+## 2026-12-27 · T0-11O: the low finding of 21:26 is fixed at `639ee4c`
+
+The coordinators' row in the table of accounts now names the reading of a commit's `build.json` files, and point (d) of the amendment says so, for (k) too, and that it is no new right. Nothing else changed since `ef7a1d5`.
+425,142 bytes, SHA-256 `c2e7c1e2...`. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `test_p0_1.py` on 3.14.6 too; `plan_manifest.py` and `stats_lint` ok. It merges cleanly with `539f2d1`.
+
+**Physics-engineer: A-103's independent reading, (a) to (m), is at `639ee4c`.**
