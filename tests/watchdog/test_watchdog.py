@@ -300,6 +300,17 @@ def test_the_newest_jobs_over_the_limit_are_cancelled(world):
     assert len(world.batch.cancelled) == 2              # those on their way out don't make others go
 
 
+def test_a_job_without_an_age_doesnt_stop_that_rule(world):
+    names = []
+    for i in range(4):
+        names.append(world.start(f"j{i}"))
+        world.now += MIN
+    del world.facts(names[0])["reserved_at"]
+    world.slots(2)
+    report = world.run()
+    assert world.batch.cancelled == names[3:] and not report.heartbeat and world.raised(f"reading the age of {names[0]}")
+
+
 def test_a_job_that_is_cancelled_anyway_doesnt_count_as_one_too_many(world):
     names = [world.start("old", max_wall_clock=LIFE.seconds + 86400 * LIFE.days), world.start("mid")]
     world.facts(names[0])["max_cost_usd_hard"] = "0.01"
@@ -427,6 +438,110 @@ def test_a_job_that_is_stopping_is_never_counted_from_later_than_its_deadline(wo
     world.batch.turn(name, "DELETION_IN_PROGRESS")
     world.run(LIFE + HALF + dt.timedelta(seconds=1))
     assert world.record(name)["crossed"] == (START + LIFE).isoformat() and world.raised("slow cancellation")
+
+
+# ---------------------------------------------------------------- a cancellation and the closing of the reservation (A-102 d)
+
+def closing(store=None):
+    """Both jobs had ended, and then Batch shows the finalization as running again, past its deadline."""
+    world = World() if store is None else World(store=store)
+    name, fin = world.finalizing("a")
+    world.batch.turn(fin, "SUCCEEDED")
+    world.run()
+    assert world.state(name[4:]) == "ENDED"
+    world.batch.turn(fin, "RUNNING")
+    world.now = START + LIFE
+    return world, name[4:], fin
+
+
+def close(world, rid, record="manifest.json"):
+    return rs.reconcile(world.store, rid, "1.00", record)
+
+
+def between(world, name, act):
+    """`act` is committed while the transaction `name` runs for the first time, after its reads."""
+    real = world.store.run
+    done: list = []
+
+    def run(change):
+        def slow(tx):
+            answer = change(tx)
+            if not done and change.__name__ == name:
+                done.append(1)
+                act()
+            return answer
+        return real(slow)
+    world.store.run = run
+    return done
+
+
+def test_a_reservation_isnt_closed_beside_a_cancellation():
+    world, rid, fin = closing()
+    world.run()
+    assert world.batch.cancelled == [fin] and world.record(fin)
+    with pytest.raises(rs.Broken, match="NO_MANIFEST"):
+        close(world, rid)
+    assert world.state(rid) == "ENDED"
+    assert close(world, rid, "NO_MANIFEST.json") is False
+
+
+def test_a_closed_reservation_gets_no_cancellation():
+    world, rid, fin = closing()
+    close(world, rid)
+    report = world.run()
+    assert world.batch.cancelled == [fin] == list(report.cancelled) and world.record(fin) is None and quiet(report)     # it is stopped all the same
+    assert world.raised(f"cancelled after its end: {fin}")
+
+
+def test_a_job_that_is_stopped_after_its_reservation_was_closed_raises_an_alert():
+    world, rid, fin = closing()
+    close(world, rid)
+    world.batch.turn(fin, "CANCELLATION_IN_PROGRESS")
+    assert quiet(world.run()) and world.record(fin) is None and world.raised(f"cancelled after its end: {fin}")
+
+
+def both(world, rid, fin):
+    """What must never be: closed with a manifest, beside a cancellation that it doesn't name."""
+    return world.doc(rid).get("record") == "manifest.json" and world.record(fin) is not None
+
+
+def test_a_cancellation_during_the_closing():
+    world, rid, fin = closing()
+    done = between(world, "change", world.run)
+    with pytest.raises(rs.Broken, match="NO_MANIFEST"):
+        close(world, rid)
+    assert done and world.record(fin) and world.state(rid) == "ENDED"
+
+
+def test_a_closing_during_the_cancellation():
+    world, rid, fin = closing()
+    done = between(world, "ask", lambda: close(world, rid))
+    world.run()
+    assert done and world.state(rid) == "RECONCILED" and world.record(fin) is None and world.batch.cancelled == [fin]
+
+
+def test_the_two_races_are_real():
+    """In a store that doesn't notice them, both end in what must never be."""
+    world, rid, fin = closing(standins.Careless)
+    between(world, "change", world.run)
+    close(world, rid)
+    assert both(world, rid, fin)
+    world, rid, fin = closing(standins.Careless)
+    between(world, "ask", lambda: close(world, rid))
+    world.run()
+    assert both(world, rid, fin)
+
+
+@pytest.mark.parametrize("which", ["the job", "the finalization"])
+def test_a_cancellation_that_was_over_between_two_runs_is_recorded(world, which):
+    if which == "the job":
+        name = world.start("a")
+    else:
+        _, name = world.finalizing("a")
+    world.batch.turn(name, "CANCELLED")
+    assert quiet(world.run(MIN))
+    assert world.record(name) == {"job": name, "uid": world.batch.all[name][0], "reason": "not asked for by the watchdog; first seen as CANCELLED",
+                                  "crossed": world.now.isoformat(), "asked_at": None, "accepted_at": None}
 
 
 # ---------------------------------------------------------------- the finalization, fin-<id> (A-101)

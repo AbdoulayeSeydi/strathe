@@ -1272,3 +1272,15 @@ Independent run: the statistician.
 ## 2026-12-27 · T0-11I, second part: ready for the type check of T0-24
 T0-24's check, run on `main` at `539f2d1` with T0-11M and T0-11I on top, named twelve new errors in this task's files. All are fixed with annotations, small rewrites in tests, and one early `return None` in `owner()`. No rule and no assertion changed.
 Coordinator 442 and watchdog 70 passed. The errors in T0-11M's files are in T0-24's log entry.
+
+## 2026-12-27 · T0-11I, third part: the two findings of the review (20:31), fixed
+**Both were right.** Domain as above: the rules, against stand-ins. No P-check is claimed.
+1. **Medium: closing a reservation beside a cancellation.** `reconcile()` reads the cancellations of the job and of its finalization in its own transaction. `named` is new: the UIDs whose cancellation the manifest names. With `manifest.json` and any other cancellation it refuses and asks for `NO_MANIFEST.json`.
+   The watchdog reads the reservation in the transaction that writes a cancellation, and writes none for one that is closed. It cancels the job all the same and raises the alert "cancelled after its end". The same holds for a job that somebody else stops after the closing.
+   **The two orders are tested:** each transaction is committed while the other one runs, and one of the two then gives way. In a store that doesn't notice conflicts both orders end wrong, so the races are real.
+2. **Low: a cancellation that was over between two runs.** `follow()` writes the record in the transaction that saves the end, for both jobs, if there is none.
+
+**Also changed:** a repeated `reconcile()` with the same cost but the other record is refused; before, it was accepted without a word.
+**For T0-11H:** give `named` from the manifest that is in the bucket, never from memory.
+**Tests** (PC, Windows, Python 3.13): coordinator 462, watchdog 79, jobs and task 845 passed. On `fb31e95`, seven of the new watchdog tests fail, and so does the random run, because the audit now also checks both rules after every step.
+Named breaks, all noticed: 176 of the reservations, 50 of `render.py`, 88 of the watchdog. The sweep: 261 changes in `reservations.py` and 70 in `watchdog.py`. Eight weren't noticed at first; two needed a new test each, and the other six change no result (five as before, and one skips a job without a UID).

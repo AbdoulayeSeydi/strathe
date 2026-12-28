@@ -288,6 +288,27 @@ def _charges(tx: Transaction, settings: Settings, now: dt.datetime) -> tuple[Fra
     return add, documents, tuple(unpriced)
 
 
+# ---------------------------------------------------------------- cancellations
+
+def record_cancellation(tx: Transaction, reservation_id: str, name: str, uid: str, reason: str, crossed: dt.datetime,
+                        asked_at: dt.datetime | None = None) -> bool:
+    """Save why this job of the reservation is cancelled, unless there is a record already: the first reason stays. False if there is none
+    and the reservation is closed. Then its record in the bucket can't name the cancellation any more, so nothing is written (A-102 d)."""
+    path, r = f"cancellations/{uid}", _reservation(tx, reservation_id)
+    if tx.get(path) is not None:
+        return True
+    if r["state"] == RECONCILED:
+        return False
+    tx.set(path, {"job": name, "uid": uid, "reason": reason, "crossed": crossed.isoformat(), "asked_at": asked_at and asked_at.isoformat(),
+                  "accepted_at": None})
+    return True
+
+
+def not_ours(state: str, r: dict, now: dt.datetime) -> dict:
+    """The reason and time for a job that is stopping or has been cancelled although nobody saved why."""
+    return {"reason": f"not asked for by the watchdog; first seen as {state}", "crossed": min(now, _when(r["deadline"]))}
+
+
 # ---------------------------------------------------------------- the coordinator
 
 def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Settings, clock, approval: dict | None = None) -> Answer:
@@ -530,12 +551,15 @@ def follow(store: Store, batch: Batch, settings: Settings, remaining: Callable[[
     ended, because until then more could be made. A lookup that fails changes nothing."""
     late = settings.request_timeout                     # how long after its deadline a create request may still arrive
 
-    def update(reservation_id, seen, slot=False, **new):
-        """Writes only if the reservation is as it was seen."""
+    def update(reservation_id, seen, slot=False, job=None, **new):
+        """Writes only if the reservation is as it was seen. `job` is the one that has ended: if Batch shows it as cancelled, there must be a
+        record of that, also when somebody else cancelled it and it was over before the watchdog's next run."""
         def change(tx):
             r, b = _reservation(tx, reservation_id), _budget(tx)
             if r != seen:
                 return r["state"]
+            if job and job.state == "CANCELLED":
+                record_cancellation(tx, reservation_id, job.name, job.uid, **not_ours(job.state, r, _time(clock)))
             if slot:
                 tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})
             tx.set(_path(reservation_id), {**r, **new})
@@ -569,8 +593,8 @@ def follow(store: Store, batch: Batch, settings: Settings, remaining: Callable[[
         if found.state not in FINAL:
             return SUBMITTED
         if first:
-            return update(reservation_id, r, job_ended_at=now.isoformat(), batch_state=found.state)
-        return update(reservation_id, r, slot=True, state=ENDED, fin_ended_at=now.isoformat(), fin_batch_state=found.state)
+            return update(reservation_id, r, job=found, job_ended_at=now.isoformat(), batch_state=found.state)
+        return update(reservation_id, r, slot=True, job=found, state=ENDED, fin_ended_at=now.isoformat(), fin_batch_state=found.state)
 
     def waits(r):
         """Whether this reservation's next step depends on what is left of its VMs and disks."""
@@ -607,9 +631,11 @@ def follow(store: Store, batch: Batch, settings: Settings, remaining: Callable[[
     return out | _each(seen, gone)
 
 
-def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str) -> bool:
+def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, named: tuple = ()) -> bool:
     """Replace W by the job's actual cost, and so close the reservation. True if the cost was above W: then the bound is wrong, which is a
-    defect (section 12). `record` is the file that says how the job ended; that it is in the bucket is the caller's to check."""
+    defect (section 12). `record` is the file that says how the job ended; that it is in the bucket is the caller's to check.
+    `named` holds the UIDs of the jobs whose cancellation the manifest names. With any other cancellation of the job or of its finalization,
+    the manifest doesn't close the reservation: a NO_MANIFEST.json must say that it was cancelled (A-102 d)."""
     if record not in RECORDS:
         raise ValueError("a reservation is closed only once its job has a manifest.json or a NO_MANIFEST.json")
     actual = str(cost.round_up(cost.money(actual_usd, "actual_usd")))
@@ -617,12 +643,15 @@ def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str) -
     def change(tx):
         r = _reservation(tx, reservation_id)
         above = cost.money(actual) > cost.money(r["w"])
-        if r["state"] == RECONCILED and r["actual"] == actual:
+        if r["state"] == RECONCILED and (r["actual"], r["record"]) == (actual, record):
             return above
         if r["state"] != ENDED:
             raise Broken(f"reservation {reservation_id} is {r['state']}, so its cost can't be settled")
         if record == "NO_MANIFEST.json" and not all_gone(r):
             raise Broken(f"reservation {reservation_id}: something may still run, so it is too early to say that there is no manifest")
+        cancelled = [x for x in (r["uid"], r["fin_uid"]) if x and tx.get(f"cancellations/{x}") is not None]
+        if record == "manifest.json" and not set(cancelled) <= set(named):
+            raise Broken(f"reservation {reservation_id}: its manifest doesn't name a cancellation, so it needs a NO_MANIFEST.json")
         b = _budget(tx)
         tx.set(BUDGET, {**b, "committed": _swap(b, r["w"], actual)})
         tx.set(_path(reservation_id), {**r, "state": RECONCILED, "actual": actual, "above_w": above, "record": record})

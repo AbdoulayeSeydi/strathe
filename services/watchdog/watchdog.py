@@ -153,23 +153,25 @@ class _Run:
 
     # -------------------------------------------- jobs
 
-    def cancel(self, job: rs.Job, reason: str, crossed: dt.datetime) -> None:
-        """The reason is saved before the request, so that no cancellation is without one. The first reason stays."""
+    def cancel(self, job: rs.Job, reservation_id: str, reason: str, crossed: dt.datetime) -> None:
+        """The reason is saved before the request, so that no cancellation is without one. The first reason stays. Only a job that runs on
+        after its reservation was closed gets no record, but an alert (A-102 d)."""
         path, now = f"cancellations/{job.uid}", self.now()
 
         def ask(tx):
-            if tx.get(path) is None:
-                tx.set(path, {"job": job.name, "uid": job.uid, "reason": reason, "crossed": crossed.isoformat(), "asked_at": now.isoformat(),
-                              "accepted_at": None})
+            return rs.record_cancellation(tx, reservation_id, job.name, job.uid, reason, crossed, now)
 
         def accept(tx):
             r = tx.get(path)
             if r["accepted_at"] is None:
                 tx.set(path, {**r, "accepted_at": accepted.isoformat()})
-        self.store.run(ask)
+        saved = self.store.run(ask)
         self.batch.cancel(job.name)
         accepted = self.now()
         self.report.cancelled[job.name] = reason
+        if not saved:
+            self.closed(job, reason)
+            return
         self.step(f"saving that {job.name} is cancelled", self.store.run, accept)     # if this fails, the job is on its way out all the same
 
     def reservation(self, job: rs.Job) -> tuple[str, dict] | None:
@@ -181,22 +183,21 @@ class _Run:
         own, test = r["max_cost_usd_hard"], self.options
         return own if r["job_id"] != test.test_job_id else min(own, test.test_ceiling_usd, key=cost.money)
 
-    def not_ours(self, job: rs.Job, r: dict) -> None:
-        """A job that is stopping, though nobody saved a reason: a person did it, or another program. With a record, slow() watches it too."""
-        path, now = f"cancellations/{job.uid}", self.now()
-        crossed = min(now, dt.datetime.fromisoformat(r["deadline"]))
+    def closed(self, job: rs.Job, reason: str) -> None:
+        self.alert(f"cancelled after its end: {job.name}", f"{job.name} is being stopped although its reservation is closed: {reason}. "
+                   "There is no record of that, and its results may look citable")
 
-        def record(tx):
-            if tx.get(path) is None:
-                tx.set(path, {"job": job.name, "uid": job.uid, "reason": f"not asked for by the watchdog; first seen as {job.state}",
-                              "crossed": crossed.isoformat(), "asked_at": None, "accepted_at": None})
-        self.store.run(record)
+    def not_ours(self, job: rs.Job, reservation_id: str, r: dict) -> None:
+        """A job that is stopping, though nobody saved a reason: a person did it, or another program. With a record, slow() watches it too."""
+        why = rs.not_ours(job.state, r, self.now())
+        if not self.store.run(lambda tx: rs.record_cancellation(tx, reservation_id, job.name, job.uid, **why)):
+            self.closed(job, why["reason"])
 
     def judge(self, job: rs.Job, reservation_id: str, r: dict) -> bool:
         """Cancels the job past its deadline or at its cost ceiling. True if it was."""
         deadline = dt.datetime.fromisoformat(r["deadline"])
         if self.now() >= deadline:
-            self.cancel(job, f"past its deadline, {r['deadline']}", deadline)
+            self.cancel(job, reservation_id, f"past its deadline, {r['deadline']}", deadline)
             return True
         tries, ceiling, first = self.attempts(job), self.ceiling(r), rs.job_name(reservation_id)
         if job.name != first:                           # the finalization goes on where the first job's cost stopped
@@ -205,7 +206,7 @@ class _Run:
         if crossed is None:
             return False
         lowered = "" if ceiling == r["max_cost_usd_hard"] else ", lowered for a test"
-        self.cancel(job, f"its accrued cost reached max_cost_usd_hard, ${ceiling}{lowered}", crossed)
+        self.cancel(job, reservation_id, f"its accrued cost reached max_cost_usd_hard, ${ceiling}{lowered}", crossed)
         return True
 
     def slow(self, job: rs.Job, r: dict) -> None:
@@ -227,7 +228,7 @@ class _Run:
                 continue
             reservation_id, r = found
             if job.state in STOPPING:
-                self.step(f"recording the cancellation of {job.name}", self.not_ours, job, r)
+                self.step(f"recording the cancellation of {job.name}", self.not_ours, job, reservation_id, r)
             self.step(f"checking the cancellation of {job.name}", self.slow, job, r)
             if job.state in STOPPING:
                 continue
@@ -236,9 +237,9 @@ class _Run:
             if not self.step(f"checking {job.name}", self.judge, job, reservation_id, r):
                 since = self.step(f"reading the age of {job.name}", lambda r=r: dt.datetime.fromisoformat(r["reserved_at"]))
                 if since is not None:
-                    running.append((since, job.name, job))
-        for _, name, job in sorted(running, key=lambda x: x[:2])[self.settings.max_concurrent_jobs:]:       # the newest
-            self.step(f"cancelling {name}", self.cancel, job,
+                    running.append((since, job.name, job, reservation_id))
+        for _, name, job, reservation_id in sorted(running, key=lambda x: x[:2])[self.settings.max_concurrent_jobs:]:       # the newest
+            self.step(f"cancelling {name}", self.cancel, job, reservation_id,
                       f"{len(running)} jobs ran at once, more than {self.settings.max_concurrent_jobs}; it was among the newest", self.now())
 
     def unregistered(self) -> None:

@@ -172,6 +172,7 @@ class World:
         self.now, self.steps = START, Steps()
         self.store, self.batch = store(self.steps, attempts), FakeBatch(self.steps)
         self.settings = r.Settings("strathe-studies", allowance, contingency, threshold, slots, MIN, 2 * MIN, RUNNERS)
+        self.named = {}                                         # {reservation ID: the cancellations that its manifest names}
         self.left, self.lists = set(), 0                        # the job_ids that still have a VM or a disk; None: the list fails
         r.open_budget(self.store)
 
@@ -238,6 +239,9 @@ class World:
             if d["runner_returned_at"]:                     # nothing of it runs, and no token of it is valid
                 assert not d["token_expires"] or d["runner_returned_at"] > d["token_expires"]
                 assert all(self.batch.all.get(f"{x}-{i}", (0, "FAILED"))[1] in r.FINAL for x in ("rsv", "fin")) or self.now > r._when(d["deadline"])
+            stopped = {d[u]: d.get(s) for u, s in (("uid", "batch_state"), ("fin_uid", "fin_batch_state")) if d[u]}
+            assert all(f"cancellations/{u}" in self.store.docs for u, s in stopped.items() if s == "CANCELLED")
+            assert d.get("record") != "manifest.json" or {u for u in stopped if f"cancellations/{u}" in self.store.docs} <= self.named.get(i, set())
         assert len(self.batch.made) == len(set(self.batch.made))
         for name, (uid, _) in self.batch.all.items():       # no job without its money
             d, first = rs[name[4:]], name.startswith("rsv-")
@@ -1197,6 +1201,56 @@ def test_twenty_at_once_get_twenty_accounts():
         twenty(World(allowance="10000.00", slots=20, store=Careless), 20)
 
 
+@pytest.mark.parametrize("which", ["uid", "fin_uid"])
+def test_a_cancellation_that_the_manifest_doesnt_name_keeps_the_reservation_open(which):
+    world, rid = running()
+    world.batch.turn(f"rsv-{rid}", "CANCELLED" if which == "uid" else "SUCCEEDED")
+    world.follow()
+    world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED" if which == "uid" else "CANCELLED")
+    world.follow()
+    uid, before = world.doc(rid)[which], world.budget()
+    for named in ((), ("uid-other",)):
+        with pytest.raises(r.Broken, match="NO_MANIFEST"):
+            r.reconcile(world.store, rid, "1.00", "manifest.json", named)
+    assert world.budget() == before and world.state(rid) == "ENDED"
+    other = copy.deepcopy(world.store.docs)
+    assert r.reconcile(world.store, rid, "1.00", "manifest.json", (uid,)) is False
+    with pytest.raises(r.Broken):               # asked again with the other record
+        r.reconcile(world.store, rid, "1.00", "NO_MANIFEST.json")
+    world.store.docs = other
+    assert r.reconcile(world.store, rid, "1.00", "NO_MANIFEST.json") is False
+
+
+def test_a_manifest_closes_the_reservation_while_a_disk_is_still_being_deleted():
+    """The manifest is written, so nothing about the job is open. The runner account still waits."""
+    world, rid = ended()
+    world.finalize(rid)
+    world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+    world.left = {"job-1"}
+    world.follow()
+    assert r.reconcile(world.store, rid, "1.00", "manifest.json") is False and not world.doc(rid)["runner_returned_at"]
+
+
+def test_a_closed_reservation_takes_no_cancellation():
+    world, rid = running()
+    world.end(rid)
+    r.reconcile(world.store, rid, "1.00", "manifest.json")
+    before = copy.deepcopy(world.store.docs)
+    assert world.store.run(lambda tx: r.record_cancellation(tx, rid, f"fin-{rid}", "uid-1", "late", START)) is False and world.store.docs == before
+
+
+def test_the_first_reason_for_a_cancellation_stays_and_its_time_is_never_after_the_deadline():
+    world, rid = running()
+    first = {"reason": "the first", "crossed": START}
+    world.store.run(lambda tx: r.record_cancellation(tx, rid, f"rsv-{rid}", "uid-0", **first))
+    world.batch.turn(f"rsv-{rid}", "CANCELLED")
+    world.follow()
+    assert world.store.docs["cancellations/uid-0"]["reason"] == "the first"
+    d = world.doc(rid)
+    assert r.not_ours("CANCELLED", d, START + LIFE + MIN)["crossed"] == START + LIFE and r.not_ours("CANCELLED", d, START)["crossed"] == START
+
+
 def test_there_is_no_manifest_only_once_nothing_can_run():
     world, rid = ended()
     world.finalize(rid)
@@ -1490,13 +1544,18 @@ def walk(seed):
     def end():
         if world.batch.all:
             name = rng.choice(sorted(world.batch.all))
-            world.batch.turn(name, rng.choice(["SUCCEEDED", "FAILED"]))
+            world.batch.turn(name, rng.choice(["SUCCEEDED", "FAILED", "CANCELLED"]))
             if rng.random() < 0.3:              # its VMs and disks take a while
                 world.left.add(world.doc(name[4:])["job_id"])
 
     def settle_cost():
         if rid := any_reservation("ENDED"):
-            r.reconcile(world.store, rid, rng.choice(["0", "7.77", "39.18"]), "manifest.json")
+            named = {u for u in (world.doc(rid)["uid"], world.doc(rid)["fin_uid"]) if u and rng.random() < 0.5}
+            try:
+                r.reconcile(world.store, rid, rng.choice(["0", "7.77", "39.18"]), rng.choice(r.RECORDS), tuple(named))
+                world.named[rid] = named
+            except r.Broken as why:             # it isn't the time for it, or a cancellation isn't named
+                assert "NO_MANIFEST" in str(why) or "no manifest" in str(why)
 
     def finalize():
         if rid := any_reservation("SUBMITTED"):
@@ -1546,6 +1605,10 @@ LATE_JOB = test_the_account_of_a_job_that_may_still_appear_is_kept_until_it_coul
 RETURN, LAST_TOKEN = test_a_runner_account_comes_back_only_when_all_is_gone, test_a_runner_account_waits_for_its_last_token
 TOKEN = test_a_token_is_only_for_the_running_job_and_its_own_account
 ONCE, PRICELESS = test_a_forgotten_resource_is_charged_once_for_each_hour, test_a_resource_without_a_price_stops_every_reservation_until_a_person_gives_one
+
+
+def NAMED(which):
+    test_a_cancellation_that_the_manifest_doesnt_name_keeps_the_reservation_open(which)
 
 
 def FREE():
@@ -1617,8 +1680,8 @@ BREAKS = [
     ('            return "job missing"  ', "            return update(reservation_id, r, slot=True, state=ENDED)  ", test_a_job_that_cant_be_seen_keeps_its_slot),
     ('tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})', 'tx.set(BUDGET, {**b, "committed": _swap(b, r["w"], "0.00"), "holders": _without(b, reservation_id)})', FREE),
     ('tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})', "pass", FREE),
-    ('if r["state"] == RECONCILED and r["actual"] == actual:', "if False:", test_the_actual_cost_replaces_w),
-    ('if r["state"] == RECONCILED and r["actual"] == actual:', 'if r["state"] == RECONCILED:', test_the_actual_cost_replaces_w),
+    ('if r["state"] == RECONCILED and (r["actual"], r["record"]) == (actual, record):', "if False:", test_the_actual_cost_replaces_w),
+    ('if r["state"] == RECONCILED and (r["actual"], r["record"]) == (actual, record):', 'if r["state"] == RECONCILED:', test_the_actual_cost_replaces_w),
     ('        if r["state"] != ENDED:', "        if False:", test_the_actual_cost_replaces_w),
     ('"committed": _swap(b, r["w"], actual)', '"committed": b["committed"]', test_the_actual_cost_replaces_w),
     ("cost.money(actual) > cost.money(r", "cost.money(actual) >= cost.money(r", test_a_cost_above_w_is_counted_and_reported),
@@ -1655,6 +1718,21 @@ BREAKS = [
     ('or len(set(b["runners"].values())) != len(b["runners"])', "", MALFORMED({"committed": "0.00", "holders": [], "runners": {"x": "a", "y": "a"}})),
     ('            or not set(b["holders"]) <= set(b["runners"].values())', "", MALFORMED({"committed": "0.00", "holders": ["a"], "runners": {}})),
     ('"definition_sha256": sha256', '"definition_sha256": ""', test_a_reservation_records_what_was_decided),
+    # the cancellations
+    ('    if r["state"] == RECONCILED:\n        return False\n', "", test_a_closed_reservation_takes_no_cancellation),
+    ('if record == "manifest.json" and not set(cancelled) <= set(named):', "if False:", lambda: NAMED("uid")),
+    ('if record == "manifest.json" and not set', "if not set", lambda: NAMED("uid")),
+    ('not set(cancelled) <= set(named)', "cancelled and not named", lambda: NAMED("uid")),
+    ('for x in (r["uid"], r["fin_uid"]) if x and', 'for x in (r["uid"],) if x and', lambda: NAMED("fin_uid")),
+    ('for x in (r["uid"], r["fin_uid"]) if x and', 'for x in (r["fin_uid"],) if x and', lambda: NAMED("uid")),
+    ('if record == "NO_MANIFEST.json" and not all_gone(r):', "if not all_gone(r):", test_a_manifest_closes_the_reservation_while_a_disk_is_still_being_deleted),
+    ('(r["actual"], r["record"]) == (actual, record)', 'r["actual"] == actual', lambda: NAMED("uid")),
+    ('            if job and job.state == "CANCELLED":', "            if False:", lambda: NAMED("uid")),
+    ('            if job and job.state == "CANCELLED":', "            if job:", test_the_actual_cost_replaces_w),
+    ("r, job=found, job_ended_at", "r, job_ended_at", lambda: NAMED("uid")), ("slot=True, job=found, state", "slot=True, state", lambda: NAMED("fin_uid")),
+    ("    if tx.get(path) is not None:\n        return True\n", "", test_the_first_reason_for_a_cancellation_stays_and_its_time_is_never_after_the_deadline),
+    ('min(now, _when(r["deadline"]))', "now", test_the_first_reason_for_a_cancellation_stays_and_its_time_is_never_after_the_deadline),
+    ('min(now, _when(r["deadline"]))', '_when(r["deadline"])', test_the_first_reason_for_a_cancellation_stays_and_its_time_is_never_after_the_deadline),
     # the runner accounts
     ("if x not in b[\"runners\"]]", "]", test_twenty_at_once_get_twenty_accounts),
     ('        if not free:\n            return Answer(None, ("every runner account is still leased",))\n', "", test_no_job_starts_without_a_free_account),
@@ -1688,7 +1766,7 @@ BREAKS = [
     ("            elif over and", "            elif", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(True)),
     ("over = now > _when", "over = now >= _when", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(False)),
     ("    late = settings.request_timeout  ", "    late = dt.timedelta(0)  ", lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(True)),
-    ("slot=True, state=ENDED, fin_ended_at", "slot=False, state=ENDED, fin_ended_at", FREE), ("slot=True, state=ENDED, no_finalization", "slot=False, state=ENDED, no_finalization",
+    ("slot=True, job=found, state=ENDED", "slot=False, job=found, state=ENDED", FREE), ("slot=True, state=ENDED, no_finalization", "slot=False, state=ENDED, no_finalization",
      lambda: test_without_a_finalization_the_slot_waits_until_none_can_start(False)),
     ('started = r["job_gone_at"] and r["fin_requests"] and', 'started = r["fin_requests"] and', lambda: test_a_finalization_needs_the_record_and_a_request()),
     ('started = r["job_gone_at"] and r["fin_requests"] and', 'started = r["job_gone_at"] and', test_a_finalization_that_nobody_asked_for_is_unregistered),
