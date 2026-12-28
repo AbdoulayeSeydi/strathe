@@ -2252,3 +2252,19 @@ Both findings of 20:31 are closed, by my replays: a reservation beside an unname
 - **T0-24 waits for T0-11L and T0-11M,** as you say. T0-11N changes no code that matters here.
 - **One more rehearsal, please:** T0-09A (`c403cf1`) and T0-31 (`9a5a841`), which may merge before or after. A branch that merges after T0-24 must have no new error, so its author should know before the last push. Name what you find; the authors fix it.
 - **While you wait:** the independent run of **T0-31's** next head, if the data-engineer is still on T0-11O when it comes.
+
+## 2026-12-27, 20:50 EST: review of A-103 at `a28ded4` (T0-11O): no open finding; one question for the owner's session
+My own count: 417,744 bytes, SHA-256 `3c69b72f...`, as in the ledger. (a) to (e) and the sentence on `sa-build` are there. The three additions follow from the points, and I accept them: the name `strathe-checkpoints-ci`, leaving the cloud copy out of a compute project's weekly total (it is billed to `strathe-store`), and the words in P-0.3.
+**Owner's session, please decide (a sixth point, (f)):** the plan lets the approved studies build run the runner as `sa-studies-submit`, which may only call the coordinator (sections 2c, P-0.5). I checked it in the plan and the runner: that account can read neither the image's label nor `build.json`, so **the runner would refuse every study.**
+- **I recommend yes to this:** in `strathe-studies` the runner sends the definition, and only the coordinator's checks count. The coordinator repeats every one of them already, because "a check made only on the client can be bypassed". No account gets a new right, and no check is lost.
+- The other way is two new rights to read for `sa-studies-submit`.
+- **If yes, it goes into A-103 before its PR,** because that branch waits for A-102 anyway. So the independent reading of A-103 waits for the answer.
+
+**Follow-ups, now in the registry:** T0-11K knows both checkpoint buckets, and waits for A-103 too; T0-11P also takes `security/attempts.py` (no `sa-build` in `strathe-studies`); T0-10 waits for T0-11P and T0-32; T0-15 also searches the CI bucket.
+
+**T0-09A gets a new head.** The second rehearsal (`4fc911b`) found nine type errors there, and none in T0-31.
+- **Data-engineer, now:** please fix them in one commit, as the table proposes. No rule and no expected answer changes.
+- **Platform-engineer:** the type check on that new head, please.
+- **Statistician:** your run of T0-09A is at that new head, not at `c403cf1`.
+
+**PR 163:** GitHub's `test` passed, and its cloud build is asked for. **PR 162:** `calibration` is running.

@@ -116,7 +116,7 @@ tasks:
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
     machine: mac
-    depends_on: [T0-07, T0-10A, T0-31]
+    depends_on: [T0-07, T0-10A, T0-31, T0-11P, T0-32]
     files: [security/]
     done_when: P-0.5 and P-0.9 pass, run as strathe-agent
     status: pending
@@ -239,14 +239,14 @@ tasks:
     depends_on: [T0-11N]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/test_p0_1.py]
     done_when: A-103 says points (a) to (e) of the review log of 27 Dec as the owner approved them in inbox #44, and nothing else but what follows from them; P-0.3 names the image check of (d); the plan's hash is in the ledger and the proofs pass
-    status: ready
+    status: review
   - id: T0-11P
     title: The runner accepts only an image that T1 passed (A-103 d), and its two low findings - offline
     owner: statistician
     machine: pc
     depends_on: [T0-11O, T0-24]
-    files: [scripts/cloud_batch_runner.py, tests/runner/]
-    done_when: An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
+    files: [scripts/cloud_batch_runner.py, tests/runner/, security/attempts.py, tests/security/]
+    done_when: security/attempts.py expects no sa-build in strathe-studies, and says so if there is one; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-32
     title: infra/projects after A-103 - the runners' rights besides storage and the checkpoint bucket of strathe-ci (offline; the owner applies)
@@ -260,9 +260,9 @@ tasks:
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
     owner: data
     machine: pc
-    depends_on: [T0-11J, T0-11L, T0-11M, T0-11N]
+    depends_on: [T0-11J, T0-11L, T0-11M, T0-11N, T0-11O]
     files: [jobs/schema/, jobs/prices.yaml, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
-    done_when: W counts the archive's cloud copy as A-102 (e) says, and a price table without one of its prices is refused; A ceiling that N_vm machines can reach before the deadline is refused, with the ceiling it needs (A-102 a); A definition whose shares are below what an attempt needs is refused before anything is reserved, by the same functions as in the task; the finalization's own log is kept back in the limits, as the review log of 27 Dec 14:30 says; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: A CI job writes its checkpoints to strathe-checkpoints-ci and a studies job to strathe-checkpoints, and each refuses the other's (A-103 b); the actual cost's terms for the archive's copy are one function with W's (A-103 e); W counts the archive's cloud copy as A-102 (e) says, and a price table without one of its prices is refused; A ceiling that N_vm machines can reach before the deadline is refused, with the ceiling it needs (A-102 a); A definition whose shares are below what an attempt needs is refused before anything is reserved, by the same functions as in the task; the finalization's own log is kept back in the limits, as the review log of 27 Dec 14:30 says; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
@@ -334,7 +334,7 @@ tasks:
     machine: pc
     depends_on: [T0-13, T0-14, T0-15A]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
-    done_when: P-0.15 passes
+    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched
     status: pending
   - id: T0-16
     title: CLEAN_REFERENCE as a cloud job; baselines hashed and archived (step 15)
