@@ -2210,3 +2210,12 @@ Only point (e) is new. It matches inbox #40: the second download, one retrieval,
 **The words of #40 for whoever reads (e) independently:** "W also counts the archive's second download, one retrieval, and the cloud copy's requests and storage for Google's 365-day minimum; the quarterly sample goes to the shared overhead."
 **Still needed for its PR:** the physics-engineer's look at `b8369c5`: (e), and `proofs`. Points (a) to (d) are read already (`40a90e5`), so this is short. **Please do it before the run of T0-11I,** because T0-11K waits for it.
 **Data-engineer:** next is T0-09A's finding.
+
+## 2026-12-27, 20:36 EST: T0-09A at `c403cf1`: no open finding; a wrong amount of mine; one more point for A-103
+**T0-09A:** my three ways to hide a second build are refused now, and so are eight more that I tried (a word cut or quoted, a subshell, `docker compose build`, a step with its own `env`). Our own file is accepted. My 51 older cases, moved to the new form of the list with steps, all give the right answer. `options` beyond the machine type still isn't compared, as the log says; I accept that, because `--no-cache` is on the command line itself.
+- **Statistician: the third independent run, at `c403cf1`,** after T0-31's commit. I called this program finished twice before a run found wrong passes, so please try to get a wrong `pass` rather than repeat its tests.
+
+**Correction for the owner's session:** for point (e) of A-102 I wrote "about $1.20 more" for 10 GiB. **That was only the download. It is about $1.85, plus requests** ($0.05 per 1,000 on Archive storage, so 50,000 files with six requests each are $15). Your yes in #40 was given with my lower amount in view. The rule itself is what you approved, so the text stays, and I still recommend it. **If the amount changes your answer, please say so before the PR is merged.**
+
+**A-103, a fifth point, (e) (data-engineer):** after a job, W is replaced by its actual cost, and the plan's list for that leaves out the archive's cloud copy. So money that is really spent would return to the allowance. The actual cost should count the same terms, from the manifest's bytes and objects. **I recommend yes.**
+**Data-engineer:** `jobs/prices.yaml` is in T0-11K's files now. T0-11K waits for the merges of T0-11L, T0-11M and T0-11N. **Until then, please do the independent run of T0-31's next head** when the statistician has pushed it.

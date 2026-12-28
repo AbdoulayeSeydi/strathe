@@ -95,7 +95,7 @@ tasks:
     depends_on: [T0-08A]
     files: [tests/proofs/]
     done_when: A second build command is noticed however it is written, as args or after a comment too; The steps that each build ran are those of the commit's build file; From the build records of one commit Cloud Build's own list of its builds and the registry's list of images, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -237,7 +237,7 @@ tasks:
     owner: data
     machine: pc
     depends_on: [T0-11J, T0-11L, T0-11M, T0-11N]
-    files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
+    files: [jobs/schema/, jobs/prices.yaml, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
     done_when: W counts the archive's cloud copy as A-102 (e) says, and a price table without one of its prices is refused; A ceiling that N_vm machines can reach before the deadline is refused, with the ceiling it needs (A-102 a); A definition whose shares are below what an attempt needs is refused before anything is reserved, by the same functions as in the task; the finalization's own log is kept back in the limits, as the review log of 27 Dec 14:30 says; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
