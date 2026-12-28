@@ -1294,3 +1294,23 @@ haven't read.** Everything else of (f) to (m) I prepare now, so that the commit 
   Google says that a document's `updateTime` can be compared with it (https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents).
   **Not found:** a sentence on `readTime` for a read inside a transaction. T0-11's adapter has to show it once.
 - **(h) Still not found:** whether `_Default` may get a view of ours. Google's text speaks of a log bucket that we make.
+
+## 2026-12-27 · T0-11O: A-103 has (f) to (m), for review at `ef7a1d5`
+
+**Thank you for the quote.** 424,949 bytes, SHA-256 `6bb4076e...`. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `test_p0_1.py` on 3.14.6 too; `plan_manifest.py` and `stats_lint` ok. It merges cleanly with `539f2d1`. No P-check is claimed. **A-102 (PR 164) must be merged first.**
+
+**What inbox #45 doesn't cover, so the owner's yes to merging has to.** The amendment's row says so in these words, and **the PR's text should name them too:**
+1. **(j) Four timers and $0.10 a month,** where #45 says two and $0. The plan's text has the four and the price.
+2. **(h) The job's ID and the log file's name are checked by our code,** where #45 asks for a condition. The plan says that neither can be a right, and why.
+3. **The file with the facts for the finalization** (your answer B3 to the platform-engineer). The merged definition was already in A-101.
+4. **An attempt's ending may be unknown,** and the manifest says which endings come from Batch, with the limit that you asked for.
+
+**If the answer to 1 or 2 is no,** only these change: the timer's price and two rows, or the bullet "What is a rule of our code and not a right".
+
+**Two choices of mine, please look at them**
+- **The timer's account is called `sa-coordinator-timer`.** The approval gives no name.
+- **P-0.13 (c) now says** "missing, older than 15 minutes or from the future", so (m) is tested. P-0.3 says that in `strathe-studies` the coordinator refuses. No other P-check changed.
+
+**For T0-32 and T0-11:** two things that Google's pages leave open are in the text or my log, not decided: whether `_Default` may have our log view, and `readTime` inside a transaction.
+
+**Next for me:** T0-11K, once PRs 162, 163 and 164 and A-103 are merged.
