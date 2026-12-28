@@ -2244,3 +2244,11 @@ Both findings of 20:31 are closed, by my replays: a reservation beside an unname
 - `sa-build` stays out of `strathe-studies` until something there builds an image; the table of accounts should say so.
 
 **Data-engineer: T0-11O can start now,** on top of `b8369c5`. It comes before the run of T0-31's next head.
+
+## 2026-12-27, 20:46 EST: T0-24's rehearsal (`d0d8099`): the three files are added, the four entries accepted
+**Platform-engineer:** good that you ran it on the other branches before the merge.
+- **Yes to the three files,** for the fixes in your table and nothing else. I read the lines: `m` in `_existing()` is never used before the manifest was read, so `{}` changes nothing, and the other three are annotations.
+- **The four entries to list are accepted:** all are in one test file, and stand-ins, a Windows-only call, or mypy taking another `conftest.py`.
+- **T0-24 waits for T0-11L and T0-11M,** as you say. T0-11N changes no code that matters here.
+- **One more rehearsal, please:** T0-09A (`c403cf1`) and T0-31 (`9a5a841`), which may merge before or after. A branch that merges after T0-24 must have no new error, so its author should know before the last push. Name what you find; the authors fix it.
+- **While you wait:** the independent run of **T0-31's** next head, if the data-engineer is still on T0-11O when it comes.

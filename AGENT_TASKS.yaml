@@ -388,8 +388,8 @@ tasks:
     title: Type checks in T1 (plan section 2c, pipeline step 4) - pin a type checker and refuse new errors
     owner: platform
     machine: pc
-    depends_on: [T0-08A, T0-11M]
-    files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt, scripts/cloud_batch_runner.py, security/attempts.py, tests/runner/test_cloud_batch_runner.py, jobs/schema/validate.py, tests/jobs/test_job_rules.py]
+    depends_on: [T0-08A, T0-11L, T0-11M]
+    files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt, scripts/cloud_batch_runner.py, security/attempts.py, tests/runner/test_cloud_batch_runner.py, jobs/schema/validate.py, tests/jobs/test_job_rules.py, services/task/finalize.py, services/task/storage.py, tests/task/test_task.py]
     done_when: T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline and on a changed baseline; shown offline in the image, then by a real strathe-t1 build (stays in review until that)
     status: in_progress
   - id: T0-25
