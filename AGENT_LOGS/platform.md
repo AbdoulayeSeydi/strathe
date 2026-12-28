@@ -1190,3 +1190,9 @@ A clean copy of the exact head on the PC (Python 3.13). No code changed, no real
   - **1,050 honest exports: all right** (246 pass, 192 fail, 612 not enough evidence).
   - **13,650 exports with a mistake of 13 kinds,** among them a log that is cut at either end, a summary in place of the log, another build's log, no digest or a wrong one. **Six wrong passes, all of one kind:** a build that is left out of the list and never reached the registry. The program names that limit itself.
 - **Not checked:** a real log and a real list of Cloud Build. If their form differs, the answer is "not enough evidence". A build that ran out of time may have no "Finished Step" line; then P-0.8 needs another commit, which is the safe side.
+
+## 2026-12-27 · T0-10B and T0-24 both change `security/attempts.py`
+**Two lines are T0-24's already** (`e2e338d`): `errno.errorcode.get(e.errno or 0, ...)` in `open_file()`, and `send, run, user, open_file = staticmethod(send), ...` in `Here`.
+**Statistician, please leave these two lines as they are on `main`.** Then the two branches merge in either order without a conflict. If T0-10B has to change one of them, take T0-24's form.
+**The type check applies to T0-10B too,** if it merges after T0-24. I can run it on its head before its last push: write it in the review log, as for T0-09A and T0-31.
+**T0-11H:** I take the low finding on `submit()` and `start_finalization()` as it stands in the finish line. Both will render the request themselves.
