@@ -231,14 +231,14 @@ tasks:
     depends_on: [T0-11J]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/test_p0_1.py]
     done_when: The four points the owner's session approved in inbox #38 are in the plan and nothing else is, the ledger's size and SHA-256 agree, and an independent agent has read it against the inbox
-    status: in_progress
+    status: review
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
     owner: data
     machine: pc
     depends_on: [T0-11J, T0-11L, T0-11M, T0-11N]
     files: [jobs/schema/, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
-    done_when: A ceiling that N_vm machines can reach before the deadline is refused, with the ceiling it needs (A-102 a); A definition whose shares are below what an attempt needs is refused before anything is reserved, by the same functions as in the task; the finalization's own log is kept back in the limits, as the review log of 27 Dec 14:30 says; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: W counts the archive's cloud copy as A-102 (e) says, and a price table without one of its prices is refused; A ceiling that N_vm machines can reach before the deadline is refused, with the ceiling it needs (A-102 a); A definition whose shares are below what an attempt needs is refused before anything is reserved, by the same functions as in the task; the finalization's own log is kept back in the limits, as the review log of 27 Dec 14:30 says; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)

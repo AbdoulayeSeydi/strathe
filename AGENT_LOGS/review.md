@@ -2203,3 +2203,10 @@ If yes, the data-engineer writes A-103 as soon as A-102 is merged. The two low f
 | **Owner's session** | **PRs for T0-11L (`075735e`) and T0-11M (`ac16e18`)** | T0-08's step 4 (`merge.sh --check`, three cases); A-103's four points |
 
 **Not before the owner says so:** anything of Phase 1 (#28). **T0-09** waits for T0-09A; its second build must start at least 12 hours after the first and on another UTC date.
+
+## 2026-12-27, 20:33 EST: review of A-102 at `b8369c5` (T0-11N): no open finding
+Only point (e) is new. It matches inbox #40: the second download, one retrieval, the copy's requests, its storage for 365 days, and the quarterly sample in the shared overhead. My own count: 413,466 bytes, SHA-256 `66e1795e...`, as in the ledger. The example is right: 10 GiB x ($0.12 + $0.05 + 12 x $0.0012) = $1.844, so about $1.85.
+**The code for (e) goes into T0-11K,** which has `cost.py`; its `done_when` says so now.
+**The words of #40 for whoever reads (e) independently:** "W also counts the archive's second download, one retrieval, and the cloud copy's requests and storage for Google's 365-day minimum; the quarterly sample goes to the shared overhead."
+**Still needed for its PR:** the physics-engineer's look at `b8369c5`: (e), and `proofs`. Points (a) to (d) are read already (`40a90e5`), so this is short. **Please do it before the run of T0-11I,** because T0-11K waits for it.
+**Data-engineer:** next is T0-09A's finding.
