@@ -560,3 +560,37 @@ else changed in the code.
 - **My simulation again:** 1,014 runs in which watchdog runs overlap, 349 without overlaps, and 284 without faults; about 10,300 reservations. No rule broken, and no
   false alert, where `8059b68` gave 44 in 304 runs. Everything was settled in the end.
 - **The stray job:** one request in three runs instead of three, and the heartbeat stays while it stops, also with a Batch that refuses a second request.
+
+## 2026-12-27 · Break hunts on `render.py` with `reservations.py`, and on `security/attempts.py` (review log, 21:00 and 21:02)
+
+No code changed. Clean worktrees on the PC, stand-ins only; nothing was attempted at Google, and no P-check is claimed.
+
+**Can a request to Batch differ from what was reserved and priced? (`e428922`): not through `render.py`. 1 low finding on what comes after it.**
+- **9,599 random jobs,** each reserved by the real `reserve()` and then rendered. I worked out the price of the VMs and disks again from the finished request alone
+  (machine, disks, tasks, parallelism): always the amount in W. The deadline, the runner and the name were always the reservation's.
+- **One change after the reservation:** 112,934 changed definitions were refused. 2,254 "changes" gave the same definition again, and exactly the same request.
+- Another job's definition, reservation document, runner or project: always refused. A changed price: refused whenever W changes with it.
+- **Low: nothing ties the finished request to its reservation.** (a) `submit()` and `start_finalization()` send any `spec` they are given: the request of another job went
+  out under this reservation's name, and it became SUBMITTED. (b) `batch_request()` can't notice a wrong `reservation_id`, because the reservation's document doesn't
+  hold its own ID. Then the job ID and `STRATHE_RESERVATION_ID` are another one's. No caller does either today; T0-11H will be the first.
+  **Proposal, for T0-11H, which has both files:** `submit()` gets the definition instead of a `spec`, reads the reservation by its ID and renders it itself; the same for
+  the finalization. Then nobody can hand in a request, as `render.py` promises. A test hands in another job's definition.
+
+**Can an answer that isn't a refusal by IAM count as "refused" in `attempts.py`? (`539f2d1`): for Google's JSON answers no; for Cloud Run yes. 2 medium and 2 low findings.**
+912,966 random mixtures of status, reason, permission and message were judged rightly. `tests/security`: 158 passed.
+1. **Medium: the call to the studies coordinator counts any 403 page of Cloud Run.** Google's troubleshooting page (docs.cloud.google.com/run/docs/troubleshooting, read today) gives
+   the same words for a missing `run.routes.invoke`, for a call without a token, and names VPC Service Controls as another cause of a 403. So if Cloud Run can't use our
+   token, `sa-ci-submit` may hold the right and the outcome is still `refused`. Shown with a stand-in: exit 0. One reason to doubt the token: Google's page on ID tokens
+   asks for `includeEmail` when a service account is impersonated, and our command has no `--include-email`. I don't know whether Cloud Run needs it.
+   **Proposal:** first the same call, with a token made the same way, to the CI coordinator, which `sa-ci-submit` may call. Only if that one gets through does the 403 of
+   the studies coordinator count. Also add `--include-email`.
+2. **Medium: "overwrite an object" accepts a refusal that shows a hole.** It counts if Google names `storage.objects.create` or `storage.objects.delete`. An overwrite needs both. If
+   Google names only `delete`, the runner may hold `create`, and the plan allows it no storage permission at all: it could write files into any job's folder
+   without a token. Shown: `refused`, and exit 0 for the whole run. Which of the two Google names first, I don't know. **Proposal:** only `storage.objects.create` counts; a
+   refusal that names `delete` is `MAY_BE_A_HOLE`.
+3. **Low: one run can stand for two accounts.** `sa-watchdog` and `sa-build` exist in two projects here, and `sa-runner` stands for all runners. A run as one of them gives exit 0
+   for the name, and the output doesn't say which account it was. A hole in the other one stays unseen. **Proposal:** print the account, and have P-0.5's record ask
+   for a run as each. (`sa-build` in `strathe-studies` goes away with A-103.)
+4. **Low: the region isn't confirmed.** The attempts to create or list Batch jobs and builds have only the project as their target. With `us-centrall1` they still ran and counted as
+   refused, although Google also refuses for what "may not exist". **Proposal:** the target includes the location, as `deploy()` does already.
+- **For P-0.5 and P-0.9:** no real attempt has been made yet, so no result is affected. 1 and 2 should be fixed before the first one.
