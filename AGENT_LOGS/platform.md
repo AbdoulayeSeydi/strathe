@@ -1109,3 +1109,27 @@ Same way as the first (`d0d8099`), with both branches on top. **T0-31: no new er
 Run as in the second rehearsal, on T0-24, T0-11L, T0-11M, T0-11N and T0-31 together. **The nine errors are gone.** Only T0-24's own four accepted entries are left.
 I also read the change from `c403cf1`: types, one variable renamed (the breaks that quote it follow), and one set written another way with the same values. No rule or expected answer differs. `tests/proofs` in the combined copy: 306 passed (PC, Windows, Python 3.13).
 **This isn't the independent run of T0-09A;** that is the statistician's.
+
+## 2026-12-27 · Independent run of T0-09A at `d7bf54e` (review log, 20:56): 1 medium finding, 1 low
+A clean copy of the exact head on the PC (Python 3.13). No code changed. No real build is judged, so no P-check is claimed. Its own tests, breaks included: 306 passed.
+
+**1. Medium: a wrong `pass`, because a build with another digest doesn't always reach the registry.** The program's text says "It has pushed its image by then", and that the registry then shows what an explanation hides. That holds only if the build found the earlier digest first. It doesn't hold:
+- if the lookup of the earlier digest fails (`2>/dev/null) || before=` in `cloudbuild.yaml`), or two builds of one commit run at once. Then it pushes by tag, tags are immutable, and the other digest is refused;
+- if the push itself fails, or the build is cancelled or times out before its end.
+
+**Shown with the real BuildKit** (v0.35.2) and `cloudbuild.yaml`'s output options, against a small stand-in registry of mine that refuses to change a tag: the first content is pushed, the second is refused, and the registry holds one digest. The other one is only in the build's log, as `exporting manifest sha256:ac05ee07...`. No metadata file is written, so the build "gave no digest", and a person can write `"digest": null` in good faith. With two good builds beside it, the answer is `pass`. I haven't seen the real Artifact Registry refuse a tag.
+**Proposal:** `null` is accepted only if the build's step `image` never started, or if `log` is that step's whole log and has no `exporting manifest sha256:`. If it has that line, the program takes the digest from it, and refuses an explanation that says otherwise. And correct the sentence.
+
+**2. Low: a build file that skips the second build gets a `pass`.** With `if [ -z "$before" ]; then` before the build command, and otherwise the old digest written to `/tmp/build.json`, the file still has exactly one command, word for word. **Our file doesn't do this,** and the text leaves such things to the review of the file. But it is a change that somebody could make to save time.
+**Proposal:** compare the SHA-256 of the whole step `image` with a known one. A changed step then needs a look, as a changed command does today.
+
+**What a real build leaves behind, as far as I can check it without a login:**
+- **`build.json`: every field is there.** I ran the real step `report` in its own pinned image, up to the upload, and used its output as the records below.
+- **The registry's config:** `docker buildx imagetools inspect --format '{{json .Image}}'` gives one config with `config.Labels` for an image built with our options (buildx 0.38.1), as the program expects.
+- **For the owner's export:** the trigger is in `us-central1`, so the list needs `--region=us-central1`. With `global` the answer is never a pass.
+- **Not checked:** the real form of the steps and of the service account in Cloud Build's list. If they differ, the answer is "not enough evidence".
+
+**My own simulation:** builds that follow the order of `cloudbuild.yaml` and stop anywhere, two commits, digests that differ, and exports with one mistake of eight kinds.
+- **1,002 honest exports: all right** (228 pass, 201 fail, 573 not enough evidence).
+- **7,998 with a mistake:** wrong passes only from finding 1 (14), and from a build that is left out of the list and never pushed (2). The program names that second limit itself.
+- **1,458 changes of single fields in a passing case:** those that keep the pass are fields that don't bear on the digest, or belong to a build of another commit. `options.env` is among them, as you accepted.
