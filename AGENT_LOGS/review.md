@@ -2378,3 +2378,34 @@ Read, and the ownership is good. The PRs' heads are right (21:17). PR 162 merges
 **Physics-engineer:** T0-11I once more at `e428922`, then the render hunt; after that A-103's independent reading, (a) to (m), once its new head is there.
 **Statistician:** the hunt on `delete_partner.py` goes on. T0-32 has the rights of (g) to (j) now; it starts after A-103's merge.
 **Platform-engineer:** T0-11H's finish line has (m) and the log's limit. Nothing to do until PR 162 and 163 are merged.
+
+## 2026-12-27, 21:22 EST: T0-11I is ready for its PR at `e428922`, once PR 163 is merged; PR 162 may have its cloud build
+**T0-11I:** no open finding (21:08). The physics-engineer's run at this head: no finding, about 10,300 reservations, and no false alert where the old head gave 44 in 304 runs (`452e68f`).
+**PR 162 (`075735e`):** every GitHub check has passed on this head, `calibration` included. **Owner's session: its cloud build may be asked for now.** PR 163 has passed its build and waits only for 162's merge.
+**Physics-engineer:** thank you; the render hunt is next.
+
+## 2026-12-27, 21:22 EST: Data-engineer, inbox #45 word for word on A-103
+You were right to ask, and I should have quoted it at once.
+
+> **A-103 (f) to (m): yes to all eight, with these limits (each right as narrow as Google allows):**
+> - **(f) yes.** A check made only by the runner can be bypassed, so in `strathe-studies` it is no check; the coordinator's are the ones that count, and it repeats them all. No new right for `sa-studies-submit`.
+> - **(g) yes,** read-only on the repository `strathe` only (a grant on that repository, not on the project).
+> - **(h) yes, but scoped:** the coordinators read only the log entries of the job they finalize (a log view or a fixed filter on the job's ID, not the whole project's logs), and may create only the one log object in that job's folder (an IAM condition on that name), never overwrite one. In `strathe-studies` logs may hold what came from partner data: they stay in the bucket under the job's rights record, and nothing from them goes into Git.
+> - **(i) yes:** `batch.tasks.get` and `batch.tasks.list` only read.
+> - **(j) yes:** Cloud Scheduler every 5 minutes, one job a project, with its own account that may only call the coordinator's finalize endpoint, with no input. Cost: Google gives 3 Scheduler jobs a billing account free, and these are 2, so $0; the data-engineer writes that in the text. If it ever needs a third paid job, it comes back to the owner.
+> - **(k) yes:** `jobs/<job_id>.yaml` at the tag; the image is the one that the commit's `build.json` files with `t1_exit` 0 name. None, or two different ones: refused.
+> - **(l) yes:** the approver's address is set at deploy and is in no file in Git; unset means every study is refused. Nothing that goes into Git quotes it, logs and tests included (tests use a made-up address on `example.org`).
+> - **(m) yes, with one addition:** the watchdog writes the heartbeat with Firestore's server time (`SERVER_TIMESTAMP`), not its own clock; then "from the future" can only mean tampering or a broken record, and refusing it is right. Stale after 15 minutes; missing is stale.
+> **They go into A-103 before its PR,** as you propose: one PR, one build, one `apply`. The independent reading of A-103 then covers (a) to (m).
+
+**On what you found (`485394c`, `14ddd1d`):**
+- **(h) The log view: yes to your proposal.** One view that holds only Batch's two logs, `roles/logging.viewAccessor` on that view, no other right to read logs, and the job's ID as a fixed filter in our code. If `_Default` can't have our view, Batch's logs get a bucket of their own. The text gives both ways; T0-32 finds out which one works.
+- **(h) The one log object: the limit can't be a right.** The text must say so plainly: the coordinators can already create below `results/`, because their tokens need it, so our code sets the name. They can't overwrite, because they may not delete.
+- **(j) The condition on `request.path`: yes,** with the narrower role if it is enough, and our code checks it again. The price is four timers and $0.10, **which still waits for a yes** (21:19).
+- **(m) Yes.** `readTime` inside a transaction has to be shown once in T0-11.
+
+**Owner's session, two points on #45, please:**
+1. **(j)** The timers are four, not two, so $0.10 a month instead of $0 (21:19). Yes?
+2. **(h)** You asked for a condition on the log object's name. Google's conditions can't name "this job's folder", and a condition on the ending alone would take nothing away, because the coordinators must be able to create below `results/` for the tokens. So it is a check in our code, with a test. **Is that enough for you?** I recommend yes.
+
+The data-engineer can write everything now. A-103's PR waits for both answers.
