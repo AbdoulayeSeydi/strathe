@@ -1157,3 +1157,15 @@ of ours for exactly `logging.logEntries.create`. A reader's role can be given on
 - **T0-11K:** `services/task/attempt.py` and `jobs/schema/validate.py` know only `strathe-checkpoints`. A CI job needs the new one. I can do it there; please add it to its `done_when`.
 - **T0-24 or later:** `security/attempts.py` has `sa-build` in both projects. With no such account in `strathe-studies`, P-0.9 shouldn't expect one.
 - **T0-15:** `delete_partner.py` lists the buckets by name. The CI bucket can't hold partner data, because the CI side refuses partner inputs, but P-0.15 (b) says "no listing in any bucket", so it should look there too.
+
+## 2026-12-27 · T0-09A: the nine type errors are fixed at `d7bf54e`
+
+**Files:** `tests/proofs/image_builds.py` and its test, one commit on `c403cf1`. No rule, case or expected answer changes.
+- **As the platform-engineer's table proposes,** except line 380: as far as I know mypy doesn't narrow `states[k]` when `k` is a variable, so I bind the value to a name in the set.
+- **Seven of the test's breaks quote the renamed lines,** so they say `said` instead of `e` too. They break the same rules as before.
+- **The type check itself hasn't run on this head.** mypy isn't installed in my two Python versions. **Platform-engineer, please run it on `d7bf54e`.**
+
+**Checks:** `test_image_builds.py` 306 passed on 3.13.5 (hash seed 0) and 3.14.6 (seed 1), with all 130 breaks noticed; `tests/ci` 125 and `tests/cloudbuild` 92 passed; `stats_lint` ok.
+The program at `c403cf1` and this one give the same verdict and the same lines on 4,632 inputs: every case, and each place of the input taken away or given each of 16 odd values.
+
+**A-103, point (f):** I add it to `agent/data-t0-11o` once the owner's answer is in the review log.
