@@ -140,6 +140,7 @@ def read_list(text, commit, now):
     need(set(t) == {"command", "trigger_id", "listed_at", "builds"}, "the list doesn't have exactly its four fields")
     typed = re.fullmatch(LIST_COMMAND, t["command"]) if isinstance(t["command"], str) else None
     need(typed, f"the list isn't the answer of: {LIST_COMMAND}")
+    assert typed                                        # for the type check: need() has refused None
     region, limit = typed[1], int(typed[2])
     need(isinstance(t["trigger_id"], str) and t["trigger_id"].strip(), "the list doesn't name its trigger")
     need(isinstance(t["builds"], list), "the list has no builds")
@@ -248,12 +249,12 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
                 digests[i] = read_record(records[i], commit, b, start, end)
                 starts.append(start)
             elif i in why:
-                e = why[i]
-                need(isinstance(e, dict) and set(e) == {"digest", "log"} and isinstance(e["log"], str) and e["log"].strip(), f"the explanation of {i} is incomplete")
-                need(e["digest"] is None or isinstance(e["digest"], str) and re.fullmatch(DIGEST, e["digest"]), f"the explanation of {i} has a malformed digest")
-                need(e["digest"] or b["status"] != "SUCCESS", f"the build {i} succeeded, so it gave a digest and saved a record")
-                if e["digest"]:
-                    digests[i] = e["digest"]
+                said = why[i]
+                need(isinstance(said, dict) and set(said) == {"digest", "log"} and isinstance(said["log"], str) and said["log"].strip(), f"the explanation of {i} is incomplete")
+                need(said["digest"] is None or isinstance(said["digest"], str) and re.fullmatch(DIGEST, said["digest"]), f"the explanation of {i} has a malformed digest")
+                need(said["digest"] or b["status"] != "SUCCESS", f"the build {i} succeeded, so it gave a digest and saved a record")
+                if said["digest"]:
+                    digests[i] = said["digest"]
             else:
                 failed.append(f"the build {i} ({b['status']}) has no record, and nothing explains it")
         except Refused as e:

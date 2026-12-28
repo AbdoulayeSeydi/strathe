@@ -58,9 +58,9 @@ class World:
     def __init__(self):
         self.commit, self.cloudbuild, self.explained = SHA, CLOUDBUILD, {}
         self.records = {n: record(n, s) for n, s in (("b1", DAY1), ("b2", DAY1 + 24 * HOUR))}
-        self.list = {"command": LISTED, "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(),
+        self.list: dict = {"command": LISTED, "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(),
                      "builds": [build("b1", DAY1), build("b2", DAY1 + 24 * HOUR), build("x", DAY1, commit=OTHER)]}
-        self.registry = {"command": f"gcloud artifacts docker images list {HOME} --include-tags --format=json", "listed_at": (DAY1 + 73 * HOUR).isoformat(),
+        self.registry: dict = {"command": f"gcloud artifacts docker images list {HOME} --include-tags --format=json", "listed_at": (DAY1 + 73 * HOUR).isoformat(),
                          "images": [], "configs": {}}
         self.image(A)
         self.image(C, OTHER)
@@ -377,7 +377,7 @@ def test_every_combination_of_three_builds():
         for second, third in itertools.product(offsets, repeat=2):
             w, starts = World(), [DAY1, DAY1 + second, DAY1 + third]
             w.records, w.list["builds"], w.registry["images"], w.registry["configs"] = {}, [], [], {}
-            for digest in sorted({states[k] for k in kinds} - {None}):
+            for digest in sorted({d for k in kinds if (d := states[k])}):
                 w.image(digest)                         # what each build pushed
             for i, (kind, start) in enumerate(zip(kinds, starts)):
                 w.add(f"b{i}", start, "WORKING" if kind == "runs" else "FAILURE", states[kind] if kind.startswith("record") else None)
@@ -396,7 +396,7 @@ def test_every_combination_of_three_builds():
     assert n == 8 ** 3 * 25
 
 
-ODD = (None, True, -1, 0, 1.5, "", " ", "x", [], {}, [None], EDGE, "9999-12-31T23:59:59-23:00", SHA[:7], SHA.upper(), "\ud800")
+ODD: tuple = (None, True, -1, 0, 1.5, "", " ", "x", [], {}, [None], EDGE, "9999-12-31T23:59:59-23:00", SHA[:7], SHA.upper(), "\ud800")
 
 
 def leaves(value, path):
@@ -436,6 +436,7 @@ def test_the_constants_are_those_of_the_build_file():
     assert f'"$SERVICE_ACCOUNT_EMAIL" = {REAL.ACCOUNT} ]' in CLOUDBUILD
     assert f"machineType: {REAL.MACHINE}\n" in CLOUDBUILD and f"- MACHINE={REAL.MACHINE}\n" in CLOUDBUILD
     registry = re.search(r"registry=(\S+)\n\s+repo=\$registry/\$PROJECT_ID/(\S+)", CLOUDBUILD)
+    assert registry
     assert REAL.REPO == f"{registry[1]}/{REAL.PROJECT}/{registry[2]}"
     saved = CLOUDBUILD.split("build.json <<END")[1].split("END")[0]
     assert set(record("b", DAY1)) <= set(re.findall(r'"(\w+)":', saved))
@@ -519,8 +520,8 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("less than 12 hours", "hours=12", "hours=11", "a second less than 12 hours"),
     ("more than 12 hours", "min(starts) < APART", "min(starts) <= APART", "exactly 12 hours"),
     ("one build is enough", "if len(starts) < 2:", "if len(starts) < 1:", "one build"),
-    ("a log counts as a build", 'digests[i] = e["digest"]', 'digests[i] = e["digest"]; starts.append(start)', "one build and a log"),
-    ("the log's digest is ignored", 'digests[i] = e["digest"]', "pass", "the log shows another digest"),
+    ("a log counts as a build", 'digests[i] = said["digest"]', 'digests[i] = said["digest"]; starts.append(start)', "one build and a log"),
+    ("the log's digest is ignored", 'digests[i] = said["digest"]', "pass", "the log shows another digest"),
     ("differing digests pass", "if len(set(digests.values())) > 1:", "if False:", "two digests"),
     ("three digests are needed", "if len(set(digests.values())) > 1:", "if len(set(digests.values())) > 2:", "a third digest"),
     ("a missing record passes", "failed.append(f\"the build {i} ({b['status']}) has", "print(f\"the build {i} ({b['status']}) has", "a build without a record"),
@@ -548,8 +549,8 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("our commit elsewhere in a build", "need(its == commit or commit[:7] not in json.dumps(b).lower()", "need(True", "our commit beside another one"),
     ("only the full commit is looked for", "commit[:7] not in", "commit not in", "our commit in its short form"),
     ("only builds without a commit are searched", "need(its == commit or commit[:7]", "need(its is not None or commit[:7]", "our commit beside another one"),
-    ("a green build without a digest", 'need(e["digest"] or b["status"] != "SUCCESS"', "need(True", "a green build explained without a digest"),
-    ("a green build can't be explained", 'need(e["digest"] or b["status"] != "SUCCESS"', 'need(b["status"] != "SUCCESS"', "a green build explained with its digest"),
+    ("a green build without a digest", 'need(said["digest"] or b["status"] != "SUCCESS"', "need(True", "a green build explained without a digest"),
+    ("a green build can't be explained", 'need(said["digest"] or b["status"] != "SUCCESS"', 'need(b["status"] != "SUCCESS"', "a green build explained with its digest"),
     ("a region may be a pattern", "(global|[a-z]+-[a-z]+[0-9]+)", "([^ ]+)", "a region that is a pattern"),
     ("any list command", 'need(typed, f"the list', 'typed = typed or re.search("region=(.*?) --limit=(.*?) ", t["command"]); need(True, f"the list', "a list with a filter"),
     ("a command of any type", ' if isinstance(t["command"], str) else None\n    need(typed', "\n    need(typed", "a command that is no text"),
@@ -614,9 +615,9 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("a name twice", "need(len({k for k, _ in pairs}) == len(pairs)", "need(True", "a name twice"),
     ("odd JSON stops the program", "except (ValueError, RecursionError):", "except ValueError:", "not JSON"),
     ("any JSON", "need(isinstance(value, dict)", "need(True", "not an object"),
-    ("empty words", ' and e["log"].strip()', "", "an explanation without words"),
-    ("more in an explanation", 'set(e) == {"digest", "log"}', 'set(e) >= {"digest", "log"}', "an explanation with more"),
-    ("any digest in an explanation", 'isinstance(e["digest"], str) and re.fullmatch(DIGEST, e["digest"])', "True", "an explanation with a bad digest"),
+    ("empty words", ' and said["log"].strip()', "", "an explanation without words"),
+    ("more in an explanation", 'set(said) == {"digest", "log"}', 'set(said) >= {"digest", "log"}', "an explanation with more"),
+    ("any digest in an explanation", 'isinstance(said["digest"], str) and re.fullmatch(DIGEST, said["digest"])', "True", "an explanation with a bad digest"),
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
     ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
