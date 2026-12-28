@@ -743,6 +743,15 @@ def test_a_job_that_appears_after_the_release_is_cancelled():
     assert r.cancel_unregistered(world.store, world.batch) == {f"rsv-{rid}": "ended"} and len(world.batch.cancelled) == 1
 
 
+@pytest.mark.parametrize("state", ["CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"])
+def test_an_unregistered_job_that_is_stopping_gets_no_further_request(state):
+    world = World()
+    world.batch._make("stray")
+    world.batch.turn("stray", state)
+    assert r.cancel_unregistered(world.store, world.batch) == {"stray": "stopping"} and world.batch.cancelled == []
+    assert world.store.docs["incidents/uid-0"]["job"] == "stray"        # it is on record all the same
+
+
 def test_only_jobs_without_a_live_reservation_are_cancelled():
     world = World()
     good, fresh = (world.reserve(j).reservation_id for j in ("job-a", "job-b"))
@@ -1232,6 +1241,33 @@ def test_a_manifest_closes_the_reservation_while_a_disk_is_still_being_deleted()
     assert r.reconcile(world.store, rid, "1.00", "manifest.json") is False and not world.doc(rid)["runner_returned_at"]
 
 
+def test_two_followers_at_once_give_the_account_back_once():
+    """The second one comes whole between any two transactions of the first."""
+    k, hits = 1, 0
+    while True:
+        world, rid = ended()
+        world.finalize(rid)
+        world.batch.turn(f"fin-{rid}", "SUCCEEDED")
+        real, calls = world.store.run, []
+
+        def run(change):
+            calls.append(1)
+            if len(calls) == k:
+                world.store.run = real
+                world.follow()
+                world.store.run = run
+            return real(change)
+        world.store.run = run
+        answers = world.follow()
+        world.store.run = real
+        if len(calls) < k:
+            break
+        assert not [x for x in answers.values() if x.startswith(("broken", "busy", "lookup"))], (k, answers)
+        assert world.doc(rid)["runner_returned_at"] and world.store.docs[r.BUDGET]["runners"] == {}
+        k, hits = k + 1, hits + 1
+    assert hits > 2
+
+
 def test_a_closed_reservation_takes_no_cancellation():
     world, rid = running()
     world.end(rid)
@@ -1690,7 +1726,12 @@ BREAKS = [
     ('if r["uid"] in (None, job.uid) else None', "if True else None", test_only_jobs_without_a_live_reservation_are_cancelled),
     ('re.fullmatch(r"(rsv|fin)-', 're.match(r"(rsv|fin)-', test_only_jobs_without_a_live_reservation_are_cancelled),
     ("                    batch.cancel(job.name)", "                    pass", test_a_job_that_appears_after_the_release_is_cancelled),
-    ("                if job.state not in FINAL:", "                if True:", test_a_job_that_appears_after_the_release_is_cancelled),
+    ("                if job.state not in FINAL | STOPPING:", "                if True:", test_a_job_that_appears_after_the_release_is_cancelled),
+    ("not in FINAL | STOPPING:", "not in STOPPING:", test_a_job_that_appears_after_the_release_is_cancelled),
+    ("not in FINAL | STOPPING:", "not in FINAL:", lambda: test_an_unregistered_job_that_is_stopping_gets_no_further_request("CANCELLATION_IN_PROGRESS")),
+    ('"stopping" if job.state in STOPPING else "cancelled"', '"cancelled"', lambda: test_an_unregistered_job_that_is_stopping_gets_no_further_request("DELETION_IN_PROGRESS")),
+    ('STOPPING = frozenset({"CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"})', 'STOPPING = frozenset({"CANCELLATION_IN_PROGRESS"})',
+     lambda: test_an_unregistered_job_that_is_stopping_gets_no_further_request("DELETION_IN_PROGRESS")),
     ("        except Exception as e:                          #", "        except (Contention, Unavailable) as e:  #", test_a_job_that_cant_be_cancelled_doesnt_protect_the_others),
     ("            if known is None:", "            if True:", test_a_cancellation_that_fails_is_reported_and_tried_again),
     ("isinstance(v, str) and v for v", "v for v", test_a_job_over_the_threshold_needs_a_complete_approval),
@@ -1718,6 +1759,7 @@ BREAKS = [
     ('or len(set(b["runners"].values())) != len(b["runners"])', "", MALFORMED({"committed": "0.00", "holders": [], "runners": {"x": "a", "y": "a"}})),
     ('            or not set(b["holders"]) <= set(b["runners"].values())', "", MALFORMED({"committed": "0.00", "holders": ["a"], "runners": {}})),
     ('"definition_sha256": sha256', '"definition_sha256": ""', test_a_reservation_records_what_was_decided),
+    (' or r["runner_returned_at"]:', ":", test_two_followers_at_once_give_the_account_back_once),
     # the cancellations
     ('    if r["state"] == RECONCILED:\n        return False\n', "", test_a_closed_reservation_takes_no_cancellation),
     ('if record == "manifest.json" and not set(cancelled) <= set(named):', "if False:", lambda: NAMED("uid")),
@@ -1741,7 +1783,7 @@ BREAKS = [
     ('"two confirmed absences", r["create_requests"] == 0,', '"two confirmed absences", False,', AGAIN),
     ("                if not over:", "                if False:", LATE_JOB), ("over = now > _when", "over = now >= _when", LATE_JOB),
     ('if found and found.state not in FINAL else RELEASED', "if False else RELEASED", LATE_JOB),
-    ('or r["job_id"] in left:', ":", RETURN), ('or r["job_id"] in left:', ":", LATE_JOB),
+    ('or r["job_id"] in left or', "or", RETURN), ('or r["job_id"] in left or', "or", LATE_JOB),
     ('        return out | dict.fromkeys(seen, "lookup failed")', "        left = set()", RETURN),
     ("now <= _when(r[\"token_expires\"])", "now < _when(r[\"token_expires\"])", LAST_TOKEN), ('not (r["token_expires"] and now <=', "not (False and now <=", LAST_TOKEN),
     ('if r["state"] != SUBMITTED and not (r["token', 'if not (r["token', test_the_finalization_waits_until_the_vms_and_disks_are_gone),

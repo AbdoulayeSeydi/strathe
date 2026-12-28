@@ -1284,3 +1284,11 @@ Coordinator 442 and watchdog 70 passed. The errors in T0-11M's files are in T0-2
 **For T0-11H:** give `named` from the manifest that is in the bucket, never from memory.
 **Tests** (PC, Windows, Python 3.13): coordinator 462, watchdog 79, jobs and task 845 passed. On `fb31e95`, seven of the new watchdog tests fail, and so does the random run, because the audit now also checks both rules after every step.
 Named breaks, all noticed: 176 of the reservations, 50 of `render.py`, 88 of the watchdog. The sweep: 261 changes in `reservations.py` and 70 in `watchdog.py`. Eight weren't noticed at first; two needed a new test each, and the other six change no result (five as before, and one skips a job without a UID).
+
+## 2026-12-27 · T0-11I, fourth part: the two low findings of the independent run (`41086fb`), fixed
+**Both were right.** The domain is as above: the rules, against stand-ins. No P-check is claimed.
+1. **Two watchdog runs at once.** `gone()` in `follow()` stops if the runner account is back already. **The test runs a whole second run before each transaction of the first one,** in turn, with one reservation or two about to change: both runs have no problem and give a heartbeat, and the stand-in's audit holds. The same for `follow()` alone.
+2. **An unregistered job that is stopping already** gets no further request. Its answer is "stopping": the incident is recorded, and the alert comes at every run until the job has ended. `STOPPING` is in `reservations.py` now, beside `FINAL`, and the watchdog uses it from there.
+
+**Tests** (PC, Windows, Python 3.13): coordinator and watchdog 552 passed, jobs and task 845. Six of the new test cases fail on `8059b68`, with the message that the run reported.
+Named breaks, all noticed: 181 of the reservations, 50 of `render.py`, 88 of the watchdog. The sweep: 270 changes in `reservations.py` and 72 in `watchdog.py`; the six that aren't noticed are those that change no result, as before. The type check of T0-24 has no new error with this branch.

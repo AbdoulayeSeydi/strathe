@@ -59,7 +59,7 @@ BREAKS = [
     ('> dt.timedelta(seconds=r["l_watch_s"])', '>= dt.timedelta(seconds=r["l_watch_s"])', "test_a_cancellation_slower"),
     ('dt.datetime.fromisoformat(c["crossed"]) >', "self.now() >", "test_a_cancellation_slower"),
     ("            if job.state in rs.FINAL:\n                continue\n            found =", "            found =", "test_a_job_that_is_being_cancelled"),
-    ("if job.state in STOPPING:\n                continue", "if False:\n                continue", "test_a_job_that_is_being_cancelled"),
+    ("if job.state in rs.STOPPING:\n                continue", "if False:\n                continue", "test_a_job_that_is_being_cancelled"),
     ('if ended := r["job_ended_at" if job.name == rs.job_name(reservation_id) else "fin_ended_at"]:', "if ended := None:", "test_a_job_that_runs_after_its_end"),
     ('"job_ended_at" if job.name == rs.job_name(reservation_id) else "fin_ended_at"', '"job_ended_at"', "test_a_job_that_runs_after_its_end"),
     ("if not self.step(f\"checking {job.name}\", self.judge, job, reservation_id, r):", "if self.step(f\"checking {job.name}\", self.judge, job, reservation_id, r) or True:", "test_a_job_that_is_cancelled_anyway"),

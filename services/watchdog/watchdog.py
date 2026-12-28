@@ -27,8 +27,6 @@ from services.coordinator import cost
 from services.coordinator import reservations as rs
 
 GRACE_AGE = dt.timedelta(hours=1)                       # of a resource that nothing accounts for (A-068)
-# Batch is already stopping these: https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs (State)
-STOPPING = frozenset({"CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"})
 NOT_DONE = ("lookup failed", "busy", "broken")          # how an answer of reservations.py begins that settles nothing
 CI = "strathe-ci"
 
@@ -227,10 +225,10 @@ class _Run:
             if found is None:
                 continue
             reservation_id, r = found
-            if job.state in STOPPING:
+            if job.state in rs.STOPPING:
                 self.step(f"recording the cancellation of {job.name}", self.not_ours, job, reservation_id, r)
             self.step(f"checking the cancellation of {job.name}", self.slow, job, r)
-            if job.state in STOPPING:
+            if job.state in rs.STOPPING:
                 continue
             if ended := r["job_ended_at" if job.name == rs.job_name(reservation_id) else "fin_ended_at"]:
                 self.alert(f"running after its end: {job.name}", f"{job.name} is {job.state}, but it had ended by {ended}")

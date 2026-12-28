@@ -278,6 +278,20 @@ def test_an_unregistered_job_that_has_ended_raises_one_alert(world):
     assert quiet(world.run()) and not world.raised("unregistered job")
 
 
+def test_an_unregistered_job_that_is_stopping_doesnt_stop_the_heartbeat(world):
+    """Batch may refuse a second request. The alert stays until the job has ended."""
+    world.batch._make("stray")
+    assert world.run().cancelled == {"stray": "it has no live reservation"}
+    world.batch.turn("stray", "CANCELLATION_IN_PROGRESS")
+
+    def refuse(name):
+        raise PermissionError("it is stopping already")
+    world.batch.cancel = refuse
+    for _ in range(3):
+        report = world.run(MIN)
+        assert quiet(report) and not report.cancelled and world.raised("unregistered job")
+
+
 def test_an_unregistered_job_that_cant_be_cancelled_stops_the_heartbeat(world):
     world.batch._make("handmade")
     world.batch.refuse = ("handmade",)
@@ -438,6 +452,43 @@ def test_a_job_that_is_stopping_is_never_counted_from_later_than_its_deadline(wo
     world.batch.turn(name, "DELETION_IN_PROGRESS")
     world.run(LIFE + HALF + dt.timedelta(seconds=1))
     assert world.record(name)["crossed"] == (START + LIFE).isoformat() and world.raised("slow cancellation")
+
+
+# ---------------------------------------------------------------- two runs at once
+
+def overlap(k, which):
+    """A whole second run before the first one's k-th transaction. True if there was such a transaction."""
+    world = World()
+    name, fin = world.finalizing("a")
+    other = world.start("b")
+    world.batch.turn(fin, "SUCCEEDED")
+    if which == "two steps":
+        world.batch.turn(other, "CANCELLED")
+    real, calls, second = world.store.run, [], []
+
+    def run(change):
+        calls.append(1)
+        if len(calls) == k:
+            world.store.run = real
+            second.append(world.run())
+            world.store.run = run
+        return real(change)
+    world.store.run = run
+    first = world.run()
+    world.store.run = real
+    if second:
+        assert quiet(first) and quiet(second[0]), (k, first.problems, second[0].problems)
+        assert world.facts(name)["runner_returned_at"] and world.state(name[4:]) == "ENDED"
+        world.audit()
+    return bool(second)
+
+
+@pytest.mark.parametrize("which", ["one step", "two steps"])
+def test_two_runs_at_once_dont_disturb_each_other(which):
+    k = 1
+    while overlap(k, which):
+        k += 1
+    assert k > 10
 
 
 # ---------------------------------------------------------------- a cancellation and the closing of the reservation (A-102 d)

@@ -33,8 +33,9 @@ RESERVED, RECOVERING, SUBMITTED, ENDED, RECONCILED, RELEASED = (
     "RESERVED", "RECOVERING", "SUBMITTED", "ENDED", "RECONCILED", "RELEASED")
 LEASE = dt.timedelta(minutes=10)                        # plan section 2c, point 8
 # Batch's final states: https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs (State), read 26 Dec 2026.
-# CANCELLATION_IN_PROGRESS and DELETION_IN_PROGRESS aren't final: the job's resources are still being cleaned up.
+# The two of STOPPING aren't final: the job's resources are still being cleaned up. Such a job needs no further request to stop.
 FINAL = frozenset({"SUCCEEDED", "FAILED", "CANCELLED"})
+STOPPING = frozenset({"CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"})
 TOKEN_LIFE = dt.timedelta(minutes=15)                   # a job's storage token lives at most this long (plan section 2c, A-067)
 RECORDS = ("manifest.json", "NO_MANIFEST.json")         # no reservation is closed before its job has one (A-101)
 # {"committed": "12.34", "holders": [IDs of the reservations with a slot], "runners": {leased runner account: ID of its reservation}}
@@ -615,7 +616,8 @@ def follow(store: Store, batch: Batch, settings: Settings, remaining: Callable[[
     def gone(reservation_id):
         def change(tx):
             r, b = _reservation(tx, reservation_id), _budget(tx)
-            if r != seen[reservation_id] or r["job_id"] in left:
+            # The account may be back already: another run of the watchdog was faster, and this one read the reservation after it.
+            if r != seen[reservation_id] or r["job_id"] in left or r["runner_returned_at"]:
                 return r["state"]
             new = dict(r)
             for job in ("job", "fin"):
@@ -687,8 +689,8 @@ def owner(tx: Transaction, job: Job) -> tuple[str, dict] | None:
 
 
 def cancel_unregistered(store: Store, batch: Batch) -> dict:
-    """{job name: what came of it} for every job without a live reservation: an incident is recorded, and the job is cancelled. It is no
-    resource without a price: what it costs is found in the bill, by the weekly check (A-101)."""
+    """{job name: what came of it} for every job without a live reservation: an incident is recorded, and the job is cancelled, unless
+    it has ended or is stopping already. It is no resource without a price: what it costs is found in the bill, by the weekly check (A-101)."""
     out = {}
     for job in batch.jobs():                            # listed first: a job exists only after its reservation
         def judge(tx):
@@ -702,9 +704,9 @@ def cancel_unregistered(store: Store, batch: Batch) -> dict:
             return True
         try:
             if store.run(judge):
-                if job.state not in FINAL:
+                if job.state not in FINAL | STOPPING:
                     batch.cancel(job.name)
-                out[job.name] = "ended" if job.state in FINAL else "cancelled"
+                out[job.name] = "ended" if job.state in FINAL else "stopping" if job.state in STOPPING else "cancelled"
         except Exception as e:                          # whatever it is, the other jobs must still be cancelled
             out[job.name] = f"not cancelled: {type(e).__name__}"      # it is still listed at the next run
     return out
