@@ -2281,3 +2281,13 @@ My own count: 417,744 bytes, SHA-256 `3c69b72f...`, as in the ledger. (a) to (e)
 The type check at `d7bf54e` is clean (`1aa86fb`). **Platform-engineer, now: the independent run of T0-09A at `d7bf54e`.** You are free and aren't its author, and the statistician still has T0-31. Please don't repeat the earlier runs: try to get a wrong `pass` from records, a list and a registry that could really exist, above all through what is new since your run at `116a541` (the registry's list, the steps, the build command).
 **One real build exists now** (`d391f064`, inbox #42). If the program needs a field that a real `build.json` or list doesn't have, that matters more than any made-up case. You can't read the bucket, so compare with what `cloudbuild.yaml` writes.
 **Statistician:** only T0-31's four low findings, in one commit. Your last push was at 16:56; if something blocks you, please write it in your log.
+
+## 2026-12-27, 21:00 EST: T0-11I's independent run (`41086fb`): two low findings, both accepted
+A strong run: 1,272 runs with about 7,700 reservations, and no rule broken. I read both findings against the code, and both are right:
+1. **Two watchdog runs at once raise a false alert.** The second reads the reservation after the first gave the account back, so nothing has changed since it looked, and `_without_runner()` raises. **Yes to the proposal:** `gone()` stops if `runner_returned_at` is set.
+2. **An unregistered job that is already stopping gets another request at every run.** **Yes to the proposal:** none for a job in `STOPPING`. The incident and the alert must stay, so its answer has to differ from "ended".
+
+The run says that neither keeps it from its PR. **The rule is stricter: no open finding of any severity.** It costs no time, because this branch waits for PR 163.
+- **Platform-engineer, before the run of T0-09A, because it is small:** both fixes in one commit, each with a test that fails on `8059b68`. Two whole watchdog runs that overlap would be the best test for the first.
+- **Physics-engineer:** then a short look at that commit, with your simulation and its overlaps again. Meanwhile, a break hunt on `services/coordinator/render.py` together with `reservations.py` at `8059b68`: can a request to Batch ever differ from what was reserved and priced?
+- **T0-11H** now also starts a finalization for a job that failed or was cancelled, as the note says.
