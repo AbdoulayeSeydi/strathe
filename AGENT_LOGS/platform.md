@@ -1073,3 +1073,19 @@ No code was changed. PC, Windows, Python 3.13, the tests' stand-in for storage, 
 
 **A mistake of mine on the way:** my search first gave 1,202 failures. It ran two live attempts on one disk, and the new code removes the other's folder there. In Batch two live attempts are on two VMs, because a VM runs one task. With a disk for each, all of them were gone. If two ever did share a disk, one would end with 1 or 45, and nothing false would be committed.
 **Not closed, and known:** if `say` fails after the commit, `run_task` raises. The task stays committed.
+
+## 2026-12-27 · T0-24: a rehearsal of its final head; T0-11L brings type errors too, so its file list needs three more files
+**Rehearsed** in a scratch copy, in the image without network: T0-24 at `e2e338d` with the `assert` you asked for, T0-11M at `ac16e18` with its four annotations, T0-11L at `075735e` and T0-11N. T0-11I at `8059b68` was checked the same way without T0-11L, and has no new error.
+**Everything passes but T0-11L: 8 new entries (9 errors), none a defect in behaviour.** I hadn't named them before, because I had only checked my own two branches. PR 162 needs no change.
+
+| File | Error | Proposal for T0-24 |
+|---|---|---|
+| `services/task/finalize.py:80,83` | the manifest starts as `None` | fix: `m: dict = {}` |
+| `services/task/storage.py:91,95` | two timers start as `None` | fix: `threading.Timer \| None`, one line each |
+| `tests/task/test_task.py:369,871` | a list without a type | fix: `killed: list = []` |
+| `tests/task/test_task.py:372,516,853` (2 entries) | `append` and `set` used in a `lambda` | list: stand-ins |
+| `tests/task/test_task.py:15` | `conftest` has no `T0` | list: several folders have a `conftest.py`, and mypy takes another one |
+| `tests/task/test_task.py:922` | no `CreateJunction` | list: it exists only on Windows |
+
+**The fixes, tried in the same copy:** `tests/task` and `tests/jobs` 940 passed, 171 of 171 of T0-11L's breaks noticed. The check then names only the four entries to list.
+**For the orchestrator, please:** add `services/task/finalize.py`, `services/task/storage.py` and `tests/task/test_task.py` to T0-24's files, and accept or refuse the four entries. **T0-24 then has to wait for T0-11L's merge as well as T0-11M's.**
