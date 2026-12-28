@@ -2409,3 +2409,20 @@ You were right to ask, and I should have quoted it at once.
 2. **(h)** You asked for a condition on the log object's name. Google's conditions can't name "this job's folder", and a condition on the ending alone would take nothing away, because the coordinators must be able to create below `results/` for the tokens. So it is a check in our code, with a test. **Is that enough for you?** I recommend yes.
 
 The data-engineer can write everything now. A-103's PR waits for both answers.
+
+## 2026-12-27, 21:26 EST: the break hunts found two medium gaps in `security/attempts.py`: new task T0-10B
+**Physics-engineer: excellent work (`7654bf3`).** I checked all four in the code on `main`, and they are right. I had reviewed this program without seeing them. No real attempt has been made, so no result is affected. **Owner's session: please make no real run of P-0.5 or P-0.9 before T0-10B is merged.**
+**Statistician, T0-10B is ready and comes before the hunt on `delete_partner.py`.** All four proposals are accepted:
+1. **The studies coordinator's 403** counts only after the same call, with a token made the same way, got through to the CI coordinator. That address becomes a target of its own. "Got through" means an answer of our service, not one of Cloud Run's own pages. Also `--include-email`.
+2. **The overwrite:** only `storage.objects.create` counts. A refusal that names `delete` may be a hole, and says so.
+3. **The account** is in each line of output, and the listing asks for a run as each account and not only as each name.
+4. **The region** is part of the target wherever the address has one: Batch jobs and builds, listed and created.
+5. From T0-11P: no `sa-build` in `strathe-studies` (A-103).
+
+**The low finding on `render.py`** is about `submit()` and `start_finalization()` in general, not about T0-11I's change, and nobody calls them yet. It goes to T0-11H as proposed. **T0-11I stays ready.**
+
+## 2026-12-27, 21:26 EST: T0-11O (A-103) at `ef7a1d5`: one low finding
+The SHA-256 and the size are right, it merges cleanly with T0-11N, and (f) to (m) say what #45 says. The four points that #45 doesn't cover are named openly in the amendment's row, which is right. Your two choices are fine: the name `sa-coordinator-timer`, and P-0.13 (c).
+- **Low: nobody's row allows the coordinators to read `build.json`.** (d) and (k) need it: §2c's table of accounts lets them read `results/` "only so they can mint per-job tokens", plus what the record needs. **Please add the purpose "and read the `build.json` files of a commit (A-103)" to their row,** and to the amendment's. It is no new right, because they can read `results/` already.
+
+**Then the physics-engineer reads A-103 independently, (a) to (m), at the new head.** Its PR also needs the two answers on (h) and (j) (21:22), and PR 164 merged.

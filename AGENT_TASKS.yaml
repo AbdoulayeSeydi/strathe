@@ -112,11 +112,19 @@ tasks:
     files: [security/, tests/security/]
     done_when: Every attempt that P-0.5 and P-0.9 name is in the program, with the exact refusal that counts; any other error (no network, no login, a missing resource, a wrong name) is inconclusive and never a pass; an attempt that succeeds is a failure and does no harm; tested on stand-ins; each rule shown to fail when it is broken; nothing is attempted for real; no P-check is claimed
     status: done
+  - id: T0-10B
+    title: The four findings of the break hunt on the attempts of P-0.5 and P-0.9 (step 9) - offline, before the first real run
+    owner: statistician
+    machine: pc
+    depends_on: [T0-10A]
+    files: [security/, tests/security/]
+    done_when: A 403 of the studies coordinator counts only if the CI coordinator accepted a token made the same way; an overwrite counts as refused only if Google names storage.objects.create; each output names the account it ran as; every target that has a region includes it; no sa-build is expected in strathe-studies, and one that is there is reported; each rule shown to fail when it is broken; no P-check is claimed
+    status: ready
   - id: T0-10
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
     machine: mac
-    depends_on: [T0-07, T0-10A, T0-31, T0-11P, T0-32]
+    depends_on: [T0-07, T0-10A, T0-31, T0-10B, T0-11P, T0-32]
     files: [security/]
     done_when: P-0.5 and P-0.9 pass, run as strathe-agent
     status: pending
@@ -206,7 +214,7 @@ tasks:
     machine: pc
     depends_on: [T0-11G, T0-11I, T0-11K, T0-11O]
     files: [services/coordinator/submission.py, tests/coordinator/test_submission.py, services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/coordinator/render.py, tests/coordinator/test_render.py]
-    done_when: A job that has ended with every task committed gets a finalization, also after a cancellation; one with an uncommitted task gets NO_MANIFEST.json as soon as its VMs and disks are gone, after the reservation says that no finalization can start; a build ID is used once, and a reservation without any create request can be given back; render.py renders fin- too; The image is one that T1 passed (A-103 d), and the heartbeat is read from Firestore (A-103 c); The cancellations given to reconcile() are read from the manifest in the bucket, never from memory; NO_MANIFEST.json is also created for a cancellation that the manifest doesn't name (A-102 d); The facts for the finalization have the manifest's form, the approval included, and the finalization's own log is exported only after its job has ended; Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a heartbeat that is missing, older than 15 minutes or from the future refuses, by the server's time of the same read (A-103 m); only the log entries of the job itself are exported, once; a crash after any step never loses or doubles a job or its money; every ended job has a manifest or a record of why not; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: A job that has ended with every task committed gets a finalization, also after a cancellation; one with an uncommitted task gets NO_MANIFEST.json as soon as its VMs and disks are gone, after the reservation says that no finalization can start; a build ID is used once, and a reservation without any create request can be given back; render.py renders fin- too; submit() and start_finalization() take no finished request, but render it themselves from the definition and the reservation read by its ID; The image is one that T1 passed (A-103 d), and the heartbeat is read from Firestore (A-103 c); The cancellations given to reconcile() are read from the manifest in the bucket, never from memory; NO_MANIFEST.json is also created for a cancellation that the manifest doesn't name (A-102 d); The facts for the finalization have the manifest's form, the approval included, and the finalization's own log is exported only after its job has ended; Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a heartbeat that is missing, older than 15 minutes or from the future refuses, by the server's time of the same read (A-103 m); only the log entries of the job itself are exported, once; a crash after any step never loses or doubles a job or its money; every ended job has a manifest or a record of why not; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11L
     title: The findings of the break hunts on the task code that don't need A-101 (plan section 2c, P-0.7) - offline, split from T0-11K
@@ -245,8 +253,8 @@ tasks:
     owner: statistician
     machine: pc
     depends_on: [T0-11O, T0-24]
-    files: [scripts/cloud_batch_runner.py, tests/runner/, security/attempts.py, tests/security/]
-    done_when: For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; security/attempts.py expects no sa-build in strathe-studies, and says so if there is one; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
+    files: [scripts/cloud_batch_runner.py, tests/runner/]
+    done_when: For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
     status: pending
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
