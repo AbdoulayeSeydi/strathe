@@ -8,8 +8,10 @@
   spend money the kill switch can't stop.
 - Quotas can only be lowered after billing is linked, because Compute Engine can't be enabled without
   it. They come straight after that, before any bucket or registry exists.
-- Our own service accounts get exactly the roles in config.json. A new account can take a minute to be known
-  everywhere; if a role is refused because of that, run this again.
+- Our own service accounts get exactly the roles in config.json, after every project is there, because some use another
+  project's buckets. A new account can take a minute to be known everywhere; if a role is refused because of that, run
+  this again.
+- It creates no VM, no external address and no way into the jobs network (T0-31).
 - It never deletes anything, never locks a bucket, and never changes an existing budget, retention
   or soft-delete setting: check.py reports those differences for you to decide.
 """
@@ -18,6 +20,16 @@ import shlex
 import sys
 
 import common as c
+
+
+class Live:
+    """Which services of a project can be read now."""
+
+    def __init__(self, services):
+        self.services, self.exists = services, bool(services)
+
+    def __call__(self, service):
+        return f"{service}.googleapis.com" in self.services
 
 
 class Applier:
@@ -40,10 +52,18 @@ class Applier:
         if bad:
             raise SystemExit("Nothing was changed. The kill switch isn't as the plan describes it:\n- "
                              + "\n- ".join(bad))
-        linked = c.linked_projects(self.g, self.account)
+        linked, state = c.linked_projects(self.g, self.account), {}
         for name, spec in self.cfg["projects"].items():
             self.out(f"\n== {name}")
-            self.project(name, spec, linked, budgets)
+            state[name] = self.project(name, spec, linked, budgets)
+        for name, (_, live) in state.items():
+            self.out(f"\n== {name}: access")
+            self.roles(name, live("iam"))
+            self.access(name, live)
+        # Last, because a stop here must leave everything else done.
+        for name, (found, live) in state.items():
+            for role_id, r in self.cfg["projects"][name].get("custom_roles", {}).items():
+                self.swap_role(name, found, role_id, r, live("iam"))
 
     def project(self, name, spec, linked, budgets):
         found = c.find_project(self.g, name)
@@ -67,20 +87,60 @@ class Applier:
         missing = sorted(set(spec["services"]) - have)
         if missing:
             self.do("services", "enable", *missing, f"--project={name}")
-        live = exists and (self.execute or not missing)    # can the services be read now?
+        # What can be read now. Without --apply, a service that is still off can't be, but the others can, so that a
+        # dry run doesn't show an existing bucket or role as missing.
+        live = Live(have | set(missing if self.execute else []) if exists else set())
 
         if spec["compute"]:
-            self.quotas(name, spec["cpu_quota"], live)
-            self.default_account(name, found, live)
-        self.buckets(name, spec["buckets"], live)
+            self.quotas(name, spec["cpu_quota"], live("compute"))
+            self.default_account(name, found, live("compute"))
+            self.network(name, live("compute"))
+            self.database(name, live("firestore"))
+        self.buckets(name, spec["buckets"], live("storage"))
         if spec.get("registry"):
-            self.registry(name, spec["registry"], live)
-        self.accounts(name, spec, live)
+            self.registry(name, spec["registry"], live("artifactregistry"))
+        have = {a["email"] for a in (self.g.read(["iam", "service-accounts", "list", f"--project={name}"])
+                                     if live("iam") and c.accounts_of(spec) else [])}
+        for sa in c.accounts_of(spec):
+            if c.account_email(name, sa) not in have:
+                self.do("iam", "service-accounts", "create", sa, f"--project={name}")
         if not any(b.get("displayName") == budget_name(name) for b in budgets):
             self.do(*budget_args(self.cfg, name, spec, self.account))
-        # Last, because a stop here must leave everything else done.
-        for role_id, r in spec.get("custom_roles", {}).items():
-            self.swap_role(name, found, role_id, r, live)
+        return found, live
+
+    def network(self, name, live):
+        """The jobs' own network. A new network lets nothing in (VPC's implied rules), and Private Google Access lets a VM
+        without an external address reach Google's services."""
+        n, project = self.cfg["jobs_network"], f"--project={name}"
+        nets = {x["name"] for x in (self.g.read(["compute", "networks", "list", project]) if live else [])}
+        subnets = self.g.read(["compute", "networks", "subnets", "list", project]) if live else []
+        if n["name"] not in nets:
+            self.do("compute", "networks", "create", n["name"], project, "--subnet-mode=custom")
+        if not any(s["name"] == n["subnet"] and s["network"].endswith(f"/networks/{n['name']}") for s in subnets):
+            self.do("compute", "networks", "subnets", "create", n["subnet"], project, f"--network={n['name']}",
+                    f"--region={self.cfg['compute_region']}", f"--range={n['range']}", "--stack-type=IPV4_ONLY",
+                    "--enable-private-ip-google-access")
+
+    def database(self, name, live):
+        """Firestore's first database, which has the free tier. No point-in-time recovery, because that has none."""
+        have = self.g.read(["firestore", "databases", "list", f"--project={name}"]) if live else []
+        if not any(d["name"].endswith("/databases/(default)") for d in have):
+            self.do("firestore", "databases", "create", f"--project={name}", "--database=(default)",
+                    f"--location={self.cfg['compute_region']}", "--type=firestore-native", "--delete-protection")
+
+    def roles(self, name, live):
+        """Our own roles, each read back before anyone gets it."""
+        wanted, project = c.our_roles(self.cfg, name), f"--project={name}"
+        there = {x["name"] for x in self.g.read(["iam", "roles", "list", project, "--show-deleted"])} if live and wanted else set()
+        for role_id in wanted:
+            permissions, exists = self.cfg["roles"][role_id], c.custom_role(name, role_id) in there
+            if not exists:
+                self.do("iam", "roles", "create", role_id, project, f"--title={role_id}",
+                        f"--permissions={','.join(permissions)}", "--stage=GA")
+            if exists or self.execute:
+                bad = c.live_role_problems(self.g, name, role_id, permissions)
+                if bad:
+                    raise SystemExit(f"{name}: the role {role_id} {'; '.join(bad)}. Nobody was given it.")
 
     def swap_role(self, name, found, role_id, r, live):
         """Give a Google account our own narrow role in place of a broad one (plan A-098). The broad role goes only
@@ -170,33 +230,32 @@ class Applier:
             self.do("artifacts", "repositories", "create", repo, *where, "--repository-format=docker",
                     "--immutable-tags")
 
-
-    def accounts(self, name, spec, live):
-        """Our own service accounts, then the roles they lack. A role that shouldn't be there is check.py's to report."""
-        if not spec.get("service_accounts"):
+    def access(self, name, live):
+        """The roles that our own service accounts lack. A role that shouldn't be there is check.py's to report."""
+        want = c.our_access(self.cfg, name)
+        if not any(want.values()):
             return
-        repo, project = spec.get("registry"), f"--project={name}"
+        repo, project = self.cfg["projects"][name].get("registry"), f"--project={name}"
         place = f"--location={self.cfg['compute_region']}"
-        have = {a["email"] for a in (self.g.read(["iam", "service-accounts", "list", project]) if live else [])}
-        for sa in spec["service_accounts"]:
-            if c.account_email(name, sa) not in have:
-                self.do("iam", "service-accounts", "create", sa, project)
+        accounts = {a["email"] for a in (self.g.read(["iam", "service-accounts", "list", project]) if live("iam") else [])}
         # Without --apply, a bucket or registry that is still to be made can't be read.
-        buckets = {b["name"] for b in self.g.read(["storage", "buckets", "list", project, "--raw"])} if live else set()
-        repos = self.g.read(["artifacts", "repositories", "list", project, place]) if live and repo else []
-        for where, wanted in c.our_access(name, spec).items():
+        buckets = {b["name"] for b in self.g.read(["storage", "buckets", "list", project, "--raw"])} if live("storage") else set()
+        repos = self.g.read(["artifacts", "repositories", "list", project, place]) if live("artifactregistry") and repo else []
+        for where, wanted in want.items():
             if not wanted:
                 continue
             if where == "project":
-                target, there = ["projects", "add-iam-policy-binding", name], live
+                target, there = ["projects", "add-iam-policy-binding", name], live.exists
             elif where == "registry":
                 target, there = ["artifacts", "repositories", "add-iam-policy-binding", repo, project, place], bool(repos)
+            elif "@" in where:
+                target, there = ["iam", "service-accounts", "add-iam-policy-binding", where, project], where in accounts
             else:
                 target, there = ["storage", "buckets", "add-iam-policy-binding", f"gs://{where}"], where in buckets
             read = [a.replace("add-iam-policy-binding", "get-iam-policy") for a in target]
             for role, member, condition in sorted(wanted - (c.bindings(self.g.read(read)) if there else set()), key=str):
-                extra = {"project": ["--condition=None"], "registry": []}.get(
-                    where, [f"--condition=expression={condition},title=only-one-folder"])
+                extra = [] if where == "registry" else ["--condition=None"] if condition is None else [
+                    f"--condition=expression={condition},title={'only-these-folders' if ' || ' in condition else 'only-one-folder'}"]
                 self.do(*target, f"--member={member}", f"--role={role}", *extra)
 
 

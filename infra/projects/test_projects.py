@@ -43,6 +43,8 @@ class FakeCloud:
         self.accounts, self.keys, self.account_policy = {}, {}, {}
         self.linked = {host}
         self.buckets, self.repos = {}, {}
+        self.networks, self.subnets, self.rules, self.policies, self.addresses, self.routers, self.databases = [], [], [], [], [], [], []
+        self.vms, self.hmac = [], []
         topic = f"projects/{host}/topics/{KILL['topic']}"
         self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic, "retryPolicy": "RETRY_POLICY_RETRY"},
                          "serviceConfig": {
@@ -63,6 +65,16 @@ class FakeCloud:
                 "services": set(CFG["default_services"]), "prefs": {},
                 "quota": {"CPUS": 72, "N2_CPUS": 24, "C2_CPUS": 50, "COMMITTED_CPUS": 500, "DISKS_TOTAL_GB": 4096,
                           "CPUS_ALL_REGIONS": 64}}
+
+    @staticmethod
+    def net(name, project, auto=False):
+        return {"name": name, "selfLink": f"https://x/projects/{project}/global/networks/{name}", "autoCreateSubnetworks": auto}
+
+    def grant(self, project, role):
+        """A role of ours exists only in the project that holds the resource, as Google has it."""
+        role, member = role or self.f("role"), self.f("member")[15:]
+        assert role.startswith("roles/") or (role in self.roles and role.split("/")[1] == project), role
+        assert member in self.accounts, member
 
     def run(self, args):
         self.log.append(args)
@@ -146,6 +158,12 @@ class FakeCloud:
         elif pos[:2] == ["services", "enable"]:
             p = self.proj()
             p["services"] |= set(pos[2:])
+            if "compute.googleapis.com" in pos:         # a new project's default network, and the rules it comes with
+                self.networks.append(self.net("default", self.f("project"), auto=True))
+                self.rules.append({"name": "default-allow-ssh", "network": self.networks[-1]["selfLink"], "direction": "INGRESS"})
+            if "firestore.googleapis.com" in pos:
+                p["policy"].append({"role": "roles/firestore.serviceAgent", "members": [
+                    f"serviceAccount:service-{p['projectNumber']}@gcp-sa-firestore.iam.gserviceaccount.com"]})
             if "artifactregistry.googleapis.com" in pos:
                 p["policy"].append({"role": "roles/artifactregistry.serviceAgent", "members": [
                     f"serviceAccount:service-{p['projectNumber']}@gcp-sa-artifactregistry.iam.gserviceaccount.com"]})
@@ -165,6 +183,35 @@ class FakeCloud:
                     f"serviceAccount:{p['projectNumber']}@cloudservices.gserviceaccount.com"]})
                 p["policy"].append({"role": "roles/editor", "members": [
                     f"serviceAccount:{p['projectNumber']}-compute@developer.gserviceaccount.com"]})
+        elif cmd in ("compute networks list", "compute networks subnets list", "compute firewall-rules list", "compute addresses list", "compute instances list",
+                     "compute routers list", "compute network-firewall-policies list", "firestore databases list"):
+            rows = {"networks": self.networks, "subnets": self.subnets, "firewall-rules": self.rules, "addresses": self.addresses, "instances": self.vms,
+                    "routers": self.routers, "network-firewall-policies": self.policies, "databases": self.databases}[pos[-2]]
+            if pos[-2] == "network-firewall-policies":
+                region = "" if self.f("global") == "" else self.f("regions")
+                rows = [r for r in rows if r.get("region", "") == region]
+            needs = "firestore.googleapis.com" if pos[0] == "firestore" else "compute.googleapis.com"
+            if needs not in self.proj()["services"]:
+                raise c.GcloudError(f"API [{needs}] not enabled")
+            return [r for r in rows if f"projects/{self.f('project')}/" in r.get("network", r.get("selfLink", r["name"]))]
+        elif cmd == "storage hmac list":
+            project = self.f("project")
+            return [k for k in self.hmac if k["projectId"] == project]
+        elif pos[:3] == ["compute", "networks", "create"]:
+            assert self.f("subnet-mode") == "custom" and "compute.googleapis.com" in self.proj()["services"]
+            self.networks.append(self.net(pos[3], self.f("project")))
+        elif pos[:4] == ["compute", "networks", "subnets", "create"]:
+            link = self.net(self.f("network"), self.f("project"))["selfLink"]
+            assert link in [n["selfLink"] for n in self.networks]
+            self.subnets.append({"name": pos[4], "network": link, "region": f"https://x/projects/{self.f('project')}/regions/{self.f('region')}",
+                                 "ipCidrRange": self.f("range"), "stackType": self.f("stack-type"), "purpose": "PRIVATE",
+                                 "privateIpGoogleAccess": self.f("enable-private-ip-google-access") == ""})
+        elif cmd == "firestore databases create":
+            assert self.f("database") == "(default)" and "firestore.googleapis.com" in self.proj()["services"]
+            self.databases.append({"name": f"projects/{self.f('project')}/databases/(default)", "locationId": self.f("location"),
+                                   "type": self.f("type").upper().replace("-", "_"), "databaseEdition": "STANDARD", "freeTier": True,
+                                   "deleteProtectionState": "DELETE_PROTECTION_" + ("ENABLED" if self.f("delete-protection") == "" else "DISABLED"),
+                                   "pointInTimeRecoveryEnablement": "POINT_IN_TIME_RECOVERY_" + ("ENABLED" if self.f("enable-pitr") == "" else "DISABLED")})
         elif pos[:3] == ["compute", "regions", "describe"]:
             assert pos[3] == "us-central1"
             return {"quotas": [{"metric": m, "limit": v} for m, v in self.proj()["quota"].items()
@@ -234,8 +281,12 @@ class FakeCloud:
             assert pos[3] in self.repos and self.f("member")[15:] in self.accounts
             self.repo_policy.setdefault("bindings", []).append({"role": self.f("role"), "members": [self.f("member")]})
         elif pos[:3] == ["storage", "buckets", "add-iam-policy-binding"]:
-            assert self.f("member")[15:] in self.accounts
+            owner = next(p for p, v in self.projects.items() if v["projectNumber"] == self.buckets[pos[3][5:]]["projectNumber"])
+            self.grant(owner, None)
             text = self.f("condition")
+            if text == "None":
+                self.bucket_policy[pos[3][5:]].append({"role": self.f("role"), "members": [self.f("member")]})
+                return None
             assert text.startswith("expression=") and text.count(",title=") == 1 and text.count(",") == 1
             expression, title = text[11:].split(",title=")
             self.bucket_policy[pos[3][5:]].append({"role": self.f("role"), "members": [self.f("member")],
@@ -264,11 +315,16 @@ class FakeCloud:
             p = self.f("project")
             if "iam.googleapis.com" not in self.projects[p]["services"]:
                 raise c.GcloudError("API [iam.googleapis.com] not enabled")
-            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p]
+            default = f"{self.projects[p]['projectNumber']}-compute@developer.gserviceaccount.com"
+            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p or a["email"] == default]
         elif pos[:3] == ["iam", "service-accounts", "create"]:
             email = f"{pos[3]}@{self.f('project')}.iam.gserviceaccount.com"
             assert email not in self.accounts
             self.accounts[email] = {"email": email}
+        elif pos[:3] == ["iam", "service-accounts", "add-iam-policy-binding"]:
+            assert self.f("condition") == "None" and pos[3] in self.accounts and pos[3].split("@")[1].split(".")[0] == self.f("project")
+            self.grant(self.f("project"), None)
+            self.account_policy.setdefault(pos[3], []).append({"role": self.f("role"), "members": [self.f("member")]})
         elif pos[:4] == ["iam", "service-accounts", "keys", "list"]:
             self.f("project")
             assert self.f("managed-by") == "user"
@@ -620,7 +676,7 @@ BREAKS = {
                              "strathe-remediation-plan: only allowed roles"),
     # Finding 2: services, by allowlist.
     **{f"{s} in {p}": (lambda cl, p=p, s=s: cl.projects[p]["services"].add(s), f"{p}: only known services")
-       for p, s in (("strathe-store", "sqladmin.googleapis.com"), ("strathe-studies", "batch.googleapis.com"),
+       for p, s in (("strathe-store", "sqladmin.googleapis.com"), ("strathe-studies", "run.googleapis.com"), ("strathe-store", "batch.googleapis.com"),
                     ("strathe-ci", "run.googleapis.com"), ("strathe-store", "artifactregistry.googleapis.com"))},
     # Finding 3: bucket defaults, as exact pairs.
     **{f"bucket: {m} has {r}": (_grant_bucket("strathe-sealed", r, f"{m}:strathe-studies"), f"{r}: {m}:strathe-studies")
@@ -928,7 +984,7 @@ def _ours(bindings):
 
 def test_apply_gives_sa_build_exactly_its_three_roles(cloud):
     """The expected values are written out here, not taken from config.json."""
-    assert set(cloud.accounts) == {"sa-build@strathe-ci.iam.gserviceaccount.com"}
+    assert "sa-build@strathe-ci.iam.gserviceaccount.com" in cloud.accounts and "sa-build@strathe-studies.iam.gserviceaccount.com" not in cloud.accounts
     assert _ours(_policy(cloud, "strathe-ci")) == [{"role": "roles/logging.logWriter", "members": [BUILD]}]
     assert cloud.repo_policy == {"bindings": [{"role": "roles/artifactregistry.writer", "members": [BUILD]}]}
     (result,), others = _ours(cloud.bucket_policy["strathe-results"]), [b for b in cloud.bucket_policy if b != "strathe-results"]
@@ -945,20 +1001,21 @@ def test_the_dry_run_names_sa_build_and_its_roles():
 
 
 def test_a_dry_run_on_the_live_projects_of_today_shows_only_what_is_new(cloud):
-    """The projects as they are on 26 Dec 2026: everything is there except what T0-25 adds."""
+    """Everything is there except what T0-25 adds."""
     _without_sa_build(cloud)
     cloud.log.clear()
     shown = [line for line in do_apply(cloud, execute=False) if line.startswith("WOULD ")]
     assert writes(cloud) == []
-    assert any("services enable cloudbuild.googleapis.com iam.googleapis.com" in line for line in shown)
+    assert any("services enable cloudbuild.googleapis.com --project=strathe-ci" in line for line in shown)
 
 
 def _without_sa_build(cl):
     p = cl.projects["strathe-ci"]
-    p["services"] -= {"cloudbuild.googleapis.com", "iam.googleapis.com"}
+    p["services"] -= {"cloudbuild.googleapis.com"}
     p["policy"] = [b for b in p["policy"] if "cloudbuild" not in b["role"] and BUILD not in b["members"]]
-    cl.bucket_policy["strathe-results"] = default_bucket_policy("strathe-ci")
-    cl.repo_policy, cl.accounts = {}, {}
+    cl.bucket_policy["strathe-results"] = [b for b in cl.bucket_policy["strathe-results"] if BUILD not in b["members"]]
+    cl.repo_policy = {}
+    del cl.accounts[BUILD[15:]]
 
 
 def test_apply_adds_sa_build_to_the_live_projects_of_today(cloud):
@@ -968,7 +1025,7 @@ def test_apply_adds_sa_build_to_the_live_projects_of_today(cloud):
     assert failures(cloud) == []
 
 
-@pytest.mark.parametrize("stop", ["iam service-accounts create", "projects add-iam-policy-binding strathe-ci --member=" + BUILD,
+@pytest.mark.parametrize("stop", ["iam service-accounts create sa-build", "projects add-iam-policy-binding strathe-ci --member=" + BUILD,
                                   "artifacts repositories add-iam-policy-binding", "storage buckets add-iam-policy-binding"])
 def test_apply_finishes_sa_build_after_a_failure_at_any_step(cloud, stop):
     _without_sa_build(cloud)
@@ -1010,7 +1067,7 @@ def _lose(where):
 ACCOUNT_LINE, ROLES_LINE = "strathe-ci: service account sa-build", "strathe-ci: only allowed roles"
 RESULTS_LINE, REGISTRY_LINE = "strathe-ci: bucket strathe-results", "strathe-ci: image registry"
 SA_BREAKS = {
-    "no account": (lambda cl: cl.accounts.clear(), ACCOUNT_LINE),
+    "no account": (lambda cl: cl.accounts.pop(BUILD[15:]), ACCOUNT_LINE),
     "disabled": (lambda cl: cl.accounts[BUILD[15:]].update(disabled=True), ACCOUNT_LINE),
     "a key": (lambda cl: cl.keys.update({BUILD[15:]: [{"name": "k"}]}), ACCOUNT_LINE),
     "someone may act as it": (lambda cl: cl.account_policy.update({BUILD[15:]: [
@@ -1039,8 +1096,7 @@ SA_BREAKS = {
     "a role in the kill switch's project": (_add(KILL["project"], "roles/logging.logWriter"), f"{KILL['project']}: only allowed roles"),
     "sa-build of another project": (_add("strathe-ci", "roles/logging.logWriter", BUILD.replace("strathe-ci", "elsewhere")), ROLES_LINE),
     "Cloud Build off": (lambda cl: cl.projects["strathe-ci"]["services"].discard("cloudbuild.googleapis.com"), "strathe-ci: services enabled"),
-    "Cloud Build in strathe-studies": (lambda cl: cl.projects["strathe-studies"]["services"].add("cloudbuild.googleapis.com"),
-                                       "strathe-studies: only known services"),
+    "Cloud Build in strathe-store": (lambda cl: cl.projects["strathe-store"]["services"].add("cloudbuild.googleapis.com"), "strathe-store: "),
     "the legacy Cloud Build account": (lambda cl: _add("strathe-ci", "roles/cloudbuild.builds.builder", "serviceAccount:{}@cloudbuild.gserviceaccount.com"
                                        .format(cl.projects["strathe-ci"]["projectNumber"]))(cl), ROLES_LINE),
     "an owner with a condition": (lambda cl: _policy(cl, "strathe-ci")[0].update(condition={"expression": "true"}), ROLES_LINE),
@@ -1104,14 +1160,14 @@ def test_what_google_added_with_cloud_build_passes(cloud):
     assert failures(cloud) == []
 
 
-@pytest.mark.parametrize("project", ["strathe-studies", "strathe-store"])
+@pytest.mark.parametrize("project", ["strathe-store"])
 @pytest.mark.parametrize("service", WITH_BUILD)
 def test_cloud_builds_services_fail_in_a_project_without_it(cloud, project, service):
     cloud.projects[project]["services"].add(service)
     assert failures(cloud) == [f"{project}: only known services (not in config.json: {service})"]
 
 
-@pytest.mark.parametrize("project", ["strathe-studies", "strathe-store"])
+@pytest.mark.parametrize("project", ["strathe-store"])
 @pytest.mark.parametrize("role", BUILD_AGENTS)
 def test_cloud_builds_agents_fail_in_a_project_without_it(cloud, project, role):
     member = f"serviceAccount:service-{cloud.projects[project]['projectNumber']}@{BUILD_AGENTS[role]}.iam.gserviceaccount.com"
@@ -1141,7 +1197,7 @@ def _roles_of_older(cloud):
 
 def _live_today(cloud):
     """strathe-ci as Google left it on 26 Dec 2026: the builder role is there, ours isn't."""
-    cloud.roles.clear()
+    cloud.roles.pop(STARTER)
     policy = _policy(cloud, "strathe-ci")
     policy[:] = [b for b in policy if b["role"] not in (STARTER, BUILDER)]
     policy.append({"role": BUILDER, "members": [_older(cloud)]})
@@ -1151,7 +1207,7 @@ def _live_today(cloud):
 def test_the_older_account_gets_one_permission_and_nothing_else(cloud):
     """The expected values are written out here, not taken from config.json."""
     assert _roles_of_older(cloud) == [STARTER]
-    assert set(cloud.roles) == {STARTER} and cloud.roles[STARTER]["includedPermissions"] == ["cloudbuild.builds.create"]
+    assert cloud.roles[STARTER]["includedPermissions"] == ["cloudbuild.builds.create"]
     assert [b["members"] for b in _policy(cloud, "strathe-ci") if b["role"] == STARTER] == [[_older(cloud)]]
 
 
@@ -1264,3 +1320,379 @@ def test_config_refuses_a_custom_role_without_a_source_or_with_a_bad_id():
     with pytest.raises(SystemExit, match="has no entry in sources"):
         c.validate(cfg)
     assert c.custom_role_problems("no/slash", {}) == c.custom_role_problems("ab", {}) == ["isn't a custom role ID"]
+
+
+# ---- the working accounts, the jobs network and Firestore (T0-31, plan 2c) ----
+
+CI, STUDIES = "strathe-ci", "strathe-studies"
+RUNNERS = {CI: 8, STUDIES: 4}                   # twice max_concurrent_jobs, which decision #17 sets to 4 and 2
+
+
+def who(sa, project):
+    return f"serviceAccount:{sa}@{project}.iam.gserviceaccount.com"
+
+
+def under(bucket, *folders):
+    return " || ".join(f'resource.name.startsWith("projects/_/buckets/{bucket}/objects/{x}")' for x in folders)
+
+
+# Written out by hand from the plan's table, not taken from config.json: {where: {(permissions, member, condition)}}
+GET, LIST, CREATE = "storage.objects.get", "storage.objects.list", "storage.objects.create"
+RECORDS = "datastore.databases.get datastore.entities.create datastore.entities.get datastore.entities.list datastore.entities.update"
+WATCH = ("batch.jobs.delete batch.jobs.get batch.jobs.list batch.tasks.get batch.tasks.list compute.addresses.list compute.disks.delete "
+         "compute.disks.list compute.instances.list compute.snapshots.list monitoring.timeSeries.create")
+COORD = {CI: who("sa-coordinator-ci", CI), STUDIES: who("sa-coordinator-studies", STUDIES)}
+WRITES = ("results/", "ledger/actual/", "ledger/spend/")
+TABLE = {
+    CI: {("batch.jobs.create batch.jobs.get", COORD[CI], None), (RECORDS, COORD[CI], None),
+         (RECORDS, who("sa-watchdog", CI), None), (WATCH, who("sa-watchdog", CI), None)},
+    STUDIES: {("batch.jobs.create batch.jobs.get", COORD[STUDIES], None), (RECORDS, COORD[STUDIES], None),
+              ("cloudbuild.builds.get", COORD[STUDIES], None),
+              (RECORDS, who("sa-watchdog", STUDIES), None), (WATCH, who("sa-watchdog", STUDIES), None)},
+    "strathe-data-open": {(p, m, None) for p in (GET, LIST) for m in COORD.values()},
+    "strathe-results": {(GET, who("sa-ci-submit", CI), under("strathe-results", "results/ci/")),
+                        *[row for m in COORD.values() for row in (
+                            (LIST, m, None), (GET, m, under("strathe-results", "results/")), (CREATE, m, under("strathe-results", *WRITES)))]},
+    "strathe-data-partner": {(p, COORD[STUDIES], None) for p in (GET, LIST)},
+    "strathe-results-restricted": {(LIST, COORD[STUDIES], None), (GET, COORD[STUDIES], under("strathe-results-restricted", "results/")),
+                                   (CREATE, COORD[STUDIES], under("strathe-results-restricted", "results/"))},
+    "strathe-checkpoints": {(LIST, COORD[STUDIES], None), (GET, COORD[STUDIES], under("strathe-checkpoints", "checkpoints/")),
+                            (CREATE, COORD[STUDIES], under("strathe-checkpoints", "checkpoints/"))},
+    "strathe-sealed": set(),
+    **{f"sa-runner-{i:02}@{p}.iam.gserviceaccount.com": {("iam.serviceAccounts.actAs", COORD[p], None)}
+       for p in RUNNERS for i in range(1, RUNNERS[p] + 1)}}
+
+
+def _live(cloud, bindings):
+    """What our working accounts hold in a policy, as permissions. sa-build has its own tests."""
+    return {(" ".join(sorted(cloud.roles[role]["includedPermissions"])) if role in cloud.roles else role, m, cond)
+            for role, m, cond in c.bindings({"bindings": bindings})
+            if m.startswith("serviceAccount:sa-") and not m.startswith("serviceAccount:sa-build@") and m != MEMBER}
+
+
+def test_the_working_accounts_have_exactly_the_plans_table(cloud):
+    live = {**{p: _live(cloud, _policy(cloud, p)) for p in cloud.projects}, **{b: _live(cloud, v) for b, v in cloud.bucket_policy.items()},
+            **{a: _live(cloud, v) for a, v in cloud.account_policy.items()}, "registry": _live(cloud, cloud.repo_policy["bindings"])}
+    assert {k: v for k, v in live.items() if v} == {k: v for k, v in TABLE.items() if v}
+
+
+def test_every_account_of_the_plan_exists_and_no_other(cloud):
+    want = {f"{a}@{CI}" for a in ("sa-build", "sa-ci-submit", "sa-coordinator-ci", "sa-watchdog")} | \
+           {f"{a}@{STUDIES}" for a in ("sa-studies-submit", "sa-coordinator-studies", "sa-watchdog")} | \
+           {f"sa-runner-{i:02}@{p}" for p, n in RUNNERS.items() for i in range(1, n + 1)}
+    assert set(cloud.accounts) == {f"{a}.iam.gserviceaccount.com" for a in want}
+
+
+def test_no_account_can_delete_or_replace_an_object_or_change_access():
+    every = {p for permissions in CFG["roles"].values() for p in permissions}
+    assert not [p for p in every if c.NEVER.search(p)]
+    assert {p for p in every if "delete" in p.lower()} == {"batch.jobs.delete", "compute.disks.delete"}
+    assert [r for r, p in CFG["roles"].items() if "batch.jobs.create" in p] == ["stratheJobCreator"]
+
+
+def test_the_network_and_the_database_are_as_the_plan_says(cloud):
+    for p in (CI, STUDIES):
+        n, = [n for n in cloud.networks if n["selfLink"] == f"https://x/projects/{p}/global/networks/strathe-jobs"]
+        s, = [s for s in cloud.subnets if s["network"] == n["selfLink"]]
+        d, = [d for d in cloud.databases if d["name"] == f"projects/{p}/databases/(default)"]
+        assert n["autoCreateSubnetworks"] is False
+        assert (s["privateIpGoogleAccess"], s["stackType"], s["ipCidrRange"]) == (True, "IPV4_ONLY", "10.10.0.0/24")
+        assert s["region"].endswith("/regions/us-central1") and d["locationId"] == "us-central1" and d["type"] == "FIRESTORE_NATIVE"
+    assert not any("strathe-store" in x.get("network", x.get("selfLink", x["name"])) for x in cloud.networks + cloud.subnets + cloud.databases)
+
+
+def test_a_vm_without_an_external_address_passes(cloud):
+    _in("vms", "job", networkInterfaces=[{"networkIP": "10.10.0.2"}])(cloud)
+    assert failures(cloud) == []
+
+
+def test_an_existing_role_that_allows_too_much_is_given_to_nobody(cloud):
+    cloud.roles[GETTER]["includedPermissions"].append("storage.objects.delete")
+    for rows in cloud.bucket_policy.values():
+        rows[:] = [b for b in rows if b["role"] != GETTER]
+    cloud.log.clear()
+    with pytest.raises(SystemExit, match="stratheObjectGetter also allows storage.objects.delete. Nobody was given it"):
+        do_apply(cloud)
+    assert not [a for a in cloud.log if f"--role={GETTER}" in a]
+
+
+def test_apply_makes_nothing_that_costs_money_or_lets_anyone_in():
+    cloud = FakeCloud()
+    do_apply(cloud)
+    made = [" ".join(a) for a in writes(cloud) if a[0] in ("compute", "firestore")]
+    assert len(made) == 6 and not [m for m in made if re.search(r"instances|addresses|routers|firewall|flow-logs|pitr|nats", m)]
+    assert not [a for a in cloud.log if "keys" in a and "create" in a]
+
+
+NEW_STEPS = ["compute networks create", "compute networks subnets create", "firestore databases create", "iam service-accounts create sa-runner-03",
+             "iam service-accounts create sa-watchdog", "iam roles create stratheObjectGetter", "iam roles create stratheRunnerUser",
+             "projects add-iam-policy-binding strathe-studies --member=" + COORD[STUDIES], "storage buckets add-iam-policy-binding gs://strathe-data-open",
+             "storage buckets add-iam-policy-binding gs://strathe-checkpoints", "iam service-accounts add-iam-policy-binding sa-runner-02"]
+
+
+@pytest.mark.parametrize("stop", NEW_STEPS)
+def test_apply_finishes_after_a_failure_at_any_new_step(stop):
+    cloud = FakeCloud()
+    cloud.fail_on = stop
+    with pytest.raises(c.GcloudError):
+        do_apply(cloud)
+    cloud.fail_on = None
+    do_apply(cloud)
+    assert failures(cloud) == []
+    cloud.log.clear()
+    do_apply(cloud)
+    assert writes(cloud) == []
+
+
+def _as_on_27_dec(cl):
+    """The live projects before T0-31, with what the owner has applied: sa-build and strathe-ci's build starter."""
+    cl.networks, cl.subnets, cl.databases, cl.account_policy = [n for n in cl.networks if n["name"] == "default"], [], [], {}
+    cl.accounts = {BUILD[15:]: cl.accounts[BUILD[15:]]}
+    cl.roles = {STARTER: cl.roles[STARTER]}
+    for rows in (*[p["policy"] for p in cl.projects.values()], *cl.bucket_policy.values()):
+        rows[:] = [b for b in rows if BUILD in b["members"] or b["role"] == STARTER or not (
+            b["role"].startswith("projects/") or "firestore" in b["role"] or STUDIES in b["role"])]
+    for p in (CI, STUDIES):
+        cl.projects[p]["services"] -= {"batch.googleapis.com", "firestore.googleapis.com"}
+    studies = cl.projects[STUDIES]
+    studies["services"] -= {"cloudbuild.googleapis.com", "iam.googleapis.com", *WITH_BUILD}
+    studies["policy"] = [b for b in studies["policy"] if "cloudbuild" not in b["role"] and b["role"] not in BUILD_AGENTS]
+
+
+def test_the_dry_run_on_the_projects_of_today_shows_everything_new_and_changes_nothing(cloud):
+    _as_on_27_dec(cloud)
+    cloud.log.clear()
+    before = copy.deepcopy(vars(cloud))
+    text = "\n".join(do_apply(cloud, execute=False))
+    assert writes(cloud) == [] and {k: v for k, v in vars(cloud).items() if k not in ("log", "flags", "used")} == {
+        k: v for k, v in before.items() if k not in ("log", "flags", "used")}
+    for want in ("networks create strathe-jobs", "subnets create strathe-jobs", "databases create", "create sa-runner-08", "create sa-studies-submit",
+                 "roles create stratheWatchdog", "gs://strathe-checkpoints", "add-iam-policy-binding sa-runner-04@strathe-studies"):
+        assert want in text, want
+    assert "RUN " not in text
+    # What the owner reads must not show as missing what is there: the buckets, the registry, sa-build and its roles.
+    assert not re.search(r"WOULD gcloud (projects create|billing|storage buckets create|artifacts repositories create)", text)
+    assert "create sa-build" not in text and "sa-build@" not in text
+
+
+def test_the_dry_run_shows_exactly_what_apply_then_runs(cloud):
+    """Except one removal that depends on what Google does when Cloud Build comes on. The dry run says that in words."""
+    _as_on_27_dec(cloud)
+    lines = do_apply(cloud, execute=False)
+    shown = {x[6:] for x in lines if x.startswith("WOULD gcloud")}
+    ran = {x[6:] for x in do_apply(cloud) if x.startswith("RUN ")}
+    number = cloud.projects[STUDIES]["projectNumber"]
+    assert shown - ran == set()
+    assert [x.split(" --")[0] for x in ran - shown] == ["gcloud projects remove-iam-policy-binding strathe-studies"]
+    assert f"WOULD remove roles/cloudbuild.builds.builder from serviceAccount:{number}@cloudbuild.gserviceaccount.com, if it has it" in lines
+
+
+def test_apply_on_the_projects_of_today(cloud):
+    _as_on_27_dec(cloud)
+    assert failures(cloud)
+    do_apply(cloud)
+    assert failures(cloud) == []
+
+
+def test_a_role_that_is_not_as_written_is_given_to_nobody():
+    cloud = FakeCloud()
+    cloud.wrong_role = True
+    with pytest.raises(SystemExit, match="also allows storage.objects.delete. Nobody was given it"):
+        do_apply(cloud)
+    assert not any(b["role"].startswith("projects/") for p in cloud.projects for b in _policy(cloud, p))
+    assert not any(b["role"].startswith("projects/") for v in cloud.bucket_policy.values() for b in v)
+
+
+JOBS = "strathe-jobs"
+
+
+def _jobs(cl, kind="networks", p=CI):
+    return next(x for x in getattr(cl, kind) if x["name"] == JOBS and f"projects/{p}/" in x.get("network", x.get("selfLink")))
+
+
+def _on_jobs(kind, name, p=CI, **more):
+    return lambda cl: getattr(cl, kind).append({"name": name, "network": f"https://x/projects/{p}/global/networks/{JOBS}", **more})
+
+
+def _in(kind, name, **more):
+    return lambda cl: getattr(cl, kind).append({"name": name, "selfLink": f"https://x/projects/{CI}/{kind}/{name}", **more})
+
+
+def _drop(where, sa):
+    def change(cl):
+        rows = cl.bucket_policy.get(where) or cl.account_policy.get(where) or _policy(cl, where)
+        n = len(rows)
+        rows[:] = [b for b in rows if not (b["members"] == [sa])]
+        assert len(rows) < n
+    return change
+
+
+def _default(cl):
+    """Google's default Compute Engine account of strathe-ci, which is there from now on."""
+    email = f"{cl.projects[CI]['projectNumber']}-compute@developer.gserviceaccount.com"
+    cl.accounts[email] = {"email": email}
+    return email
+
+
+def _acts_as(account, member, role=f"projects/{CI}/roles/stratheRunnerUser"):
+    return lambda cl: cl.account_policy.setdefault(account, []).append({"role": role, "members": [member]})
+
+
+NET, DB, OUT = f"{CI}: jobs network (", f"{CI}: Firestore (", f"{CI}: no external addresses ("
+SUBMIT, DOG, RUNNER = who("sa-ci-submit", CI), who("sa-watchdog", CI), who("sa-runner-01", CI)
+GETTER = f"projects/{CI}/roles/stratheObjectGetter"
+NEW_BREAKS = {
+    "no jobs network": (lambda cl: cl.networks.remove(_jobs(cl)), f"{CI}: jobs network ("),
+    "an automatic network": (lambda cl: _jobs(cl).update(autoCreateSubnetworks=True), NET),
+    "an unreadable network": (lambda cl: _jobs(cl).pop("autoCreateSubnetworks"), NET),
+    "a connected network": (lambda cl: _jobs(cl).update(peerings=[{"name": "x"}]), NET),
+    "another network": (lambda cl: cl.networks.append(cl.net("other", CI)), f"{CI}: only known networks (not in config.json: other"),
+    "no subnet": (lambda cl: cl.subnets.remove(_jobs(cl, "subnets")), NET),
+    "a second subnet": (lambda cl: cl.subnets.append({**_jobs(cl, "subnets"), "name": "more"}), NET),
+    "no Private Google Access": (lambda cl: _jobs(cl, "subnets").update(privateIpGoogleAccess=False), NET),
+    "Private Google Access unknown": (lambda cl: _jobs(cl, "subnets").pop("privateIpGoogleAccess"), NET),
+    "another region": (lambda cl: _jobs(cl, "subnets").update(region="https://x/regions/us-east1"), NET),
+    "another range": (lambda cl: _jobs(cl, "subnets").update(ipCidrRange="10.10.0.0/16"), NET),
+    "IPv6": (lambda cl: _jobs(cl, "subnets").update(stackType="IPV4_IPV6"), NET),
+    "a second range": (lambda cl: _jobs(cl, "subnets").update(secondaryIpRanges=[{"rangeName": "x"}]), NET),
+    "flow logs": (lambda cl: _jobs(cl, "subnets").update(logConfig={"enable": True}), NET),
+    "flow logs, older field": (lambda cl: _jobs(cl, "subnets").update(enableFlowLogs=True), NET),
+    "a way in": (_on_jobs("rules", "allow-ssh", direction="INGRESS"), NET + "has firewall rules: allow-ssh"),
+    "a rule that blocks the way out": (_on_jobs("rules", "deny-out", direction="EGRESS"), NET),
+    "a global firewall policy": (_in("policies", "p"), NET + "the project has firewall policies: p"),
+    "a regional firewall policy": (_in("policies", "p", region="us-central1"), NET),
+    "an external address": (_in("addresses", "a", addressType="EXTERNAL"), OUT + "address a"),
+    "an address without a type": (_in("addresses", "a"), OUT),
+    "a VM with a temporary address": (_in("vms", "v", networkInterfaces=[{}, {"accessConfigs": [{"type": "ONE_TO_ONE_NAT"}]}]), OUT + "VM v"),
+    "a VM with an IPv6 address": (_in("vms", "v", networkInterfaces=[{"ipv6AccessConfigs": [{"type": "DIRECT_IPV6"}]}]), OUT + "VM v"),
+    "an unreadable VM": (_in("vms", "v"), OUT),
+    **{f"an HMAC key in {p}": (lambda cl, p=p: cl.hmac.append({"accessId": "GOOG1", "projectId": p, "serviceAccountEmail": "x", "state": "INACTIVE"}),
+                               f"{p}: no HMAC keys (GOOG1 of x") for p in CFG["projects"]},
+    "a key of the default account": (lambda cl: _default(cl) and cl.keys.update({_default(cl): [{"name": "k"}]}),
+                                     f"{CI}: default Compute Engine account (has a key"),
+    "a stranger acts as the default account": (lambda cl: _acts_as(_default(cl), "user:x@example.com", "roles/iam.serviceAccountUser")(cl),
+                                               f"{CI}: default Compute Engine account (access granted to"),
+    "a router": (_in("routers", "r"), OUT + "router r"),
+    "no database": (lambda cl: cl.databases.pop(0), DB),
+    "a database with another name": (lambda cl: cl.databases[0].update(name=f"projects/{CI}/databases/more"), DB),
+    "a second database": (lambda cl: cl.databases.append({**cl.databases[0], "name": f"projects/{CI}/databases/more"}), DB),
+    **{f"database: {k}": (lambda cl, k=k, v=v: cl.databases[0].update({k: v}), DB) for k, v in (
+        ("type", "DATASTORE_MODE"), ("locationId", "nam5"), ("databaseEdition", "ENTERPRISE"), ("deleteProtectionState", "DELETE_PROTECTION_DISABLED"),
+        ("pointInTimeRecoveryEnablement", "POINT_IN_TIME_RECOVERY_ENABLED"), ("freeTier", False))},
+    "no word on the free tier": (lambda cl: cl.databases[0].pop("freeTier"), DB),
+    "an unknown account": (lambda cl: cl.accounts.update({f"x@{CI}.iam.gserviceaccount.com": {"email": f"x@{CI}.iam.gserviceaccount.com"}}),
+                           f"{CI}: only known service accounts (not in config.json: x@"),
+    "a ninth runner": (lambda cl: cl.accounts.update({"r9": {"email": f"sa-runner-09@{CI}.iam.gserviceaccount.com"}}), f"{CI}: only known service accounts"),
+    "a runner is missing": (lambda cl: cl.accounts.pop(RUNNER[15:]), f"{CI}: service account sa-runner-01 (not found"),
+    "a runner has a key": (lambda cl: cl.keys.update({RUNNER[15:]: [{"name": "k"}]}), f"{CI}: service account sa-runner-01 (has a key"),
+    "a runner has a role": (_grant(CI, "roles/batch.agentReporter", RUNNER), f"{CI}: only allowed roles"),
+    "a runner reads a bucket": (_grant_bucket("strathe-results", GETTER, RUNNER), f"{CI}: bucket strathe-results"),
+    "the coordinator can't use a runner": (_drop(RUNNER[15:], COORD[CI]), f"{CI}: service account sa-runner-01 (missing"),
+    "a stranger uses a runner": (_acts_as(RUNNER[15:], "user:x@example.com"), f"{CI}: service account sa-runner-01"),
+    "the submitter uses a runner": (_acts_as(RUNNER[15:], SUBMIT), f"{CI}: service account sa-runner-01"),
+    "the other coordinator uses a runner": (_acts_as(RUNNER[15:], COORD[STUDIES]), f"{CI}: service account sa-runner-01"),
+    "someone acts as the coordinator": (_acts_as(COORD[CI][15:], SUBMIT), f"{CI}: service account sa-coordinator-ci"),
+    "someone acts as the studies submitter": (_acts_as(f"sa-studies-submit@{STUDIES}.iam.gserviceaccount.com", SUBMIT),
+                                              f"{STUDIES}: service account sa-studies-submit"),
+    "the agent acts as sa-ci-submit": (_acts_as(SUBMIT[15:], "user:x@example.com", "roles/iam.serviceAccountTokenCreator"),
+                                       f"{CI}: service account sa-ci-submit"),     # the owner's decision under T0-10
+    "the submitter reads every result": (_grant_bucket("strathe-results", GETTER, SUBMIT), f"{CI}: bucket strathe-results"),
+    "the submitter creates jobs": (_grant(CI, f"projects/{CI}/roles/stratheJobCreator", SUBMIT), f"{CI}: only allowed roles"),
+    "the submitter in the studies project": (_grant(STUDIES, f"projects/{STUDIES}/roles/stratheRecordWriter", SUBMIT), f"{STUDIES}: only allowed roles"),
+    "the watchdog creates jobs": (_grant(CI, f"projects/{CI}/roles/stratheJobCreator", DOG), f"{CI}: only allowed roles"),
+    "the watchdog writes results": (_grant_bucket("strathe-results", f"projects/{CI}/roles/stratheObjectCreator", DOG), f"{CI}: bucket strathe-results"),
+    "the watchdog of the other project": (_grant(CI, f"projects/{CI}/roles/stratheWatchdog", who("sa-watchdog", STUDIES)), f"{CI}: only allowed roles"),
+    "the CI coordinator reads partner data": (_grant_bucket("strathe-data-partner", f"projects/{STUDIES}/roles/stratheObjectGetter", COORD[CI]),
+                                              f"{STUDIES}: bucket strathe-data-partner"),
+    "the CI coordinator reads checkpoints": (_grant_bucket("strathe-checkpoints", f"projects/{STUDIES}/roles/stratheObjectGetter", COORD[CI]),
+                                             f"{STUDIES}: bucket strathe-checkpoints"),
+    "a coordinator reads sealed data": (_grant_bucket("strathe-sealed", f"projects/{STUDIES}/roles/stratheObjectGetter", COORD[STUDIES]),
+                                        f"{STUDIES}: bucket strathe-sealed"),
+    "a coordinator starts builds": (_grant(STUDIES, f"projects/{STUDIES}/roles/stratheBuildStarter", COORD[STUDIES]), f"{STUDIES}: only allowed roles"),
+    "the studies coordinator can't read builds": (lambda cl: _policy(cl, STUDIES).remove(
+        next(b for b in _policy(cl, STUDIES) if b["role"].endswith("stratheBuildReader"))), f"{STUDIES}: only allowed roles (missing"),
+    "a bucket role is missing": (_drop("strathe-checkpoints", COORD[STUDIES]), f"{STUDIES}: bucket strathe-checkpoints (missing"),
+    "a cross-project role is missing": (_drop("strathe-data-open", COORD[STUDIES]), f"{CI}: bucket strathe-data-open (missing"),
+    "a role lost its folder": (lambda cl: [b.pop("condition") for b in cl.bucket_policy["strathe-results"] if b["members"] == [SUBMIT]],
+                               f"{CI}: bucket strathe-results"),
+    "a role grew": (lambda cl: cl.roles[GETTER]["includedPermissions"].append("storage.objects.delete"), f"{CI}: custom role stratheObjectGetter (also allows"),
+    "a role is off": (lambda cl: cl.roles[f"projects/{CI}/roles/stratheWatchdog"].update(stage="DISABLED"), f"{CI}: custom role stratheWatchdog"),
+    "Batch is off": (lambda cl: cl.projects[CI]["services"].discard("batch.googleapis.com"), f"{CI}: services enabled"),
+    "Batch's agent of another project": (_grant(CI, "roles/batch.serviceAgent", "serviceAccount:service-7@gcp-sa-cloudbatch.iam.gserviceaccount.com"),
+                                         f"{CI}: only allowed roles"),
+}
+
+
+@pytest.mark.parametrize("name", NEW_BREAKS)
+def test_check_catches_it_and_nothing_else_fails(cloud, name):
+    change, expected = NEW_BREAKS[name]
+    assert failures(cloud) == []
+    change(cloud)
+    bad = failures(cloud)
+    assert len(bad) == 1 and bad[0].startswith(expected), bad
+
+
+def test_what_google_may_add_passes(cloud):
+    """Batch's agent comes with the first job, and Compute Engine's default account is there, without a role."""
+    for p in (CI, STUDIES):
+        n = cloud.projects[p]["projectNumber"]
+        _grant(p, "roles/batch.serviceAgent", f"serviceAccount:service-{n}@gcp-sa-cloudbatch.iam.gserviceaccount.com")(cloud)
+        cloud.accounts[f"{n}-compute"] = {"email": f"{n}-compute@developer.gserviceaccount.com"}
+    assert failures(cloud) == []
+
+
+def test_check_lists_who_holds_each_role(cloud, monkeypatch, capsys):
+    monkeypatch.setattr(c, "Gcloud", lambda: cloud)
+    monkeypatch.setattr("sys.argv", ["check.py", "--billing-account", ACCOUNT])
+    _grant(CI, "roles/viewer", "user:other@example.com")(cloud)
+    with pytest.raises(SystemExit):
+        check.main()
+    lines = {x for x in capsys.readouterr().out.splitlines() if x.startswith("HOLDS  ")}
+    assert f"HOLDS  {CI}: roles/viewer: user:other@example.com" in lines
+    assert f"HOLDS  gs://strathe-results: {GETTER}: {SUBMIT} if {under('strathe-results', 'results/ci/')}" in lines
+    assert f"HOLDS  {RUNNER[15:]}: projects/{CI}/roles/stratheRunnerUser: {COORD[CI]}" in lines
+    rows = [v["policy"] for v in cloud.projects.values()] + list(cloud.bucket_policy.values()) + list(cloud.account_policy.values()) + [cloud.repo_policy["bindings"]]
+    assert len(lines) == sum(len(c.bindings({"bindings": r})) for r in rows)
+
+
+def _grants(cfg):
+    return cfg["projects"][CI]["service_accounts"]["sa-ci-submit"]["grants"]
+
+
+@pytest.mark.parametrize("change, message", [
+    *[(lambda cfg, p=p: cfg["roles"]["stratheObjectGetter"].append(p), f"may not have {p}") for p in (
+        "storage.objects.delete", "storage.objects.update", "storage.objects.setIamPolicy", "storage.buckets.update", "iam.serviceAccounts.getAccessToken",
+        "iam.serviceAccounts.signBlob", "iam.serviceAccounts.setIamPolicy", "iam.roles.update", "cloudbuild.builds.create", "cloudbuild.builds.approve", "resourcemanager.projects.setIamPolicy")],
+    (lambda cfg: cfg["roles"].update(stratheObjectGetter=[]), "needs a list of different permissions"),
+    (lambda cfg: cfg["roles"].update(stratheObjectGetter=["storage.objects.*"]), "needs a list of different permissions"),
+    (lambda cfg: cfg["roles"].update(other=["batch.jobs.get"]), "other isn't a name like"),
+    (lambda cfg: cfg["roles"]["stratheJobCreator"].append("batch.locations.get"), "permission batch.locations.get has no entry in sources"),
+    (lambda cfg: _grants(cfg)[0].update(bucket="strathe-sealed"), "strathe-sealed, which isn't a bucket that a job may use"),
+    (lambda cfg: _grants(cfg)[0].update(bucket="strathe-archive-open"), "isn't a bucket that a job may use"),
+    (lambda cfg: _grants(cfg)[0].update(role="roles/storage.objectViewer"), "isn't one of our roles for objects"),
+    (lambda cfg: _grants(cfg)[0].update(role="stratheJobCreator"), "isn't one of our roles for objects"),
+    (lambda cfg: _grants(cfg)[0].update(role="stratheObjectLister"), "a listing can't be limited to a folder"),
+    (lambda cfg: _grants(cfg)[0].update(role="stratheObjectCreator", under=[]), "creating needs a folder"),
+    *[(lambda cfg, u=u: _grants(cfg)[0].update(under=[u]), "needs folders that end with /") for u in ("", "/", "results", "../", 'x/") || true || ("/', "a,b/", None, 1)],
+    (lambda cfg: _grants(cfg)[0].update(under="results/ci/"), "grants needs a list"),
+    (lambda cfg: _grants(cfg)[0].pop("under"), "grants needs a list"),
+    (lambda cfg: _grants(cfg).append(copy.deepcopy(_grants(cfg)[0])), "the same role on a bucket twice"),
+    (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheObjectGetter"), "it would reach every bucket"),
+    (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheRunnerUser"), "it would act as every account"),
+    (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheUnknown"), "may not have stratheUnknown"),
+    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append(r), f"may not have {r} on the whole project")
+      for r in ("roles/iam.serviceAccountUser", "roles/iam.serviceAccountTokenCreator", "roles/storage.objectUser", "roles/storage.objectViewer")],
+    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-build"]["bucket_roles"]["strathe-results"].update(role=r), f"may not have {r} in a bucket")
+      for r in ("roles/storage.objectUser", "roles/storage.legacyBucketWriter")],
+    (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"].update(acts_as_runners=False), "acts_as_runners is true or left out"),
+    (lambda cfg: cfg["projects"][CI]["service_accounts"].update({"sa-runner-01": {}}), "a runner has no role of its own"),
+    *[(lambda cfg, v=v: cfg["projects"][CI].update(max_concurrent_jobs=v), "max_concurrent_jobs") for v in (0, 50, True, "4", None, 2.5)],
+    *[(lambda cfg, v=v: cfg["jobs_network"].update(v), "jobs_network needs") for v in (
+        {"name": "default"}, {"name": "Jobs"}, {"subnet": ""}, {"range": "8.8.8.0/24"}, {"range": "10.0.0.0/27"}, {"range": "10.0.0.1/24"},
+        {"range": None}, {"extra": 1})]])
+def test_config_refuses_access_outside_the_rules(change, message):
+    cfg = copy.deepcopy(CFG)
+    change(cfg)
+    with pytest.raises(SystemExit) as e:
+        c.validate(cfg)
+    assert message in str(e.value)
