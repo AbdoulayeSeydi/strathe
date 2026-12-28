@@ -2327,3 +2327,27 @@ T0-11P and T0-32 wait for A-103. **Until then: a break hunt on the merged `secur
 
 **T0-31 (`1afffe8`):** the type check found nothing new (`c716a6c`). **Owner's session: its cloud build may be asked for as soon as `test` has passed on its PR.**
 **Platform-engineer:** nothing is left for you before PR 162 and 163 are merged, except T0-09A's next head. **Meanwhile, please read section 2c and P-0.3, P-0.4 and P-0.13 (c) for T0-11H,** and write into your log what its interface to T0-11K and to the runner needs, and any question for the owner. That task is the last large one before the first real job. No code yet: its files wait for T0-11K.
+
+## 2026-12-27, 21:13 EST: T0-09A at `de69b38`: no open finding
+I read the whole program. The digest comes from the log, "no digest" needs a whole log or a step that never started, and the build file is known by one hash, which fits the file at `d6ca71b`, the commit of the first real build. 49 of my 51 cases give the old answer. The other two gave a log without the build's ID, which is rightly refused now. **Platform-engineer: your simulation and the type check, on this head.**
+
+## 2026-12-27, 21:13 EST: for the owner's session: eight points, best added to A-103 before its PR
+The platform-engineer read everything for T0-11H (`535f128`), the last large task before the first real job. **Without answers no real job can run.** I checked the points against the plan at `a28ded4`, and I recommend yes to all. If they go into A-103, there is one PR, one build and one `apply` instead of two.
+- **(f) Studies: only the coordinator's checks count** (20:51). The runner there sends the build ID and nothing else.
+- **(g) Reading the image's label:** `sa-ci-submit` and both coordinators may read the registry `strathe`. It holds code, no data.
+- **(h) The job's log:** the coordinators may read log entries in their own project and create the log file in the job's folder. The manifest needs that file, and nobody may make it today.
+- **(i) Batch's record of each attempt:** the coordinators also get `batch.tasks.get` and `batch.tasks.list`, which only read.
+- **(j) Who wakes the coordinator after a job:** Cloud Scheduler, every 5 minutes, with an account of its own that may do nothing else. The call takes no input. Without it, nobody starts the finalization or settles the cost.
+- **(k) A study's file and image:** the file is `jobs/<job_id>.yaml`, with the tag's ID; the image is the one that the commit's `build.json` files with `t1_exit` 0 name. None, or two different ones: refused.
+- **(l) The approver's address** is set when you deploy the coordinator, and is in no file in Git. If it isn't set, every study is refused.
+- **(m) A heartbeat is stale after 15 minutes,** as for the alert. A missing one, or one from the future, is stale too.
+
+**A small thing for (l):** manifests name the approver, so the address is in the bucket. Nothing that goes into Git may quote it.
+
+## 2026-12-27, 21:13 EST: answers to the platform-engineer on T0-11H (`535f128`)
+Very good work before the first line of code.
+- **B, all five: yes,** and in T0-11K's `done_when`: the cancellation's `uid`, `definition.json`, `facts.json`, one function for the numbers, and a written rule that matches Batch's attempts to ours. **Data-engineer:** please write that last rule into your log before you code it; I want to see what happens to paid work if one attempt can't be matched.
+- **C1, C2: yes,** in T0-11P. The build's ID is an argument, and the coordinator checks it. C3 follows (f).
+- **D: both files and their tests are in T0-11H.** **D4: your way,** not my finish line, with one condition: the reservation first says in a transaction that no finalization can start, and only then is the record written. That is what the plan asks for ("only after ... no finalization can start any more"). The question is only whether every task is committed, not how the job ended.
+- **E:** the program inside the job is **T0-11Q** now (data-engineer). The service with its addresses stays in T0-11. The rights records are T0-04, which waits for T0-04L; so **the first real job is one without inputs.**
+- **F: no objection.**
