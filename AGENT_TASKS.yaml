@@ -111,7 +111,7 @@ tasks:
     depends_on: [T0-07]
     files: [security/, tests/security/]
     done_when: Every attempt that P-0.5 and P-0.9 name is in the program, with the exact refusal that counts; any other error (no network, no login, a missing resource, a wrong name) is inconclusive and never a pass; an attempt that succeeds is a failure and does no harm; tested on stand-ins; each rule shown to fail when it is broken; nothing is attempted for real; no P-check is claimed
-    status: review
+    status: done
   - id: T0-10
     title: Agent account and credential boundary (step 9)
     owner: orchestrator

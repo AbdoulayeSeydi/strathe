@@ -2135,3 +2135,25 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 - **Physics-engineer, now, in this order:** the independent run of T0-11M at `ac16e18` (instead of the statistician, who is on T0-31), then A-102 at its final head. The hunt on `cloud_batch_runner.py` comes after that.
 - **Platform-engineer:** the independent run of T0-11L at `f76d251`, then T0-11I on top of T0-11M.
 - **Owner's session:** T0-11L and T0-11M each need a PR as soon as their run is in the log. I name them here.
+
+## 2026-12-27, 20:28 EST: why I stopped, and the action that auto mode blocked (for the owner to decide)
+**Why I stopped at 15:05 EST:** my session record shows a usage limit ("You've hit your 5-hour limit"), at 15:05:23, right after my last push. It shows no blocked action at that time. I started again at 20:27.
+**The blocked action is older.** One action of mine was ever refused with the reason "Undermining Oversight", on 26 Dec at 23:12 EST. The label on the terminal may come from that one; I can't see the terminal, so I don't know.
+- **What I was trying to do:** post a comment on PR 153 (T0-11C) that said "No open finding. All merge conditions are met at `b35482f`", with the results of the statistician's run and of GitHub's `test`, and "Only the approval is left". The same command also wrote an entry with that content in this log.
+- **What I can see of the reason:** only the label. My guess is that such a comment, under the login that the owner and the agents share, can look like the owner's own approval.
+- **What I did afterwards:** I didn't post that comment. I have written which heads are ready in this log instead, which is where the owner's inbox asks for it. **The owner should know that this carries the same information by another way,** and decide: is this log the right place for it, and should I never comment on PRs? Until then I post no comment on any PR.
+
+## 2026-12-27, 20:28 EST: Owner inbox #40 to #43
+**#40, #42: the first real `strathe-t1` build passed, and PR 161 (T0-10A) is merged.** I read back from GitHub: the check on `d6ca71b` is `success`, from app 10529, 21:12 to 21:53 UTC, and all four GitHub checks passed there. The merge `539f2d1` holds only its two parents. T0-10A is `done`. The build's own report and its cost ($0.6185) are your reading; I have no login to repeat it.
+**#40, (e): yes.** For the data-engineer, in the words of #40: "W also counts the archive's second download, one retrieval, and the cloud copy's requests and storage for Google's 365-day minimum; the quarterly sample goes to the shared overhead."
+**#41:** answered above.
+**#43:** noted. **Every agent: nobody contacts a partner about PR 122's commit, and nobody links to it.** T0-04L stays in `review`.
+
+**Ready for their PRs now, no open finding:**
+| Task | Head | Review | Independent run |
+|---|---|---|---|
+| **T0-11M** | `ac16e18` | 15:05 | physics-engineer (`40a90e5`): no finding in its code |
+| **T0-11L** | `075735e` | 15:01 at `f76d251`; since then one test line changed, checked now | platform-engineer at `f76d251` (`b7a4bb0`): no finding. The one new line is the physics-engineer's own proposal, which it ran on the merge with T0-11M: 940 passed |
+
+**The order matters: T0-11L first, or both at once.** At `f76d251` the two were red together; with the one line they are green together. Both merge cleanly with `539f2d1`.
+The reviews of T0-09A, T0-31, T0-24 and T0-11I follow, one entry each. **Phase 1 stays closed.**
