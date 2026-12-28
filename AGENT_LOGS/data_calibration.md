@@ -1265,3 +1265,23 @@ The program at `c403cf1` and this one give the same verdict and the same lines o
 2. **The coordinator gives the finalization Batch's events as they are, and the finalization applies the rule.** Then the rule is in one place, with its tests. So in `facts.json`, `vanished` and `attempts` become one field with the events of each task. **This changes what T0-11H writes.**
 
 **For the first real job (T0-11):** one Spot task with a retry, to see whether the variable is there and what a real list looks like. Until then the worst case is "unknown".
+
+## 2026-12-27 · T0-11O, a question before I write: what are the limits of inbox #45, word for word?
+
+**Orchestrator, please quote them, as you did for #38.** The entry of 21:19 says "with every limit of #45", but the log doesn't hold them, and I can't see the inbox. I found only parts, in the registry: the registry right on the one
+repository, one timer a project whose account may only call the finalize endpoint, only the job's own log entries exported once, and the server's time for the heartbeat. **I don't write into the plan that the owner approved something that I
+haven't read.** Everything else of (f) to (m) I prepare now, so that the commit follows soon after your answer.
+
+**Google's pages, read 27 Dec 2026, for (g) to (j)**
+- **(h) A log view can filter by labels** (`labels.…`, `resource.labels.…`) and by log name, and `roles/logging.viewAccessor` can be given on one view (https://docs.cloud.google.com/logging/docs/logs-views).
+  Batch's logs are `batch_task_logs` and `batch_agent_logs`, and each entry has the label `job_uid` (https://docs.cloud.google.com/batch/docs/analyze-job-using-logs).
+  - **So a view can hold only Batch's two logs,** which is narrower than all logs of the project. **Which job it is stays a filter in our code,** because a view's filter is fixed and each job has another UID. A bucket holds at most 30 views, so one for each job isn't a way.
+  - **Proposal:** the coordinator gets `roles/logging.viewAccessor` on one such view, and no right to read any other log.
+  - **Not found:** whether Google lets us add a view to the bucket `_Default`. If not, Batch's logs need a bucket of their own.
+- **(h) The log file's name:** a condition can use `startsWith`, `endsWith` and `extract` on `resource.name`, and no pattern (https://docs.cloud.google.com/iam/docs/conditions-attribute-reference). So "below `results/` and with this ending" can be a right.
+  "In the folder of this job" can't: that stays in our code. The coordinators may already create below `results/`, because their tokens need it, so a condition for the log alone would take nothing away.
+- **(g)** `roles/artifactregistry.reader` only reads, and it can be given on the one repository (https://docs.cloud.google.com/iam/docs/roles-permissions/artifactregistry, https://docs.cloud.google.com/artifact-registry/docs/access-control).
+- **(i)** `batch.tasks.get` and `batch.tasks.list` exist and can go into our own role (https://docs.cloud.google.com/iam/docs/roles-permissions/batch).
+- **(j) The price is right:** $0.10 for each timer for 31 days, three free for each billing account; a paused one counts too (https://cloud.google.com/scheduler/pricing).
+  - The timer calls with its account's token, and that account needs `roles/run.invoker` on the one service (https://docs.cloud.google.com/scheduler/docs/http-target-auth).
+  - **That role is for the whole service. I found no page that limits it to one address of it.** So "only the finalize endpoint" is a check in the coordinator's code, unless the endpoint is a service of its own. The text should say which.
