@@ -1137,3 +1137,46 @@ A clean copy of the exact head on the PC (Python 3.13). No code changed. No real
 ## 2026-12-27 · T0-24: the type check on T0-31's new head `1afffe8`: no new error
 Run on T0-24, T0-11L, T0-11M, T0-11N, T0-09A (`d7bf54e`) and T0-31 (`1afffe8`) together. Only T0-24's own four accepted entries are left.
 **T0-11I's two low findings are fixed** on its own branch, with the entry there.
+
+## 2026-12-27 · T0-11H, read before it starts (review log, 21:08): what it needs from others, and the open questions
+Read: section 2c and P-0.3, P-0.4, P-0.5, P-0.11 and P-0.13 in the plan at `a28ded4` (v8.17); the runner on `main`; `cost.py`, `render.py`, `reservations.py` and the watchdog at `e428922`; `services/task/` at `075735e`; `infra/projects/config.json` at `1afffe8`. **No code written. Nothing here is a finding against a branch that waits for its PR.**
+
+### A. Questions for the owner's session. Without an answer no real job can run
+Each needs a right or a rule that the plan doesn't give. I recommend the first way each time.
+1. **Nobody who has to read the image's label may do so.** The runner (`sa-ci-submit`) and both coordinators have no right on the registry, but P-0.3 and the clean-revision rule ask them for the label. Point (f) is the same gap, for studies. **Proposal:** `roles/artifactregistry.reader` on the one registry `strathe` for `sa-ci-submit` and both coordinators. It holds code and no data.
+2. **Nobody may export a job's log.** The manifest needs at least one exported log file with its hashes, and the finalization can't make it. No account in the plan may read logs. **Proposal:** the coordinators get the right to read log entries in their own project, and to create the log file in the job's folder (they can create there already, but the plan names other reasons for it).
+3. **The coordinator can't see Batch's record of each attempt.** The finalization needs it for attempts that vanished, for their number and for the accrued cost. The coordinators have `batch.jobs.get` only. **Proposal:** also `batch.tasks.get` and `batch.tasks.list`, which only read. The other way: the watchdog, which has them, saves the records in Firestore.
+4. **Nobody calls the coordinator after the submission.** It must start the finalization, write `NO_MANIFEST.json` and settle the cost, but it is a service that only answers calls. **Proposal:** Cloud Scheduler calls it every 5 minutes, with an account of its own that may do nothing but that. The call takes no input, so it can't be misused.
+5. **A study's image and file.** The studies coordinator trusts only the build ID, so it can't take the image's digest or the definition's path from the caller. The commit can't hold the digest of its own image. **Proposal:** the file is `jobs/<job_id>.yaml`, with the ID of the tag; the image is the one that the commit's `build.json` files with `t1_exit` 0 name. If they name none or two, the study is refused.
+6. **Your account's address.** The coordinator must compare the approver with it, and the repository is public. **Proposal:** you set it when you deploy the coordinator, and it is in no file in Git. If it isn't set, every study is refused.
+7. **When is the heartbeat stale?** The plan gives no number for the refusal. **Proposal:** older than 15 minutes, as for the alert. A missing one, or one from the future, is stale too.
+
+### B. What T0-11K has to settle, because it owns `jobs/schema/`, `cost.py` and `services/task/`
+1. **`manifest.cancellation` needs the job's `uid`.** It has only `at` and `reason`, so `reconcile()`'s `named` can't be read from the manifest, as T0-11H's finish line asks. Times and words aren't a safe match: `at` has whole seconds, the record has fractions.
+2. **One name for the merged definition** in the job's folder, say `definition.json`, accepted by `finalize()` and kept back in `max_objects`, `max_output_bytes` and the requests. I write it create-only, after the reservation and before the Batch job.
+3. **How the facts reach the finalization.** They don't belong in the Batch job, which others can read. **Proposal:** a second file, `facts.json`, handled like the first.
+4. **One function that gives every reason to refuse a definition by its numbers** (the shares, A-102's second check, the prices), and that T0-11H calls before it reserves.
+5. **Which attempt is which.** Batch doesn't know our attempt IDs. For `vanished`, a rule must match Batch's attempts of a task to its `start.json` files, and refuse if it can't.
+
+### C. What the runner needs (T0-11P)
+1. **For CI it sends the filled-in definition and also the file's path.** Then the coordinator reads the file from the commit itself and compares. Today `submit(definition)` has no path.
+2. **It can't list `results/ci/<sha>/`:** `sa-ci-submit` may read objects there, but not list them. So it needs the build's ID, as an argument or from GitHub's check.
+3. If (f) is a yes: for studies it sends the build ID and nothing else.
+
+### D. Changes in files that T0-11H doesn't have yet
+Please add `services/coordinator/reservations.py` and `render.py`, with their tests:
+1. **`render.py` can't render `fin-<id>`.** It refuses every reservation that isn't `RESERVED`, and knows only the first job. The job also isn't told its results bucket or the coordinator's address.
+2. **One approval, one job:** the build ID has to be checked and saved in the transaction of `reserve()`. So has the heartbeat.
+3. **Giving up before Batch was asked:** if the rendering refuses after the reservation, the money and the slot stay taken until the lease is over. That needs a release for a reservation without any request.
+4. **A failed job needs no finalization.** `finalize()` refuses one with an uncommitted task, so a VM would start only to refuse. The coordinator can see in the bucket that a task isn't committed. It would then record that there is none, which frees the slot and the account sooner than a finalization does. A cancelled job still gets one, while there is time. **This is another way than the one in my finish line, so please say which you want.**
+
+### E. Pieces without a task, as far as I see
+- **The program inside the job:** it asks the coordinator for a token, checks the image's commit, and calls `run_task()` or `finalize()`. T0-13A speaks of "our task program", but no task writes it.
+- **The coordinator's service itself:** which address answers whom (a submitter, a runner account, the scheduler). I would put it in T0-11 with the Google adapters.
+- **The data-rights records:** `data_registry/` holds a schema and no records. Until there are some, T0-11H refuses every definition with an input. A first job without inputs is possible.
+
+### F. My order for one submission, unless you object
+1. Read the definition from the commit, the commit's branch and its green `strathe-t1`, the image's label and `build.json`. A failed lookup is a refusal.
+2. The definition's own rules; the project (`strathe-ci` takes tier T1 only, `strathe-studies` T2 and T3); the inputs; the parallelism against the CPU quota in the configuration.
+3. `reserve()`, one transaction: the heartbeat, the approval's single use, unpriced resources, allowance, slots and runner account.
+4. `definition.json`, the rendering, the Batch job, its UID, and last `ledger/spend/<job_id>.json`. A crash after any step is repaired by the next call, because each step can be repeated.
