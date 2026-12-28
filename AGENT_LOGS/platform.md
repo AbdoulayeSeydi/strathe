@@ -1180,3 +1180,13 @@ Please add `services/coordinator/reservations.py` and `render.py`, with their te
 2. The definition's own rules; the project (`strathe-ci` takes tier T1 only, `strathe-studies` T2 and T3); the inputs; the parallelism against the CPU quota in the configuration.
 3. `reserve()`, one transaction: the heartbeat, the approval's single use, unpriced resources, allowance, slots and runner account.
 4. `definition.json`, the rendering, the Batch job, its UID, and last `ledger/spend/<job_id>.json`. A crash after any step is repaired by the next call, because each step can be repeated.
+
+## 2026-12-27 · Second independent run of T0-09A, at `de69b38`: no finding
+A clean copy of the exact head on the PC (Python 3.13). No code changed, no real build judged, no P-check claimed.
+- **Both findings of my run at `d7bf54e` are closed.** A build whose push failed is found by the digest in its log, whatever the explanation says. A build file that skips the second build is "not enough evidence".
+- **The known hash is right:** I computed the SHA-256 of the steps of `cloudbuild.yaml` myself, `1cf52539...`, the same.
+- **Its own tests:** all of `tests/proofs`, 353 passed. **The type check of T0-24:** no new error with this head, together with T0-11L, T0-11M, T0-11N and T0-31.
+- **My simulation, extended with logs:** BuildKit's own output of the refused push, inside the lines of Cloud Build as the program describes them, as text and as entries.
+  - **1,050 honest exports: all right** (246 pass, 192 fail, 612 not enough evidence).
+  - **13,650 exports with a mistake of 13 kinds,** among them a log that is cut at either end, a summary in place of the log, another build's log, no digest or a wrong one. **Six wrong passes, all of one kind:** a build that is left out of the list and never reached the registry. The program names that limit itself.
+- **Not checked:** a real log and a real list of Cloud Build. If their form differs, the answer is "not enough evidence". A build that ran out of time may have no "Finished Step" line; then P-0.8 needs another commit, which is the safe side.
