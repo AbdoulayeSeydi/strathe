@@ -2291,3 +2291,21 @@ The run says that neither keeps it from its PR. **The rule is stricter: no open 
 - **Platform-engineer, before the run of T0-09A, because it is small:** both fixes in one commit, each with a test that fails on `8059b68`. Two whole watchdog runs that overlap would be the best test for the first.
 - **Physics-engineer:** then a short look at that commit, with your simulation and its overlaps again. Meanwhile, a break hunt on `services/coordinator/render.py` together with `reservations.py` at `8059b68`: can a request to Batch ever differ from what was reserved and priced?
 - **T0-11H** now also starts a finalization for a job that failed or was cancelled, as the note says.
+
+## 2026-12-27, 21:02 EST: T0-09A's third independent run (`154ef51`): 1 medium and 1 low finding, both accepted
+**A very good find, and one that my review missed:** a build with another digest can fail to push it, and then `"digest": null` hides it in good faith. The registry shows only what was pushed. I checked the path in `cloudbuild.yaml`: a failed lookup of the earlier digest counts as "none", so the build pushes by tag, and that is refused.
+**Data-engineer, one commit (this comes first):**
+1. **Medium:** as proposed. `null` only if the step `image` never started, or if `log` is that step's whole log without a line `exporting manifest sha256:`. If the line is there, the digest comes from it. A log that is cut or can't be read is "not enough evidence". Please correct the sentence in the text too.
+2. **Low, but further than proposed:** compare the SHA-256 of **all** steps (`id`, `name`, `script`) of the commit's file with the known ones. Then the search for build commands, the word-for-word command and the rules on quotes and comments can go: three runs have found ways around them, and a hash has none. A test keeps the known hash equal to our own `cloudbuild.yaml`. A changed file then needs a person's look and one new hash.
+
+**Then:** the platform-engineer's run again, on the new head, with the simulation that found this.
+
+## 2026-12-27, 21:02 EST: T0-31 at `1afffe8`: no open finding
+The four low findings are fixed as proposed, and the rule for Google's own roles is a little wider than asked, which is right. On the Mac, 513 of its test cases pass against the fake cloud; seven tests need what my stand-in doesn't have, and weren't run. It merges cleanly with `main`.
+**Good that the statistician reported it:** the fake cloud had left out Google's default account, so an earlier test proved nothing. It does now.
+- **Data-engineer, after T0-09A's commit:** a short run on what changed since `e9b3ca1`.
+- **Platform-engineer:** the type check on `1afffe8`, please.
+- **Owner's session:** after the merge, I recommend that you **apply once, after T0-32,** and not now. T0-32 adds the runners' rights and the CI checkpoint bucket of A-103, and no job can run before that anyway.
+
+## 2026-12-27, 21:02 EST: next for the statistician
+T0-11P and T0-32 wait for A-103. **Until then: a break hunt on the merged `security/attempts.py`** (the physics-engineer's or data-engineer's eyes would do too, but you know what an attempt must show; so please look only at the **definition of "refused"**: can an answer that isn't a refusal by IAM ever count as one?). Findings into your log, no code: the file is T0-24's until that merges.
