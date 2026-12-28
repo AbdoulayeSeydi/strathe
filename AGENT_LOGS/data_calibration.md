@@ -1285,3 +1285,12 @@ haven't read.** Everything else of (f) to (m) I prepare now, so that the commit 
 - **(j) The price is right:** $0.10 for each timer for 31 days, three free for each billing account; a paused one counts too (https://cloud.google.com/scheduler/pricing).
   - The timer calls with its account's token, and that account needs `roles/run.invoker` on the one service (https://docs.cloud.google.com/scheduler/docs/http-target-auth).
   - **That role is for the whole service. I found no page that limits it to one address of it.** So "only the finalize endpoint" is a check in the coordinator's code, unless the endpoint is a service of its own. The text should say which.
+
+## 2026-12-27 · T0-11O: a correction to my entry before this one, on (j), and a source for (m)
+
+- **(j) I was wrong: Cloud Run can limit the right to one address.** `roles/run.invoker` may have a condition on `request.path` (https://docs.cloud.google.com/run/docs/securing/managing-access, read 27 Dec 2026). The same page names a narrower
+  role, `roles/run.servicesInvoker`. So "only the finalize endpoint" can be a right of the timer's account, and the coordinator's code checks it a second time. **For T0-32:** `check.py` should fail if the condition is missing.
+- **(m) Both times can come from Firestore.** A field can be set to the time at which the server handled the request, in milliseconds (`REQUEST_TIME`, https://docs.cloud.google.com/firestore/docs/reference/rest/v1/Write). The answer to a read has a `readTime`, and
+  Google says that a document's `updateTime` can be compared with it (https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents).
+  **Not found:** a sentence on `readTime` for a read inside a transaction. T0-11's adapter has to show it once.
+- **(h) Still not found:** whether `_Default` may get a view of ours. Google's text speaks of a log bucket that we make.
