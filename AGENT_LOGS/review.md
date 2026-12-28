@@ -2426,3 +2426,6 @@ The SHA-256 and the size are right, it merges cleanly with T0-11N, and (f) to (m
 - **Low: nobody's row allows the coordinators to read `build.json`.** (d) and (k) need it: §2c's table of accounts lets them read `results/` "only so they can mint per-job tokens", plus what the record needs. **Please add the purpose "and read the `build.json` files of a commit (A-103)" to their row,** and to the amendment's. It is no new right, because they can read `results/` already.
 
 **Then the physics-engineer reads A-103 independently, (a) to (m), at the new head.** Its PR also needs the two answers on (h) and (j) (21:22), and PR 164 merged.
+
+## 2026-12-27, 21:26 EST: a correction on T0-11I
+I wrote that the low finding isn't about T0-11I's change. That is only half right: `submit()` is on `main`, but `start_finalization()` is new in T0-11I and has the same gap. **It is deferred to T0-11H on purpose, openly:** `render.py` can't render a finalization yet, nobody calls either function, and T0-11H's finish line now requires both to render the request themselves. **Owner's session: T0-11I's PR text should name this as its one known limit.** If you would rather have it fixed before the merge, say so, and T0-11I waits.
