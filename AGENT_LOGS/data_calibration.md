@@ -1192,3 +1192,30 @@ The program at `c403cf1` and this one give the same verdict and the same lines o
   look up their contents. Today's config has none, and the README promises only `iam` and `storage`. **For T0-32, which edits these files:** a list of the few Google roles that we do use would be shorter than a list of the bad ones.
 - **HMAC keys of a person's own account** also exist. Google's pages don't say whether the project's list shows them, so the check may not see one. Such a key gives only what that person may do anyway.
 - **Not checked:** the real Google Cloud, and what the real `gcloud` prints.
+
+## 2026-12-27 · T0-09A: both findings of the third run are fixed at `de69b38`
+
+**Files:** `tests/proofs/` only, stand-ins only, no P-check claimed. The medium finding was right, and my sentence in the text was wrong: it is corrected.
+
+**1. Medium: a digest that never reached the registry**
+- **The digest is read from the log,** from BuildKit's line `exporting manifest`, not from the explanation. If the explanation says otherwise, it is refused, and the log's digest still counts against P-0.8.
+- **"No digest" is believed only in two cases:** the step `image` never started, or the log is whole: it has the step's first and last line, and no digest.
+- **"Never started"** means that the build has no start, or that Cloud Build's list says `QUEUED` for this step and gives it no time. A cancelled step, or one without a status, needs its log.
+- **Further than asked:** the log must hold the build's own ID, or another build's log could be taken by mistake. A digest that the log doesn't show is refused too.
+- **Sources (read 27 Dec 2026):** the first and last line are from Google's local builder (cloud-build-local, `build/build.go`), which writes the last one after a failure or a cancellation too; `QUEUED` is from
+  https://docs.cloud.google.com/build/docs/view-build-results; BuildKit's line is from its `exporter/containerimage/writer.go`, and from my real build with v0.35.2.
+
+**2. Low: the steps are known by one SHA-256** (`KNOWN`). The search for build commands and its rules are gone. A changed file needs a person's look and one new hash.
+
+**Tests:** 353 passed on 3.13.5 (hash seeds 0 and 2) and 3.14.6 (seed 1): 193 cases and 141 breaks, all noticed. `tests/ci` 125 and `tests/cloudbuild` 92 passed; `stats_lint` ok.
+- **The program before this commit says "pass" in 21 cases where it shouldn't.** Now none does. In the cases with a changed file, the builds ran that file too, so only the hash can notice it.
+- **Every cut of a log,** from its start or its end, that hides another digest: never a pass. The same for every odd value in an explanation, and for each of the 76 lines of our steps taken away.
+- **26 breaks are gone or rewritten,** because their rules are gone (quotes, comments, joined lines) or have new code. All 29 cases of a changed file are still there and still refused, now by the hash.
+
+**Limits, in the program's text:**
+- **Lines missing in the middle of a log aren't noticed.**
+- **No real log has been compared.** If Google's hosted form differs, the answer is "not enough evidence". **Owner's session, only if you look at build `d391f064` anyway:** does its log show `Starting Step #1 - "image"` and `Finished Step #1 - "image"`?
+- **A step whose own image couldn't be fetched** has no last line, by Google's source. Its build stays "not enough evidence".
+- Of the build file's other fields, only the machine is compared.
+
+**Next:** the platform-engineer's type check and its run with the simulation, on `de69b38`.
