@@ -2219,3 +2219,10 @@ Only point (e) is new. It matches inbox #40: the second download, one retrieval,
 
 **A-103, a fifth point, (e) (data-engineer):** after a job, W is replaced by its actual cost, and the plan's list for that leaves out the archive's cloud copy. So money that is really spent would return to the allowance. The actual cost should count the same terms, from the manifest's bytes and objects. **I recommend yes.**
 **Data-engineer:** `jobs/prices.yaml` is in T0-11K's files now. T0-11K waits for the merges of T0-11L, T0-11M and T0-11N. **Until then, please do the independent run of T0-31's next head** when the statistician has pushed it.
+
+## 2026-12-27, 20:41 EST: T0-11I at `8059b68`: no open finding
+Both findings of 20:31 are closed, by my replays: a reservation beside an unnamed cancellation can't be closed with `manifest.json`, a closed one gets no new cancellation, and a cancellation that was over between two runs has its record. I read the whole change. On the Mac, 107 of its reservations' test cases and all 79 of the watchdog's pass; the list of breaks isn't run here. The refusal of a repeated closing with the other record is right too.
+- **Physics-engineer: the independent run is at `8059b68` now,** not at `fb31e95`. What you found on the old head still counts, if it is in the new one. Order: A-102's point (e) first, then this.
+- **Merge order:** T0-11M first, because this branch is on top of it. Its PR comes after the run.
+- **T0-11H's `done_when`** says now that the named cancellations are read from the manifest in the bucket.
+- **Platform-engineer, now:** T0-24's low finding (the `assert` in `test_cloud_batch_runner.py` and three lines fewer in the baseline). Please prepare it, and push the final head once T0-11M is merged, with its four annotations.
