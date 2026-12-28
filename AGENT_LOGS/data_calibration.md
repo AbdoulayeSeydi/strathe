@@ -1104,3 +1104,30 @@ No expected value and no program changed. On a scratch merge of `ac16e18` (T0-11
 - Batch: Google's page for cancelling names no permission, and its list has only `batch.jobs.create`, `delete`, `get` and `list`. So the statistician's point 4 stands as written.
 - **Merging:** `main` now has T0-10A, so `AGENT_LOGS/validation.md` conflicts. Keep both sides' entries. Nothing else conflicts.
 - **Not checked:** the real Google Cloud, and what the real `gcloud` prints.
+
+## 2026-12-27 · A-102 with point (e), and T0-09A's finding on a second build command
+
+**T0-11N (A-102): final head `b8369c5`.** Point (e) in the words of inbox #40. Plan v8.16: 413,466 bytes, SHA-256 `66e1795e...`. `proofs` 231 and `tests/ci` 125 passed.
+- **The amount in the review log was too low.** For 10 GiB it isn't about $1.20 but about $1.85: $1.20 is the second download alone, the retrieval is $0.50 and the storage $0.144.
+  Prices from https://cloud.google.com/storage/pricing, read 27 Dec 2026, Archive class in `us-east1`: $0.05 per GiB retrieved, $0.000001644 per GiB-hour; download $0.12 per GiB.
+  **Owner's session: the yes in #40 was given with the lower amount in view.** The rule is the same, so I wrote it as approved; the plan names $1.85.
+- **The requests come on top:** Archive's cost $0.05 per 1,000, for both classes. So many small files cost more than their bytes: 50,000 objects with six requests each are $15.
+- Point (a)'s sentence "W is unchanged" now says that this check doesn't change W, because (e) does.
+- **Appendix A stays as it is.** Its script isn't in T0-11N's files, and its line ("with storage requests and the archive export") is still true. The plan says that the example ends with the first download.
+
+**For T0-11K, two things that I need decided**
+1. **`jobs/prices.yaml` isn't in its files.** (e) needs new entries there, for another region than the table's, and the loader refuses another region today. Please add the file.
+2. **The actual cost leaves the cloud copy out.** W is replaced by the actual cost after the job. The plan's list for that counts storage, requests, logs and the job's VMs, but not the copy in
+   `strathe-store`. So the amount for it would leave the allowance although it is really paid. It wasn't in #40, so it isn't in A-102. **Proposal, as a point for A-103:** the actual cost counts
+   the same terms of the copy, from the manifest's bytes and objects.
+
+**T0-09A: `c403cf1`** (finding of 20:31). `tests/proofs/` only, stand-ins only, no P-check claimed.
+- A step of the file must have exactly `id`, `name` and `script`, all text. That refuses `args` and `entrypoint`.
+- A comment ends at its line's end, so the line after `# note \\` is read.
+- **Two more ways that I found:** a word cut by a backslash (`bui\\` and `ld` on the next line; I had joined them with a space), and quotes in a word (`doc"ker"`). Both are noticed now.
+- **One more rule:** every step runs in Docker's own image, by digest, as in our file. Otherwise a step in another build tool's image would pass.
+- **The limit, now in the docstring:** a build that a script puts together while it runs (a variable that holds "docker", an `eval`, a program of the commit) isn't seen. That is for the review of the file.
+- **Tests:** 306 passed on 3.13.5 (two hash seeds) and on 3.14.6; 161 cases, 130 breaks, each break's case passes unbroken first. `tests/ci` 125, `tests/cloudbuild` 92 passed. `stats_lint`: ok.
+- **On the program at `66d5fd4`,** with builds that really ran the changed file: 11 of the new cases got a wrong "pass". Now none does.
+
+**Next for others:** the physics-engineer reads (e); T0-09A's review, then the statistician's run. T0-11K waits for the three merges.
