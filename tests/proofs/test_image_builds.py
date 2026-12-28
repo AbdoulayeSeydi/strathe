@@ -104,10 +104,29 @@ OK, NO, OPEN = REAL.PASS, REAL.FAIL, REAL.NOT_ENOUGH
 MIDNIGHT = dt.datetime(2027, 1, 11, tzinfo=dt.timezone.utc)
 
 
-def explain(digest, log="step image: this commit gave another digest before", **more):
+def log(*made, name="b3", keep=slice(None)):
+    """A build's log. The step's two lines are those of Google's local builder, the lines between them those of a real BuildKit v0.35.2."""
+    lines = [f'starting build "{name}"', 'Starting Step #0 - "commit"', 'Finished Step #0 - "commit"', 'Starting Step #1 - "image"',
+             *[f'Step #1 - "image": #24 {x}' for x in ("exporting layers 54.6s done", *[f"exporting manifest {d} 0.0s done" for d in made], f"exporting config {C} 0.0s done")],
+             'Step #1 - "image": ERROR: failed to push', 'Finished Step #1 - "image"', "ERROR"]
+    return "\n".join(lines[keep])
+
+
+def explain(digest, *made, text=None, **more):
+    """The third build failed. The explanation gives this digest, and the log shows those."""
     def change(w):
         w.add()
-        w.explained["b3"] = {"digest": digest, "log": log, **more}
+        w.explained["b3"] = {"digest": digest, "log": log(*made) if text is None else text, **more}
+    return change
+
+
+def step(status, timing=GONE, digest=None, text="the step commit refused"):
+    """The third build failed, and this is what Google's list says about its step image."""
+    def change(w):
+        explain(digest, text=text)(w)
+        its = w.list["builds"][-1]["steps"][1]
+        del its["timing"]
+        its.update({"status": status} | ({} if timing is GONE else {"timing": timing}))
     return change
 
 
@@ -122,7 +141,19 @@ def alone(w):
 
 def alone_and_explained(w):
     alone(w)
-    explain(A)(w)
+    explain(A, A)(w)
+
+
+def green(change):
+    """The same, but the third build succeeded."""
+    return lambda w: (change(w), w.list["builds"][-1].update(status="SUCCESS"))
+
+
+def expired(digest, text):
+    def change(w):
+        never_started(w)
+        w.explained["b3"] = {"digest": digest, "log": text}
+    return change
 
 
 def never_started(w):
@@ -147,6 +178,8 @@ def in_file(old, new):
     def change(w):
         assert w.cloudbuild.count(old) == 1
         w.cloudbuild = w.cloudbuild.replace(old, new)
+        for b in w.list["builds"]:                      # they ran the changed file, so nothing but the file is wrong
+            b["steps"] = yaml.safe_load(w.cloudbuild)["steps"]
     return change
 
 
@@ -185,7 +218,7 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "three good builds": (lambda w: w.add(status="SUCCESS", digest=A), OK, "3 builds"),
     "T1 failed, the digest counts": (lambda w: w.add(digest=A), OK, "3 builds"),
     "a failed build, explained": (explain(None), OK, "2 builds"),
-    "a failed build with the same digest": (explain(A), OK, "2 builds"),
+    "a failed build with the same digest": (explain(A, A), OK, "2 builds"),
     "another trigger's build of another commit": (put("list builds 2 buildTriggerId", "t-2"), OK, A),
     "a build without a trigger or a commit": (by_hand(), OK, "they name no commit: x"),
     "it is named beside a failure too": (lambda w: (w.add(), by_hand()(w)), NO, "they name no commit: x"),
@@ -216,21 +249,49 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "our commit only as REVISION_ID": (by_hand(substitutions={"REVISION_ID": SHA}), OPEN, "names this commit, but not as its own"),
     "our commit in its short form": (by_hand(tags=[SHA[:7].upper()]), OPEN, "names this commit, but not as its own"),
     "our commit beside another one": (put("list builds 2 sourceProvenance", {"resolvedRepoSource": {"commitSha": SHA}}), OPEN, "names this commit, but not as its own"),
-    "a green build explained without a digest": (lambda w: (explain(None)(w), w.list["builds"][-1].update(status="SUCCESS")), OPEN, "succeeded, so it gave a digest"),
-    "a green build explained with its digest": (lambda w: (explain(A)(w), w.list["builds"][-1].update(status="SUCCESS")), OK, A),
+    "a green build explained without a digest": (green(explain(None)), OPEN, "succeeded, so its log shows a digest"),
+    "a green build whose step never started": (green(step("QUEUED")), OPEN, "succeeded, so its log shows a digest"),
+    "a green build explained with its digest": (green(explain(A, A)), OK, A),
+    # what the log shows
+    "the log shows a digest, the explanation none": (explain(None, B), NO, f"b3 gave {B}"),
+    "the log shows our digest, the explanation none": (explain(None, A), OPEN, "says None, but its log shows"),
+    "the log shows our digest, the explanation another": (explain(B, A), OPEN, "but its log shows"),
+    "the log shows a digest twice": (explain(A, A, A), OK, "2 builds"),
+    "the log shows two digests": (explain(A, A, B), OPEN, "a digest that is cut, or with two"),
+    "the log cuts a digest": (explain(None, A[:-1]), OPEN, "a digest that is cut, or with two"),
+    "the log cuts a digest at its start": (explain(None, "sha256:"), OPEN, "a digest that is cut, or with two"),
+    "a digest that the log doesn't show": (explain(A), OPEN, "gives a digest that its log doesn't show"),
+    "a log without its end": (explain(None, text=log(keep=slice(0, -2))), OPEN, "whole log of the step image"),
+    "a log without its start": (explain(None, text="b3\n" + log(keep=slice(4, None))), OPEN, "whole log of the step image"),
+    "only the end of another step": (explain(None, text=log(keep=slice(0, -2)) + '\nFinished Step #0 - "commit"'), OPEN, "whole log of the step image"),
+    "a few words instead of a log": (explain(None, text="b3 failed, it gave no digest"), OPEN, "whole log of the step image"),
+    "another build's log": (explain(None, text=log(name="b1")), OPEN, "doesn't name this build"),
+    "another build's log with another digest": (explain(B, text=log(B, name="x")), OPEN, "doesn't name this build"),
+    "only the step's log, with the build's ID": (explain(None, text="b3\n" + log(keep=slice(3, -1))), OK, "2 builds"),
+    "a log as Cloud Logging's entries": (explain(None, text=json.dumps([{"textPayload": x} for x in log().split("\n")])), OK, "2 builds"),
+    "the same with another digest": (explain(None, text=json.dumps([{"textPayload": x} for x in log(B).split("\n")])), NO, f"b3 gave {B}"),
+    "a log with the newest line first": (explain(None, text="\n".join(reversed(log().split("\n")))), OK, "2 builds"),
+    "the step image never started": (step("QUEUED"), OK, "2 builds"),
+    "it never started, but has a time": (step("QUEUED", {"startTime": "x"}), OPEN, "doesn't name this build"),
+    "it was cancelled, and only words say so": (step("CANCELLED"), OPEN, "doesn't name this build"),
+    "the list doesn't say whether it started": (step(None), OPEN, "doesn't name this build"),
+    "it never started, but has a digest": (step("QUEUED", digest=B), OPEN, "its step image never started"),
+    "it never started, but the log shows a digest": (step("QUEUED", text=log(B)), OPEN, "its step image never started"),
+    "a build that expired in the queue, explained": (expired(None, "nothing ran"), OK, "2 builds"),
+    "it expired in the queue, but has a digest": (expired(A, "nothing ran"), OPEN, "its step image never started"),
     "exactly 50 builds": (fifty, OPEN, "exactly 50 builds"),
     "another region": (typed("global", "europe-west1"), OPEN, "it is of the list's region"),
     "a region that is a pattern": (typed("global", ".*"), OPEN, "the list isn't the answer of"),
     "an ID with a space": (lambda w: w.list["builds"].append(build("a b", DAY1, commit=OTHER)), OPEN, "without an ID"),
     "another image without a digest": (lambda w: w.image("latest", OTHER), OPEN, "without a digest"),
     "an explanation in another form": (lambda w: (w.add(), w.explained.update(b3=["x"])), OPEN, "incomplete"),
-    "an explanation whose log is no text": (explain(None, 5), OPEN, "incomplete"),
+    "an explanation whose log is no text": (explain(None, text=5), OPEN, "incomplete"),
     "a build without a name": (put("list builds 2 name", GONE), OPEN, "it is of the list's region"),
     "a build with another's name": (put("list builds 2 name", "projects/123/locations/global/builds/b1"), OPEN, "it is of the list's region"),
     # disproved
     "two digests": (put("records b2 image", record("b2", DAY1, B)["image"]), NO, "the digests differ"),
     "a third digest": (lambda w: w.add(digest=B), NO, "the digests differ"),
-    "the log shows another digest": (explain(B), NO, "the digests differ"),
+    "the log shows another digest": (explain(B, B), NO, "the digests differ"),
     "a build without a record": (lambda w: w.add(), NO, "b3 (FAILURE) has no record"),
     "a green build without a record": (lambda w: w.add(status="SUCCESS"), NO, "b3 (SUCCESS) has no record"),
     "a folder without build.json": (lambda w: (w.add(), w.records.update(b3=None)), NO, "b3 (FAILURE) has no record"),
@@ -293,7 +354,7 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a step too few": (put("list builds 0 steps 4", GONE), OPEN, "steps of the build b1 aren't those"),
     "steps in another order": (lambda w: w.list["builds"][0]["steps"].reverse(), OPEN, "steps of the build b1 aren't those"),
     "a build without steps": (put("list builds 0 steps", GONE), OPEN, "the build b1 has no steps"),
-    "a failed build with other steps, explained": (lambda w: (explain(A)(w), put("list builds 3 steps 0 id", "x")(w)), OPEN, "steps of the build b3 aren't those"),
+    "a failed build with other steps, explained": (lambda w: (explain(A, A)(w), put("list builds 3 steps 0 id", "x")(w)), OPEN, "steps of the build b3 aren't those"),
     "a build that ends before it starts": (put("list builds 0 finishTime", (DAY1 - HOUR).isoformat()), OPEN, "ends before its start"),
     "a build without an end": (put("list builds 0 finishTime", GONE), OPEN, "isn't a time"),
     # a record can't be trusted
@@ -312,46 +373,51 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a record of a build that never started": (never_started_but_recorded, OPEN, "while the build ran"),
     "a name twice": (name_twice, OPEN, "gives a name twice"),
     # an explanation can't be trusted
-    "an explanation without words": (explain(None, " "), OPEN, "incomplete"),
+    "an explanation without words": (explain(None, text=" "), OPEN, "incomplete"),
     "an explanation with more": (explain(None, by="x"), OPEN, "incomplete"),
     "an explanation with a bad digest": (explain("sha256:1"), OPEN, "malformed digest"),
     "an explanation of a build with a record": (lambda w: w.explained.update(b1={"digest": None, "log": "x"}), OPEN, "for no build without a record"),
     "an explanation of an unknown build": (lambda w: w.explained.update(b9={"digest": None, "log": "x"}), OPEN, "for no build without a record"),
     # the commit
     "a short commit": (lambda w: setattr(w, "commit", SHA[:7]), OPEN, "full commit ID"),
-    "a build with a cache": (in_file(" --no-cache", ""), OPEN, "isn't the one without a cache"),
-    "a cache named": (in_file(" --no-cache", " --no-cache --cache-from=x"), OPEN, "isn't the one without a cache"),
-    "no cache, then a cache": (in_file(" --no-cache", " --no-cache --no-cache=false"), OPEN, "isn't the one without a cache"),
-    "no cache for one stage": (in_file(" --no-cache", " --no-cache-filter=build"), OPEN, "isn't the one without a cache"),
-    "a second build, docker image build": (in_file("      docker pull -q", "      docker image build .\n      docker pull -q"), OPEN, "exactly one build command"),
-    "a second build, bake": (in_file("      docker pull -q", "      docker buildx bake\n      docker pull -q"), OPEN, "exactly one build command"),
-    "a second build, buildctl": (in_file("      docker pull -q", "      buildctl build\n      docker pull -q"), OPEN, "exactly one build command"),
-    "no cache only in a comment": (in_file("docker buildx build --builder strathe --no-cache", "# docker buildx build --no-cache\n      docker buildx build --builder strathe"), OPEN, "isn't the one without a cache"),
-    "no cache, in quotes": (in_file(" --no-cache", ' --no-cache "--no-cache=false"'), OPEN, "isn't the one without a cache"),
-    "a cache in quotes": (in_file(" --no-cache", ' --no-cache "--cache-from=x"'), OPEN, "isn't the one without a cache"),
-    "a variable with more options": (in_file(" --no-cache", " --no-cache $MORE"), OPEN, "isn't the one without a cache"),
-    "no cache only behind a #": (in_file(" --no-cache", " # --no-cache"), OPEN, "isn't the one without a cache"),
-    "no cache only in an echo": (in_file("docker buildx build --builder strathe --no-cache", "echo --no-cache; docker buildx build --builder strathe"), OPEN, "isn't the one without a cache"),
-    "a comment that cuts the command": (in_file("        --build-arg GIT_SHA", "        # \\\n        --build-arg GIT_SHA"), OPEN, "isn't the one without a cache"),
-    "a comment about docker build": (in_file("      docker pull -q", "      # docker build isn't run again\n      docker pull -q"), OPEN, "steps of the build b1 aren't those"),
-    "a second build after a comment": (in_file("      docker pull -q", '      # note \\\n      docker build .\n      docker pull -q'), OPEN, "exactly one build command"),
-    "a second build with a word cut in two": (in_file("      docker pull -q", '      docker bui\\\n      ld .\n      docker pull -q'), OPEN, "exactly one build command"),
-    "a second build with quotes in the word": (in_file("      docker pull -q", '      doc"ker" b\'uil\'d .\n      docker pull -q'), OPEN, "exactly one build command"),
-    "a second build after a joined line": (in_file("      docker pull -q", '      echo x \\\n        && docker build .\n      docker pull -q'), OPEN, "exactly one build command"),
-    "a second build as args": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    args: [build, -t, x, .]\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
-    "a second build behind an entrypoint": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    entrypoint: bash\n    args: [-c, docker build .]\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
-    "a script with its own environment": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: echo\n    env: [DOCKER_BUILDKIT=0]\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
-    "a script in another folder": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: echo\n    dir: x\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
-    "a step without a script": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
-    "a script that is a number": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: 5\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
-    "a step in another image": (in_file("  - id: verdict\n", '  - id: more\n    name: gcr.io/kaniko-project/executor:debug@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: /kaniko/executor\n  - id: verdict\n'), OPEN, "another image than Docker's"),
-    "a step in an image without a digest": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli\n    script: echo\n  - id: verdict\n'), OPEN, "another image than Docker's"),
-    "a comment with a backslash": (in_file("      docker pull -q", "      # note \\\n      docker pull -q"), OPEN, "steps of the build b1 aren't those"),
-    "a build file that isn't YAML": (lambda w: setattr(w, "cloudbuild", "a: ["), OPEN, "isn't YAML"),
-    "a build file without steps": (lambda w: setattr(w, "cloudbuild", "steps:"), OPEN, "cloudbuild.yaml has no steps"),
-    "a build file that is a word": (lambda w: setattr(w, "cloudbuild", "x"), OPEN, "cloudbuild.yaml has no steps"),
+    "a build with a cache": (in_file(" --no-cache", ""), OPEN, "aren't known to this program"),
+    "a cache named": (in_file(" --no-cache", " --no-cache --cache-from=x"), OPEN, "aren't known to this program"),
+    "no cache, then a cache": (in_file(" --no-cache", " --no-cache --no-cache=false"), OPEN, "aren't known to this program"),
+    "no cache for one stage": (in_file(" --no-cache", " --no-cache-filter=build"), OPEN, "aren't known to this program"),
+    "a second build, docker image build": (in_file("      docker pull -q", "      docker image build .\n      docker pull -q"), OPEN, "aren't known to this program"),
+    "a second build, bake": (in_file("      docker pull -q", "      docker buildx bake\n      docker pull -q"), OPEN, "aren't known to this program"),
+    "a second build, buildctl": (in_file("      docker pull -q", "      buildctl build\n      docker pull -q"), OPEN, "aren't known to this program"),
+    "no cache only in a comment": (in_file("docker buildx build --builder strathe --no-cache", "# docker buildx build --no-cache\n      docker buildx build --builder strathe"), OPEN, "aren't known to this program"),
+    "no cache, in quotes": (in_file(" --no-cache", ' --no-cache "--no-cache=false"'), OPEN, "aren't known to this program"),
+    "a cache in quotes": (in_file(" --no-cache", ' --no-cache "--cache-from=x"'), OPEN, "aren't known to this program"),
+    "a variable with more options": (in_file(" --no-cache", " --no-cache $MORE"), OPEN, "aren't known to this program"),
+    "no cache only behind a #": (in_file(" --no-cache", " # --no-cache"), OPEN, "aren't known to this program"),
+    "no cache only in an echo": (in_file("docker buildx build --builder strathe --no-cache", "echo --no-cache; docker buildx build --builder strathe"), OPEN, "aren't known to this program"),
+    "a comment that cuts the command": (in_file("        --build-arg GIT_SHA", "        # \\\n        --build-arg GIT_SHA"), OPEN, "aren't known to this program"),
+    "a comment about docker build": (in_file("      docker pull -q", "      # docker build isn't run again\n      docker pull -q"), OPEN, "aren't known to this program"),
+    "a second build after a comment": (in_file("      docker pull -q", '      # note \\\n      docker build .\n      docker pull -q'), OPEN, "aren't known to this program"),
+    "a second build with a word cut in two": (in_file("      docker pull -q", '      docker bui\\\n      ld .\n      docker pull -q'), OPEN, "aren't known to this program"),
+    "a second build with quotes in the word": (in_file("      docker pull -q", '      doc"ker" b\'uil\'d .\n      docker pull -q'), OPEN, "aren't known to this program"),
+    "a second build after a joined line": (in_file("      docker pull -q", '      echo x \\\n        && docker build .\n      docker pull -q'), OPEN, "aren't known to this program"),
+    "a second build as args": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    args: [build, -t, x, .]\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a second build behind an entrypoint": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    entrypoint: bash\n    args: [-c, docker build .]\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a script with its own environment": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: echo\n    env: [DOCKER_BUILDKIT=0]\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a script in another folder": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: echo\n    dir: x\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a step without a script": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a script that is a number": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: 5\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a step in another image": (in_file("  - id: verdict\n", '  - id: more\n    name: gcr.io/kaniko-project/executor:debug@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: /kaniko/executor\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a step in an image without a digest": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli\n    script: echo\n  - id: verdict\n'), OPEN, "aren't known to this program"),
+    "a comment with a backslash": (in_file("      docker pull -q", "      # note \\\n      docker pull -q"), OPEN, "aren't known to this program"),
+    "a build file that isn't YAML": (lambda w: setattr(w, "cloudbuild", "a: ["), OPEN, "no readable steps"),
+    "a build file without steps": (lambda w: setattr(w, "cloudbuild", "steps:"), OPEN, "aren't known to this program"),
+    "a build file that is a word": (lambda w: setattr(w, "cloudbuild", "x"), OPEN, "no readable steps"),
     "two digests that begin alike": (alike, NO, "the digests differ"),
-    "a second build": (in_file("      docker pull -q", "      docker build .\n      docker pull -q"), OPEN, "exactly one build command"),
+    "a second build": (in_file("      docker pull -q", "      docker build .\n      docker pull -q"), OPEN, "aren't known to this program"),
+    "no build if there was one before": (in_file("      docker buildx build --builder", '      [ -z "$before" ] || { echo; exit 0; }\n      docker buildx build --builder'), OPEN, "aren't known to this program"),
+    "a word less in a comment of a step": (in_file("# Tags never change. ", "# "), OPEN, "aren't known to this program"),
+    "a build file without the field steps": (lambda w: setattr(w, "cloudbuild", "a: 1"), OPEN, "no readable steps"),
+    "a step that is a date": (lambda w: setattr(w, "cloudbuild", "steps: [2026-12-27]"), OPEN, "no readable steps"),
+    "steps that hold themselves": (lambda w: setattr(w, "cloudbuild", "steps: &a [*a]"), OPEN, "no readable steps"),
 }
 
 
@@ -384,7 +450,7 @@ def test_every_combination_of_three_builds():
                 if kind == "bad record":
                     w.records[f"b{i}"] = "{}"
                 if kind.startswith("log"):
-                    w.explained[f"b{i}"] = {"digest": states[kind], "log": "x"}
+                    w.explained[f"b{i}"] = {"digest": states[kind], "log": log(*[d for d in (states[kind],) if d], name=f"b{i}")}
             recorded = [s for k, s in zip(kinds, starts) if k.startswith("record")]
             two_days = any(x.date() != y.date() and abs(x - y) >= 12 * HOUR for x in recorded for y in recorded)
             if "nothing" in kinds or {"record A", "log A"} & set(kinds) and {"record B", "log B"} & set(kinds):
@@ -418,6 +484,55 @@ def test_no_odd_value_passes_or_stops_the_program():
             verdict, _ = w.judge()                      # no exception
             assert verdict != OK or free.fullmatch(path) or vars(w) == vars(World()), (path, value)
     assert len(paths) > 60
+
+
+def test_no_cut_of_a_log_hides_its_digest():
+    """The third build made another digest that never reached the registry, and the explanation says in good faith that there was none."""
+    whole = log(B)
+    for i in range(len(whole)):
+        for text in (whole[:i], whole[i:], "b3 " + whole[i:]):
+            w = World()
+            explain(None, text=text)(w)
+            assert w.judge()[0] != OK, text
+
+
+def test_no_odd_explanation_passes():
+    w = World()
+    explain(None)(w)
+    assert w.judge()[0] == OK
+    for path in ("explained b3", "explained b3 digest", "explained b3 log"):
+        for value in (GONE, *ODD):
+            if (path, value) != ("explained b3 digest", None):
+                w = World()
+                explain(None)(w)
+                put(path, value)(w)
+                assert w.judge()[0] != OK, (path, value)
+
+
+def test_every_line_of_the_steps_counts():
+    """The builds ran the changed file too, so only its hash can show the change."""
+    n = 0
+    for i, s in enumerate(STEPS):
+        lines = s["script"].split("\n")
+        for k in range(len(lines) - 1):                 # the last one is empty
+            w, steps = World(), copy.deepcopy(STEPS)
+            steps[i]["script"] = "\n".join(lines[:k] + lines[k + 1:])
+            w.cloudbuild = json.dumps({"steps": steps})     # JSON is YAML too
+            for b in w.list["builds"]:
+                b["steps"] = steps
+            verdict, reasons = w.judge()
+            assert verdict == OPEN and "aren't known to this program" in reasons[0], lines[k]
+            n += 1
+    assert n == sum(s["script"].count("\n") for s in STEPS) > 70
+
+
+def test_the_known_steps_are_ours():
+    """They build once, without a cache, and record the digest that this build gave."""
+    w = World()
+    w.cloudbuild = json.dumps({"steps": STEPS})
+    assert w.judge()[0] == OK
+    script = STEPS[1]["script"]
+    assert STEPS[1]["id"] == "image" and script.count("docker buildx build --builder strathe --no-cache ") == 1
 
 
 def test_every_registry_beside_two_good_builds():
@@ -520,8 +635,6 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("less than 12 hours", "hours=12", "hours=11", "a second less than 12 hours"),
     ("more than 12 hours", "min(starts) < APART", "min(starts) <= APART", "exactly 12 hours"),
     ("one build is enough", "if len(starts) < 2:", "if len(starts) < 1:", "one build"),
-    ("a log counts as a build", 'digests[i] = said["digest"]', 'digests[i] = said["digest"]; starts.append(start)', "one build and a log"),
-    ("the log's digest is ignored", 'digests[i] = said["digest"]', "pass", "the log shows another digest"),
     ("differing digests pass", "if len(set(digests.values())) > 1:", "if False:", "two digests"),
     ("three digests are needed", "if len(set(digests.values())) > 1:", "if len(set(digests.values())) > 2:", "a third digest"),
     ("a missing record passes", "failed.append(f\"the build {i} ({b['status']}) has", "print(f\"the build {i} ({b['status']}) has", "a build without a record"),
@@ -549,8 +662,6 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("our commit elsewhere in a build", "need(its == commit or commit[:7] not in json.dumps(b).lower()", "need(True", "our commit beside another one"),
     ("only the full commit is looked for", "commit[:7] not in", "commit not in", "our commit in its short form"),
     ("only builds without a commit are searched", "need(its == commit or commit[:7]", "need(its is not None or commit[:7]", "our commit beside another one"),
-    ("a green build without a digest", 'need(said["digest"] or b["status"] != "SUCCESS"', "need(True", "a green build explained without a digest"),
-    ("a green build can't be explained", 'need(said["digest"] or b["status"] != "SUCCESS"', 'need(b["status"] != "SUCCESS"', "a green build explained with its digest"),
     ("a region may be a pattern", "(global|[a-z]+-[a-z]+[0-9]+)", "([^ ]+)", "a region that is a pattern"),
     ("any list command", 'need(typed, f"the list', 'typed = typed or re.search("region=(.*?) --limit=(.*?) ", t["command"]); need(True, f"the list', "a list with a filter"),
     ("a command of any type", ' if isinstance(t["command"], str) else None\n    need(typed', "\n    need(typed", "a command that is no text"),
@@ -561,9 +672,6 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("a name in another region", "/locations/{region}/", "/locations/[^/]+/", "another region"),
     ("no name", 'need(isinstance(b.get("name"), str) and', 'need(b.setdefault("name", None) is None or', "a build without a name"),
     ("another build's name", "/builds/{b['id']}", "/builds/.*", "a build with another's name"),
-    ("docker image build isn't seen", ".*\\b(build|bake)", "( buildx)? (build|bake)", "a second build, docker image build"),
-    ("bake isn't seen", "(build|bake)", "(build)", "a second build, bake"),
-    ("buildctl isn't seen", "\\bbuildctl\\b|", "", "a second build, buildctl"),
     ("the registry isn't compared", "digests |= {", "_ = {", "a hidden build's image"),
     ("other commits' images count", "if c == commit}", "if c}", "two good builds"),
     ("a record's image may be missing", "need(given <= ours", "need(True", "a record's image isn't there"),
@@ -590,7 +698,6 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("any form of substitutions", "need(isinstance(given, dict)", "given = given if isinstance(given, dict) else {}; need(True", "substitutions in another form"),
     ("a build is left out silently", " if nameless else []", " if False else []", "a build without a trigger or a commit"),
     ("it isn't named beside a failure", "reasons + notes", "reasons", "it is named beside a failure too"),
-    ("the calendar's edge stops the program", "(TypeError, ValueError, OverflowError)", "(TypeError, ValueError)", "a build from the edge of the calendar"),
     ("any trigger", 'need(ours, f"the build', 'need(True, f"the build', "another trigger built this commit"),
     ("other commits count", "if its == commit:", "if its:", "two good builds"),
     ("any status", "need(status in ENDED + NOT_ENDED", "need(True", "an unknown status"),
@@ -621,36 +728,56 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
     ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
-    ("comments count", 'if lines[-1] == "" and x.lstrip().startswith("#"):', "if False:", "a comment about docker build"),
-    ("a comment joins the next line", 'in script.split("\\n"):', 'in re.sub(r"(?m)^(\\s*#.*)\\\\\\n.*", r"\\1", script).split("\\n"):', "a second build after a comment"),
-    ("a joined line starts a comment", 'if lines[-1] == "" and x', "if x", "a comment that cuts the command"),
-    ("lines aren't joined", 'if not x.endswith("\\\\"):', "if True:", "two good builds"),
-    ("lines are joined with a space", 'x.removesuffix("\\\\")', '" " + x.removesuffix("\\\\")', "a second build with a word cut in two"),
-    ("quotes hide a build", 're.sub(r"[\\"\'\\\\]", "", line)', "line", "a second build with quotes in the word"),
-    ("a step may have more fields", 'set(x) == {"id", "name", "script"}', 'set(x) >= {"id", "name", "script"}', "a script in another folder"),
-    ("a step may have no script", 'set(x) == {"id", "name", "script"}', 'set(x) >= {"id", "name"}', "a step without a script"),
-    ("a script may be anything", "all(isinstance(v, str) for v in x.values())", "True", "a script that is a number"),
-    ("a step may run in any image", 'need(re.fullmatch(STEP_IMAGE, x["name"])', 'need(x["name"]', "a step in another image"),
-    ("a step's image needs no digest", 'need(re.fullmatch(STEP_IMAGE, x["name"])', 'need(x["name"].startswith("docker.io/library/docker:")', "a step in an image without a digest"),
-    ("any build command", "need(commands[0] == BUILD", "need(True", "a cache in quotes"),
-    ("more words in the build command", "need(commands[0] == BUILD", "need(set(commands[0]) >= set(BUILD)", "a variable with more options"),
-    ("fewer words in the build command", "need(commands[0] == BUILD", "need(set(commands[0]) <= set(BUILD)", "a build with a cache"),
     ("the steps aren't compared", "need(inputs(b.get(\"steps\"), name) == steps", "need(inputs(b.get(\"steps\"), name)", "a build with a cache in its own steps"),
     ("only the scripts are compared", "need(inputs(b.get(\"steps\"), name) == steps", "need([x.get(\"script\") for x in inputs(b.get(\"steps\"), name)] == [x.get(\"script\") for x in steps]", "a build in another image"),
     ("other fields of a step don't count", "if k not in STEP_RESULTS and", "if k in (\"id\", \"name\", \"script\") and", "a step with its own environment"),
     ("a step's results count", "if k not in STEP_RESULTS and", "if", "two good builds"),
     ("empty fields count", ' and v not in (None, "", [], {}, False)', "", "a step that Google fills with empty fields"),
-    ("a build may have no steps", "need(isinstance(steps, list) and steps and all(", "steps = steps or []; need(all(", "a build file without steps"),
-    ("odd YAML stops the program", "except (yaml.YAMLError, ValueError, RecursionError):", "except ZeroDivisionError:", "a build file that isn't YAML"),
-    ("any YAML", 't.get("steps") if isinstance(t, dict) else None', 't.get("steps")', "a build file that is a word"),
     ("an image is known by 12 digits", "in the registry ({d})", "in the registry ({d[7:19]})", "two digests that begin alike"),
-    ("a second build", "need(len(commands) == 1", "need(len(commands) >= 1", "a second build"),
+    ("the calendar's edge stops the program", "(TypeError, ValueError, OverflowError)", "(TypeError, ValueError)", "a build from the edge of the calendar"),
+    ("a log counts as a build", "digests[i] = made ", "starts.append(start); digests[i] = made ", "one build and a log"),
+    ("the log's digest is ignored", "digests[i] = made ", "pass ", "the log shows another digest"),
+    ("the explanation's digest is taken", "digests[i] = made ", 'digests[i] = why[i]["digest"] or "sha256:" + "1" * 64 ', "the log shows a digest, the explanation none"),
+    ("an explanation may say otherwise", 'need(why[i]["digest"] == made', "need(True", "the log shows our digest, the explanation none"),
+    ("a green build without a digest", 'need(made or b["status"] != "SUCCESS"', "need(True", "a green build explained without a digest"),
+    ("a green build whose step never started", 'need(made or b["status"] != "SUCCESS"', "need(True", "a green build whose step never started"),
+    ("a green build can't be explained", 'need(made or b["status"] != "SUCCESS"', 'need(b["status"] != "SUCCESS"', "a green build explained with its digest"),
+    ("a log needs no name", 'need(b["id"] in log', "need(True", "another build's log"),
+    ("another build's digest counts", 'need(b["id"] in log', "need(True", "another build's log with another digest"),
+    ("two digests in a log", "need(len(made) <= 1 and", "need(", "the log shows two digests"),
+    ("a cut digest", "all(re.fullmatch(DIGEST, d) for d in made)", "True", "the log cuts a digest"),
+    ("a cut digest isn't seen", "(sha256:[0-9a-f]*)", "(sha256:[0-9a-f]{64})", "the log cuts a digest"),
+    ("a digest cut at its start isn't seen", "(sha256:[0-9a-f]*)", "(sha256:[0-9a-f]+)", "the log cuts a digest at its start"),
+    ("BuildKit's line isn't read", "exporting manifest (", "exporting a manifest (", "the log shows a digest, the explanation none"),
+    ("a config is a manifest", "exporting manifest (", "exporting (?:manifest|config) (", "a failed build, explained"),
+    ("a digest without a log", 'need(said["digest"] is None, f"{name} gives', 'need(True, f"{name} gives', "a digest that the log doesn't show"),
+    ("no end is needed", '("Starting", "Finished")', '("Starting",)', "a log without its end"),
+    ("no start is needed", '("Starting", "Finished")', '("Finished",)', "a log without its start"),
+    ("any step's end", 'Step #{at} - \\\\?"image\\\\?"', "Step #[0-9]", "only the end of another step"),
+    ("a log as entries", '\\\\?"image\\\\?"', '"image"', "a log as Cloud Logging's entries"),
+    ("no step ever waits", 'step.get("status") == "QUEUED"', "False", "the step image never started"),
+    ("a waiting step may have a time", ' and "timing" not in step', "", "it never started, but has a time"),
+    ("no time is enough", 'step.get("status") == "QUEUED" and', "True and", "the list doesn't say whether it started"),
+    ("a cancelled step never started", 'step.get("status") == "QUEUED"', 'step.get("status") != "SUCCESS"', "it was cancelled, and only words say so"),
+    ("a build without a start needs a log", '"startTime" not in b or', "", "a build that expired in the queue, explained"),
+    ("never started, with a digest", 'need(not made and said["digest"] is None', "need(not made", "it never started, but has a digest"),
+    ("never started, with a digest in the log", 'need(not made and said["digest"] is None', 'need(said["digest"] is None', "it never started, but the log shows a digest"),
+    ("any steps", "need(found in KNOWN", "need(True", "no build if there was one before"),
+    ("any steps, with a second build", "need(found in KNOWN", "need(True", "a second build"),
+    ("any steps, with a cache", "need(found in KNOWN", "need(True", "a cache in quotes"),
+    ("one more step is fine", "json.dumps(steps, sort_keys=True)", 'json.dumps([x for x in steps if x.get("id") != "more"], sort_keys=True)', "a second build as args"),
+    ("a build may have no steps", "need(isinstance(steps, list) and steps and all(", "steps = steps or []; need(all(", "a build without steps"),
+    ("odd YAML stops the program", "yaml.YAMLError, TypeError,", "TypeError,", "a build file that isn't YAML"),
+    ("a date stops the program", "yaml.YAMLError, TypeError,", "yaml.YAMLError,", "a step that is a date"),
+    ("no steps stop the program", "TypeError, KeyError,", "TypeError,", "a build file without the field steps"),
+    ("a loop stops the program", "KeyError, ValueError, RecursionError", "KeyError, RecursionError", "steps that hold themselves"),
 ]
 
 
-STOPS = {("no limit is fine", "TypeError"), ("a command of any type", "TypeError"), ("any YAML", "AttributeError"), ("a step may have no script", "KeyError"), ("a script may be anything", "AttributeError"),
-          ("odd YAML stops the program", "ParserError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
-         ("odd JSON stops the program", "RecursionError"), ("the calendar's edge stops the program", "OverflowError")}
+STOPS = {("no limit is fine", "TypeError"), ("a command of any type", "TypeError"), ("odd YAML stops the program", "ParserError"),
+         ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"), ("odd JSON stops the program", "RecursionError"),
+         ("the calendar's edge stops the program", "OverflowError"), ("a date stops the program", "TypeError"), ("no steps stop the program", "KeyError"),
+         ("a loop stops the program", "ValueError")}
 
 
 @pytest.mark.parametrize("why, old, new, name", BREAKS, ids=[b[0] for b in BREAKS])
@@ -659,6 +786,6 @@ def test_a_broken_rule_is_noticed(why, old, new, name):
     broken = module(SOURCE.replace(old, new))
     try:
         noticed = not as_expected(name, broken)
-    except (TypeError, KeyError, RecursionError, AttributeError, OverflowError, yaml.YAMLError) as e:
+    except (TypeError, KeyError, ValueError, RecursionError, AttributeError, OverflowError, yaml.YAMLError) as e:
         noticed = (why, type(e).__name__) in STOPS      # the broken program stopped, and this is how
     assert noticed

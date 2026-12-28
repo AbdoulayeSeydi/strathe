@@ -13,18 +13,25 @@ REGISTRY the second source, exported after the last build ended: {"command", "li
          digests and tags", and the command's own page names no limit but "unlimited" (both read 27 Dec 2026). The list has no labels, so
          "configs" gives for each digest the answer of `docker buildx imagetools inspect IMAGE@DIGEST --format '{{json .Image}}'`: its
          config.Labels holds the commit (Docker's page on that command, and config.md of the OCI image specification).
-FILE     {BUILD_ID: {"digest": "sha256:..." or null, "log": "what the build's log says"}} for builds without a record.
+FILE     {BUILD_ID: {"digest": "sha256:..." or null, "log": "..."}} for builds without a record. "log" is the build's log, or at least the
+         whole log of its step `image` with the build's ID, as text or as entries of Cloud Logging. If that step never started, "log" says why.
 
 A build whose digest differs from the earlier one stops before it saves a record. So each build in the list needs a record, and one without
-is a failure until its log explains it. The digest in an explanation can disprove P-0.8 but never counts as one of the two builds.
-It has pushed its image by then, though, and sa-build can't delete there. So the registry shows what a filtered list of builds would hide.
-What stays unseen is a build that is missing from the list and ended before its push.
+is a failure until its log explains it. The digest in a log can disprove P-0.8 but never counts as one of the two builds.
+BuildKit names the digest before it pushes the image ("exporting manifest", in exporter/containerimage/writer.go of moby/buildkit). So the
+program reads it from the log, not from the explanation, and believes "no digest" only of a step that never started or of a whole log. The
+registry alone doesn't show every digest: a push that fails, or a tag that is refused because it exists, leaves nothing there.
+A step's log begins with "Starting Step" and ends with "Finished Step", after a failure or a cancellation too. That is from the source of
+Google's local builder (cloud-build-local, build/build.go, read 27 Dec 2026). A real log hasn't been compared yet: in another form the
+answer is "not enough evidence". One where lines are missing between the two isn't noticed.
+The registry shows what a filtered list of builds would hide, because sa-build can't delete there. What stays unseen is a build that is
+missing from the list and whose image never reached the registry.
 
 A trigger can hold steps of its own or name another file. So the steps that Cloud Build lists for each build must be those of the commit's
-cloudbuild.yaml, and its one build command must be BUILD below, word for word. The form of the steps in a real list hasn't been seen yet: if
-Cloud Build writes them in another way, the answer is "not enough evidence", and a person has to look once. Every step of the file must be
-a script in Docker's own image and nothing else. A build that a script puts together while it runs (a variable that holds "docker", an
-eval, a program of the commit) isn't seen here: that is for the review of the file.
+cloudbuild.yaml, and those must be steps that a person has read, by their SHA-256 in KNOWN: they build the image once, without a cache.
+A file with other steps needs a look, and then its hash here. Of the file's other fields only the machine is compared. The form of the
+steps in a real list hasn't been seen yet: if Cloud Build writes them in another way, the answer is "not enough evidence", and a person has
+to look once.
 
 The answer is one of three, and the exit code says which:
   0  pass                 every digest is the same, in the registry too, and two builds with a record started on different UTC dates, at least 12 hours apart
@@ -35,6 +42,7 @@ judged here. A pass holds for the builds in the list, at the time of the list.
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import subprocess
@@ -46,14 +54,9 @@ import yaml
 PASS, FAIL, NOT_ENOUGH = "pass", "fail", "not enough evidence"
 PROJECT = "strathe-ci"                                  # these four as in cloudbuild.yaml; a test compares them
 REPO = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
-STEP_IMAGE = r"docker\.io/library/docker:[0-9a-z.-]+@sha256:[0-9a-f]{64}"
 LIST_COMMAND = rf"gcloud builds list --project={PROJECT} --region=(global|[a-z]+-[a-z]+[0-9]+) --limit=([1-9][0-9]*) --format=json"
-# The commit's build command without a cache. No parser of shell or Docker options: a file with another one needs a look, and then a change here.
-BUILD = """docker buildx build --builder strathe --no-cache --platform linux/amd64 --provenance=false --sbom=false --progress plain
-  --build-arg GIT_SHA="$COMMIT_SHA" --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-  --build-arg COMMIT_TIME="$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
-  --build-arg UV_LOCK_SHA256="$(git show HEAD:uv.lock | sha256sum | cut -d' ' -f1)"
-  --output "type=image,$to,push=true,oci-mediatypes=true,rewrite-timestamp=true" --metadata-file /tmp/build.json .""".split()
+# SHA-256 of the steps as JSON with sorted keys. Read on 27 Dec 2026: one build, with --no-cache, and its digest is the one that is recorded.
+KNOWN = ("1cf52539b4835729ea35a09d0ecf7eab7610d7555c08ced58d603df6c67a43c4",)
 REGISTRY_COMMAND = f"gcloud artifacts docker images list {REPO.rsplit('/', 1)[0]} --include-tags --format=json"
 LABEL = "org.opencontainers.image.revision"             # as in the Dockerfile
 ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
@@ -104,33 +107,14 @@ def inputs(steps, what):
     return [{k: v for k, v in x.items() if k not in STEP_RESULTS and v not in (None, "", [], {}, False)} for x in steps]
 
 
-def shell_lines(script):
-    """The lines as the shell reads them, without comments. A backslash at the end joins the next line on, with nothing between, but not at
-    the end of a comment: that ends with its line."""
-    lines = [""]
-    for x in script.split("\n"):
-        if lines[-1] == "" and x.lstrip().startswith("#"):
-            continue
-        lines[-1] += x.removesuffix("\\")
-        if not x.endswith("\\"):
-            lines.append("")
-    return lines
-
-
-def uncached(cloudbuild):
-    """The steps of the commit's own build file, which builds once, with BUILD."""
+def known_steps(cloudbuild):
+    """The steps of the commit's own build file, if a person has read them."""
     try:
-        t = yaml.safe_load(cloudbuild)
-    except (yaml.YAMLError, ValueError, RecursionError):
-        raise Refused("the commit's cloudbuild.yaml isn't YAML") from None
-    steps = inputs(t.get("steps") if isinstance(t, dict) else None, "the commit's cloudbuild.yaml")
-    for x in steps:
-        need(set(x) == {"id", "name", "script"} and all(isinstance(v, str) for v in x.values()), "a step of the commit's cloudbuild.yaml isn't an id, a name and a script")
-        need(re.fullmatch(STEP_IMAGE, x["name"]), "a step of the commit's cloudbuild.yaml runs in another image than Docker's")
-    commands = [line.split() for x in steps for line in shell_lines(x["script"])
-                if re.search(r"\bbuildctl\b|\bdocker\b.*\b(build|bake)\b", re.sub(r"[\"'\\]", "", line))]      # d"ocker" is docker to the shell
-    need(len(commands) == 1, "the commit's cloudbuild.yaml doesn't have exactly one build command")
-    need(commands[0] == BUILD, "the commit's build command isn't the one without a cache that this program knows")
+        steps = yaml.safe_load(cloudbuild)["steps"]
+        found = hashlib.sha256(json.dumps(steps, sort_keys=True).encode()).hexdigest()
+    except (yaml.YAMLError, TypeError, KeyError, ValueError, RecursionError):
+        raise Refused("the commit's cloudbuild.yaml has no readable steps") from None
+    need(found in KNOWN, f"the steps of the commit's cloudbuild.yaml aren't known to this program: {found}")
     return steps
 
 
@@ -204,6 +188,28 @@ def read_record(text, commit, b, start, end):
     return r["image"].split("@")[1]
 
 
+def read_log(said, b):
+    """The digest that this build without a record made, or None if it is shown that it made none."""
+    name = f"the explanation of {b['id']}"
+    need(isinstance(said, dict) and set(said) == {"digest", "log"} and isinstance(said["log"], str) and said["log"].strip(), f"{name} is incomplete")
+    need(said["digest"] is None or isinstance(said["digest"], str) and re.fullmatch(DIGEST, said["digest"]), f"{name} has a malformed digest")
+    log, made = said["log"], set(re.findall("exporting manifest (sha256:[0-9a-f]*)", said["log"]))
+    need(made or b["status"] != "SUCCESS", f"the build {b['id']} succeeded, so its log shows a digest")
+    at, step = next((i, x) for i, x in enumerate(b["steps"]) if x.get("id") == "image")
+    # Google's page on viewing build results: a step that doesn't start is QUEUED once its build has ended (read 27 Dec 2026)
+    if "startTime" not in b or step.get("status") == "QUEUED" and "timing" not in step:
+        need(not made and said["digest"] is None, f"{name} shows a digest, but its step image never started")
+        return None
+    need(b["id"] in log, f"{name} has a log that doesn't name this build")
+    need(len(made) <= 1 and all(re.fullmatch(DIGEST, d) for d in made), f"{name} has a log with a digest that is cut, or with two")
+    if made:
+        return made.pop()
+    need(said["digest"] is None, f"{name} gives a digest that its log doesn't show")
+    # as text, or in the entries of Cloud Logging, where JSON puts a backslash before each quote
+    need(all(re.search(rf'{x} Step #{at} - \\?"image\\?"', log) for x in ("Starting", "Finished")), f"{name} doesn't have the whole log of the step image")
+    return None
+
+
 def read_registry(text, now):
     """({digest: the commit in its label}, the time of the list) of every image in the registry."""
     t = read(text, "the registry's list")
@@ -230,7 +236,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
     refused, failed, missing, digests, starts, ends = [], [], [], {}, [], []
     try:
         need(re.fullmatch(COMMIT, commit), "the commit isn't a full commit ID")
-        steps = uncached(cloudbuild)
+        steps = known_steps(cloudbuild)
         builds, nameless, listed = read_list(listing, commit, now)
         why = read(explained, "the explanations")
     except Refused as e:
@@ -249,12 +255,10 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
                 digests[i] = read_record(records[i], commit, b, start, end)
                 starts.append(start)
             elif i in why:
-                said = why[i]
-                need(isinstance(said, dict) and set(said) == {"digest", "log"} and isinstance(said["log"], str) and said["log"].strip(), f"the explanation of {i} is incomplete")
-                need(said["digest"] is None or isinstance(said["digest"], str) and re.fullmatch(DIGEST, said["digest"]), f"the explanation of {i} has a malformed digest")
-                need(said["digest"] or b["status"] != "SUCCESS", f"the build {i} succeeded, so it gave a digest and saved a record")
-                if said["digest"]:
-                    digests[i] = said["digest"]
+                made = read_log(why[i], b)
+                if made:
+                    digests[i] = made                   # whatever the explanation says
+                    need(why[i]["digest"] == made, f"the explanation of {i} says {why[i]['digest']}, but its log shows {made}")
             else:
                 failed.append(f"the build {i} ({b['status']}) has no record, and nothing explains it")
         except Refused as e:
