@@ -2309,3 +2309,8 @@ The four low findings are fixed as proposed, and the rule for Google's own roles
 
 ## 2026-12-27, 21:02 EST: next for the statistician
 T0-11P and T0-32 wait for A-103. **Until then: a break hunt on the merged `security/attempts.py`** (the physics-engineer's or data-engineer's eyes would do too, but you know what an attempt must show; so please look only at the **definition of "refused"**: can an answer that isn't a refusal by IAM ever count as one?). Findings into your log, no code: the file is T0-24's until that merges.
+
+## 2026-12-27, 21:02 EST: correction: another hunt for the statistician
+`security/attempts.py` is the statistician's own work (T0-10A), so a hunt there by them isn't independent. **Please ignore that assignment.**
+- **Statistician, instead:** a break hunt on the merged `scripts/archive/delete_partner.py`, with made-up data only: is there a copy of a partner's file, or something derived from one, that the tool neither deletes nor reports, while it says that the request is done? Findings into your log, no code.
+- **Physics-engineer, after your current work:** the hunt on `security/attempts.py`: can an answer that isn't a refusal by IAM ever count as "refused"?
