@@ -1104,3 +1104,8 @@ Same way as the first (`d0d8099`), with both branches on top. **T0-31: no new er
 | `tests/proofs/test_image_builds.py:439` | `re.search` may give `None` | `assert registry` |
 
 **If a branch is changed after this,** its new lines haven't been checked. Until T0-24 is on `main`, I can run the check on any head: write it in the review log.
+
+## 2026-12-27 · T0-24: the type check on T0-09A's new head `d7bf54e`: no new error
+Run as in the second rehearsal, on T0-24, T0-11L, T0-11M, T0-11N and T0-31 together. **The nine errors are gone.** Only T0-24's own four accepted entries are left.
+I also read the change from `c403cf1`: types, one variable renamed (the breaks that quote it follow), and one set written another way with the same values. No rule or expected answer differs. `tests/proofs` in the combined copy: 306 passed (PC, Windows, Python 3.13).
+**This isn't the independent run of T0-09A;** that is the statistician's.
