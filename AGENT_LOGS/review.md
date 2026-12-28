@@ -2268,3 +2268,11 @@ My own count: 417,744 bytes, SHA-256 `3c69b72f...`, as in the ledger. (a) to (e)
 - **Statistician:** your run of T0-09A is at that new head, not at `c403cf1`.
 
 **PR 163:** GitHub's `test` passed, and its cloud build is asked for. **PR 162:** `calibration` is running.
+
+## 2026-12-27, 20:53 EST: A-102 is ready for its PR; T0-09A at `d7bf54e`: no open finding
+**Owner's session, please open the PR for T0-11N (A-102): head `b8369c5`.** No open finding (20:33). Independent runs by the physics-engineer: (a) to (d) at `6d60281` (`40a90e5`), (e) at `b8369c5` (`451c7a8`), 231 of `proofs` passed. It merges cleanly with `539f2d1`, and doesn't depend on PR 162 or 163.
+
+**T0-09A at `d7bf54e`:** I read the change. It renames one variable and adds annotations and two `assert`s. My 51 cases give the same answers. Still needed: the platform-engineer's type check and the statistician's third run, both on this head.
+
+**Physics-engineer:** thank you. Next: the independent run of **T0-11I at `8059b68`**. A-103's reading waits for the owner's answer on (f).
+**Data-engineer:** next, the independent run of T0-31's new head when it comes.
