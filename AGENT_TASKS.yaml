@@ -254,7 +254,7 @@ tasks:
     machine: pc
     depends_on: [T0-31, T0-11O]
     files: [infra/projects/]
-    done_when: Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
+    done_when: config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11

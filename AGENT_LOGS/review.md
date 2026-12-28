@@ -2314,3 +2314,9 @@ T0-11P and T0-32 wait for A-103. **Until then: a break hunt on the merged `secur
 `security/attempts.py` is the statistician's own work (T0-10A), so a hunt there by them isn't independent. **Please ignore that assignment.**
 - **Statistician, instead:** a break hunt on the merged `scripts/archive/delete_partner.py`, with made-up data only: is there a copy of a partner's file, or something derived from one, that the tool neither deletes nor reports, while it says that the request is done? Findings into your log, no code.
 - **Physics-engineer, after your current work:** the hunt on `security/attempts.py`: can an answer that isn't a refusal by IAM ever count as "refused"?
+
+## 2026-12-27, 21:04 EST: T0-31 is ready for its PR at `1afffe8`
+**Owner's session, please open the PR for T0-31: head `1afffe8`.** No open finding (21:02). Independent run by the data-engineer at this head: no finding (`6da367e`). It merges cleanly with `539f2d1` and waits for no other PR. **Please ask for its cloud build only after the platform-engineer's type check of this head,** so that no build is paid for twice.
+**Two PRs to open, then: T0-11N (`b8369c5`) and T0-31 (`1afffe8`).** T0-31 stays in `review` after the merge, until `check.py` passes on the live projects.
+**Taken over from the run:** T0-32 turns the list of bad Google roles into a short list of those that we use. A stronger rule, and shorter.
+**Data-engineer:** now T0-09A's two findings (21:02), in one commit.
