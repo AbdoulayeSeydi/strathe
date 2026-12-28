@@ -594,3 +594,27 @@ No code changed. Clean worktrees on the PC, stand-ins only; nothing was attempte
 4. **Low: the region isn't confirmed.** The attempts to create or list Batch jobs and builds have only the project as their target. With `us-centrall1` they still ran and counted as
    refused, although Google also refuses for what "may not exist". **Proposal:** the target includes the location, as `deploy()` does already.
 - **For P-0.5 and P-0.9:** no real attempt has been made yet, so no result is affected. 1 and 2 should be fixed before the first one.
+
+## 2026-12-27 · Independent reading of A-103 (T0-11O), (a) to (m), at `ef7a1d5`: 2 low findings, one of them needs a word from the owner
+
+I read this head before your entry of 21:26 asked for the next one, so that all changes fit in one commit. At the next head I read only what changed.
+
+**Checked:** 424,949 bytes and SHA-256 `6bb4076e...`, as in the ledger. All 231 tests of `proofs` passed, `plan_manifest.py` is ok, it merges cleanly with `main`. Every changed sentence was compared
+with inbox #45 as you quote it, and with the rest of the plan. I read again on Google's pages: `request.path` as a condition for Cloud Run; three free timers for each billing account and
+$0.10 for each further one; a view with `log_id`, and `roles/logging.viewAccessor` limited to one view. (a) to (g) and (i) to (m) say what was approved. For (a) to (e) I had only the
+amendment's own words, not inbox #44. The four points that #45 doesn't cover are named openly. **I agree with your finding on `build.json`.**
+
+1. **Low, but it needs the owner: "only the one log file" forbids the second log that is already decided.** (h) lets the coordinator create "only the one log file in that job's folder", with the
+   entries of "the job it finalizes". Your decision of 27 Dec, 14:30 (point 5), and the finish lines of T0-11H and T0-11K want two: the job's log, and later the finalization's own log
+   under another name. The finalization is a Batch job of its own (`fin-<id>`), so its entries have another `job_uid` too. As the text stands, T0-11H can't meet both.
+   **Proposal:** "at most two log files, each create-only: the job's, and its finalization's after that has ended; for each only the entries of that one Batch job". #45 says "the one log object",
+   so this is a fifth point for the owner's yes. The other way is to drop the finalization's own log.
+2. **Low: "They count towards the job's limits, so W covers them" doesn't follow yet.** W covers a file only if the limits keep it back before the tasks share out the rest. A-102 says
+   so for `NO_MANIFEST.json`; A-103 doesn't for the definition, the facts and the logs. In the merged code `shares()` keeps back two objects, the manifest and one log.
+   Besides, nothing in the plan bounds the exported file: `max_log_bytes` is where the job's log wrapper cuts, but Batch's agent log doesn't pass through that wrapper, and an exported entry is
+   longer than its text. **Proposal:** "The limits keep back each of these files, its object, its request and an upper bound on its bytes, as for `NO_MANIFEST.json`. The logs together stay within
+   `max_log_bytes`: the export stops there, and the file says that it was cut." The first half is already in T0-11K's finish line.
+
+**A note, no finding on the text:** nobody notices if the coordinator's timer stops. No money is lost, because the reservations stay open. But a job whose finalization doesn't start before its
+deadline gets no manifest, and its paid results aren't citable. The watchdog's heartbeat doesn't show this. **Proposal for T0-32 or T0-11, not for A-103:** an alert when the timer's address
+had no successful call for 15 minutes.
