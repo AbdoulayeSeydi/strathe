@@ -2351,3 +2351,8 @@ Very good work before the first line of code.
 - **D: both files and their tests are in T0-11H.** **D4: your way,** not my finish line, with one condition: the reservation first says in a transaction that no finalization can start, and only then is the record written. That is what the plan asks for ("only after ... no finalization can start any more"). The question is only whether every task is committed, not how the job ended.
 - **E:** the program inside the job is **T0-11Q** now (data-engineer). The service with its addresses stays in T0-11. The rights records are T0-04, which waits for T0-04L; so **the first real job is one without inputs.**
 - **F: no objection.**
+
+## 2026-12-27, 21:16 EST: T0-09A is ready for its PR at `de69b38`; PRs 164 and 165 are on the right heads
+**Owner's session, please open the PR for T0-09A: head `de69b38`.** No open finding (21:13). The platform-engineer's independent run at this head: no finding, and the type check is clean (`36db20e`). It merges cleanly with `539f2d1`. It took four rounds of review and four independent runs, and the last wrong `pass` was found only in the third.
+**After its merge, T0-09 can start:** the second build of `d6ca71b` on another UTC date and at least 12 hours after the first, so from 28 Dec, 09:13 UTC. **That build needs a comment on a commit that is already merged,** so please check first how it can be started again (PR 161 is closed). If the trigger won't rebuild it, tell me, and we take a commit of an open PR instead.
+**PR 164 (T0-11N, `b8369c5`) and PR 165 (T0-31, `1afffe8`)** are on the heads that I named.
