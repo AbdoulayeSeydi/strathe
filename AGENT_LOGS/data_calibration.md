@@ -1169,3 +1169,26 @@ of ours for exactly `logging.logEntries.create`. A reader's role can be given on
 The program at `c403cf1` and this one give the same verdict and the same lines on 4,632 inputs: every case, and each place of the input taken away or given each of 16 odd values.
 
 **A-103, point (f):** I add it to `agent/data-t0-11o` once the owner's answer is in the review log.
+
+## 2026-12-27 · The independent run of T0-31 at `1afffe8`: no finding
+
+**All four of my low findings and the note are fixed.** Clean copy on the PC, the fake cloud only, no P-check claimed.
+- **Its tests:** 548 passed on 3.13.5 and on 3.14.6. `stats_lint` ok. It merges cleanly with `539f2d1`.
+- **Again from my first run:** the rights equal my own 85 rows; every wrong state of our own accounts is caught (1,145 random ones, less 5 that my script counts by mistake, because only a
+  role of one of Google's own agents is gone in them, as before); a stop at each of the 120 writing commands is repaired by a second run.
+- **Breaks:** all tests pass unbroken, and all 33 breaks are noticed: my 20 from before, the one that was missed included, and 13 new ones on the changed lines.
+- **New cases, on the fixes only:**
+  - default Compute Engine account, in the two projects that can have one: it may exist; a key, a stranger or one of our own accounts acting as it fails;
+  - 72 VMs with every pair of six network interfaces (none, empty, IPv4, IPv6): exactly those with an external address fail;
+  - HMAC keys in all three projects, active, inactive and without fields: each fails;
+  - each of the four new reads refused by Google: the check fails, never passes;
+  - Google's `roles/iam.*` and `roles/storage.*` on a whole project, and other storage roles on a bucket: refused.
+- **Google's pages (read 27 Dec 2026):** the names `accessId`, `serviceAccountEmail`, `accessConfigs` and `ipv6AccessConfigs` are right, and `gcloud storage hmac list` has no limit of its own
+  (https://docs.cloud.google.com/sdk/gcloud/reference/storage/hmac/list, https://docs.cloud.google.com/storage/docs/json_api/v1/projects/hmacKeys,
+  https://docs.cloud.google.com/compute/docs/reference/rest/v1/instances).
+
+**Notes, not findings**
+- **`config.json` still accepts other broad roles of Google on a whole project,** such as `roles/cloudbuild.builds.builder`, `roles/dataflow.worker` and `roles/composer.worker`. As far as I know they reach buckets too; I didn't
+  look up their contents. Today's config has none, and the README promises only `iam` and `storage`. **For T0-32, which edits these files:** a list of the few Google roles that we do use would be shorter than a list of the bad ones.
+- **HMAC keys of a person's own account** also exist. Google's pages don't say whether the project's list shows them, so the check may not see one. Such a key gives only what that person may do anyway.
+- **Not checked:** the real Google Cloud, and what the real `gcloud` prints.
