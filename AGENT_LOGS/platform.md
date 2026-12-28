@@ -1133,3 +1133,7 @@ A clean copy of the exact head on the PC (Python 3.13). No code changed. No real
 - **1,002 honest exports: all right** (228 pass, 201 fail, 573 not enough evidence).
 - **7,998 with a mistake:** wrong passes only from finding 1 (14), and from a build that is left out of the list and never pushed (2). The program names that second limit itself.
 - **1,458 changes of single fields in a passing case:** those that keep the pass are fields that don't bear on the digest, or belong to a build of another commit. `options.env` is among them, as you accepted.
+
+## 2026-12-27 · T0-24: the type check on T0-31's new head `1afffe8`: no new error
+Run on T0-24, T0-11L, T0-11M, T0-11N, T0-09A (`d7bf54e`) and T0-31 (`1afffe8`) together. Only T0-24's own four accepted entries are left.
+**T0-11I's two low findings are fixed** on its own branch, with the entry there.
