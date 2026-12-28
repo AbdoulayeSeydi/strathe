@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-102 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-103 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-102, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-103, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -229,3 +229,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-102 | Your two yeses of 27 Dec 2026 to the orchestrator's proposals: (a) to (d) in owner inbox #38, (e) in #40. (a) and (b) come from the physics-engineer's break hunt on the watchdog, (c) from the platform-engineer's note, (d) from the review of A-101's record for every job, (e) from the physics-engineer's break hunt on `cost.py` | **(a) The ceiling:** the coordinator also refuses a `max_cost_usd_hard` that isn't above N_vm × `max_wall_clock` × (machine + disks) × (1 + `vm_overhead`), and says how high it must be. This check doesn't change W. The watchdog's accrued cost holds the overhead and W doesn't, so a ceiling equal to W could stop a healthy long job. The example of what the accrued-cost check catches changes with it: a boot loop within N_vm VMs now meets the deadline first. **(b) P-0.10:** the watchdog of `strathe-ci` gets one setting that names one test job and a lower ceiling for it. It can only cancel earlier, and is refused for `strathe-studies`. **(c)** The coordinators' accounts also read `cancellations/`. **(d) A job cancelled after its manifest was written** also gets `NO_MANIFEST.json`, before its reservation is closed, so that its folder doesn't look citable. That is one more object, with its bytes, and the limits keep both back; its requests were kept back already. **(e) W also counts the archive's cloud copy:** the archive's second download, one retrieval, and the copy's requests and storage for Google's 365-day minimum. The quarterly sample goes to the shared overhead. For 10 GiB of results that is about $1.85 and the requests. No job has run yet, so nothing is affected | §2c, P-0.4, P-0.10 | P-0.4, P-0.10 | 27 Dec 2026 |
+
+## v8.16 → v8.17 (your decision of 27 Dec 2026): amendment A-103
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-103 | Your yes of 27 Dec 2026 to the orchestrator's five proposals and its question about `sa-build` (owner inbox #44). (a) to (c) come from the statistician's work on T0-31, (d) from the physics-engineer's break hunt on `cloud_batch_runner.py`, (e) from the data-engineer's work on A-102 (e) | **(a) What a job's account may do besides asking for tokens:** report its state to Batch (`batch.states.report`), write log entries (`logging.logEntries.create`) and read images from the registry `strathe`, those of `strathe-studies` too. Without these no job runs. It still holds no storage right. **(b) Checkpoints in CI:** `strathe-ci` gets its own bucket, `strathe-checkpoints-ci`, with the same deletion after 30 days, because the only one was in `strathe-studies` and may hold what was made from partner data. **(c) The heartbeat** is also written to Firestore, and the coordinator reads it there. It may read no metrics, so it couldn't have refused on a stale heartbeat. No new right. **(d) The image must be one that T1 passed:** the runner and the coordinator also ask for a `build.json` of the commit that has `t1_exit` 0 and names the image's digest. The label and the green check alone would also let an image of a failed build run. **(e) The actual cost** also counts the archive's cloud copy, with the terms of A-102 (e), from the manifest's bytes and objects. Otherwise money that is spent would return to the allowance. **The table of accounts:** `strathe-studies` has no `sa-build` until something there builds an image. No job has run yet, so nothing is affected | §2c, P-0.3 | P-0.3 | 27 Dec 2026 |
