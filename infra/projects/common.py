@@ -138,6 +138,10 @@ def account_problems(sa, access, spec, cfg):
     bad += [f"may not have {r} on the whole project: it would reach every bucket" for r in ours if any(p.startswith("storage.") for p in cfg["roles"][r])]
     bad += [f"may not have {r} on the whole project: it would act as every account" for r in ours if "iam.serviceAccounts.actAs" in cfg["roles"][r]]
     bad += grant_problems(access.get("grants", []), cfg)
+    bad += [f"may not have {r} on the whole project: Google's roles for storage and accounts reach every bucket or account there"
+            for r in listed[0] if str(r).startswith(("roles/iam.", "roles/storage."))]
+    bad += [f"may not have {b['role']} in a bucket: only Google's roles for creating or reading objects" for b in access["bucket_roles"].values()
+            if b["role"] not in ("roles/storage.objectCreator", "roles/storage.objectViewer")]
     for role in [*[r for r in listed[0] if r not in ours], *listed[1], *[b["role"] for b in access["bucket_roles"].values()]]:
         if type(role) is not str or not re.fullmatch(r"roles/[a-z]+\.[A-Za-z.]+", role) or "admin" in role.lower():
             bad.append(f"may not have {role}")          # roles/owner, editor and viewer have no dot

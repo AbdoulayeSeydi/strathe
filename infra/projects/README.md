@@ -64,7 +64,8 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **Bucket roles:** the defaults Cloud Storage gives the project's own Owners, Editors and Viewers, and those of
   our own accounts below.
 - **Our own accounts (T0-31):** exactly those below, each with exactly its roles. Any other account, role, member, condition
-  or key fails.
+  or key fails, HMAC keys for Cloud Storage included. The same goes for keys and users of Google's default Compute Engine account.
+  Google's own `roles/iam.*` and `roles/storage.*` are refused in `config.json` for a whole project.
 - **`sa-build` (T0-25)** is the account Cloud Build uses in `strathe-ci`. `apply.py` creates it and gives it exactly three
   roles: `roles/logging.logWriter` on the project, `roles/artifactregistry.writer` on the registry `strathe`, and
   `roles/storage.objectCreator` on `strathe-results`, only under `results/ci/`. That last role can create files but not
@@ -104,7 +105,7 @@ accounts themselves. Everything comes from the identity table in plan §2c. Each
   delete or replace an object, change access, make a token or start a build, or if a grant names `strathe-sealed`.
 - **The network `strathe-jobs`** has one subnet, in the compute region, with Private Google Access. Nothing can come in, because
   [a network without rules lets nothing in](https://docs.cloud.google.com/vpc/docs/firewalls). So the check refuses every
-  firewall rule or policy, every external address, and every router (which Cloud NAT would need).
+  firewall rule or policy, every external address (reserved, or a VM's own), and every router (which Cloud NAT would need).
   Google's `default` network has rules that let traffic in. No job uses it. `apply.py` never deletes, so removing it is up to you.
 - **Firestore:** one database, `(default)`, in the compute region, protected against deletion, without point-in-time recovery.
 

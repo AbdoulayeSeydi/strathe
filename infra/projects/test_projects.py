@@ -44,6 +44,7 @@ class FakeCloud:
         self.linked = {host}
         self.buckets, self.repos = {}, {}
         self.networks, self.subnets, self.rules, self.policies, self.addresses, self.routers, self.databases = [], [], [], [], [], [], []
+        self.vms, self.hmac = [], []
         topic = f"projects/{host}/topics/{KILL['topic']}"
         self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic, "retryPolicy": "RETRY_POLICY_RETRY"},
                          "serviceConfig": {
@@ -182,9 +183,9 @@ class FakeCloud:
                     f"serviceAccount:{p['projectNumber']}@cloudservices.gserviceaccount.com"]})
                 p["policy"].append({"role": "roles/editor", "members": [
                     f"serviceAccount:{p['projectNumber']}-compute@developer.gserviceaccount.com"]})
-        elif cmd in ("compute networks list", "compute networks subnets list", "compute firewall-rules list", "compute addresses list",
+        elif cmd in ("compute networks list", "compute networks subnets list", "compute firewall-rules list", "compute addresses list", "compute instances list",
                      "compute routers list", "compute network-firewall-policies list", "firestore databases list"):
-            rows = {"networks": self.networks, "subnets": self.subnets, "firewall-rules": self.rules, "addresses": self.addresses,
+            rows = {"networks": self.networks, "subnets": self.subnets, "firewall-rules": self.rules, "addresses": self.addresses, "instances": self.vms,
                     "routers": self.routers, "network-firewall-policies": self.policies, "databases": self.databases}[pos[-2]]
             if pos[-2] == "network-firewall-policies":
                 region = "" if self.f("global") == "" else self.f("regions")
@@ -193,6 +194,9 @@ class FakeCloud:
             if needs not in self.proj()["services"]:
                 raise c.GcloudError(f"API [{needs}] not enabled")
             return [r for r in rows if f"projects/{self.f('project')}/" in r.get("network", r.get("selfLink", r["name"]))]
+        elif cmd == "storage hmac list":
+            project = self.f("project")
+            return [k for k in self.hmac if k["projectId"] == project]
         elif pos[:3] == ["compute", "networks", "create"]:
             assert self.f("subnet-mode") == "custom" and "compute.googleapis.com" in self.proj()["services"]
             self.networks.append(self.net(pos[3], self.f("project")))
@@ -311,7 +315,8 @@ class FakeCloud:
             p = self.f("project")
             if "iam.googleapis.com" not in self.projects[p]["services"]:
                 raise c.GcloudError("API [iam.googleapis.com] not enabled")
-            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p]
+            default = f"{self.projects[p]['projectNumber']}-compute@developer.gserviceaccount.com"
+            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p or a["email"] == default]
         elif pos[:3] == ["iam", "service-accounts", "create"]:
             email = f"{pos[3]}@{self.f('project')}.iam.gserviceaccount.com"
             assert email not in self.accounts
@@ -1396,6 +1401,21 @@ def test_the_network_and_the_database_are_as_the_plan_says(cloud):
     assert not any("strathe-store" in x.get("network", x.get("selfLink", x["name"])) for x in cloud.networks + cloud.subnets + cloud.databases)
 
 
+def test_a_vm_without_an_external_address_passes(cloud):
+    _in("vms", "job", networkInterfaces=[{"networkIP": "10.10.0.2"}])(cloud)
+    assert failures(cloud) == []
+
+
+def test_an_existing_role_that_allows_too_much_is_given_to_nobody(cloud):
+    cloud.roles[GETTER]["includedPermissions"].append("storage.objects.delete")
+    for rows in cloud.bucket_policy.values():
+        rows[:] = [b for b in rows if b["role"] != GETTER]
+    cloud.log.clear()
+    with pytest.raises(SystemExit, match="stratheObjectGetter also allows storage.objects.delete. Nobody was given it"):
+        do_apply(cloud)
+    assert not [a for a in cloud.log if f"--role={GETTER}" in a]
+
+
 def test_apply_makes_nothing_that_costs_money_or_lets_anyone_in():
     cloud = FakeCloud()
     do_apply(cloud)
@@ -1507,6 +1527,13 @@ def _drop(where, sa):
     return change
 
 
+def _default(cl):
+    """Google's default Compute Engine account of strathe-ci, which is there from now on."""
+    email = f"{cl.projects[CI]['projectNumber']}-compute@developer.gserviceaccount.com"
+    cl.accounts[email] = {"email": email}
+    return email
+
+
 def _acts_as(account, member, role=f"projects/{CI}/roles/stratheRunnerUser"):
     return lambda cl: cl.account_policy.setdefault(account, []).append({"role": role, "members": [member]})
 
@@ -1536,6 +1563,15 @@ NEW_BREAKS = {
     "a regional firewall policy": (_in("policies", "p", region="us-central1"), NET),
     "an external address": (_in("addresses", "a", addressType="EXTERNAL"), OUT + "address a"),
     "an address without a type": (_in("addresses", "a"), OUT),
+    "a VM with a temporary address": (_in("vms", "v", networkInterfaces=[{}, {"accessConfigs": [{"type": "ONE_TO_ONE_NAT"}]}]), OUT + "VM v"),
+    "a VM with an IPv6 address": (_in("vms", "v", networkInterfaces=[{"ipv6AccessConfigs": [{"type": "DIRECT_IPV6"}]}]), OUT + "VM v"),
+    "an unreadable VM": (_in("vms", "v"), OUT),
+    **{f"an HMAC key in {p}": (lambda cl, p=p: cl.hmac.append({"accessId": "GOOG1", "projectId": p, "serviceAccountEmail": "x", "state": "INACTIVE"}),
+                               f"{p}: no HMAC keys (GOOG1 of x") for p in CFG["projects"]},
+    "a key of the default account": (lambda cl: _default(cl) and cl.keys.update({_default(cl): [{"name": "k"}]}),
+                                     f"{CI}: default Compute Engine account (has a key"),
+    "a stranger acts as the default account": (lambda cl: _acts_as(_default(cl), "user:x@example.com", "roles/iam.serviceAccountUser")(cl),
+                                               f"{CI}: default Compute Engine account (access granted to"),
     "a router": (_in("routers", "r"), OUT + "router r"),
     "no database": (lambda cl: cl.databases.pop(0), DB),
     "a database with another name": (lambda cl: cl.databases[0].update(name=f"projects/{CI}/databases/more"), DB),
@@ -1644,6 +1680,10 @@ def _grants(cfg):
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheObjectGetter"), "it would reach every bucket"),
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheRunnerUser"), "it would act as every account"),
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheUnknown"), "may not have stratheUnknown"),
+    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append(r), f"may not have {r} on the whole project")
+      for r in ("roles/iam.serviceAccountUser", "roles/iam.serviceAccountTokenCreator", "roles/storage.objectUser", "roles/storage.objectViewer")],
+    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-build"]["bucket_roles"]["strathe-results"].update(role=r), f"may not have {r} in a bucket")
+      for r in ("roles/storage.objectUser", "roles/storage.legacyBucketWriter")],
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"].update(acts_as_runners=False), "acts_as_runners is true or left out"),
     (lambda cfg: cfg["projects"][CI]["service_accounts"].update({"sa-runner-01": {}}), "a runner has no role of its own"),
     *[(lambda cfg, v=v: cfg["projects"][CI].update(max_concurrent_jobs=v), "max_concurrent_jobs") for v in (0, 50, True, "4", None, 2.5)],

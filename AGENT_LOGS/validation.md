@@ -355,3 +355,14 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **Tests (PC, exploratory):** `infra/projects`: 532 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5 (274 before). The accounts are compared with the plan's table written out by hand in the test, not with `config.json`. 63 wrong states of the cloud each give exactly one failure, in the right place. **Breaks in the code itself:** all tests pass unbroken; 60 of 60 are noticed. At first 58 were: one case was missing (`iam.serviceAccounts.setIamPolicy`), and a database with another name.
 **Not tested:** the real Google Cloud, how the real `gcloud` prints networks and databases (the field names are from its REST pages), and macOS. `calibration/` wasn't run, because nothing there changed.
 **Merging:** T0-10A (PR 161) also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
+
+## 2026-12-27: T0-31, the four low findings of the data-engineer's run (`46bde14`) are fixed
+1. **HMAC keys:** `check.py` lists them in every project, and any key fails, an inactive one too. (`gcloud storage hmac list`, Google's reference page, read 27 Dec 2026. Without `--all` it leaves out deleted keys, which no longer work.)
+2. **A VM's own external address:** `check.py` reads the VMs too, and fails on any `accessConfigs` or `ipv6AccessConfigs`. A job's VM without them passes.
+3. **The default Compute Engine account:** the same two reads as for our own accounts, so a key or anyone who may act as it fails.
+4. **The missing test** is there: a role that already exists and allows too much is given to nobody.
+5. **From the run's notes:** `config.json` is refused if an account gets any `roles/iam.*` or `roles/storage.*` on a whole project, and in a bucket any Google role but the ones for creating or reading objects. That is a little wider than the three names asked for, because others do the same harm. Nothing in today's config is affected.
+
+**A mistake of mine that finding 3 brought up:** the fake cloud left Google's default account out of its list, so my earlier test that this account may exist proved nothing. The fake now lists it, and the test fails when the rule is taken out.
+**Tests (PC, exploratory):** `infra/projects`: 548 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 71 wrong states of the cloud, each with exactly one failure in the right place. All tests pass unbroken, and 71 of 71 breaks in the code are noticed.
+**Not tested:** as before, the real Google Cloud and what the real `gcloud` prints.

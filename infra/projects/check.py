@@ -95,6 +95,7 @@ class Checker:
         if spec.get("registry"):
             self.section(name, "image registry", self.registry, name, spec["registry"])
         self.section(name, "only known service accounts", self.known_accounts, name, number, spec)
+        self.section(name, "no HMAC keys", self.hmac_keys, name)
         for sa in c.accounts_of(spec):
             self.section(name, f"service account {sa}", self.service_account, name, sa)
         for role_id in c.our_roles(self.cfg, name):
@@ -149,21 +150,33 @@ class Checker:
             return
         if found[0].get("disabled"):
             bad.append("is disabled")
+        bad += self.keys_and_users(name, email, c.our_access(self.cfg, name)[email])
+        self.add(name, f"service account {sa}", not bad, "; ".join(bad))
+
+    def keys_and_users(self, name, email, ours):
+        """What is wrong with who can act as this account: a key, or somebody it wasn't given to."""
+        bad = []
         if self.g.read(["iam", "service-accounts", "keys", "list", f"--iam-account={email}", "--managed-by=user",
                         f"--project={name}"]):
             bad.append("has a key, which could leave Google Cloud")
-        ours = c.our_access(self.cfg, name)[email]
-        bad += c.differences(self.held(email, self.g.read(
+        return bad + c.differences(self.held(email, self.g.read(
             ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"])), ours, ours)
-        self.add(name, f"service account {sa}", not bad, "; ".join(bad))
+
+    def hmac_keys(self, name):
+        """The other kind of key: it opens Cloud Storage with its account's rights, and isn't among the account's normal keys."""
+        found = [f"{k.get('accessId')} of {k.get('serviceAccountEmail')}" for k in self.g.read(["storage", "hmac", "list", f"--project={name}"])]
+        self.add(name, "no HMAC keys", not found, ", ".join(sorted(found)))
 
     def known_accounts(self, name, number, spec):
         """An account that nobody listed could be given a role elsewhere. The default Compute Engine account may exist: Google
-        makes it, and it has no role here."""
-        ok = {c.account_email(name, sa) for sa in c.accounts_of(spec)} | {f"{number}-compute@developer.gserviceaccount.com"}
-        extra = sorted({a["email"] for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"])} - ok) \
-            if "iam.googleapis.com" in spec["services"] else []
+        makes it, and it has no role here. But nobody may have a key for it or act as it."""
+        default = f"{number}-compute@developer.gserviceaccount.com"
+        have = {a["email"] for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"])} \
+            if "iam.googleapis.com" in spec["services"] else set()
+        extra = sorted(have - {c.account_email(name, sa) for sa in c.accounts_of(spec)} - {default})
         self.add(name, "only known service accounts", not extra, "not in config.json: " + ", ".join(extra))
+        bad = self.keys_and_users(name, default, set()) if default in have else []
+        self.add(name, "default Compute Engine account", not bad, "; ".join(bad))
 
     def network(self, name):
         """Plan 2c: no external addresses, Private Google Access, nothing comes in. Without a rule of its own, a VPC network lets
@@ -205,9 +218,12 @@ class Checker:
         self.add(name, "jobs network", not bad, "; ".join(bad))
 
     def addresses(self, name):
-        """Neither a reserved external address, which also costs money, nor a router, which Cloud NAT needs."""
+        """Neither a reserved external address, which also costs money, nor a VM with one of its own (the list of addresses
+        has only reserved ones), nor a router, which Cloud NAT needs."""
         found = [f"address {a['name']}" for a in self.g.read(["compute", "addresses", "list", f"--project={name}"])
                  if a.get("addressType", "EXTERNAL") != "INTERNAL"]
+        found += [f"VM {v['name']}" for v in self.g.read(["compute", "instances", "list", f"--project={name}"])
+                  if any(i.get("accessConfigs") or i.get("ipv6AccessConfigs") for i in v["networkInterfaces"])]
         found += [f"router {r['name']}" for r in self.g.read(["compute", "routers", "list", f"--project={name}"])]
         self.add(name, "no external addresses", not found, ", ".join(sorted(found)))
 
