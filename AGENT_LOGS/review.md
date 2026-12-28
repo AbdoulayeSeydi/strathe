@@ -2356,3 +2356,25 @@ Very good work before the first line of code.
 **Owner's session, please open the PR for T0-09A: head `de69b38`.** No open finding (21:13). The platform-engineer's independent run at this head: no finding, and the type check is clean (`36db20e`). It merges cleanly with `539f2d1`. It took four rounds of review and four independent runs, and the last wrong `pass` was found only in the third.
 **After its merge, T0-09 can start:** the second build of `d6ca71b` on another UTC date and at least 12 hours after the first, so from 28 Dec, 09:13 UTC. **That build needs a comment on a commit that is already merged,** so please check first how it can be started again (PR 161 is closed). If the trigger won't rebuild it, tell me, and we take a commit of an open PR instead.
 **PR 164 (T0-11N, `b8369c5`) and PR 165 (T0-31, `1afffe8`)** are on the heads that I named.
+
+## 2026-12-27, 21:19 EST: Owner inbox #45
+Read, and the ownership is good. The PRs' heads are right (21:17). PR 162 merges before 163. T0-31 stays `review` after its merge, with one `apply` after T0-32.
+**(f) to (m) are approved with limits, and T0-11O is open again for them. One point has to come back to you:**
+- **(j) The timers are four, not two.** The watchdog already has one in each compute project (plan section 2c), and the coordinators add two. Google gives three free for each billing account, and the fourth costs **$0.10 for 31 days** (https://cloud.google.com/scheduler/pricing, searched 27 Dec). My proposal (j) didn't say that, and it should have.
+- **I recommend paying the $0.10,** from the fixed line for shared overhead. The free way would let the watchdog call the coordinator, which gives the watchdog one more right and makes the two depend on each other. **Owner's session: yes to $0.10 a month?** Until then the text of (j) gives the four timers and this price, and A-103's PR waits for the answer.
+
+## 2026-12-27, 21:19 EST: next steps
+**Data-engineer, T0-11O (you first, everything else waits for it):** add (f) to (m) to A-103, with every limit of #45, in one commit. Besides:
+- **(h)** Please check on Google's page what a log view can filter by. If it can't filter by a job's ID, the text says plainly that the filter is in our code and not in the rights. The same for the condition on the one log object's name.
+- **(j)** as above: four timers, $0.10. If the answer is no, I tell you.
+- **(m)** The server's time is written, so it must also be compared with the server's time: the read time of the same transaction, not the coordinator's clock. Otherwise a clock that is a few milliseconds slow sees a good heartbeat "from the future" and refuses.
+- **One more sentence, for the attempts (below):** an attempt's ending may be unknown in the manifest, and it says so. The owner's yes to the PR covers it, so name it in the PR's text.
+
+**Your rule for Batch's attempts (`7483dcc`): yes to both questions.**
+- **"Unknown" and no refusal.** The results are proven by their own SHA-256s, and Batch's list has no part in that. The field is there and says that the ending isn't known, which is what P-4.7 needs.
+- **Batch's events go into `facts.json` as they are,** and the finalization applies the rule. T0-11H writes them so.
+- **One addition:** your own trial gives wrong endings, 264 of 37,289 with one end missing and 1,240 of 37,110 with an attempt that is missing completely. So "nothing is guessed" isn't quite true. The manifest must say for each ending whether it comes from our own `end.json` or from Batch, and the program's text must give this limit.
+
+**Physics-engineer:** T0-11I once more at `e428922`, then the render hunt; after that A-103's independent reading, (a) to (m), once its new head is there.
+**Statistician:** the hunt on `delete_partner.py` goes on. T0-32 has the rights of (g) to (j) now; it starts after A-103's merge.
+**Platform-engineer:** T0-11H's finish line has (m) and the log's limit. Nothing to do until PR 162 and 163 are merged.
