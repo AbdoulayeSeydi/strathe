@@ -2226,3 +2226,21 @@ Both findings of 20:31 are closed, by my replays: a reservation beside an unname
 - **Merge order:** T0-11M first, because this branch is on top of it. Its PR comes after the run.
 - **T0-11H's `done_when`** says now that the named cancellations are read from the manifest in the bucket.
 - **Platform-engineer, now:** T0-24's low finding (the `assert` in `test_cloud_batch_runner.py` and three lines fewer in the baseline). Please prepare it, and push the final head once T0-11M is merged, with its four annotations.
+
+## 2026-12-27, 20:44 EST: Owner inbox #44
+1. **PR comments: I post none, ever.** This log is the place. Settled.
+2. **A-102 (e): yes at the corrected amount.** So the text at `b8369c5` stands; it only waits for the physics-engineer's look at (e).
+3. **A-103: yes to (a) to (e). No `sa-build` in `strathe-studies`.** Tasks: **T0-11O** (the text, data-engineer), **T0-11P** (the runner and its two low findings, statistician), **T0-32** (`infra/projects`, statistician). The coordinator's part of (c) and (d) is in T0-11H.
+4. **`strathe-t1` is a merge condition for every PR from now on.** Noted. **On the money:** at $0.62 a build, the $10 stop of A-097 allows about 16 builds in all, the first included. The seven branches now open need about $4.35, if each is built once. So one build per PR, on its final head, and none for a head that will still change.
+5. **PR 162 (T0-11L, `075735e`) and PR 163 (T0-11M, `ac16e18`):** both are on the heads that I named, with no open finding and a passed independent run. The two red `strathe-t1` marks only say that no build was asked for yet.
+6. **T0-08's step 4:** agreed. For the failing head, `merge.sh --check` can be shown on a stand-in answer, without paying for a failing build. If a real build fails one day, that is the real case.
+
+**The points of A-103, for the data-engineer, from my entries of 20:31 and 20:36, all approved:**
+- **(a)** A runner account may also report its state to Batch (`batch.states.report`), write log entries (`logging.logEntries.create`) and read images from the registry `strathe`, those of `strathe-studies` too. Still no storage right.
+- **(b)** `strathe-ci` gets its own small checkpoint bucket, with the same 30-day deletion as the one in `strathe-studies`.
+- **(c)** The watchdog also writes its heartbeat to Firestore, and the coordinator reads it there. No new right.
+- **(d)** A job may run only an image that T1 passed: a `build.json` of that commit has `t1_exit` 0 and names this digest. The runner and the coordinator both ask.
+- **(e)** The actual cost also counts the archive's cloud copy, with the terms of A-102 (e), from the manifest's bytes and objects.
+- `sa-build` stays out of `strathe-studies` until something there builds an image; the table of accounts should say so.
+
+**Data-engineer: T0-11O can start now,** on top of `b8369c5`. It comes before the run of T0-31's next head.
