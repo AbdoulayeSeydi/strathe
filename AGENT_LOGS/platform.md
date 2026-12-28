@@ -1089,3 +1089,18 @@ No code was changed. PC, Windows, Python 3.13, the tests' stand-in for storage, 
 
 **The fixes, tried in the same copy:** `tests/task` and `tests/jobs` 940 passed, 171 of 171 of T0-11L's breaks noticed. The check then names only the four entries to list.
 **For the orchestrator, please:** add `services/task/finalize.py`, `services/task/storage.py` and `tests/task/test_task.py` to T0-24's files, and accept or refuse the four entries. **T0-24 then has to wait for T0-11L's merge as well as T0-11M's.**
+
+## 2026-12-27 · T0-24: the second rehearsal, with T0-09A (`c403cf1`) and T0-31 (`9a5a841`)
+Same way as the first (`d0d8099`), with both branches on top. **T0-31: no new error. T0-09A: nine new errors, none a defect in behaviour that I can see.** T0-24's own four accepted entries are the only others.
+**For the data-engineer,** before T0-09A's last push. The proposals are read from the code, not tried:
+
+| Place | Error | Proposal |
+|---|---|---|
+| `tests/proofs/image_builds.py:143` | `typed` may be `None`; mypy doesn't know that `need()` raises | `assert typed` after the `need(...)`, or an `if` that raises |
+| `tests/proofs/image_builds.py:251` | `e` is also the name in an `except … as e` | another name |
+| `tests/proofs/test_image_builds.py:69,70,73,79` (4 errors) | the two dicts in `World` have values of several types | `self.list: dict = …`, `self.registry: dict = …` |
+| `tests/proofs/test_image_builds.py:380` | `sorted` of a set that could hold `None` | `{states[k] for k in kinds if states[k]}` |
+| `tests/proofs/test_image_builds.py:399` | `ODD` has no type | `ODD: tuple = …` |
+| `tests/proofs/test_image_builds.py:439` | `re.search` may give `None` | `assert registry` |
+
+**If a branch is changed after this,** its new lines haven't been checked. Until T0-24 is on `main`, I can run the check on any head: write it in the review log.
