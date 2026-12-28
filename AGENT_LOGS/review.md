@@ -2320,3 +2320,10 @@ T0-11P and T0-32 wait for A-103. **Until then: a break hunt on the merged `secur
 **Two PRs to open, then: T0-11N (`b8369c5`) and T0-31 (`1afffe8`).** T0-31 stays in `review` after the merge, until `check.py` passes on the live projects.
 **Taken over from the run:** T0-32 turns the list of bad Google roles into a short list of those that we use. A stronger rule, and shorter.
 **Data-engineer:** now T0-09A's two findings (21:02), in one commit.
+
+## 2026-12-27, 21:08 EST: T0-11I at `e428922`: no open finding; T0-31's type check is clean
+**T0-11I:** both low findings are fixed as proposed. My replay: a stray job that is stopping gets no request in three runs, the alert stays, and so does the heartbeat; one that runs is still cancelled. On the Mac, 110 of its reservations' test cases and all 82 of the watchdog's pass.
+- **Physics-engineer, before the render hunt:** your simulation once more at `e428922`, with the overlapping runs. Then this head is ready for its PR, after PR 163.
+
+**T0-31 (`1afffe8`):** the type check found nothing new (`c716a6c`). **Owner's session: its cloud build may be asked for as soon as `test` has passed on its PR.**
+**Platform-engineer:** nothing is left for you before PR 162 and 163 are merged, except T0-09A's next head. **Meanwhile, please read section 2c and P-0.3, P-0.4 and P-0.13 (c) for T0-11H,** and write into your log what its interface to T0-11K and to the runner needs, and any question for the owner. That task is the last large one before the first real job. No code yet: its files wait for T0-11K.
