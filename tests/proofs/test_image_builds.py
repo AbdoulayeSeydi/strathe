@@ -334,6 +334,19 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "no cache only in an echo": (in_file("docker buildx build --builder strathe --no-cache", "echo --no-cache; docker buildx build --builder strathe"), OPEN, "isn't the one without a cache"),
     "a comment that cuts the command": (in_file("        --build-arg GIT_SHA", "        # \\\n        --build-arg GIT_SHA"), OPEN, "isn't the one without a cache"),
     "a comment about docker build": (in_file("      docker pull -q", "      # docker build isn't run again\n      docker pull -q"), OPEN, "steps of the build b1 aren't those"),
+    "a second build after a comment": (in_file("      docker pull -q", '      # note \\\n      docker build .\n      docker pull -q'), OPEN, "exactly one build command"),
+    "a second build with a word cut in two": (in_file("      docker pull -q", '      docker bui\\\n      ld .\n      docker pull -q'), OPEN, "exactly one build command"),
+    "a second build with quotes in the word": (in_file("      docker pull -q", '      doc"ker" b\'uil\'d .\n      docker pull -q'), OPEN, "exactly one build command"),
+    "a second build after a joined line": (in_file("      docker pull -q", '      echo x \\\n        && docker build .\n      docker pull -q'), OPEN, "exactly one build command"),
+    "a second build as args": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    args: [build, -t, x, .]\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
+    "a second build behind an entrypoint": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    entrypoint: bash\n    args: [-c, docker build .]\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
+    "a script with its own environment": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: echo\n    env: [DOCKER_BUILDKIT=0]\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
+    "a script in another folder": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: echo\n    dir: x\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
+    "a step without a script": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
+    "a script that is a number": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: 5\n  - id: verdict\n'), OPEN, "isn't an id, a name and a script"),
+    "a step in another image": (in_file("  - id: verdict\n", '  - id: more\n    name: gcr.io/kaniko-project/executor:debug@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    script: /kaniko/executor\n  - id: verdict\n'), OPEN, "another image than Docker's"),
+    "a step in an image without a digest": (in_file("  - id: verdict\n", '  - id: more\n    name: docker.io/library/docker:29.10.2-cli\n    script: echo\n  - id: verdict\n'), OPEN, "another image than Docker's"),
+    "a comment with a backslash": (in_file("      docker pull -q", "      # note \\\n      docker pull -q"), OPEN, "steps of the build b1 aren't those"),
     "a build file that isn't YAML": (lambda w: setattr(w, "cloudbuild", "a: ["), OPEN, "isn't YAML"),
     "a build file without steps": (lambda w: setattr(w, "cloudbuild", "steps:"), OPEN, "cloudbuild.yaml has no steps"),
     "a build file that is a word": (lambda w: setattr(w, "cloudbuild", "x"), OPEN, "cloudbuild.yaml has no steps"),
@@ -607,7 +620,17 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
     ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
-    ("comments count", 'not x.lstrip().startswith("#") and ', "", "a comment about docker build"),
+    ("comments count", 'if lines[-1] == "" and x.lstrip().startswith("#"):', "if False:", "a comment about docker build"),
+    ("a comment joins the next line", 'in script.split("\\n"):', 'in re.sub(r"(?m)^(\\s*#.*)\\\\\\n.*", r"\\1", script).split("\\n"):', "a second build after a comment"),
+    ("a joined line starts a comment", 'if lines[-1] == "" and x', "if x", "a comment that cuts the command"),
+    ("lines aren't joined", 'if not x.endswith("\\\\"):', "if True:", "two good builds"),
+    ("lines are joined with a space", 'x.removesuffix("\\\\")', '" " + x.removesuffix("\\\\")', "a second build with a word cut in two"),
+    ("quotes hide a build", 're.sub(r"[\\"\'\\\\]", "", line)', "line", "a second build with quotes in the word"),
+    ("a step may have more fields", 'set(x) == {"id", "name", "script"}', 'set(x) >= {"id", "name", "script"}', "a script in another folder"),
+    ("a step may have no script", 'set(x) == {"id", "name", "script"}', 'set(x) >= {"id", "name"}', "a step without a script"),
+    ("a script may be anything", "all(isinstance(v, str) for v in x.values())", "True", "a script that is a number"),
+    ("a step may run in any image", 'need(re.fullmatch(STEP_IMAGE, x["name"])', 'need(x["name"]', "a step in another image"),
+    ("a step's image needs no digest", 'need(re.fullmatch(STEP_IMAGE, x["name"])', 'need(x["name"].startswith("docker.io/library/docker:")', "a step in an image without a digest"),
     ("any build command", "need(commands[0] == BUILD", "need(True", "a cache in quotes"),
     ("more words in the build command", "need(commands[0] == BUILD", "need(set(commands[0]) >= set(BUILD)", "a variable with more options"),
     ("fewer words in the build command", "need(commands[0] == BUILD", "need(set(commands[0]) <= set(BUILD)", "a build with a cache"),
@@ -624,7 +647,8 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
 ]
 
 
-STOPS = {("no limit is fine", "TypeError"), ("a command of any type", "TypeError"), ("any YAML", "AttributeError"), ("odd YAML stops the program", "ParserError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
+STOPS = {("no limit is fine", "TypeError"), ("a command of any type", "TypeError"), ("any YAML", "AttributeError"), ("a step may have no script", "KeyError"), ("a script may be anything", "AttributeError"),
+          ("odd YAML stops the program", "ParserError"), ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"),
          ("odd JSON stops the program", "RecursionError"), ("the calendar's edge stops the program", "OverflowError")}
 
 

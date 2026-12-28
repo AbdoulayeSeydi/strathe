@@ -22,7 +22,9 @@ What stays unseen is a build that is missing from the list and ended before its 
 
 A trigger can hold steps of its own or name another file. So the steps that Cloud Build lists for each build must be those of the commit's
 cloudbuild.yaml, and its one build command must be BUILD below, word for word. The form of the steps in a real list hasn't been seen yet: if
-Cloud Build writes them in another way, the answer is "not enough evidence", and a person has to look once.
+Cloud Build writes them in another way, the answer is "not enough evidence", and a person has to look once. Every step of the file must be
+a script in Docker's own image and nothing else. A build that a script puts together while it runs (a variable that holds "docker", an
+eval, a program of the commit) isn't seen here: that is for the review of the file.
 
 The answer is one of three, and the exit code says which:
   0  pass                 every digest is the same, in the registry too, and two builds with a record started on different UTC dates, at least 12 hours apart
@@ -44,6 +46,7 @@ import yaml
 PASS, FAIL, NOT_ENOUGH = "pass", "fail", "not enough evidence"
 PROJECT = "strathe-ci"                                  # these four as in cloudbuild.yaml; a test compares them
 REPO = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
+STEP_IMAGE = r"docker\.io/library/docker:[0-9a-z.-]+@sha256:[0-9a-f]{64}"
 LIST_COMMAND = rf"gcloud builds list --project={PROJECT} --region=(global|[a-z]+-[a-z]+[0-9]+) --limit=([1-9][0-9]*) --format=json"
 # The commit's build command without a cache. No parser of shell or Docker options: a file with another one needs a look, and then a change here.
 BUILD = """docker buildx build --builder strathe --no-cache --platform linux/amd64 --provenance=false --sbom=false --progress plain
@@ -101,6 +104,19 @@ def inputs(steps, what):
     return [{k: v for k, v in x.items() if k not in STEP_RESULTS and v not in (None, "", [], {}, False)} for x in steps]
 
 
+def shell_lines(script):
+    """The lines as the shell reads them, without comments. A backslash at the end joins the next line on, with nothing between, but not at
+    the end of a comment: that ends with its line."""
+    lines = [""]
+    for x in script.split("\n"):
+        if lines[-1] == "" and x.lstrip().startswith("#"):
+            continue
+        lines[-1] += x.removesuffix("\\")
+        if not x.endswith("\\"):
+            lines.append("")
+    return lines
+
+
 def uncached(cloudbuild):
     """The steps of the commit's own build file, which builds once, with BUILD."""
     try:
@@ -108,8 +124,11 @@ def uncached(cloudbuild):
     except (yaml.YAMLError, ValueError, RecursionError):
         raise Refused("the commit's cloudbuild.yaml isn't YAML") from None
     steps = inputs(t.get("steps") if isinstance(t, dict) else None, "the commit's cloudbuild.yaml")
-    lines = re.sub(r"\\\n", " ", "\n".join(str(x.get("script")) for x in steps)).splitlines()       # first joined, as the shell does
-    commands = [x.split() for x in lines if not x.lstrip().startswith("#") and re.search(r"\bbuildctl\b|\bdocker\b.*\b(build|bake)\b", x)]
+    for x in steps:
+        need(set(x) == {"id", "name", "script"} and all(isinstance(v, str) for v in x.values()), "a step of the commit's cloudbuild.yaml isn't an id, a name and a script")
+        need(re.fullmatch(STEP_IMAGE, x["name"]), "a step of the commit's cloudbuild.yaml runs in another image than Docker's")
+    commands = [line.split() for x in steps for line in shell_lines(x["script"])
+                if re.search(r"\bbuildctl\b|\bdocker\b.*\b(build|bake)\b", re.sub(r"[\"'\\]", "", line))]      # d"ocker" is docker to the shell
     need(len(commands) == 1, "the commit's cloudbuild.yaml doesn't have exactly one build command")
     need(commands[0] == BUILD, "the commit's build command isn't the one without a cache that this program knows")
     return steps
