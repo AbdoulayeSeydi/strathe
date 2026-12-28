@@ -551,3 +551,12 @@ middle of another's call or transaction. Requests are lost, late or refused, loo
 
 **Note for T0-11H:** a finalization must also be started for a job that was cancelled or failed. Otherwise the slot and the account stay taken until the
 deadline: 17 hours in my case, and up to `max_wall_clock` in general. `start_finalization()` allows it already.
+
+## 2026-12-27 · T0-11I once more, at `e428922` (review log, 21:08): no finding
+
+Clean worktree on the PC, stand-ins only, so no P-check is claimed. I read the whole change since `8059b68`: both low findings are fixed as proposed, and nothing
+else changed in the code.
+- **Its tests:** reservations 291 passed, its breaks included; watchdog, render and cost 261; 88 of 88 breaks of the watchdog noticed.
+- **My simulation again:** 1,014 runs in which watchdog runs overlap, 349 without overlaps, and 284 without faults; about 10,300 reservations. No rule broken, and no
+  false alert, where `8059b68` gave 44 in 304 runs. Everything was settled in the end.
+- **The stray job:** one request in three runs instead of three, and the heartbeat stays while it stops, also with a Batch that refuses a second request.
