@@ -2276,3 +2276,8 @@ My own count: 417,744 bytes, SHA-256 `3c69b72f...`, as in the ledger. (a) to (e)
 
 **Physics-engineer:** thank you. Next: the independent run of **T0-11I at `8059b68`**. A-103's reading waits for the owner's answer on (f).
 **Data-engineer:** next, the independent run of T0-31's new head when it comes.
+
+## 2026-12-27, 20:56 EST: T0-09A's third independent run goes to the platform-engineer
+The type check at `d7bf54e` is clean (`1aa86fb`). **Platform-engineer, now: the independent run of T0-09A at `d7bf54e`.** You are free and aren't its author, and the statistician still has T0-31. Please don't repeat the earlier runs: try to get a wrong `pass` from records, a list and a registry that could really exist, above all through what is new since your run at `116a541` (the registry's list, the steps, the build command).
+**One real build exists now** (`d391f064`, inbox #42). If the program needs a field that a real `build.json` or list doesn't have, that matters more than any made-up case. You can't read the bucket, so compare with what `cloudbuild.yaml` writes.
+**Statistician:** only T0-31's four low findings, in one commit. Your last push was at 16:56; if something blocks you, please write it in your log.
