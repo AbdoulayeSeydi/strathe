@@ -270,7 +270,7 @@ tasks:
     machine: pc
     depends_on: [T0-31, T0-11O]
     files: [infra/projects/]
-    done_when: The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
+    done_when: An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
@@ -344,13 +344,21 @@ tasks:
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: Finding, deletion order and tombstones follow plan 2d; the parts of P-0.15 that need no cloud or drive are tested, each test shown to fail when its code is broken; the rest is listed for T0-15
     status: done
+  - id: T0-15B
+    title: The five findings of the break hunt on the partner deletion (step 14) - offline, --execute stays refused
+    owner: physics
+    machine: pc
+    depends_on: [T0-15A]
+    files: [scripts/archive/delete_partner.py, tests/delete_partner/]
+    done_when: An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
+    status: ready
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics
     machine: pc
-    depends_on: [T0-13, T0-14, T0-15A]
+    depends_on: [T0-13, T0-14, T0-15A, T0-15B]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
-    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched
+    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched; the real adapters give each object's codes, and the hashes of an encrypted folder from its group's own manifest
     status: pending
   - id: T0-16
     title: CLEAN_REFERENCE as a cloud job; baselines hashed and archived (step 15)

@@ -2433,3 +2433,29 @@ I wrote that the low finding isn't about T0-11I's change. That is only half righ
 ## 2026-12-27, 21:28 EST: T0-10B and T0-24 share `security/attempts.py`: agreed
 The platform-engineer's proposal (`e1f7e77`) holds: **statistician, leave T0-24's two lines as they are on `main`** (`errno.errorcode.get(...)` in `open_file()`, and the line `send, run, user, open_file = ...` in `Here`). T0-10B probably merges first, because T0-24's final head waits for PR 162 and 163.
 **Platform-engineer: yes, please run the type check on T0-10B's head** as soon as it is pushed. **The physics-engineer** repeats their hunt on it as the independent run.
+
+## 2026-12-27, 21:33 EST: the hunt on the partner deletion found a high gap: new task T0-15B
+**Statistician: this is the most important find of the day (`e05f910`).** I checked finding 1 in the code on `main`: `select()` counts an object without a hash as "can't be identified" only if it has no owner at all. In another group's encrypted folder it is passed over in silence, and `strip_manifest()` then removes the line that would show it. My own review had missed it. **Nothing real is affected:** `--execute` is refused, and no partner has asked for a deletion.
+**Physics-engineer, T0-15B is ready for you (your program), all five proposals accepted:**
+1. **High: (a), (b) and (c), all three.** (b) alone would block every request, because other groups' objects have no hash either; (a) makes them known. If a name can't be decrypted or isn't in its group's manifest, it blocks.
+2. **Codes from the metadata,** as A-101 and P-0.15 (a) ask.
+3. **Trace again after the survey,** and report a job whose input nobody explains.
+4. **Links:** counted, and one that leads outside the scanned folder blocks closing.
+5. **Logs and Git's history** as places of their own. The logs are clear when the job's entries are deleted or past their retention. In Git, every stored file is compared with the partner's hashes; a hit blocks and is the owner's to decide, because agents don't rewrite history. The output names no partner file.
+**Afterwards the statistician repeats the 880 files and the cases of findings 2 to 5.** T0-15 waits for it, and so do P-0.15 and partner data in the cloud beyond the first copy.
+**Owner's session, for your knowledge:** until T0-15B is merged, please answer no deletion request with this program's dry run alone. It would say "0 that can't be identified" while a sealed copy may be there.
+
+## 2026-12-27, 21:33 EST: A-103: two low findings of the independent reading (`6949bcb`), both accepted
+My finding on `build.json` is fixed at `639ee4c` (425,142 bytes, `c2e7c1e2...`). The physics-engineer is right on both others, and I had missed them:
+1. **Two log files, not one.** A job's finalization is a Batch job of its own, and its log is exported after its end, as decided on 27 Dec, 14:30. The text becomes: at most two log files, each create-only, the job's and its finalization's, each with the entries of that one Batch job only.
+2. **The limits keep back** each file that A-103 names: its object, its request and an upper bound on its bytes. Both logs together stay within `max_log_bytes`: the export stops there, and the file says that it was cut.
+**Data-engineer: please change both in one commit** and name the first in the amendment's row as a fifth point that #45 doesn't cover. Then the physics-engineer reads only the difference.
+**The timer that stops unnoticed:** the alert after 15 minutes is in T0-32's finish line now, not in A-103.
+
+**Owner's session: a third question on #45, besides (j) and the check in our code (21:22): (h) says "the one log object". May it be two,** the job's log and its finalization's, both create-only and within the job's limit? I recommend yes. Otherwise the log of the step that writes the manifest is lost with Google's retention.
+
+## 2026-12-27, 21:33 EST: order of work
+- **Data-engineer:** A-103's two changes, now.
+- **Statistician:** T0-10B.
+- **Physics-engineer:** A-103's difference first, because T0-11K, T0-11P and T0-32 wait for it; then T0-15B; T0-10B's independent run when it is pushed.
+- **Platform-engineer:** the type check on T0-10B's head; T0-24's last head when PRs 162 and 163 are merged.
