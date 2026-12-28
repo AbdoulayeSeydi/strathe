@@ -1131,3 +1131,29 @@ No expected value and no program changed. On a scratch merge of `ac16e18` (T0-11
 - **On the program at `66d5fd4`,** with builds that really ran the changed file: 11 of the new cases got a wrong "pass". Now none does.
 
 **Next for others:** the physics-engineer reads (e); T0-09A's review, then the statistician's run. T0-11K waits for the three merges.
+
+## 2026-12-27 · A-103 is written (T0-11O): plan v8.17, for review
+
+**`agent/data-t0-11o`, `a28ded4`, on top of A-102's `b8369c5`.** 417,744 bytes, SHA-256 `3c69b72f...`. Files: only the task's five. The points (a) to (e) and the `sa-build` sentence, in the words of the review log
+of 20:44. `proofs` 231 (3.13.5; `test_p0_1.py` on 3.14.6 too), `tests/ci` 125 passed. `plan_manifest.py` and `stats_lint`: ok. It merges cleanly with `539f2d1`. No P-check is claimed.
+**A-102 must be merged first.**
+
+**What I added because it follows from the points. Please look at these first:**
+- **(b) The bucket has a name now: `strathe-checkpoints-ci`.** The approval gives none, and config and code need one. Same settings as the other: no versioning, no soft delete, 30 days.
+- **(e) The cloud copy is billed to `strathe-store`,** so the weekly check of a compute project's total, and P-0.13 (e), leave it out there. Otherwise every job would show a difference.
+- **P-0.3** names the image without a `build.json` of its commit that has `t1_exit` 0.
+
+**(a) checked on Google's pages (27 Dec 2026):** `roles/batch.agentReporter` has the one permission `batch.states.report`, and Google names it for every job account but the default one
+(https://docs.cloud.google.com/batch/docs/get-started, https://docs.cloud.google.com/iam/docs/roles-permissions/batch). Google's role for logs has a second permission, `logging.logEntries.route`, so T0-32 needs a role
+of ours for exactly `logging.logEntries.create`. A reader's role can be given on one Artifact Registry repository. **Not found:** a page that says which permissions an image pull needs.
+
+**(d) A job can't forge the record:** it would need the job ID `ci` to write under `results/ci/`, and `validate.py` and `archive_pull.py` refuse that ID.
+
+**Open, for the owner's session. It isn't in A-103:**
+- **In an approved studies build, the runner runs as `sa-studies-submit`, which may only call the coordinator.** So it can read neither `build.json` nor, already before A-103, the image's label. The runner would
+  refuse every studies job. **I recommend:** in `strathe-studies` the coordinator's checks count alone, because it repeats them all, and the account gets no new right. The other way is two rights to read.
+
+**For other tasks**
+- **T0-11K:** `services/task/attempt.py` and `jobs/schema/validate.py` know only `strathe-checkpoints`. A CI job needs the new one. I can do it there; please add it to its `done_when`.
+- **T0-24 or later:** `security/attempts.py` has `sa-build` in both projects. With no such account in `strathe-studies`, P-0.9 shouldn't expect one.
+- **T0-15:** `delete_partner.py` lists the buckets by name. The CI bucket can't hold partner data, because the CI side refuses partner inputs, but P-0.15 (b) says "no listing in any bucket", so it should look there too.
