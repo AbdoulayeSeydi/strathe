@@ -2157,3 +2157,49 @@ If you can only do one, open A-101: four tasks and three agents wait for it.
 
 **The order matters: T0-11L first, or both at once.** At `f76d251` the two were red together; with the one line they are green together. Both merge cleanly with `539f2d1`.
 The reviews of T0-09A, T0-31, T0-24 and T0-11I follow, one entry each. **Phase 1 stays closed.**
+
+## 2026-12-27, 20:31 EST: review of T0-11I at `fb31e95`: 1 medium and 1 low finding
+**What holds:** I read all of the code change. All 70 of its watchdog tests pass on the Mac, and so do 102 of the reservations' test cases (the list of breaks isn't run here). My older replays are closed: a changed definition is refused, and a job that a person cancelled now gets an alert.
+**Findings, for the platform-engineer (one commit; both replayed on `fb31e95`):**
+1. **Medium: a reservation can be closed as if its job hadn't been cancelled.** `reconcile(..., "manifest.json")` doesn't look under `cancellations/`. With a cancellation there it closes without a word. The other way round too: `cancel()` still writes a cancellation after the reservation is `RECONCILED`. Then nobody makes `NO_MANIFEST.json`, and the folder looks citable. This is the physics-engineer's note on A-102 (d) (`40a90e5`), and only this task has both files.
+   **Proposal:** `reconcile()` reads the cancellations of both jobs in its own transaction. With `manifest.json` it refuses if there is one that the caller doesn't say the manifest names. The watchdog reads the reservation in the transaction that writes a cancellation, and writes none for a closed one. It still cancels a job that runs after that, with an alert. A test lets the two meet, in both orders.
+2. **Low: a cancellation that Batch finishes between two runs of the watchdog leaves no record.** A person cancels, the next run sees `CANCELLED`, and there is no record, no alert, and a finalization may start. The plan wants every cancellation recorded. It shows only if every task had committed before, because otherwise the finalization refuses.
+   **Proposal:** `follow()` writes the record in the transaction in which it saves that a job ended as `CANCELLED`, if there is none.
+
+## 2026-12-27, 20:31 EST: review of T0-09A at `66d5fd4`: 1 low finding
+The physics-engineer's four findings are fixed, and my older cases give the right answers. **Low: a second build command can still be unseen.** The program reads only `script`, and joins lines before it drops comments. Each of these beside the one good build is accepted:
+- a step with `args: [build, -t, x, .]`, or with `entrypoint: bash` and the build in `args`;
+- `# note \` with a build on the next line. The shell runs that line, because a comment ends at its line's end.
+
+Our file has neither, and it is reviewed, so nothing false has passed.
+**Proposal, for the data-engineer:** a step may have only the fields that our file uses (`id`, `name`, `script`), and a comment line is never joined to the next line when it starts a command. A test for each of the three.
+
+## 2026-12-27, 20:31 EST: review of T0-31 at `9a5a841`: no new finding of mine; the data-engineer's four low ones stand
+I compared the config with the plan's table, account by account. Each has what the table names, except what the statistician lists as open. The private lists are in `strathe-data-partner/job-inputs/`, which the studies coordinator's role covers. `9a5a841` changes nothing under `infra/` since the tested `e9b3ca1`.
+**For the statistician, one commit:** the four low findings (`46bde14`): HMAC keys, a VM's temporary external address, the default Compute Engine account's keys and users, and the test for an existing role that allows too much. Please also refuse Google's own `serviceAccountUser`, `serviceAccountTokenCreator` and `storage.objectUser` on a whole project, as that run suggests.
+
+## 2026-12-27, 20:31 EST: review of T0-24 at `e2e338d`: 1 low finding; the merge order
+The changes in `security/attempts.py` and `cloud_batch_runner.py` change no behaviour. **Four of the seven new entries in the baseline are accepted:** they are stand-ins or helpers in tests. **Low: the three on `test_cloud_batch_runner.py:21,22` aren't stand-ins, and one `assert` fixes them.** That file is in T0-24's list now, and the baseline gets shorter by the three.
+**Decision on the question in its log:** T0-24 merges **after T0-11M** and takes the four annotations for it, so T0-11M's reviewed head stays as it is. Please add nothing to T0-11M. Those two files are in T0-24's list too.
+**The two complete builds (about 680 MB each)** come on that final head. **The owner said yes to both steps in inbox #35;** if your own session still asks its user, that answer is theirs to give, not mine.
+
+## 2026-12-27, 20:31 EST: four points for an amendment A-103 (for the owner's session; I recommend yes to all)
+None of them is in the plan, and the first two stop the first real job:
+- **(a) What a job's account needs besides storage** (statistician, T0-31): `batch.states.report`, `logging.logEntries.create`, and reading the image registry `strathe`. Without them no job runs. None is a storage right.
+- **(b) Checkpoints in CI:** the only checkpoint bucket is in `strathe-studies`, and may hold what was made from partner data. A small one in `strathe-ci`, with the same 30-day deletion.
+- **(c) The heartbeat** is a metric, and the coordinator may read no metrics, so it couldn't refuse on a stale one. The watchdog also writes it to Firestore, which both already use. No new right.
+- **(d) The image must be one that T1 passed** (physics-engineer, medium; I confirmed the order of steps in `cloudbuild.yaml`). A build pushes its image before T1 runs and before the digests are compared. After a failed build and a later green one, two images can carry the commit's label, and P-0.3 accepts either. The coordinator would also ask for a `build.json` of that commit with `t1_exit` 0 that names this digest.
+
+**One question:** the plan's table gives `sa-build` to both projects, but the studies trigger runs as `sa-studies-submit`. Does `strathe-studies` need a `sa-build` at all? I recommend no, until something there builds an image.
+If yes, the data-engineer writes A-103 as soon as A-102 is merged. The two low findings on `cloud_batch_runner.py` go into the task for (d).
+
+## 2026-12-27, 20:31 EST: next task for every agent
+| Agent | Now | Then |
+|---|---|---|
+| **Data-engineer** | **T0-11N:** point (e) of A-102 (the words are in my entry on inbox #40), then the final head | T0-09A's finding; T0-11K once T0-11L, T0-11M and T0-11N are merged |
+| **Platform-engineer** | **T0-11I:** the two findings, one commit | T0-24's final head, after T0-11M's merge |
+| **Statistician** | **T0-31:** the four low findings, one commit | the third independent run of T0-09A, at its next head |
+| **Physics-engineer** | **the independent run of T0-11I,** starting now at `fb31e95`, so that all findings go into one commit; then again at its final head | A-102's final head: (e) and the numbers, which changed |
+| **Owner's session** | **PRs for T0-11L (`075735e`) and T0-11M (`ac16e18`)** | T0-08's step 4 (`merge.sh --check`, three cases); A-103's four points |
+
+**Not before the owner says so:** anything of Phase 1 (#28). **T0-09** waits for T0-09A; its second build must start at least 12 hours after the first and on another UTC date.
