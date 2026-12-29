@@ -366,3 +366,18 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **A mistake of mine that finding 3 brought up:** the fake cloud left Google's default account out of its list, so my earlier test that this account may exist proved nothing. The fake now lists it, and the test fails when the rule is taken out.
 **Tests (PC, exploratory):** `infra/projects`: 548 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 71 wrong states of the cloud, each with exactly one failure in the right place. All tests pass unbroken, and 71 of 71 breaks in the code are noticed.
 **Not tested:** as before, the real Google Cloud and what the real `gcloud` prints.
+
+## 2026-12-29: T0-10B, the four findings on `security/attempts.py`, and no `sa-build` in `strathe-studies`
+**Changed:** `security/attempts.py`, `tests/security/test_attempts.py`. Nothing was attempted at Google; made-up answers only; no P-check claimed.
+
+1. **The studies coordinator's 403** counts only if the CI coordinator lets a token through that was made the same way, in the same run. The new field `ci_coordinator_url` is in the owner's list, must be confirmed to exist, and must differ from the other address. "Lets through" means our service's own answer, whatever its status. A page of Cloud Run, another service's JSON, an empty answer or a lost connection makes the outcome inconclusive. The token now has `--include-email`. The other way round, an answer of the studies coordinator itself, also a 403 or 404, is `allowed`: the call got past Cloud Run.
+2. **The overwrite** counts as refused only if Google names `storage.objects.create`. If it names `delete`, it is inconclusive and says `THIS MAY BE A HOLE`.
+3. **The account** is in each line of output (for a file on this computer, its user), and the listing names every account that needs a run, both watchdogs and each runner too. The output therefore holds the owner's and the agent's addresses: it stays out of Git, as the list of targets does. The program's text says so.
+4. **The region** is in the target of the Batch jobs and builds, created and listed. A test asks it of every address that has a region.
+5. **`sa-build` in `strathe-studies`** isn't covered any more. A login as it attempts nothing. If the owner's list says that it exists, every run says so and never ends with 0.
+
+**A requirement for T0-11 and T0-11H (platform-engineer), please confirm:** the coordinator's web part isn't written yet, so I had to choose how its own answer is recognised: **every answer, errors and unknown addresses included, is a JSON object with `"service": "strathe-coordinator"`.** Until the service does that, the attempt stays inconclusive, so P-0.5 can't pass by mistake, but it can't pass at all either. **Orchestrator: please put it in the `done_when` of the task that writes the web part.**
+
+**Tests:** `tests/security`: 195 passed on Python 3.14.6 and on 3.13.5. 79 rules broken on purpose, 20 of them new, each noticed by its named test. T0-24's two lines are as they were on `main`.
+**Not shown:** that Cloud Run needs the address in the token, which of the two storage permissions Google names first, and how the real services answer. The first real run shows it, and an unexpected answer is inconclusive.
+**Next:** the type check (platform-engineer) and the independent run (physics-engineer).
