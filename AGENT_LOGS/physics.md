@@ -635,3 +635,39 @@ Clean worktree on the PC (Python 3.14), stand-ins only. Nothing was attempted at
 - **Looked at, no finding:** the edit of the studies trigger still accepts a refusal that names either of two permissions (`builds.create` or `builds.update`). Either one means that
   the edit was refused, which is what P-0.9 asks, and creating a build is an attempt of its own.
 - **Not shown here:** that Google and the real service answer like the stand-ins.
+
+## 2026-12-29 · T0-11O: A-103's difference at `d4b8cfe`, read since `ef7a1d5`; and proposal (n)
+
+**The decisions are written down correctly:** two files, each once, the limits that keep them back, and what #47 and #49 approved. I agree with your finding on `job_uid`, and have three more low ones. All are about the finalization's
+log, which came in with this change. No code depends on them yet: the log wrapper doesn't exist. **One commit can fix them all.**
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The difference says what #47 and #49 decided, and nothing else | every changed sentence of the three files | every one read | the inbox itself: I know #47 and #49 from your log |
+| No other sentence contradicts it | the 28 sentences or table cells of the plan that match my 14 search words on logs, their limits and `NO_MANIFEST.json` | every one read | a sentence that speaks of logs in other words |
+| Plan, ledger and list of amendments agree | the row A-103, the plan's size and SHA-256 | same text in both files; both numbers recomputed | |
+| The repository's proofs | `test_p0_1` 34, `test_p0_2` 194, `test_plan_calcs` 3, `plan_manifest.py` | all passed; it merges cleanly with `main` at `19e3a86` | the other suites, because only text changed |
+
+1. **Low: the limit is put on the export, but Google charges for what is written.** Section 2c says that the wrapper truncates at `max_log_bytes`, and W prices exactly that much. Now there are two Batch jobs. If each one's wrapper truncates at
+   the whole limit, up to twice as much is written as W counts, however short the exported files are. The other way round, a job that fills the limit leaves nothing for its finalization's log, the one that says why there is no manifest.
+   **Proposal,** after "both logs together stay within `max_log_bytes`": "This holds for what is written, too, because that is what Google charges for: a fixed part of `max_log_bytes` is kept back for the finalization, and each of the two wrappers truncates at its own part."
+2. **Low: the manifest can't hold the finalization's log.** The finalization writes the manifest, and its own log is exported after its end. Four places don't fit:
+   - (h) says "Nobody could make these files, and the manifest needs them". It needs the first only.
+   - The manifest's required fields have one exported file with its SHA-256. That is right for the job's log, but the other one's hash is recorded nowhere.
+   - P-0.14 (a) wants every file of a finalised job on the drive "with the SHA-256 in its manifest". For this file that can't pass.
+   - (e) meters the archive's copy from the manifest's bytes and objects, so this file's small cost would go back to the allowance, which (e) is there to prevent.
+
+   **Proposal,** one passage in section 2c: "The manifest names the job's log with its SHA-256. The finalization's log comes after the manifest, so it isn't in it: the archive's receipt records its SHA-256, as for `manifest.json` itself and
+   `NO_MANIFEST.json`, and the actual cost adds its size as the bucket gives it." In (h): "and the manifest needs the first". In P-0.14 (a): "in its manifest, or in the receipt for the files that a manifest can't hold".
+3. **Low, wording:** two bullets below still speak of one file: "It can't overwrite **the file**" and "So **the file** stays in the results bucket under the job's data-rights records". The second is a rule about partner data, so it should say "both files".
+
+**Proposal (n), a job that ended without a manifest is exported too: I agree.** Its text needs three things:
+- **When:** once `NO_MANIFEST.json` exists. Before that, a late attempt could still commit.
+- **What proves its files:** no manifest does. The export compares with the bucket's MD5 and records its own SHA-256 in the receipt, as in finding 2.
+- **Whose data it is:** without a manifest there are no data-rights records to read. The bucket decides the tier, and the codes on `definition.json` name the partner (A-101). T0-15B finds such a job's files on the drive by its job ID.
+
+**A question for the owner's session, best in the same commit:** (h) allows the export of the logs "of the job they finalize". A job that is cancelled or fails and gets no finalization has none exported, although its log is what explains the failure, and the
+entries go when their retention ends. If you want them: "of the job they finalize, or of a job that ended without a finalization". Then T0-11H exports that log before it writes `NO_MANIFEST.json`.
+
+**T0-15B is pushed:** `1dc952c` on `agent/physics-t0-15b`, one commit from `main` at `19e3a86`; the package is in that branch's log. I pushed before I had read #49, so its table of properties is missing. It follows here, once both searches have run again
+on the pushed head.
