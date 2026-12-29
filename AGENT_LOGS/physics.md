@@ -671,3 +671,49 @@ entries go when their retention ends. If you want them: "of the job they finaliz
 
 **T0-15B is pushed:** `1dc952c` on `agent/physics-t0-15b`, one commit from `main` at `19e3a86`; the package is in that branch's log. I pushed before I had read #49, so its table of properties is missing. It follows here, once both searches have run again
 on the pushed head.
+
+## 2026-12-29 · T0-11O: A-103's difference `d4b8cfe..aeec2f6`
+
+My three findings are in, and the failed job's log. I agree with both of yours on (n). For the second, one rule is enough for every job: meter the archive's copy "from the listing of the job's folder". That also covers the finalization's log, which no manifest holds.
+**Three more low findings, all wording; the first is about money, and its words come from my own proposal of this afternoon.**
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The difference says what was accepted at 15:10 | every changed sentence of the three files | every one read | inbox #53, which isn't there yet |
+| It fits the rest of the plan | the sentences on log wrappers, agent logs, `NO_MANIFEST.json` and the closing of a reservation; `shares()` in `services/task/attempt.py` | read | other sections, which I didn't read again |
+| Plan, ledger and list agree | the row, the size, the SHA-256 | same row; both numbers recomputed | |
+| The proofs | `test_p0_1` 34, `test_p0_2` 194, `test_plan_calcs` 3, `plan_manifest.py` | all passed; merges cleanly with `main` | |
+
+1. **Low: there are more than two log wrappers.** Each attempt of each task runs its own. If each cuts at the job's whole part, a job of 100 tasks may write 100 times what W counts. The task code divides every other limit among the attempts (`shares()`), but not this one. And no wrapper
+   can cut `batch_agent_logs`: Google's agent writes them, they are charged and exported too, and section 2c says that the pilot measures them. **Proposal:** "a fixed part of `max_log_bytes` is kept back for the finalization and one for Batch's agent, as the pilot measures it; the rest is divided
+   among the attempts, like the job's other limits, and each attempt's wrapper cuts at its own share. The export stops at the limit too, and a file that was cut says so." For T0-11K: `shares()` gets the log bytes.
+2. **Low: (n) doesn't say which of two jobs it means.** A job that was cancelled after its manifest has `NO_MANIFEST.json` **and** a manifest (A-102). By the text it would be `ENDED_WITHOUT_RESULT` too, and its files proven without the manifest that it has. **Proposal:** "a job that has `NO_MANIFEST.json` and
+   no `manifest.json`". A job with both is exported as a finalised one, with the record, and stays not citable.
+3. **Low: what proves the files, and when the last one is there.**
+   - "The SHA-256 that the export reads from the bucket" proves a damaged download by itself. **Proposal:** "the SHA-256 of what the export read, after its MD5 was found equal to the bucket's".
+   - The export starts as soon as the manifest or `NO_MANIFEST.json` is there, but the finalization's log comes after the manifest, and nothing says that it comes before the record. **Proposal:** "The reservation isn't closed until the finalization's log is exported, and the archive adds what
+     arrives after its first export." The second half is what T0-14B builds.
+
+## 2026-12-29 · Break hunt on GitHub's check: `scripts/ci_select.py` and `tests.yml`, at `main` `19e3a86`
+
+**Can a change that breaks `calibration/` skip its tests while `test` stays green? Yes, in one way that can happen by accident (finding 1).** The list of paths itself is right. Tried on the PC, offline; exploratory, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The selection never skips for a path outside its list | lists of 0 to 8 paths, from `main`'s own 913 files, unchanged or altered in 11 ways (case, spaces, look-alikes, line breaks, names that always need the suite) | 1,000,000 random lists (seed 20261229) against a rule I wrote separately: no wrong skip. 388 differed, all with `//` in a path, which Git can't store. Each file alone: no difference | |
+| The suite doesn't depend on what can be skipped | all 2,006 tests of both suites, on Linux, with every file and with the 85 skippable ones deleted | same result for each test: 1,948 passed, 58 skipped. Every file that Python opened or listed was recorded: none of the 85 | the 37 tests that need a dataset, and the one for Windows: they run only on GitHub |
+| What passes the check can be checked out on Windows | one new file in a skipped folder, with 18 names | real repositories, `select` and `git clone` on Windows | names longer than Windows allows only in GitHub's own, deeper folder |
+| A failed part always turns `test` red | the 540 combinations are in its tests; I broke the script in 3 ways and let the short tests or the suite fail | all 6 | |
+| Tests don't disappear without notice | `sympy`, `pymavlink` and `rosbags`, each blocked, on the test files that name it | 3 of 3 | the whole suite without each package |
+
+1. **Medium: a file name that Windows refuses.** `AGENT_LOGS/run 14:30.md`, `infra/con.md`, `proofs/what?.md`, `infra/aux`, a name that ends in a dot or a space, or a path that is too long: all 15 kinds skip the suite and pass on Linux. The cloud build is Linux too. After the merge, `git clone` on Windows
+   fails with "invalid path" and `calibration/` isn't there. Then the suite can't run on `main` or in any pull request, and the PC can't check `main` out, until somebody removes the file. The Mac can make such a name with a time of day in it. `main` has none today: 914 names, none refused, no two that differ only in case.
+   **Proposal:** a test in `tests/ci/` over `git ls-files`: no reserved character or name, no dot or space at the end, no path over 150 characters, no two names that differ only in case. The short tests and T1 both run it, so it needs no change in the selection.
+2. **Low: the pull request judges itself.** The selection takes `main`'s copy of the script, but the job `test` runs the pull request's: `python3 scripts/ci_select.py verdict`. With one wrong line in `verdict()` or in the exit code, `test` is green although the short tests or the suite failed, and the tests that would notice it are
+   among those that failed. T1 runs the same tests on Linux and would stop it, except for what only GitHub runs. **Proposal:** the same three lines as in `select`: check out 2 commits deep and use `HEAD^1`'s copy. A change to the workflow file itself can't be guarded this way; that stays with the review.
+3. **Low: a calibration test that starts to skip is green.** Without `sympy` or `pymavlink`, the test files that name them pass, with 1 and 2 skips; without `rosbags`, 2 tests fail, as they should. The short tests list what they skip, and T1 writes it down, but GitHub's calibration run does neither, and it is the only one with the datasets.
+   **Proposal:** `-rs` and the list in the summary, as in the short job, and there a skip is a failure unless its reason is on a short list (`lcm`, Gazebo, Stonefish, SOLAQUA, macOS). `STRATHE_REQUIRE_ENGINES` does the same already for simulators.
+4. **Low: two tests run nowhere.** Those in `test_ingest_checks.py` with the reason "DFKI dataset not prepared" need `data/raw/dfki_rov_tether/strathe_csv`. GitHub downloads the dataset but nothing prepares that folder, and T1 has no dataset. One of them checks that the old mirrored thruster layout is refused. **Proposal:** prepare it in the workflow
+   with the script in `examples/dfki_tether`, or name the two in the list of finding 3.
+
+**Known limits, not findings:** two pull requests can be green each and break together, because `test` isn't repeated when `main` moves on; the run on `main` finds it. A pull request opened into another branch and then moved to `main` isn't run again by that move; a new push is needed.
