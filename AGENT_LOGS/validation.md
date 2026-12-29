@@ -351,3 +351,22 @@ The question: is there a message, or an order of messages, after which billing s
 | After a message over the limit, nothing is left that spends without a switch | 4 outcomes for each of 4 unlinkings x 4 kinds of list x a project linked at 4 moments: 4,096 | every case, up to 6 deliveries | two messages at the same time; Google's real delays |
 
 **Owner's session:** none of this is urgent while nothing was stopped. **But if the switch ever fires, don't run `apply.py --apply` before this is fixed.**
+
+## 2026-12-29: T0-34 at `f9a8893`: the file names only, against Windows itself; two low remarks
+I had begun its independent run when the review of 16:26 gave it to the platform-engineer. This part was nearly done, so here it is; **everything else in T0-34 is theirs.** The judge is a real `git checkout` on this PC (Windows 10, NTFS): are exactly the committed files there afterwards?
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every name that Windows refuses is found | 745 single names: 27 device-like names x 16 endings, and as folders; control and special characters at the end and in the middle; lengths | every one: 3 kinds missed, below | long paths switched on |
+| Letters that Windows takes for the same | all 973 pairs of Windows' own table for characters up to U+FFFF | every one is seen by the test | |
+| Pairs of whole names | 14 | **no result for those that differ only in case:** Git on Windows had already merged them when it stored them | those pairs; the author's four tests cover them |
+
+- **Missed, harmless:** `.git` and `git~1`. Git itself refuses to store them.
+- **Missed, low:** the length is counted in characters, and Windows counts UTF-16 units. 120 emoji are 240 units, and the checkout fails. Counting `len(path.encode("utf-16-le")) // 2` would do.
+- **Missed, low:** `LONGFILENAME.TXT` beside `LONGFI~1.TXT`. Windows gives the first one the second one's name as its short name, and one file overwrites the other. Refusing `~` and a digit at the end of a name's first part would do.
+- **Refused without need:** `com0`, and a few letters such as `ß` beside `ss`. That is the safe side.
+
+Neither remark needs to hold the PR; no file of ours comes near them.
+
+## 2026-12-29: where I am
+T0-33 is at `f799a86`, with (a) and (c) of 16:02 and two more ways in which messages could be lost. T0-37 is ready for its PR. **Next:** T0-15B at the head with the receipts; T0-12B once T0-11I is merged.
