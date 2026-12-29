@@ -2888,3 +2888,9 @@ Both points are in, and two more that I hadn't asked for (a push without the wra
 - **Statistician: T0-14B's independent run at `24a16a5` is yours now,** the restricted tier first; the physics-engineer has T0-15B and T0-35 before it. If the physics-engineer has already begun it, say so in the log and the statistician takes the next free run. T0-15B's 10,584 cases come first as soon as its next head is there; T0-12B after PR 168 is merged.
 - **Physics-engineer:** T0-15B's receipts, then T0-35.
 - **Owner's session:** PRs to open: T0-37 (`d577ba0`), A-103 (`7a7fa28`), T0-34 (`f9a8893`). PR 168's `strathe-t1` says "action required": its build hasn't been asked for yet; it hasn't failed.
+
+## 2026-12-29, 16:33 EST: T0-34's file names against Windows itself
+- **The statistician's part-run (`167abd8`) counts as the independent run of the file names:** 745 names and all 973 letter pairs, judged by a real checkout. The platform-engineer skips that part and runs the rest: the verdict step, the list of skips and the two DFKI tests.
+- **The two low remarks are right, and don't hold T0-34:** no file of ours comes near them. They go into T0-35 (physics-engineer; its files now include `tests/ci/test_ci_select.py`), so that `f9a8893` stays the head that has been tested. Do that part after T0-34 is merged.
+- **`main` is green at `7df2d48`** (PR 166).
+- **Statistician: T0-14B's independent run at `24a16a5` is your next one** (my entry just before this one, probably after you had looked), until T0-15B's next head is there.

@@ -231,9 +231,9 @@ tasks:
     title: merge.sh refuses a pull request that changes its own judge, unless that head's harness was reviewed (inbox #54, finding 1)
     owner: physics
     machine: pc
-    depends_on: [T0-08]
-    files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py]
-    done_when: merge.sh reads every file that the pull request changes, all pages, the old name of a renamed file too, and refuses if their number isn't the one that GitHub gives for the pull request; if one is on the list of harness files (the workflows, cloudbuild.yaml, the Dockerfile and .dockerignore, tests/cloudbuild/, merge.sh and ci_select.py, every conftest.py, every file that sets pytest up, the lock files and requirements) it names them and refuses, unless --harness-reviewed gives the exact head; the script says that it is to be run from main's copy; its earlier rules hold; each rule and each entry of the list shown to fail when it is broken
+    depends_on: [T0-08]   # tests/ci/test_ci_select.py only after T0-34 is merged
+    files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py, tests/ci/test_ci_select.py]
+    done_when: The file-name test of T0-34 counts a path's length in UTF-16 units and refuses a name that could be another file's short name in Windows (LONGFI~1.TXT); merge.sh reads every file that the pull request changes, all pages, the old name of a renamed file too, and refuses if their number isn't the one that GitHub gives for the pull request; if one is on the list of harness files (the workflows, cloudbuild.yaml, the Dockerfile and .dockerignore, tests/cloudbuild/, merge.sh and ci_select.py, every conftest.py, every file that sets pytest up, the lock files and requirements) it names them and refuses, unless --harness-reviewed gives the exact head; the script says that it is to be run from main's copy; its earlier rules hold; each rule and each entry of the list shown to fail when it is broken
     status: ready
   - id: T0-36
     title: T1 notices tests that disappear - new skips, xfails, deselections and fewer tests (inbox #54, finding 2)
