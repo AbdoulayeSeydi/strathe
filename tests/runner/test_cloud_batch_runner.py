@@ -18,6 +18,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "scripts/cloud_batch_runner.py").read_text(encoding="utf-8")
 _spec = importlib.util.spec_from_file_location("job_samples", ROOT / "tests/jobs/test_job_schema.py")
+assert _spec and _spec.loader                           # for the type checker: a path that ends in .py always has both
 _samples = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_samples)
 IMAGE, JOB = _samples.definition()["image"], "run-2"
