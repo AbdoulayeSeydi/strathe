@@ -326,20 +326,20 @@ def test_a_tombstone_hash_in_capitals_counts(w):
     assert ap.load_tombstones(w.registry, w.private) == {sha(b"x"): "r"}
 
 
-def test_nothing_comes_back_once_the_manifest_lines_are_gone(job):
+def test_nothing_comes_back_once_the_manifest_lines_are_gone(imaged):
     """A-096: the deletion also takes the file's line out of the drive's manifest. The bucket still holds the file."""
-    job.tombstone(FILES["out/a.csv"])
-    os.chmod(job.on_drive()[A], 0o600)
-    job.on_drive()[A].unlink()
-    del job.copy.files["open", A]
-    job.drop_lines(A)
-    text = (job.roots["open"] / "MANIFEST.sha256").read_bytes()
-    assert job.archive.check(job.vol()).healthy()
-    assert job.copy.files["open", f"_manifests/MANIFEST.{sha(text)[:16]}.sha256"] == text  # the new one is stored too
-    assert job.archive.export_job("open", "job1") == "SAFE"
-    assert A not in job.on_drive() and ("open", A) not in job.copy.files
-    assert (job.roots["open"] / "MANIFEST.sha256").read_bytes() == text
-    assert cli(job, job.tmp / "clean") == 1             # and a restore says that the job isn't whole
+    imaged.tombstone(FILES["out/a.csv"])
+    os.chmod(imaged.on_drive()[A], 0o600)
+    imaged.on_drive()[A].unlink()
+    del imaged.copy.files["open", A]
+    imaged.drop_lines(A)
+    text = (imaged.roots["open"] / "MANIFEST.sha256").read_bytes()
+    assert imaged.archive.check(imaged.vol()).healthy()
+    assert imaged.copy.files["open", f"_manifests/MANIFEST.{sha(text)[:16]}.sha256"] == text  # the new one is stored too
+    assert imaged.archive.export_job("open", "job1") == "SAFE"
+    assert A not in imaged.on_drive() and ("open", A) not in imaged.copy.files
+    assert (imaged.roots["open"] / "MANIFEST.sha256").read_bytes() == text
+    assert cli(imaged, imaged.tmp / "clean") == 1             # and a restore says that the job isn't whole
 
 
 # ---- files that the deletion knew only by their MD5 (place_md5, T0-27)
@@ -357,6 +357,7 @@ def test_a_file_known_only_by_its_md5_is_never_exported(w, listed_md5):
     assert f"{JOB}/out/b.csv" in w.on_drive() and GONE not in [p.read_bytes() for p in w.on_drive().values()]
     assert GONE not in w.copy.files.values()
     assert w.archive.export_job("open", "job1") == "SAFE" and A not in w.on_drive()     # and not the week after
+    assert "weren't on the drive yet" not in w.text()                                   # it isn't tried again either
     assert not listed_md5 or not any(u.endswith(("a.csv", "extra", "x.json")) for _, u in w.cloud.reads)
 
 
@@ -442,10 +443,10 @@ def test_after_the_deletion_the_job_manifests_md5_explains_what_is_missing(w):
     assert "0 bad or missing, 1 deleted on request" in lines[0]
 
 
-def test_restore_doesnt_bring_back_a_file_known_only_by_its_md5(job, offline):
-    job.tombstone(by_place=[GONE])
-    assert cli(job, job.tmp / "clean") == 1
-    assert not (job.tmp / "clean/job1/out/a.csv").exists() and (job.tmp / "clean/job1/out/b.csv").exists()
+def test_restore_doesnt_bring_back_a_file_known_only_by_its_md5(imaged, offline):
+    imaged.tombstone(by_place=[GONE])
+    assert cli(imaged, imaged.tmp / "clean") == 1
+    assert not (imaged.tmp / "clean/job1/out/a.csv").exists() and (imaged.tmp / "clean/job1/out/b.csv").exists()
 
 
 def test_md5s_are_read_only_when_a_request_needs_them(job, monkeypatch):
@@ -518,7 +519,7 @@ def test_clean_up_compares_the_drive_with_the_jobs_own_manifest(job):
     job.damage(A, b"other")
     job.copy.files["open", A] = b"other"
     job.cloud.add("strathe-results", "results/job1/out/a.csv", FILES["out/a.csv"], md5=False)
-    assert set(keep(job)) == {"out/a.csv"}
+    assert "with its own hash" in keep(job)["out/a.csv"] and len(keep(job)) == 1
 
 
 def test_clean_up_refuses_a_job_that_was_never_exported(w):
@@ -541,42 +542,43 @@ def cli(w, dest, job="job1"):
                     "--root", str(w.roots["open"]), "--job", job, "--dest", str(dest)])
 
 
-def test_restore_from_the_drive_alone(job, offline):
-    dest = job.tmp / "clean" / "folder"
-    assert cli(job, dest) == 0
+def test_restore_from_the_drive_alone(imaged, offline):
+    dest = imaged.tmp / "clean" / "folder"
+    assert cli(imaged, dest) == 0
     assert {r: (dest / "job1" / r).read_bytes() for r in FILES} == FILES
+    assert (dest / "image/uv.lock").read_bytes() == b"lock"
 
 
-def test_restore_notices_a_bad_file(job, offline, capsys):
-    job.damage(A)
-    assert cli(job, job.tmp / "clean") == 1
-    assert f"BAD: {A}" in capsys.readouterr().out and not (job.tmp / "clean/job1/out/a.csv").exists()
+def test_restore_notices_a_bad_file(imaged, offline, capsys):
+    imaged.damage(A)
+    assert cli(imaged, imaged.tmp / "clean") == 1
+    assert f"BAD: {A}" in capsys.readouterr().out and not (imaged.tmp / "clean/job1/out/a.csv").exists()
 
 
-def test_restore_checks_the_jobs_own_manifest(job, offline):
-    p = job.roots["open"] / "MANIFEST.sha256"
+def test_restore_checks_the_jobs_own_manifest(imaged, offline):
+    p = imaged.roots["open"] / "MANIFEST.sha256"
     p.write_text("".join(x for x in p.read_text().splitlines(True) if "a.csv" not in x))
-    assert cli(job, job.tmp / "clean") == 1
+    assert cli(imaged, imaged.tmp / "clean") == 1
 
 
-def test_restore_doesnt_bring_deleted_data_back(job, offline):
-    job.tombstone(FILES["out/a.csv"])
-    assert cli(job, job.tmp / "clean") == 1             # it isn't the complete job any more
-    assert not (job.tmp / "clean/job1/out/a.csv").exists() and (job.tmp / "clean/job1/out/b.csv").exists()
+def test_restore_doesnt_bring_deleted_data_back(imaged, offline):
+    imaged.tombstone(FILES["out/a.csv"])
+    assert cli(imaged, imaged.tmp / "clean") == 1             # it isn't the complete job any more
+    assert not (imaged.tmp / "clean/job1/out/a.csv").exists() and (imaged.tmp / "clean/job1/out/b.csv").exists()
 
 
-def test_restore_without_the_jobs_own_manifest_isnt_complete(job, offline):
-    job.drop_lines(f"{JOB}/manifest.json")
-    assert cli(job, job.tmp / "clean") == 1
+def test_restore_without_the_jobs_own_manifest_isnt_complete(imaged, offline):
+    imaged.drop_lines(f"{JOB}/manifest.json")
+    assert cli(imaged, imaged.tmp / "clean") == 1
 
 
-def test_restore_refuses_an_unsafe_folder(job, offline):
-    (job.tmp / "full").mkdir()
-    (job.tmp / "full/x").write_text("x")
-    (job.tmp / "git/.git").mkdir(parents=True)
-    for d in (job.tmp / "full", job.tmp / "git/a/b", job.roots["open"] / "new/deep"):
-        assert cli(job, d) == 2
-    assert cli(job, job.tmp / "clean", job="nope") == 2
+def test_restore_refuses_an_unsafe_folder(imaged, offline):
+    (imaged.tmp / "full").mkdir()
+    (imaged.tmp / "full/x").write_text("x")
+    (imaged.tmp / "git/.git").mkdir(parents=True)
+    for d in (imaged.tmp / "full", imaged.tmp / "git/a/b", imaged.roots["open"] / "new/deep"):
+        assert cli(imaged, d) == 2
+    assert cli(imaged, imaged.tmp / "clean", job="nope") == 2
 
 
 def test_a_job_restores_with_its_manifest_intact(job, offline):

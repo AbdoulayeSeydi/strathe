@@ -1007,3 +1007,44 @@ repeated it. The first valid run missed 9 of 80; new tests cover them.
    (<https://docs.github.com/en/rest/checks/runs>, read 27 Dec 2026).
 
 **The code is unchanged:** without docstrings, the syntax tree is the same as at `dc3cea2` (compared by a script). **Tests:** `tests/runner` 135 passed on Windows and on Linux (12 new cases; 54 breaks, 11 more than before, all noticed).
+
+## 2026-12-29 · T0-14B · The archive never says SAFE, healthy or complete too early (branch `agent/platform-t0-14b`, from `main` at `8802245`)
+**Files:** `scripts/archive_pull.py` and `tests/archive_pull/` only. **No P-check is claimed.** No download, no cloud, no real drive.
+
+**What changed for the person who runs it**
+- `export` also brings what reached a job's folder after its first export, in both copies, and names it in a further receipt (`<volume ID>.2.json`, and so on). `status` compares the bucket's names with the drive.
+- `check` and `status` compare each job's own `manifest.json` with `MANIFEST.sha256`, so a file that is gone together with its line is noticed, unless a deletion request covers it.
+- Every export reads the drive again before it answers. `SAFE` gives the date of its oldest proof; after more than 31 days, or if a line of `health.jsonl` was cut short, it is `CHECK OVERDUE`.
+- A job with `NO_MANIFEST.json` and without a manifest is exported as it is: `ENDED_WITHOUT_RESULT, never citable`. **This is proposal (n), which waits for the owner's yes.** In the restricted bucket, `definition.json` says whose volume it belongs on; without that file the job is refused.
+- `restore` is complete only with the verified image and its `uv.lock`. A restricted job's image is on the open volume: `--open-root DIR`.
+- The monthly check proves the newest manifest in the second copy; an empty volume isn't healthy; `cleanup` compares the bytes of an object without an MD5; `partner` refuses if there is nothing to compare, and reads the archived original too; `repo` names the date of the last commit.
+- **Not in the task's list, found on the way:** one bad weekly source no longer stops the others; new content under a name whose old content was deleted on request is archived; an image isn't SAFE with another `uv.lock` than the one given; a deletion by MD5 after a cut-off export no longer blocks the volume.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `SAFE` and `ENDED_WITHOUT_RESULT` hold for every object of the folder: right on the drive and in the second copy, except for harm after the date given | random histories of 8 to 23 steps on the open volume: jobs, late objects, reports, images, cut-off exports, damage, loss, lines gone with their file, deletion requests, cut log lines, up to 40 days at a time | `histories.py`, Linux: 7,804 histories, seeds 108 and 201 to 207, **0 wrong**. 40 more in the tests | restricted tier (single tests only); rclone, Google and a real drive (T0-14) |
+| `healthy`, `complete` and "may be deleted" are true | the same | the same histories | a restore can't know of a file that the job's manifest doesn't name and whose line is gone |
+| Nothing deleted on request comes back | requests by SHA-256 and by MD5, before or between any steps | the same, after every step | |
+| An unharmed archive is never refused or called unsafe | the same histories, until the first harm | the same | |
+| A cut last line of `health.jsonl` never gives SAFE | a failed proof after a good one, cut at **every** byte | all cases | a line that never reached the disk at all |
+| The 31 days | one second before, exactly, one second after | all three | |
+| Each rule is needed | 241 breaks, one at a time, each with the test that must fail | 241 of 241 noticed; all 288 tests pass unbroken first | |
+
+- **The search found one bug that no test had** (seed 108, history 225 of an earlier round of 6,537): the blocked volume above. It was in the old code too.
+- **Does the judge see anything?** I ran it for 20 s on each of 11 broken versions. It found 8. It didn't find an ignored cut line (too rare), a line gone with its file (the second copy shows that already) or a clean-up without comparing bytes (the histories never exchange an object). Those three have only their own tests.
+- **Tests I changed, and why:**
+  - Five compare the exact output, which now has a date.
+  - The partner test had a line in the manifest but no file; now it has the file.
+  - `job` had no archived image, so with the new rule every restore was incomplete and **three old restore tests would have passed for the wrong reason.** The breaks showed it. They and the other restore tests now use a job with its image.
+  - Of the old breaks, 8 went unnoticed in the first run. All are noticed again, by sharper or new tests; one pointed at a second read that had become redundant, and I removed that line.
+- **Run on:** Linux in the T1 image (Python 3.14, no network): 288 passed. Windows: the new file, 72 passed; two image tests need a short temporary path there, because of Windows' limit of 260 characters. `tests/jobs` and `tests/ci`: 673 passed. In the container `tests/task` and `tests/delete_partner` passed too. The linter reports nothing that `main` doesn't have.
+
+**Known limits, none of them a wrong SAFE**
+1. If a file is damaged between a cut-off export's move and its recovery, every command refuses that volume, the check too, until somebody looks. The old code did the same. A repair would need the file from the cloud again.
+2. `status` doesn't read content. A late object that was deleted on request by SHA-256, isn't in the job's manifest and is still in the bucket shows as `ARCHIVE_PENDING`. `export` knows better.
+3. Without the drive, `status` goes by the receipts' times: an object that arrives during the export itself, before its receipt, shows as `ONE_COPY` until the drive is attached.
+4. `export` and `weekly` exit with 0 for `CHECK OVERDUE`, as they do for `ONE_COPY`.
+5. The hash of `uv.lock` is known only from its own line in the drive's manifest. If both are changed, nothing shows it.
+6. The type check isn't on `main` yet, so it hasn't been run on this.
+
+**For the statistician's independent run:** please write your own judge. The restricted tier in random histories and item 1 are where I'd look first.

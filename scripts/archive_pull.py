@@ -6,8 +6,8 @@ copy in `strathe-store`, and restores from the drive alone. The owner runs it, o
 object, and nothing is ever overwritten on the drive or in the cloud.
 
   python scripts/archive_pull.py --config PRIVATE.json COMMAND
-    status                       what is ARCHIVE_PENDING, ONE_COPY or SAFE; reminders and the export deadline
-    export [--tier T] [--job J]  finalised jobs: open results, or (--tier restricted) restricted ones
+    status                       what is ARCHIVE_PENDING, ONE_COPY, CHECK OVERDUE or SAFE; reminders, the export deadline
+    export [--tier T] [--job J]  ended jobs: open results, or (--tier restricted) restricted ones
     weekly | sealed              T1 reports, ledger and billing | the sealed set's ciphertext
     repo --clone DIR             a full git bundle, the proof ledger and the plan
     image --ref R --lock F       one container image, by digest
@@ -16,7 +16,8 @@ object, and nothing is ever overwritten on the drive or in the cloud.
     reads --gcs-log F --since D --until D    our read log against Cloud Storage's own (P-0.14 a3)
     cleanup --job J --retention-days N       which cloud objects may be deleted. It lists them; it deletes nothing
     scan                         look for keys, tokens and credentials (P-0.14 f)
-  python scripts/archive_pull.py restore --root DIR --job J --dest DIR    from the drive alone: no config, no cloud
+  python scripts/archive_pull.py restore --root DIR [--open-root DIR] --job J --dest DIR    from the drive alone: no
+                                 config, no cloud. A restricted job's image is on the open volume: --open-root
 
 Every command that copies, repairs or restores reads the deletion requests first. Once one has a private record (A-096),
 give --private-deletions, the folder on the owner's private volume that holds those records.
@@ -24,6 +25,13 @@ give --private-deletions, the folder on the owner's private volume that holds th
 An export, in the plan's order: check the drive (volume ID, encryption, ownership, room for the job plus 10%); copy into
 incoming/; flush to the disk, read back and compare; move into place in one step, mark read-only, add to MANIFEST.sha256;
 write a create-only receipt; make the second copy, read it back and compare. Any step can be interrupted and run again.
+
+What SAFE means (T0-14B): every object that the job's or source's folder in the bucket holds now, and every file that the
+job's own manifest names, is on the drive and in the second copy, unless it was deleted on request, and each was read and
+compared no longer ago than MAX_AGE. The date of the oldest proof is given with it. After that it is CHECK OVERDUE.
+A bucket's objects are create-only (plan 2c), so an export notices an exchanged one only by its size, or by its MD5 if
+the job's manifest and the bucket's listing both give one. The clean-up compares the content itself, because a deletion
+can't be undone.
 
 Each volume has its own MANIFEST.sha256, because a manifest names every file and partner names stay off the open volume.
 The private config (outside Git) is described at load_config(). The second copy uses the same buckets, folders and
@@ -79,6 +87,9 @@ JOBS, REPORTS, LEDGER = "results/", "results/ci/", "ledger/"
 RECEIPTS = "ledger/archive"
 NOT_JOBS = {"ci", "ledger", "results"}                  # never a job's ID: a folder of that name is something else
 REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
+MAX_AGE = dt.timedelta(days=31)                         # a proof counts this long: 2d's check is monthly, a month has 31 days
+RECORD, DEFINITION = "NO_MANIFEST.json", "definition.json"            # in a job's folder (A-101, A-103)
+SAFE, ONE_COPY, PENDING, OVERDUE, ENDED = "SAFE", "ONE_COPY", "ARCHIVE_PENDING", "CHECK OVERDUE", "ENDED_WITHOUT_RESULT"
 CHUNK = 1 << 20
 READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -161,8 +172,8 @@ def append_lines(path: Path, records) -> None:
 
 
 def read_lines(path: Path) -> list[dict]:
-    """One of our JSON-lines logs. A line cut short (the drive was unplugged while writing it) is skipped: it can only
-    make a copy look unproven or a read look unlogged, never the opposite."""
+    """One of our JSON-lines logs. A line cut short (the drive was unplugged while writing it) is skipped. In the read log
+    that can only make a read look unlogged. In health.jsonl it can hide a failed proof: see Archive._health()."""
     out = []
     for line in path.read_bytes().split(b"\n") if path.exists() else []:
         with contextlib.suppress(ValueError):
@@ -678,6 +689,20 @@ def parse_job_manifest(data: bytes, job_id: str) -> Job:
         raise Refused(f"{job_id}: manifest.json isn't usable ({type(e).__name__}: {e})") from None
 
 
+def parse_definition(data: bytes, job_id: str) -> Job:
+    """The same for a job that ended without a manifest: all that is known is which rights records its inputs have."""
+    try:
+        d = json.loads(data)
+        if d["labels"]["job_id"] != job_id:
+            raise ValueError("it is another job's definition")
+        records = [i["rights_record"] for i in d["inputs"]]
+        if not all(r is None or isinstance(r, str) and r for r in records):
+            raise ValueError("an input has a bad rights_record")
+        return Job({}, sorted({r for r in records if r}), "")
+    except (ValueError, KeyError, TypeError) as e:
+        raise Refused(f"{job_id}: {DEFINITION} isn't usable ({type(e).__name__}: {e})") from None
+
+
 # ---------------------------------------------------------------- secrets (P-0.14 f)
 
 SECRETS = {
@@ -739,10 +764,26 @@ class Report:
     copy_unlisted: list[str] = field(default_factory=list)
     sample_ok: int = 0
     sample_bad: list[str] = field(default_factory=list)
+    gone: list[str] = field(default_factory=list)       # in a job's own manifest, but no longer in the drive's
 
     def healthy(self) -> bool:
-        return not (self.unrepaired or self.read_errors or self.unlisted or self.still_present or self.copy_differs
-                    or self.copy_unlisted or self.sample_bad)
+        """A volume on which nothing is listed isn't healthy: more likely, its MANIFEST.sha256 is gone."""
+        return bool(self.ok or self.repaired or self.deleted) and not (
+            self.unrepaired or self.read_errors or self.unlisted or self.still_present or self.copy_differs
+            or self.copy_unlisted or self.sample_bad or self.gone)
+
+
+class State(str):
+    """The answer of an export or of status, with the time of the oldest proof it rests on."""
+    since: dt.datetime | None
+
+    def __new__(cls, name: str, since: dt.datetime | None = None):
+        s = super().__new__(cls, name)
+        s.since = since
+        return s
+
+    def line(self) -> str:
+        return self + ", never citable" * (self == ENDED) + (f", proven {self.since:%Y-%m-%d}" if self.since else "")
 
 
 def utcnow() -> dt.datetime:
@@ -816,8 +857,37 @@ class Archive:
             append_lines(vol.root / RUNS / "health.jsonl", [
                 {"time": t, "where": where, "rel": r, "sha256": s, "ok": r not in bad} for r, s in entries.items()])
 
-    def _health(self, vol: Volume) -> dict:
-        return {(e["where"], e["rel"], e["sha256"]): e["ok"] for e in read_lines(vol.root / RUNS / "health.jsonl")}
+    def _health(self, vol: Volume) -> tuple[dict, dict, bool]:
+        """({(where, path, sha256): was its last proof good?}, {the same: when}, is a line cut short?). A cut line may have
+        been a failed proof, and an older good one would then count again. So it asks for a check, until one that read both
+        copies is complete."""
+        ok, when, torn = {}, {}, False
+        p = vol.root / RUNS / "health.jsonl"
+        for line in p.read_bytes().split(b"\n") if p.exists() else []:
+            if not line.strip():
+                continue
+            try:
+                e = json.loads(line)
+                t = dt.datetime.fromisoformat(e["time"])
+                if e["where"] == "check":
+                    torn = False
+                else:
+                    key = e["where"], e["rel"], e["sha256"]
+                    ok[key], when[key] = e["ok"], t
+            except (ValueError, KeyError, TypeError):
+                torn = True
+        return ok, when, torn
+
+    def _state(self, vol: Volume, entries: dict[str, str]) -> State:
+        """What our own records show for these files. A good proof of the second copy is written only after the drive's file
+        was read in the same run, so its time is the oldest one of the two."""
+        ok, when, torn = self._health(vol)
+        if not all(ok.get(("copy", r, s)) is True and ok.get(("drive", r, s)) is not False for r, s in entries.items()):
+            return State(ONE_COPY)
+        since = min(when["copy", r, s] for r, s in entries.items())
+        if torn:
+            self.out(f"A line of the {vol.group} volume's health.jsonl was cut short, and may have been a failed proof")
+        return State(OVERDUE if torn or self.now() - since > MAX_AGE else SAFE, since)
 
     # ---- steps 2 to 4: copy in, read back, move into place
 
@@ -859,13 +929,16 @@ class Archive:
         for p in extra:                                                         # left by an earlier, different run
             p.unlink()
         self.check_drive(vol)                                                   # still the same drive, before anything
-        write_whole(folder / "commit.json", json.dumps({"base": base, "whole": whole, "entries": entries}).encode())
+        md5 = {f"{base}/{i.rel}": i.md5 for i in items if i.md5}
+        write_whole(folder / "commit.json",
+                    json.dumps({"base": base, "whole": whole, "entries": entries, "md5": md5}).encode())
         return self._commit(vol, folder)
 
     def _commit(self, vol: Volume, folder: Path) -> dict[str, str]:
         """Finishes the move described by commit.json. Every step can be repeated, so a crash is recovered by running
         this again. Tombstones are read afresh: a deletion may have been requested since the copy. This is also where a
-        file is recognised by its MD5 if the cloud's listing had none."""
+        file is recognised by its MD5 if the cloud's listing had none. If it had one, commit.json keeps it: a file that was
+        moved and then deleted on request before the recovery can't be read any more."""
         plan = json.loads((folder / "commit.json").read_bytes())
         base, entries, ready = plan["base"], plan["entries"], folder / "ready"
         dead = self.tombstones()
@@ -873,7 +946,9 @@ class Archive:
         def staged(rel):
             return ready / rel[len(base) + 1:]
 
-        for rel in [r for r, s in entries.items() if dead.holds(s, staged(r)) or dead.holds(s, vol.root / r)]:
+        md5 = plan.get("md5", {})
+        for rel in [r for r, s in entries.items()
+                    if dead.meet(s, md5.get(r)) or dead.holds(s, staged(r)) or dead.holds(s, vol.root / r)]:
             for p in (staged(rel), vol.root / rel):
                 if p.exists():
                     os.chmod(p, 0o600)
@@ -909,7 +984,27 @@ class Archive:
     def _verify(self, vol: Volume, entries: dict[str, str]) -> None:
         for rel, sha in entries.items():
             if not (vol.root / rel).is_file() or disk_hash(vol.root / rel) != sha:
+                self.check_drive(vol)                   # unplugged: then nothing is known about the file
+                self._events(vol, "drive", {rel: sha}, {rel})
                 raise Refused(f"{rel} on the drive doesn't have its SHA-256; run the check")
+
+    def _reread(self, vol: Volume, entries: dict[str, str]) -> None:
+        """Every export reads all of a job's or source's files on the drive again before it answers."""
+        self._verify(vol, entries)
+        ok = self._health(vol)[0]
+        self._events(vol, "drive", {r: s for r, s in entries.items() if ok.get(("drive", r, s)) is False})
+
+    def _answer(self, vol: Volume, entries: dict[str, str]) -> State:
+        """The end of every export: the second copy, made and proven, and then what our records show."""
+        return self._state(vol, entries) if self._second_copy(vol, entries) else State(ONE_COPY)
+
+    @staticmethod
+    def _alive(vol: Volume, entries: dict[str, str], dead: Deleted) -> dict[str, str]:
+        return {r: s for r, s in entries.items() if not dead.holds(s, vol.root / r)}
+
+    @staticmethod
+    def _under(manifest: dict[str, str], base: str) -> dict[str, str]:
+        return {r: s for r, s in manifest.items() if r.startswith(base + "/")}
 
     def _no_case_clash(self, vol: Volume, rels: list[str]) -> None:
         """The drive ignores letter case and accent encoding, so two such names would be one file."""
@@ -926,15 +1021,15 @@ class Archive:
         return self._read_log(vol.tier).reading(self.copy.uris(vol.group, rels))
 
     def _second_copy(self, vol: Volume, entries: dict[str, str]) -> bool:
-        """Uploads what the copy lacks, reads everything not yet proven back, and compares. True if all is proven."""
+        """Uploads what the copy lacks, reads everything not yet proven back, and compares. True if all is proven. The caller
+        has just read these files on the drive."""
         if self.copy is None:
             return False
-        health, dead = self._health(vol), self.tombstones()
+        health, dead = self._health(vol)[0], self.tombstones()
         todo = {r: s for r, s in entries.items()
                 if health.get(("copy", r, s)) is not True and not dead.holds(s, vol.root / r)}
         if not todo:
             return True
-        self._verify(vol, todo)
         there = self.copy.listing(vol.group)
         if missing := [r for r in todo if r not in there]:
             self.copy.put(vol.group, vol.root, missing)
@@ -946,15 +1041,18 @@ class Archive:
         self._events(vol, "copy", todo)
         return True
 
-    def _copy_manifest(self, vol: Volume, there: set[str]) -> None:
-        """The volume's current manifest, under a name with its hash, so a lost drive can be rebuilt from the copy."""
+    def _copy_manifest(self, vol: Volume, there: set[str]) -> tuple[str, str]:
+        """The volume's current manifest, under a name with its hash, so a lost drive can be rebuilt from the copy. Returns
+        the name and the SHA-256."""
         text = (vol.root / MANIFEST).read_bytes()
-        name = f"{MANIFESTS_DIR}/MANIFEST.{hashlib.sha256(text).hexdigest()[:16]}.sha256"
+        sha = hashlib.sha256(text).hexdigest()
+        name = f"{MANIFESTS_DIR}/MANIFEST.{sha[:16]}.sha256"
         if name not in there:
             with self._scratch(vol) as d:
                 (d / MANIFESTS_DIR).mkdir()
                 (d / name).write_bytes(text)
                 self.copy.put(vol.group, d, [name])
+        return name, sha
 
     @contextlib.contextmanager
     def _scratch(self, vol: Volume):
@@ -1015,10 +1113,11 @@ class Archive:
                           "destroying one partner's volume must not touch another's")
         return self.cfg.volumes[partners[0] if partners else self.cfg.private_group]
 
-    def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None) -> Item:
-        """Without a hash from a manifest, the object is read twice, separately, and the two must agree."""
+    def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None, md5: str | None = None) -> Item:
+        """Without a hash from a manifest, the object is read twice, separately, and the two must agree. `md5` is the
+        manifest's, in case the listing has none."""
         return Item(safe_rel(rel), obj.size, lambda f: reader.fetch(bucket, obj.name, f),
-                    (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None), obj.md5)
+                    (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None), obj.md5 or md5)
 
     @staticmethod
     def _jobs(store, tier: str) -> list[str]:
@@ -1046,66 +1145,114 @@ class Archive:
         return len(found)
 
     def export_job(self, tier: str, job_id: str, reader: Reader | None = None) -> str:
-        """One finalised job, through all six steps. Returns NOT_FINAL, DELETED, ONE_COPY or SAFE."""
+        """One ended job, through all six steps, or on a later run whatever its folder has got since. Returns NOT_FINAL,
+        DELETED, ONE_COPY, CHECK OVERDUE or SAFE, and ENDED_WITHOUT_RESULT instead of SAFE for a job without a manifest."""
         if not JOB_ID.fullmatch(job_id) or job_id in NOT_JOBS:
             raise Refused(f"{job_id!r} isn't a job ID")
         reader = reader or self.reader(tier)
         bucket, folder = RESULTS[tier], f"{JOBS}{job_id}/"
-        objs = {o.name[len(folder):]: o for o in reader.list(bucket, folder)}
+        objs = {o.name[len(folder):]: o for o in reader.list(bucket, folder) if o.name != folder}
         if not objs:
             raise Refused(f"there is nothing at gs://{bucket}/{folder}")
-        if "manifest.json" not in objs:
-            return "NOT_FINAL"
-        raw = reader.bytes(bucket, f"{folder}manifest.json")
-        job = parse_job_manifest(raw, job_id)
+        if "manifest.json" not in objs and RECORD not in objs:
+            return State("NOT_FINAL")
+        job, want = self._read_job(reader, tier, job_id, set(objs))
         vol, base = self._volume_for(tier, job_id, job), f"04_cloud/results/{job_id}"
-        want = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
         dead = self.tombstones()
         for r, s in want.items():
             dead.meet(s, job.md5.get(r))
             dead.meet(s, objs[r].md5 if r in objs else None)
         if lost := [r for r, s in want.items() if r not in objs and s not in dead]:
             raise Refused(f"{job_id}: {len(lost)} files in its manifest aren't in the bucket, such as {lost[0]}")
-        if unlisted := sorted(set(objs) - set(want)):
-            self.out(f"{job_id}: {len(unlisted)} objects aren't in its manifest; archived anyway, read twice")
+        if RECORD in objs:
+            self.out(f"{job_id}: it has a {RECORD}, so it is never citable")
+        if unlisted := sorted(set(objs) - set(want)) if job.files else []:
+            self.out(f"{job_id}: {len(unlisted)} objects aren't in its manifest; they are archived too, read twice")
         self.check_drive(vol)
         with self.lock(vol):
             self._recover(vol)
-            entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(base + "/")}
-            if entries:                                             # already on the drive: finish what is left
-                left = {r: s for r, s in entries.items() if not dead.holds(s, vol.root / r)}
-                for r, s in want.items() if dead.md5s else ():      # skipped before, but nothing lists its MD5: read it
-                    if f"{base}/{r}" not in entries and s not in dead and r in objs:
-                        h = hashlib.md5()
-                        if reader.fetch(bucket, objs[r].name, types.SimpleNamespace(write=h.update)) == s:
-                            dead.meet(s, h.hexdigest())
-                if any(s not in dead and entries.get(f"{base}/{r}") != s for r, s in want.items()):
-                    raise Refused(f"{job_id}: the drive's {MANIFEST} doesn't match the job's manifest")
-                entries = left
-                self._verify(vol, entries)
-            else:
-                items = [self._cloud_item(reader, bucket, o, r, want.get(r)) for r, o in sorted(objs.items())
-                         if want.get(r) not in dead]
-                entries = self._bring(vol, f"job-{job_id}", base, items, whole=True)
+            entries = self._under(self.manifest(vol), base)
+            new = self._not_yet(vol, reader, bucket, base, objs, want, job.md5, entries, dead)
+            if entries and new:
+                self.out(f"{job_id}: {len(new)} objects weren't on the drive yet, such as {new[0]}")
+            items = [self._cloud_item(reader, bucket, objs[r], r, want.get(r), job.md5.get(r)) for r in new]
+            if items:
+                self._bring(vol, f"job-{job_id}", base, items, whole=not (vol.root / base).exists())
+            entries = self._alive(vol, self._under(self.manifest(vol), base), dead)
             if not entries:
-                return "DELETED"
+                return State("DELETED")
+            self._reread(vol, entries)
             self._receipt(reader, bucket, job_id, vol, base, entries)
-            return "SAFE" if self._second_copy(vol, entries) else "ONE_COPY"
+            state = self._answer(vol, entries)
+            return State(ENDED, state.since) if state == SAFE and "manifest.json" not in objs else state
+
+    def _read_job(self, reader: Reader, tier: str, job_id: str, names: set[str]) -> tuple[Job, dict[str, str]]:
+        """(the job, {file: the SHA-256 that its manifest gives}). A job without a manifest gives no hash; its definition says
+        whose data it read. Without that, a restricted job could land on another partner's volume (A-072)."""
+        bucket, folder = RESULTS[tier], f"{JOBS}{job_id}/"
+        if "manifest.json" in names:
+            raw = reader.bytes(bucket, f"{folder}manifest.json")
+            job = parse_job_manifest(raw, job_id)
+            return job, {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
+        if DEFINITION in names:
+            return parse_definition(reader.bytes(bucket, folder + DEFINITION), job_id), {}
+        if tier == RESTRICTED:
+            raise Refused(f"{job_id} ended without a manifest and has no {DEFINITION}, so nothing shows whose data it read")
+        return Job({}, [], ""), {}
+
+    def _not_yet(self, vol: Volume, reader: Reader, bucket: str, base: str, objs: dict[str, Obj], want: dict[str, str],
+                 md5: dict[str, str], entries: dict[str, str], dead: Deleted) -> list[str]:
+        """The objects of a job's folder that the drive's manifest doesn't list and that weren't deleted on request."""
+        for r, s in want.items():
+            if s not in dead and entries.get(f"{base}/{r}", s) != s:
+                raise Refused(f"{base}/{r}: the drive's {MANIFEST} doesn't match the job's manifest")
+        for r, o in objs.items():
+            p, s = vol.root / base / safe_rel(r), entries.get(f"{base}/{r}")
+            if not s or s in dead:
+                continue
+            if o.md5 and md5.get(r, o.md5) != o.md5 or \
+                    p.is_file() and p.stat().st_size != o.size and disk_hash(p) == s:       # else the drive's is damaged
+                raise Refused(f"{base}/{r}: the object isn't the one that was archived: an incident")
+        out = []
+        for r, o in sorted(objs.items()):
+            if f"{base}/{r}" in entries or dead.meet(want.get(r), o.md5):
+                continue
+            if entries and dead.md5s and o.md5 is None:             # skipped before, but nothing lists its MD5: read it
+                h = hashlib.md5()
+                if dead.meet(reader.fetch(bucket, o.name, types.SimpleNamespace(write=h.update)), h.hexdigest()):
+                    continue
+            if (vol.root / base / r).exists():
+                raise Refused(f"{base}/{r} is on the drive, but not in its {MANIFEST}; look at it")
+            out.append(r)
+        return out
 
     def _receipt(self, reader: Reader, bucket: str, job_id: str, vol: Volume, base: str, entries: dict) -> None:
-        """Step 5, create-only, in the job's own bucket: a restricted job's file names stay out of the open one."""
+        """Step 5, create-only, in the job's own bucket: a restricted job's file names stay out of the open one. Files that
+        came after a receipt are named in a further one, so together a job's receipts name every file on the volume."""
         files = {r[len(base) + 1:]: s for r, s in sorted(entries.items())}
-        name = f"{RECEIPTS}/{job_id}/{vol.uuid.upper()}.json"
-        body = {"job_id": job_id, "volume_uuid": vol.uuid.upper(), "time": self.now().isoformat(), "files": files}
-        try:
-            reader.create(bucket, name, json.dumps(body, indent=1, sort_keys=True).encode())
-        except Exists:
-            old = json.loads(reader.bytes(bucket, name)).get("files", {})
-            if any(old.get(r) != s for r, s in files.items()):       # it may list more: files deleted since, on request
-                raise Refused(f"{job_id}: its receipt lists other hashes than the drive holds: an incident") from None
+        name = f"{RECEIPTS}/{job_id}/{vol.uuid.upper()}"
+        numbers, named = [0], {}
+        for o in reader.list(bucket, name):
+            if not (m := re.fullmatch(r"(?:\.([1-9]\d*))?\.json", o.name[len(name):], re.ASCII)):
+                continue
+            numbers.append(int(m[1] or 1))
+            try:
+                old = json.loads(reader.bytes(bucket, o.name))["files"]
+                if any(files.get(r, s) != s or named.setdefault(r, s) != s for r, s in old.items()):
+                    raise Refused(f"{job_id}: its receipt lists other hashes than the drive holds: an incident")
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
+                raise Refused(f"{job_id}: its receipt {o.name} can't be read ({type(e).__name__})") from None
+        if new := {r: s for r, s in files.items() if r not in named}:       # they may name more: deleted since, on request
+            n = max(numbers) + 1
+            body = {"job_id": job_id, "volume_uuid": vol.uuid.upper(), "time": self.now().isoformat(), "files": new}
+            try:
+                reader.create(bucket, f"{name}.{n}.json" if n > 1 else f"{name}.json",
+                              json.dumps(body, indent=1, sort_keys=True).encode())
+            except Exists:
+                raise Refused(f"{job_id}: another run wrote a receipt just now; run the export again") from None
 
     def export_all(self, tier: str, job: str | None = None) -> int:
-        """Every finalised job of a tier. One bad job doesn't stop the others; a missing drive stops them all. Returns
+        """Every ended job of a tier. One bad job doesn't stop the others; a missing drive stops them all. Returns
         how many jobs failed and places aren't known."""
         reader = self.reader(tier)
         failed, jobs = self.misplaced(reader, tier), [job] if job else self._jobs(reader, tier)
@@ -1113,7 +1260,7 @@ class Archive:
             self.out(f"no jobs at gs://{RESULTS[tier]}/{JOBS}")
         for j in jobs:
             try:
-                self.out(f"{j}: {self.export_job(tier, j, reader)}")
+                self.out(f"{j}: {self.export_job(tier, j, reader).line()}")
             except DriveGone:
                 raise
             except Refused as e:
@@ -1123,8 +1270,8 @@ class Archive:
 
     def export_folder(self, tier: str, bucket: str, prefix: str, group: str, dest: str) -> str:
         """A folder that grows: T1 reports, ledger, billing, sealed ciphertext. Only what is new is fetched. An object
-        whose content changed is kept beside the old one, under a name with its hash. Returns EMPTY, DELETED, ONE_COPY or
-        SAFE. EMPTY, when the cloud has nothing there, is never SAFE: more likely, it's the wrong place."""
+        whose content changed is kept beside the old one, under a name with its hash. Returns EMPTY, DELETED, ONE_COPY,
+        CHECK OVERDUE or SAFE. EMPTY, when the cloud has nothing there, is never SAFE: more likely, it's the wrong place."""
         reader, vol = self.reader(tier), self.cfg.volumes[group]
         self.check_drive(vol)
         with self.lock(vol):
@@ -1133,32 +1280,42 @@ class Archive:
             objs = [o for o in reader.list(bucket, prefix) if not o.name.endswith("/")]
             for o in objs:
                 rel = safe_rel(o.name[len(prefix):])
-                sha = None
+                sha, p = None, vol.root / dest / rel
                 if known := have.get(f"{dest}/{rel}"):
-                    if known in dead or (o.md5 and disk_hash(vol.root / dest / rel, "md5") == o.md5):
+                    if dead.meet(None, o.md5) or o.md5 and p.is_file() and disk_hash(p, "md5") == o.md5:
                         continue
                     sha = reader.fetch(bucket, o.name, None)
-                    if sha == known or f"{dest}/{rel}.{sha[:12]}" in have:
+                    if sha == known or sha in dead or have.get(f"{dest}/{rel}.{sha[:12]}") == sha:
                         continue
                     rel = f"{rel}.{sha[:12]}"
                 items.append(self._cloud_item(reader, bucket, o, rel, sha))
             if items:
                 self._bring(vol, "folder-" + dest.replace("/", "-"), dest, items, whole=False)
-            entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(dest + "/")}
-            both = self._second_copy(vol, entries)
-            return "EMPTY" if not objs else "DELETED" if not entries else "SAFE" if both else "ONE_COPY"
+            entries = self._alive(vol, self._under(self.manifest(vol), dest), self.tombstones())
+            self._reread(vol, entries)
+            state = self._answer(vol, entries) if entries else State("DELETED")
+            return state if objs else State("EMPTY")
 
     def weekly(self) -> int:
-        """T1 reports, the ledger and billing. Returns how many sources are empty and places aren't known."""
+        """T1 reports, the ledger and billing. One bad source doesn't stop the others; a missing drive does. Returns how many
+        sources failed or are empty, and places aren't known."""
         bad = self.misplaced(self.reader(OPEN), OPEN)
         for w in self.cfg.weekly:
-            state = self.export_folder(OPEN, w["bucket"], w["prefix"], OPEN, w["dest"])
+            try:
+                state = self.export_folder(OPEN, w["bucket"], w["prefix"], OPEN, w["dest"])
+            except DriveGone:
+                raise
+            except Refused as e:
+                bad += 1
+                self.out(f"{w['dest']}: {PENDING}. {e}")
+                continue
             bad += state == "EMPTY"
-            self.out(f"{w['dest']}: {state}" + f". Nothing is at gs://{w['bucket']}/{w['prefix']}" * (state == "EMPTY"))
+            self.out(f"{w['dest']}: {state.line()}" + f". Nothing is at gs://{w['bucket']}/{w['prefix']}" * (state == "EMPTY"))
         return bad
 
     def _export_local(self, unit: str, base: str, files: dict[str, Path]) -> str:
-        """Files made on this Mac (a bundle, an image), into a new folder on the open volume."""
+        """Files made on this Mac (a bundle, an image), into a folder on the open volume. One that is there already must be
+        the same, if it was made again."""
         def item(rel, p):
             def fetch(out):
                 with open(p, "rb") as f:
@@ -1168,9 +1325,15 @@ class Archive:
         self.check_drive(vol)
         with self.lock(vol):
             self._recover(vol)
-            entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(base + "/")}
-            entries = entries or self._bring(vol, unit, base, [item(r, p) for r, p in files.items()], whole=True)
-            return "SAFE" if self._second_copy(vol, entries) else "ONE_COPY"
+            there = self._under(self.manifest(vol), base)
+            for r, p in files.items():
+                if f"{base}/{r}" in there and p.is_file() and disk_hash(p) != there[f"{base}/{r}"]:
+                    raise Refused(f"{base}/{r} is already archived with another content; nothing is overwritten")
+            if new := [item(r, p) for r, p in files.items() if f"{base}/{r}" not in there]:
+                self._bring(vol, unit, base, new, whole=not (vol.root / base).exists())
+            entries = self._alive(vol, self._under(self.manifest(vol), base), self.tombstones())
+            self._reread(vol, entries)
+            return self._answer(vol, entries) if entries else State("DELETED")
 
     def export_repo(self, clone: Path) -> str:
         """All branches and tags in one bundle, with the proof ledger and the plan as origin/main has them. Stashes
@@ -1180,7 +1343,9 @@ class Archive:
             if r.returncode:
                 raise Refused(f"git {args[0]} failed: {r.stderr.decode(errors='replace').strip()[-300:]}")
             return r.stdout
-        head = git("rev-parse", "origin/main").decode().strip()
+        head, date = git("log", "-1", "--format=%H %cs", "origin/main").decode().split()
+        self.out(f"origin/main in this clone ends at {head[:12]}, committed on {date}. If GitHub has a newer commit, fetch "
+                 "and run this again")
         stamp = f"{self.now():%Y%m%dT%H%M%SZ}-{head[:12]}"
         with tempfile.TemporaryDirectory(prefix="strathe_archive_") as d:
             tmp = Path(d)
@@ -1200,7 +1365,7 @@ class Archive:
         base = f"06_images/sha256-{m.group(1)}"
         with tempfile.TemporaryDirectory(prefix="strathe_archive_") as d:
             tar = Path(d) / "image.oci.tar"
-            if not any(r.startswith(base + "/") for r in self.manifest(self.cfg.volumes[OPEN])):
+            if f"{base}/image.oci.tar" not in self.manifest(self.cfg.volumes[OPEN]):
                 pull(ref, tar)
                 verify_image(tar, m.group(1))
             return self._export_local(f"image-{m.group(1)[:16]}", base, {"image.oci.tar": tar, "uv.lock": lock_file})
@@ -1214,50 +1379,109 @@ class Archive:
             raise Refused(f"record {record} doesn't say archive_copies: allowed, so its data aren't read")
         vol = self.cfg.volumes[self.cfg.records[record]]
         self.check_drive(vol)
-        reader, known = self.reader(RESTRICTED), set(self.manifest(vol).values())
-        return [o.name for o in reader.list(PARTNER_BUCKET, f"{record}/")
-                if reader.fetch(PARTNER_BUCKET, o.name, None) not in known]
+        reader, places = self.reader(RESTRICTED), {}
+        for r, s in self.manifest(vol).items():
+            places.setdefault(s, []).append(vol.root / r)
+        objs = [o for o in reader.list(PARTNER_BUCKET, f"{record}/") if not o.name.endswith("/")]
+        if not objs:
+            raise Refused(f"nothing is at gs://{PARTNER_BUCKET}/{record}/, so nothing was compared")
+
+        def archived(sha):                                          # and still there, not only its line
+            return any(p.is_file() and disk_hash(p) == sha for p in places.get(sha, []))
+        return [o.name for o in objs if not archived(reader.fetch(PARTNER_BUCKET, o.name, None))]
 
     # ---- status
 
-    def job_state(self, vol: Volume, job_id: str) -> str:
-        """ARCHIVE_PENDING, ONE_COPY or SAFE, from the drive's own records. SAFE needs both copies proven."""
-        entries = {r: s for r, s in self.manifest(vol).items() if r.startswith(f"04_cloud/results/{job_id}/")}
-        if not entries:
-            return "ARCHIVE_PENDING"
-        health = self._health(vol)
-        both = all(health.get(("copy", r, s)) is True and health.get(("drive", r, s)) is not False
-                   for r, s in entries.items())
-        return "SAFE" if both else "ONE_COPY"
+    def _own(self, vol: Volume, job_id: str, entries: dict[str, str], dead: Deleted) -> list[str] | None:
+        """The files that this job's own manifest.json names and the drive's manifest doesn't, or with another hash. A file
+        that is gone together with its line is found only here. Those deleted on request are left out. None if the job's
+        manifest itself is damaged or missing, because then it shows nothing."""
+        base = f"04_cloud/results/{job_id}"
+        if f"{base}/manifest.json" not in entries:
+            return [] if f"{base}/{RECORD}" in entries else [f"{base}/manifest.json"]
+        p, sha = vol.root / base / "manifest.json", entries[f"{base}/manifest.json"]
+        if sha in dead:
+            return []
+        if not p.is_file() or disk_hash(p) != sha:
+            return None
+        job = parse_job_manifest(p.read_bytes(), job_id)
+        return [f"{base}/{r}" for r, s in job.files.items()
+                if entries.get(f"{base}/{r}") != s and not dead.meet(s, job.md5.get(r))]
 
-    def status(self, tier: str) -> dict[str, str]:
-        """Works without the drive: then a receipt shows that a job was exported, and it counts as ONE_COPY."""
+    def _requests(self) -> Deleted:
+        """For status only, which copies nothing. Without the requests, a file that was deleted on request looks missing."""
+        try:
+            return self.tombstones()
+        except Refused as e:
+            self.out(f"The deletion requests can't be read, so files deleted on request count as missing here: {e}")
+            return Deleted()
+
+    def job_state(self, vol: Volume, job_id: str, objs=(), dead: Deleted | None = None) -> State:
+        """ARCHIVE_PENDING, ONE_COPY, CHECK OVERDUE, SAFE or ENDED_WITHOUT_RESULT, from the drive's own records, the job's
+        own manifest and the objects that the bucket lists for it."""
+        base = f"04_cloud/results/{job_id}"
+        entries = self._under(self.manifest(vol), base)
+        if not entries:
+            return State(PENDING)
+        dead = self._requests() if dead is None else dead
+        ended = f"{base}/{RECORD}" in entries and f"{base}/manifest.json" not in entries
+        gone = self._own(vol, job_id, entries, dead)
+        if gone is None:
+            self.out(f"{job_id}: its manifest.json on the drive is damaged or missing; run the check")
+            return State(ONE_COPY)
+        gone += [r for o in objs if (r := f"{base}/{o.name.split('/', 2)[2]}") not in entries and r not in gone
+                 and not dead.meet(None, o.md5) and not self._deleted_here(vol, job_id, o, dead)]
+        if gone:
+            self.out(f"{job_id}: {len(gone)} of its files aren't on the drive, such as {gone[0]}")
+            return State(PENDING)
+        entries = self._alive(vol, entries, dead)
+        if not entries:
+            return State("DELETED")
+        if not all((vol.root / r).is_file() for r in entries):
+            return State(ONE_COPY)
+        state = self._state(vol, entries)
+        return State(ENDED, state.since) if state == SAFE and ended else state
+
+    @staticmethod
+    def _deleted_here(vol: Volume, job_id: str, o: Obj, dead: Deleted) -> bool:
+        """Does the job's own manifest give this object a SHA-256 that was deleted on request?"""
+        p = vol.root / f"04_cloud/results/{job_id}/manifest.json"
+        return bool(dead) and p.is_file() and parse_job_manifest(p.read_bytes(), job_id).files.get(
+            o.name.split("/", 2)[2]) in dead
+
+    def status(self, tier: str) -> dict[str, State]:
+        """Works without the drive: then a receipt that is newer than all of a job's objects shows that it was exported, and
+        it counts as ONE_COPY."""
         store, bucket, out, late, unfinished = self.stores[tier], RESULTS[tier], {}, 0, 0
-        today = self.now()
+        today, when = self.now(), dt.datetime.fromisoformat
         attached = [v for v in self.cfg.volumes.values() if v.tier == tier and v.root.is_dir()]
         for v in attached:
             self.check_drive(v)
         self.misplaced(store, tier)
+        dead = self._requests()
         for j in self._jobs(store, tier):
-            made = next((o.created for o in store.list(bucket, f"{JOBS}{j}/manifest.json")), None)
+            objs = {o.name[len(f"{JOBS}{j}/"):]: o for o in store.list(bucket, f"{JOBS}{j}/") if not o.name.endswith("/")}
+            made = objs.get("manifest.json") or objs.get(RECORD)
             if made is None:
                 unfinished += 1
                 continue
-            states = {self.job_state(v, j) for v in attached} - {"ARCHIVE_PENDING"}
-            out[j] = states.pop() if states else \
-                "ONE_COPY" if store.list(bucket, f"{RECEIPTS}/{j}/") else "ARCHIVE_PENDING"
-            age = (today - dt.datetime.fromisoformat(made)).days
-            if out[j] == "ARCHIVE_PENDING" and age >= REMIND_DAYS:
+            volume = next((v for v in attached if self._under(self.manifest(v), f"04_cloud/results/{j}")), None)
+            receipts = [when(o.created) for o in store.list(bucket, f"{RECEIPTS}/{j}/")]
+            newest = max(when(o.created) for o in objs.values())
+            out[j] = self.job_state(volume, j, objs.values(), dead) if volume else \
+                State(ONE_COPY if receipts and max(receipts) >= newest else PENDING)
+            since = newest if volume or receipts else when(made.created)
+            if out[j] == PENDING and (today - since).days >= REMIND_DAYS:
                 late += 1
         for j, s in out.items():
-            self.out(f"{j}: {s}")
+            self.out(f"{j}: {s.line()}")
         self.out(f"{len(out)} finalised jobs at gs://{bucket}/{JOBS}, and {unfinished} without a manifest.json")
         if late:
             self.out(f"REMINDER: {late} results have waited {REMIND_DAYS} days or more. Attach the drive and export")
         left = (self.cfg.trial_end - dt.timedelta(days=DEADLINE_DAYS) - today.date()).days
-        waiting = sum(s != "SAFE" for s in out.values())
+        waiting = sum(s not in (SAFE, ENDED, "DELETED") for s in out.values())
         if waiting and left <= DEADLINE_DAYS:
-            self.out(f"DEADLINE: {waiting} results aren't in two copies, and the export deadline is "
+            self.out(f"DEADLINE: {waiting} results aren't known to be in two copies, and the export deadline is "
                      + (f"in {left} days" if left >= 0 else f"{-left} days past: start no new jobs"))
         return out
 
@@ -1265,7 +1489,8 @@ class Archive:
 
     def check(self, vol: Volume, sample: int = 0, seed: int = 0) -> Report:
         """Re-reads every file and compares it with the manifest; repairs from the second copy, except what was deleted
-        on request; then compares the second copy with the drive, and restores a sample if asked."""
+        on request; looks for files whose line is gone too; then compares the second copy with the drive, and restores a
+        sample if asked."""
         self.check_drive(vol)
         with self.lock(vol):
             self._recover(vol)
@@ -1290,7 +1515,7 @@ class Archive:
                     rep.read_errors.append(rel)
             self.check_drive(vol)       # if the drive was unplugged, every file looks missing: that isn't damage
             rep.ok, rep.unlisted = len(good), self._unlisted(vol, manifest)
-            health = self._health(vol)
+            health = self._health(vol)[0]
             failed = {r: manifest[r] for r in damaged + rep.read_errors}
             self._events(vol, "drive", failed, failed)
             self._events(vol, "drive", {r: s for r, s in good.items() if health.get(("drive", r, s)) is False})
@@ -1310,8 +1535,15 @@ class Archive:
                         rep.deleted += 1
                 else:
                     rep.unrepaired.append(rel)
+            for j in sorted({r.split("/")[2] for r in manifest if re.match(r"04_cloud/results/[^/]+/", r)}):
+                rep.gone += self._own(vol, j, self._under(manifest, f"04_cloud/results/{j}"), dead) or []
+            if rep.gone:
+                self.out("Files are gone together with their lines. Export their jobs again while the bucket has them")
+            if not manifest:
+                self.out(f"The {vol.group} volume's {MANIFEST} lists nothing, so nothing was checked")
             if self.copy is not None:
                 self._check_copy(vol, manifest, dead, good, rep, sample, seed)
+                append_lines(vol.root / RUNS / "health.jsonl", [{"time": self.now().isoformat(), "where": "check"}])
             else:
                 self.out("There is no second copy: everything here is ONE_COPY")
             return rep
@@ -1363,7 +1595,8 @@ class Archive:
     def _check_copy(self, vol, manifest, dead, good, rep: Report, sample: int, seed: int) -> None:
         stored = self.copy.listing(vol.group)
         if manifest:
-            self._copy_manifest(vol, stored)                        # a deletion on request changes it (A-096)
+            name, sha = self._copy_manifest(vol, stored)            # a deletion on request changes it (A-096)
+            rep.copy_differs += self._read_back(vol, {name: sha})   # it is there to rebuild a lost drive
         there = {r for r in stored if not r.startswith(MANIFESTS_DIR + "/")}
         rep.copy_unlisted = sorted(there - set(manifest))
         rep.still_present += [f"second copy: {r}" for r in sorted(there) if manifest.get(r) in dead]
@@ -1371,9 +1604,10 @@ class Archive:
         if rels:
             with self._reading_copy(vol, rels):
                 states = self.copy.compare(vol.group, vol.root, rels)
-            rep.copy_differs = [r for r in rels if states[r] != "same"]
-            rep.copy_same = len(rels) - len(rep.copy_differs)
-            self._events(vol, "copy", {r: good[r] for r in rels}, rep.copy_differs)
+            differs = [r for r in rels if states[r] != "same"]
+            rep.copy_differs += differs
+            rep.copy_same = len(rels) - len(differs)
+            self._events(vol, "copy", {r: good[r] for r in rels}, differs)
         if missing := {r: s for r, s in good.items() if r not in there}:
             self._events(vol, "copy", missing, missing)
             try:
@@ -1396,14 +1630,16 @@ class Archive:
         """(objects you may delete, {object: why not}). Both copies are read again now, because a deletion can't be
         undone. This only lists: the archive accounts can't delete, and you run the clean-up yourself."""
         reader, bucket, folder = self.reader(tier), RESULTS[tier], f"{JOBS}{job_id}/"
-        raw = reader.bytes(bucket, f"{folder}manifest.json")
-        job = parse_job_manifest(raw, job_id)
+        objs = [o for o in reader.list(bucket, folder) if o.name != folder]
+        names = {o.name[len(folder):] for o in objs}
+        if not names & {"manifest.json", RECORD}:
+            raise Refused(f"{job_id} has no manifest.json and no {RECORD}: it hasn't ended")
+        job, listed = self._read_job(reader, tier, job_id, names)
         vol = self._volume_for(tier, job_id, job)
         self.check_drive(vol)
-        listed = {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
         with self.lock(vol):
             manifest, why, sound = self.manifest(vol), {}, {}
-            for o in reader.list(bucket, folder):
+            for o in objs:
                 short = o.name[len(folder):]
                 rel, uri = f"04_cloud/results/{job_id}/{short}", f"gs://{bucket}/{o.name}#{o.generation}"
                 sha, p = manifest.get(rel), vol.root / rel
@@ -1413,10 +1649,10 @@ class Archive:
                     why[uri] = f"it isn't in the drive's {MANIFEST} with its own hash"
                 elif not p.is_file() or disk_hash(p) != sha:
                     why[uri] = "the drive's copy is missing or damaged"
-                elif o.md5 and disk_hash(p, "md5") != o.md5:
-                    why[uri] = "the object isn't the one that was archived"
                 elif self.copy is None:
                     why[uri] = "there is no second copy"
+                elif disk_hash(p, "md5") != o.md5 if o.md5 else reader.fetch(bucket, o.name, None) != sha:
+                    why[uri] = "the object isn't the one that was archived"
                 else:
                     sound[rel] = (sha, uri)
             bad = set(self._read_back(vol, {r: s for r, (s, _) in sound.items()})) if sound else set()
@@ -1490,9 +1726,11 @@ def verify_image(tar_path: Path, digest: str) -> None:
 # ---------------------------------------------------------------- restore, from the drive alone
 
 
-def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print) -> bool:
-    """Copies a job, and its image if archived, from the drive into a new folder, and proves every file against the
-    drive's manifest and the job's own. Uses no cloud and no config. True only if the job is complete."""
+def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print, open_root: Path | None = None) -> bool:
+    """Copies a job and its image from the drive into a new folder, and proves every file against the drive's manifest and
+    the job's own. `open_root` is the open volume, for the image of a restricted job. Uses no cloud and no config. True only
+    if the job is complete, its image included. From the drive alone, nothing shows that a file which the job's manifest
+    doesn't name was once there: the monthly check and status look for those."""
     if not JOB_ID.fullmatch(job_id):
         raise Refused(f"{job_id!r} isn't a job ID")
     real, drive = Path(os.path.realpath(dest)), Path(os.path.realpath(root))
@@ -1501,7 +1739,12 @@ def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print) -> bo
     if real.exists() and (not real.is_dir() or any(real.iterdir())):
         raise Refused("the restore folder isn't empty")
     near = next(p for p in (real, *real.parents) if p.exists())
-    if any(os.path.samefile(p, drive) for p in (near, *near.parents)):
+    volumes = [drive]
+    if open_root is not None:
+        volumes.append(Path(os.path.realpath(open_root)))
+        if not (volumes[1] / MANIFEST).is_file():
+            raise DriveGone(f"no archive at {open_root}")
+    if any(os.path.samefile(p, v) for p in (near, *near.parents) for v in volumes):
         raise Refused("the restore folder is inside the archive")
     if any((p / ".git").exists() for p in (near, *near.parents)):
         raise Refused("the restore folder is inside a Git working tree (A-082)")
@@ -1513,7 +1756,7 @@ def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print) -> bo
     real.mkdir(mode=0o700, parents=True, exist_ok=True)
     bad, done, deleted = [], [], 0
 
-    def bring(rels: dict[str, str], strip: str, to: Path) -> None:
+    def bring(rels: dict[str, str], strip: str, to: Path, drive: Path = drive) -> None:
         nonlocal deleted
         for rel, sha in rels.items():
             if dead.holds(sha, drive / rel):
@@ -1543,16 +1786,30 @@ def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print) -> bo
         out(f"{job_id}: its manifest.json isn't there, so nothing shows that the job is complete")
     out(f"{job_id}: {len(done)} files restored and verified, {len(bad)} bad or missing, "
         f"{deleted} deleted on request")
-    if image and (m := re.search(r"@sha256:([0-9a-f]{64})$", image)):
-        folder = f"06_images/sha256-{m.group(1)}/"
-        if layers := {r: s for r, s in manifest.items() if r.startswith(folder)}:
-            before = len(bad)
-            bring(layers, folder, real / "image")
-            if len(bad) == before:
-                verify_image(real / "image" / "image.oci.tar", m.group(1))
-                out(f"Its image is verified. To load it: docker load -i {real / 'image' / 'image.oci.tar'}")
-        else:
-            out(f"Its image isn't on this volume: {image}. Images are on the open volume")
+    if base + RECORD in todo:
+        out(f"{job_id} has a {RECORD}, so it is never citable")
+    if image:
+        digest = image.rpartition("@sha256:")[2]                    # parse_job_manifest() takes no image without one
+        folder, before = f"06_images/sha256-{digest}/", len(bad)
+        for volume in volumes:
+            layers = {r: s for r, s in parse_manifest((volume / MANIFEST).read_text(encoding="utf-8")).items()
+                      if r.startswith(folder)}
+            if layers:
+                bring(layers, folder, real / "image", volume)
+                break
+        tar = real / "image" / "image.oci.tar"
+        if not layers:
+            out(f"Its image isn't here: {image}. Images are on the open volume: give --open-root")
+        try:
+            if tar.is_file() and (real / "image" / "uv.lock").is_file() and len(bad) == before:
+                verify_image(tar, digest)
+                out(f"Its image is verified. To load it: docker load -i {tar}")
+            else:
+                whole = False
+                out(f"{job_id}: without its image it isn't complete")
+        except Refused as e:
+            whole = False
+            out(f"Its image can't be used: {e}")
     for r in bad:
         out(f"  BAD: {r}")
     return whole and not bad and not deleted
@@ -1646,6 +1903,7 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("scan").add_argument("--group", default=OPEN)
     s = sub.add_parser("restore")
     s.add_argument("--root", type=Path, required=True)
+    s.add_argument("--open-root", type=Path, help="the open volume, which holds the image of a restricted job")
     s.add_argument("--job", required=True)
     s.add_argument("--dest", type=Path, required=True)
     return ap
@@ -1672,7 +1930,7 @@ def unlock_groups(copy: RcloneCopy, groups, prompt=getpass.getpass) -> None:
 def run(args, out=print) -> int:
     if args.cmd == "restore":
         dead = load_tombstones(args.registry, args.private_deletions)
-        return 0 if restore(args.root, args.job, args.dest, dead, out) else 1
+        return 0 if restore(args.root, args.job, args.dest, dead, out, args.open_root) else 1
     if not args.config:
         raise Refused("--config is needed")
     if any((p / ".git").exists() for p in args.config.resolve().parents):
@@ -1715,13 +1973,13 @@ def run(args, out=print) -> int:
         return 1 if archive.weekly() else 0
     if args.cmd == "sealed":
         state = archive.export_folder(RESTRICTED, SEALED_BUCKET, "", cfg.private_group, "07_sealed")
-        out(f"07_sealed: {state}")
+        out(f"07_sealed: {state.line()}")
         return 1 if state == "EMPTY" else 0
     if args.cmd == "repo":
-        out(f"05_repo: {archive.export_repo(args.clone)}")
+        out(f"05_repo: {archive.export_repo(args.clone).line()}")
         return 0
     if args.cmd == "image":
-        out(archive.export_image(args.ref, args.lock, lambda ref, p: pull_image(tokens[OPEN], ref, p)))
+        out(archive.export_image(args.ref, args.lock, lambda ref, p: pull_image(tokens[OPEN], ref, p)).line())
         return 0
     if args.cmd == "partner":
         bad = archive.confirm_partner(args.record)

@@ -3,10 +3,12 @@ Everything here is synthetic. No test reaches a network, a real drive or a crede
 import datetime as dt
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,21 @@ def sha(b: bytes) -> str:
 
 def md5(b: bytes) -> str:
     return hashlib.md5(b).hexdigest()
+
+
+def oci(*layers: bytes):
+    """(digest, OCI archive) of a small image, as pull_image() writes it."""
+    config = b'{"os":"linux"}'
+    m = json.dumps({"mediaType": "application/vnd.oci.image.manifest.v1+json", "config": {"digest": "sha256:" + sha(config)},
+                    "layers": [{"digest": "sha256:" + sha(b)} for b in layers]}).encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as t:
+        for name, b in {"index.json": json.dumps({"manifests": [{"digest": "sha256:" + sha(m)}]}).encode(),
+                        **{f"blobs/sha256/{sha(b)}": b for b in (m, config, *layers)}}.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(b)
+            t.addfile(info, io.BytesIO(b))
+    return sha(m), out.getvalue()
 
 
 class Cloud:
@@ -203,6 +220,21 @@ class World:
         return {p.relative_to(root).as_posix(): p for p in root.rglob("*")
                 if p.is_file() and p.name != ".lock" and ap.RUNS not in p.relative_to(root).as_posix()}
 
+    def image(self, *layers, lock=b"lock"):
+        """Exports an image. Returns its reference and the answer."""
+        digest, tar = oci(*(layers or (b"layer",)))
+        (self.tmp / "uv.lock").write_bytes(lock)
+        ref = f"host.test/p/r/n@sha256:{digest}"
+        return ref, self.archive.export_image(ref, self.tmp / "uv.lock", lambda ref, p: p.write_bytes(tar))
+
+    def lose(self, rel, group="open", line=False):
+        """The file disappears from the drive, and its line from the manifest too if `line`."""
+        p = self.roots[group] / rel
+        os.chmod(p, 0o600)
+        p.unlink()
+        if line:
+            self.drop_lines(rel, group=group)
+
     def damage(self, rel, data=b"rot", group="open"):
         p = self.roots[group] / rel
         os.chmod(p, 0o600)
@@ -230,5 +262,13 @@ JOB = "04_cloud/results/job1"
 def job(w):
     """One open job, exported in both copies."""
     w.cloud.add_job("open", "job1", FILES)
+    assert w.archive.export_job("open", "job1") == "SAFE"
+    return w
+
+
+@pytest.fixture
+def imaged(w):
+    """The same with its image archived too, so that a restore can be complete."""
+    w.cloud.add_job("open", "job1", FILES, image=w.image()[0])
     assert w.archive.export_job("open", "job1") == "SAFE"
     return w
