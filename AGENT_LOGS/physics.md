@@ -618,3 +618,20 @@ amendment's own words, not inbox #44. The four points that #45 doesn't cover are
 **A note, no finding on the text:** nobody notices if the coordinator's timer stops. No money is lost, because the reservations stay open. But a job whose finalization doesn't start before its
 deadline gets no manifest, and its paid results aren't citable. The watchdog's heartbeat doesn't show this. **Proposal for T0-32 or T0-11, not for A-103:** an alert when the timer's address
 had no successful call for 15 minutes.
+
+## 2026-12-29 · Independent run of T0-10B at `74e5e40`: my hunt again, no finding
+
+Clean worktree on the PC (Python 3.14), stand-ins only. Nothing was attempted at Google, and no P-check is claimed. No code changed.
+
+- **Tests:** all 195 of `tests/security` passed, its 79 breaks among them.
+- **The coordinator's 403:** 13 answers of the studies coordinator x 13 of the CI coordinator (Cloud Run's page, our service's JSON with 403, 404 and 500, a success, 401, a redirect, a lost
+  connection, broken bodies). `refused` came out only when the studies side gave Cloud Run's page and the CI side answered as our service. An answer of our service on the
+  studies side was always `allowed`. A CI address that nobody confirmed: inconclusive, exit 2.
+- **The overwrite:** a runner that may create and is refused only for `delete` is now "THIS MAY BE A HOLE", exit 2. It was `refused`, exit 0.
+- **The account:** each line names the one really used. `sa-build` of `strathe-studies` attempts nothing and is inconclusive.
+- **The region:** with `us-centrall1` no request that has the region in its address counts as refused, and each of the five identities with such requests ends with 2. With the right region all
+  seven identities still end with 0 where everything is refused.
+- **Google's JSON answers:** 3,652,498 random mixtures judged rightly.
+- **Looked at, no finding:** the edit of the studies trigger still accepts a refusal that names either of two permissions (`builds.create` or `builds.update`). Either one means that
+  the edit was refused, which is what P-0.9 asks, and creating a build is an attempt of its own.
+- **Not shown here:** that Google and the real service answer like the stand-ins.
