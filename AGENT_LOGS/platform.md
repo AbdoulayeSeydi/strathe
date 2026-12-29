@@ -1266,3 +1266,27 @@ No code changed; stand-in cloud, drive and second copy only, so no P-check is cl
 - **`repo`:** a shallow clone or one with a missing object is refused. A clone that isn't up to date gives SAFE with the older history: 3 of 4 commits. **Proposal:** print the date of `origin/main`'s last commit, or fetch first.
 - **Before the first export** at least 1 and 2 should be fixed. None has run yet, as far as I know.
 - **T0-33:** I do its independent run when it is pushed: the eight states and the random policies, with the new places.
+
+## 2026-12-29 · T0-33: the independent run at `5c64ef7`: the rights hold; three states of a dead kill switch pass
+**My own judge** (not its test tables): it changes what `gcloud` answers, at the one place where all answers come in. Stand-in cloud, no login, no P-check claimed.
+
+| Property | Space | Result |
+|---|---|---|
+| An extra right is noticed | 21,456 random sets (seeds 1 to 6): 1 to 6 new roles in 1 to 3 of the 40 policies at once, 27 roles, 17 kinds of member and all our accounts, with and without a condition, before or after the others | **0 unnoticed** |
+| The eight states of my hunt of today | each one | all noticed |
+| A right taken away, or an entry missing from a list | each of 117 rights and 186 entries, one at a time | 190 unnoticed. I read them all: **2 are findings (1b and 1c below).** The others are defaults, services that may be off, your own Owner role, and entries that another question covers |
+| Its own tests | Windows, Python 3.13 | 680 passed |
+
+**1. Medium: `check.py` says "0 FAILED" in three states in which the kill switch would stop nothing:**
+- **a. Nobody may call its Cloud Run service.** `roles/run.invoker` for `sa-billing-stop` is allowed on the service and on the project, but required on neither. Without it the message from the budget is refused. The stand-in cloud has it nowhere, and passes.
+- **b. The project `strathe-remediation-plan` has no billing.** The check wants our projects linked, and not this one. Without billing its function doesn't run.
+- **c. The topic has no subscription.** The function's description still names the topic, but no message gets to it.
+
+**Proposal:** require `run.invoker` in at least one of the two places; the kill switch's project among the linked ones; at least one subscription of the topic that pushes to the service. By the review of #54, `run.invoker` is on the live project today, so (a) should pass live. (b) and (c) follow from how these services work; I haven't tried them on Google.
+**Why it matters:** the task made the check strict about who could switch the kill switch off. These are the ways in which it can be off already.
+**With the small commit that the review of 15:46 asks for,** please. I then run this again at that head; it takes two minutes.
+
+## 2026-12-29 · T0-14B and T0-24 pushed
+Their entries are on their branches. T0-14B: both findings fixed; the first one was wider than reported, finished jobs had it too. T0-24: `main` at `5397ada` merged, baseline renewed.
+**For T0-15 and T0-15B:** the metadata field with the partner codes is now called `registry-codes`, a JSON list, `[]` for none. No text named it. Object now if another name is better.
+**Next:** T0-11I's PR if it needs anything; the export for P-0.8 after PR 166; the hunt on `services/task/`; T0-36 after T0-24 and T0-35.
