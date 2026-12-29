@@ -20,6 +20,8 @@ Fail closed (owner, 26 Dec 2026):
 - A message from any other budget never stops anything; it is logged as an error.
 - If any unlink fails, the function raises after trying every other project, so Pub/Sub retries it, and
   it leaves its own project (HOST_PROJECT) linked, so that the retry can still run.
+- Before its own project goes, it lists the linked projects again. If another one is still there (linked meanwhile,
+  missing from the first list, or answered without effect), that counts as a failed unlink too (T0-37).
 """
 import base64
 import json
@@ -75,6 +77,17 @@ def _linked_projects(billing):
         out += [p["projectId"] for p in resp.get("projectBillingInfo", []) if p.get("billingEnabled")]
         req = billing.billingAccounts().projects().list_next(req, resp)
     return out
+
+
+def _unlink(billing, project):
+    """True if Google accepted it. A failure is logged and not raised: every project it can stop has to be stopped."""
+    try:
+        billing.projects().updateBillingInfo(name=f"projects/{project}", body={"billingAccountName": ""}).execute()
+    except Exception as e:
+        print(json.dumps({"severity": "ERROR", "action": "FAILED", "project": project, "error": str(e)[:300]}))
+        return False
+    print(json.dumps({"action": "BILLING_DISABLED", "project": project}))
+    return True
 
 
 def _can_unlink(crm, project):
@@ -154,17 +167,15 @@ def stop_billing(event):
     if HOST_PROJECT not in projects:
         print(json.dumps({"severity": "ERROR", "message": "HOST_PROJECT is not among the linked projects",
                           "host": HOST_PROJECT, "linked": projects}))
-    others = [p for p in projects if p != HOST_PROJECT]
-    failed = []
-    for p in others + [p for p in projects if p == HOST_PROJECT]:   # this function's own project last
-        if p == HOST_PROJECT and failed:
-            print(json.dumps({"severity": "ERROR", "action": "KEPT_HOST_FOR_RETRY", "project": p}))
-            continue
-        try:
-            billing.projects().updateBillingInfo(name=f"projects/{p}", body={"billingAccountName": ""}).execute()
-            print(json.dumps({"action": "BILLING_DISABLED", "project": p}))
-        except Exception as e:                            # keep going: stop every project it can
-            failed.append(p)
-            print(json.dumps({"severity": "ERROR", "action": "FAILED", "project": p, "error": str(e)[:300]}))
+    failed = [p for p in projects if p != HOST_PROJECT and not _unlink(billing, p)]
+    # Without its own project this function can't run again, so nothing else may be left by then
+    left = [p for p in _linked_projects(billing) if p != HOST_PROJECT and p not in failed]
+    if left:
+        print(json.dumps({"severity": "ERROR", "action": "STILL_LINKED", "projects": left}))
+    failed += left
+    if failed:
+        print(json.dumps({"severity": "ERROR", "action": "KEPT_HOST_FOR_RETRY", "project": HOST_PROJECT}))
+    elif HOST_PROJECT in projects and not _unlink(billing, HOST_PROJECT):
+        failed = [HOST_PROJECT]
     if failed:
         raise RuntimeError(f"could not unlink billing from {failed}; Pub/Sub retries this event")
