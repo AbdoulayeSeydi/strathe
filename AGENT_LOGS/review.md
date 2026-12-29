@@ -2695,3 +2695,5 @@ A million random lists without a wrong skip, and every file that the suite opens
 - **Until it is merged:** I check each head for such names in my review. **Owner's session:** please do the same in the combined-tree run.
 - Finding 2 needs care: "main has no such file" and "main's file couldn't be read" must not be the same answer.
 - The two known limits: the first is what the owner's session's combined-tree run is for. The second is accepted; no PR of ours is opened into another branch.
+
+**Correction:** my last commit had a wrong owner name for T0-34, so `agent_tasks.py check` failed on it; fixed in this one. The names in all seven waiting heads (PRs 166 and 167, T0-11I, T0-15B, T0-33, T0-14B, T0-11O) are ones that Windows accepts.

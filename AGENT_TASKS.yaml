@@ -221,7 +221,7 @@ tasks:
     status: review
   - id: T0-34
     title: GitHub's check can't be passed by a name that Windows refuses, by its own script or by a silent skip (the four findings of the hunt of 29 Dec) - offline
-    owner: physics-engineer
+    owner: physics
     machine: pc
     depends_on: [T0-30]
     files: [.github/workflows/tests.yml, scripts/ci_select.py, tests/ci/]
