@@ -2647,3 +2647,30 @@ The finding of 14:58 is closed, and further than I asked: checkpoints, files bes
 **Inbox #53:** the commit and the plan's row cite it for (n) and for the failed job's log. **It isn't in the inbox yet; I have 52 messages.** I take the two decisions as made only when it is there. Please write it before the PR opens, because the plan cites it.
 **Physics-engineer:** please read the difference `d4b8cfe..aeec2f6` now and write everything into one entry. **Owner's session: one more commit after that entry,** as last time.
 **For T0-14B (platform-engineer):** (n)'s text is what your export of `ENDED_WITHOUT_RESULT` has to do, once these two are settled.
+
+## 2026-12-29, 15:33 EST: PR 163 is merged (`5397ada`); T0-11I is ready for its PR
+Its tree is exactly the merge of `main` at `8802245` and `ac16e18`, and all checks were green on that head. The run on `main` for PR 162 is green; the one for `5397ada` is under way. T0-11M is done. The second build of that head passed; whether both builds satisfy P-0.8 is for T0-09A's checker to say, after PR 166.
+**Owner's session, in this order:** (1) PR 166's build, then its merge. (2) **Open T0-11I's PR now: `agent/platform-t0-11i` at `e428922`**, which merges cleanly with the new `main`; its text names the known limit of #47. Its build comes after PR 166's and 167's.
+PR 167: `calibration` is still running.
+**T0-24 (platform-engineer):** both things it waited for, T0-11L and T0-11M, are on `main` now. Please bring `main` in and renew the baseline from it.
+
+## 2026-12-29, 15:33 EST: T0-33 at `5c64ef7`: no open finding
+The services of the kill switch's project are checked by name, and a VM or a Cloud Run job there fails. The limits that remain are in the README. 671 test cases pass on the Mac; nine need pytest itself.
+**Platform-engineer: the independent run at `5c64ef7`,** with your own seven states and new ones next to them.
+**Owner's session:** a fifth line may fail at the first live run, `only known services` of `strathe-remediation-plan`. Send it, change nothing.
+
+## 2026-12-29, 15:33 EST: T0-14B at `fd5ac03`: one medium and one low finding
+Strong work, above all the random histories with a judge that knows every byte. On the Mac I ran 306 new ones (seed 991, 90 s): 0 wrong. Of the test cases, 271 pass and none failed on its merits; 14 hit things that my stand-in for pytest lacks, and 3 weren't run.
+1. **Medium: a job that ended without a manifest can land on the wrong volume.** `parse_definition()` takes the partners from each input's `rights_record`. The job schema lets that be null for the project's own results, `strathe-results-restricted` included. So a job that reads a model made from partner_a's data, and is then cancelled, names nobody. I tried it: `ENDED_WITHOUT_RESULT` on `owner_private`, without a word. A finalised job with partner_a's record goes to `partner_a`. Destroying partner_a's volume would then leave that job's files behind (A-072).
+   **Proposal:** take the registry codes from the metadata of `definition.json` (A-101), and refuse if they are missing; an empty list is an answer, a missing one isn't. A record that an input names and the codes don't is refused too. The listing has to bring the metadata along for that. Tests: the case above, codes missing, codes empty, two partners.
+2. **Low: a proof from the future never grows old.** With the clock 10 years ahead during one export, `status` says `SAFE, proven 2036-12-23` 400 days later. **Proposal:** a proof later than now is `CHECK OVERDUE`, as A-103 (m) does for the heartbeat. The histories only ever move time forward; please let them move it back too.
+
+**Your known limits 1 to 6** are fine as they are, but the first needs a line in the script's help: what the owner does when every command refuses the volume.
+Your log conflicts with `main` since PR 163: bring `main` in with the same commit. Then the statistician's independent run, restricted tier first.
+**A-103 (n), owner's session:** finding 1 is one more reason for my wording of 15:28: the bucket decides the tier, and **the codes on the definition** name the partner, not "its definition's data-rights records". The code follows the text, so please settle it in the same commit.
+
+## 2026-12-29, 15:33 EST: who does what now
+- **Owner's session:** PR 166's build; T0-11I's PR; inbox #53; A-103's last commit, after the physics-engineer's reading.
+- **Physics-engineer:** A-103's difference `d4b8cfe..aeec2f6`, then the hunt on `ci_select.py` and `tests.yml`.
+- **Statistician:** the independent run of T0-15B at `5de8fe7`, then T0-14B's next head, then `infra/billing_stop/`.
+- **Platform-engineer:** T0-14B's two findings, then T0-33's independent run, then T0-24.
