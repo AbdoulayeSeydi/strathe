@@ -154,22 +154,29 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install pytest pytest-xdist
+      # One CSV per recording, which two tests in test_ingest_checks.py read.
+      - name: Prepare the DFKI tether dataset
+        run: python calibration/examples/dfki_tether/prepare_dfki_tether.py data/raw/dfki_rov_tether/rov_tether_dataset_v1.2 data/raw/dfki_rov_tether/strathe_csv
       - name: Run regression suite
         working-directory: calibration
-        run: pytest tests/ -v -n auto
+        run: pytest tests/ -v -n auto --junitxml="${{ runner.temp }}/regression.xml"
       # The fleet workflow (MuJoCo, comm channel, two-agent env) is what
       # labs actually run, and tests/ never imports it -- which let
       # modules it depends on go uncommitted without CI noticing.
       - name: Run fleet test suite
         working-directory: calibration
         run: >
-          pytest -v
+          pytest -v --junitxml="${{ runner.temp }}/fleet.xml"
           test_comm_channel.py test_experiment_schema.py
           test_formation_hold_task.py test_two_agent_formation_env.py
           test_two_agent_orchestrator.py test_mujoco_backend.py
           test_mlflow_fleet_schema.py test_track_b_config.py
           test_data_split.py test_phase2_config.py
           test_mujoco_arena_core.py
+      # A test that starts to skip is green and silent, so each skip has to be on the list in scripts/ci_select.py (T0-34).
+      - name: Every skipped test is on the list
+        if: ${{ !cancelled() }}
+        run: python scripts/ci_select.py skips "${{ runner.temp }}/regression.xml" "${{ runner.temp }}/fleet.xml"
       - name: Fleet experiment smoke run (lab entry point)
         working-directory: calibration
         env:
@@ -197,10 +204,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2        # the test merge and its parents, for main's copy of the script
+      # Like the selection, a pull request is judged by main's copy. Its own is used only if main has none; if that can't be told, this fails.
       - name: Check that everything that had to run passed
+        shell: bash
         env:
           SELECTED: ${{ needs.select.result }}
           SHORT: ${{ needs.short.result }}
           SUITE: ${{ needs.calibration.result }}
           FULL: ${{ needs.select.outputs.full }}
-        run: python3 scripts/ci_select.py verdict
+        run: |
+          judge="$RUNNER_TEMP/ci_select.py"
+          cp scripts/ci_select.py "$judge"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            on_main="$(git ls-tree HEAD^1 -- scripts/ci_select.py)"
+            if [ -n "$on_main" ]; then git show HEAD^1:scripts/ci_select.py > "$judge"; fi
+          fi
+          test -s "$judge"      # an empty program would pass
+          python3 "$judge" verdict

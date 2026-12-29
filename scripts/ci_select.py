@@ -2,14 +2,17 @@
 
     python scripts/ci_select.py select     # in GitHub Actions: prints full=true or full=false
     python scripts/ci_select.py verdict    # in GitHub Actions: exit 0 only if every part that had to run passed
+    python scripts/ci_select.py skips X..  # exit 0 only if every skipped test in these JUnit reports of the calibration run is on MAY_SKIP
 
 The full calibration suite is skipped only for a pull request into main whose every changed path is on SKIP_FILES or SKIP_DIRS.
 Anything else, a doubt or an error included, runs it. Standard library only: this runs before anything is installed.
 """
+import ast
 import json
 import os
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 BASE = "main"
 
@@ -25,6 +28,17 @@ SKIP_FILES = ("AGENT_DEPENDENCIES.md", "AGENT_ORCHESTRATION.md", "AGENT_TASKS.ya
 FULL_DIRS = (".github/", "calibration/", "tests/ci/")
 FULL_NAMES = ("conftest.py", "pyproject.toml", "uv.lock", "toolchain.lock", "setup.cfg", "pytest.ini", "tox.ini")
 FULL_NAME_STARTS = ("requirements", "dockerfile")
+
+# (test module, its reason) for each test that may skip in GitHub's calibration run, which has every package and dataset but these (T0-34).
+# Anything else that skips there fails the check: nobody would notice that it no longer runs.
+MAY_SKIP = {
+    ("tests.test_keep_awake", "macOS only"),
+    ("tests.test_log_formats", "lcm not installed (optional: pip install lcm)"),
+    ("tests.test_open_water_noise", "SOLAQUA data bags not downloaded (see fit_solaqua_noise.py)"),
+    ("tests.test_sim_docker_real", "Strathe's Gazebo Docker image not built"),
+    ("tests.test_sim_docker_real", "Strathe's Stonefish Docker image not built"),
+    ("tests.test_simfit_gazebo", "Gazebo replay tool not built"),
+}
 
 
 class Unknown(Exception):
@@ -97,6 +111,40 @@ def verdict(selected, short, suite, full):
     return out
 
 
+def skipped(report):
+    """(how many tests, [(module, test, reason)] of those skipped or expected to fail) in one JUnit report of pytest."""
+    tests = list(ET.parse(report).getroot().iter("testcase"))
+    out = []
+    for t in tests:
+        s = t.find("skipped")
+        if s is not None:
+            reason = s.get("message") or ""
+            if reason == "collection skipped":      # the module as a whole: no class name, and the text is ('path', line, 'Skipped: reason')
+                reason = str(ast.literal_eval(s.text)[2]).removeprefix("Skipped: ")
+            out.append((t.get("classname") or t.get("name") or "", t.get("name") or "", reason))
+    return len(tests), out
+
+
+def skips(reports):
+    """(problems, what was skipped) of the calibration run. A report that is missing, unreadable or empty is a problem."""
+    problems, seen = [], []
+    if not reports:
+        problems.append("no report was given")
+    for r in reports:
+        try:
+            n, found = skipped(r)
+        except Exception as e:
+            problems.append(f"{r} can't be read ({type(e).__name__})")
+            continue
+        if not n:
+            problems.append(f"{r} has no test")
+        for module, test, reason in found:
+            seen.append(f"{module}::{test}: {reason}")
+            if (module, reason) not in MAY_SKIP:
+                problems.append(f"{module}::{test} skipped, which isn't on the list: {reason!r}")
+    return problems, seen
+
+
 def main(argv, env):
     if argv[1:] == ["select"]:
         full, reason = select(env)
@@ -105,6 +153,10 @@ def main(argv, env):
     elif argv[1:] == ["verdict"]:
         found = verdict(env.get("SELECTED"), env.get("SHORT"), env.get("SUITE"), env.get("FULL"))
         text = "Not passed. " + "; ".join(found) if found else f"Passed. Calibration suite: {env['SUITE']}."
+    elif argv[1:2] == ["skips"]:
+        found, seen = skips(argv[2:])
+        text = "\n".join([f"Calibration run: {len(seen)} tests skipped" + (". Not passed:" if found else ", all on the list:"),
+                          *(f"- {line!r}" for line in found or seen)])
     else:
         print(__doc__, file=sys.stderr)
         return 2
@@ -113,7 +165,7 @@ def main(argv, env):
     if env.get("GITHUB_STEP_SUMMARY"):
         with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(text + "\n\n")
-    return 1 if argv[1:] == ["verdict"] and found else 0
+    return 1 if argv[1:] != ["select"] and found else 0
 
 
 if __name__ == "__main__":
