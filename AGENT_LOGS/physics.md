@@ -717,3 +717,39 @@ My three findings are in, and the failed job's log. I agree with both of yours o
    with the script in `examples/dfki_tether`, or name the two in the list of finding 3.
 
 **Known limits, not findings:** two pull requests can be green each and break together, because `test` isn't repeated when `main` moves on; the run on `main` finds it. A pull request opened into another branch and then moved to `main` isn't run again by that move; a new push is needed.
+
+## 2026-12-29 · A-103 at `7a7fa28`, the difference since `aeec2f6`: no finding
+
+All five points are in, and the changed sentences agree with each other in section 2c, section 2d and the row, whose shared part is the same in the plan and in the list. I read only the difference. Nothing in the plan says any more that a wrapper cuts at the job's whole limit, or that there are two wrappers.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The five points are in | the changed sentences of the plan, the row in both files, the line in the ledger | each read | the parts that haven't changed: my entries on `d4b8cfe` and `aeec2f6` |
+| The proofs | all of `proofs/`, at the exact commit in a clean worktree | 231 passed (`test_p0_1` 34, `test_p0_2` 194, `test_plan_calcs` 3); `plan_manifest.py` ok | |
+| The file is the one that the ledger names | size and SHA-256 | 429,946 bytes, `df7e398c...` | |
+| It merges with `main` at `7df2d48` | | cleanly | |
+
+**Note for T0-11K and T0-14B, not a finding:** Google gives no MD5 for an object put together from parts (`compose`, or a parallel composite upload). "After its MD5 was found equal to the bucket's" then has nothing to compare, and the export has to refuse. Our own code makes no such object today.
+
+## 2026-12-29 · T0-34 at `f9a8893` (`agent/physics-t0-34`): the four findings of the hunt on GitHub's check
+
+This entry is here and not on the task's branch, so that its PR doesn't conflict with T0-15B's in this log. Files: `.github/workflows/tests.yml`, `scripts/ci_select.py`, `tests/ci/test_ci_select.py`. No P-check is claimed.
+
+1. **Names that Windows refuses:** a test over `git ls-files`, in the short tests and in T1. It refuses reserved characters and device names, a dot or space at the end of any part, more than 150 characters, and two names, folders included, that differ only in case or in how a letter is written (`é` as one character or two).
+2. **The verdict comes from `main`'s copy** of the script for a pull request, as the selection does. Its own copy counts only if `main` has none. If that can't be told, or `main`'s is empty, `test` fails. "Has none" and "couldn't be read" are different answers of `git ls-tree`.
+3. **Every skip in the calibration run is on a list** (`MAY_SKIP`), by module and exact reason: macOS, `lcm`, SOLAQUA, the two Docker images, the Gazebo tool. Any other skip or expected failure, in either suite, fails the run, and so does a report that is missing, unreadable or empty. The summary names every skip.
+4. **The two DFKI tests run:** the workflow prepares the folder (9 seconds on the PC).
+
+**Harness: this whole change is one.** Nothing is taken out; `verdict()` and the selection are as they were. The list is the pull request's own, so a change to it shows in the review. T0-35 will ask for that.
+**For the pull request that brings this:** GitHub uses the changed workflow, but `main`'s old script for the verdict. The two fit together. **Still open until then:** the finish line asks for a real pull request. If a skip turns up on GitHub's Windows machine that I couldn't see here, that run fails and names it.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The name rule is Windows' own | 25 bad and 12 good names of the tests, without the two that only test the length | each checked out with real Git on Windows: the bad ones refused or changed, the good ones there. Run once on the PC, not in the suite, because all our CI for it is Linux and it would only be skipped | Windows with long paths switched on |
+| `main` has no such name | every tracked file | none | |
+| The judge can't be replaced | `main`'s copy real, missing or empty x the pull request's unchanged, always green, empty or real x good or bad results; one commit deep; no repository; a push | 9 combinations and 5 more, each through the workflow's own step in Bash with real Git | a changed workflow file: the review, and T0-35 |
+| No skip is silent | 7 ways to skip in pytest, whole modules too | all found. The real reports of both suites, on Linux without the datasets: 58 skips, 39 of them refused by name (38 for a dataset, 1 for Windows) and 19 on the list. The tests that read a dataset, with it: none skipped | tests that disappear without a skip: T0-36 |
+| The DFKI tests pass | the public dataset that is on the PC, prepared fresh | both, on Linux; the 190 tests in the files that name a dataset pass | GitHub's Windows machine |
+| Every rule is needed | 20 broken rules and 3 planted files, each in its own clone | all 23 noticed; the unbroken clone passes | |
+
+`tests/ci` 190, `tests/cloudbuild` 92, `tests/packaging` 55 passed on Windows. The regression suite on Linux: 1,804 passed, and one failed because my copy had no `requirements.txt`; it passes with the file. The fleet suite: 143 passed.
