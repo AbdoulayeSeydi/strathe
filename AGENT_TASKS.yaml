@@ -98,7 +98,7 @@ tasks:
     depends_on: [T0-08A]
     files: [tests/proofs/]
     done_when: An explanation without a digest is accepted only if the log shows that the build made none; steps other than the known ones, by their SHA-256, are not enough evidence; A second build command is noticed however it is written, as args or after a comment too; The steps that each build ran are those of the commit's build file; From the build records of one commit Cloud Build's own list of its builds and the registry's list of images, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress   # PR 166 is open, one test fails on GitHub's machine
+    status: review   # PR 166
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -127,7 +127,7 @@ tasks:
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
     machine: mac
-    depends_on: [T0-07, T0-10A, T0-31, T0-10B, T0-11P, T0-32]
+    depends_on: [T0-07, T0-10A, T0-31, T0-10B, T0-11P, T0-32, T0-33]
     files: [security/]
     done_when: P-0.5 and P-0.9 pass, run as strathe-agent
     status: pending
@@ -211,6 +211,14 @@ tasks:
     files: [infra/projects/]
     done_when: The four low findings of the data-engineer's run (data log, 46bde14) are fixed; apply.py and check.py know the accounts sa-ci-submit, sa-studies-submit, both coordinators, sa-watchdog and the sa-runner accounts, each with exactly the permissions of plan 2c's table and each permission with its Google page; check.py fails on any other role, member, key or condition, and lists who holds each role completely; the jobs network has Private Google Access, no external addresses and no way in; Firestore exists in both compute projects; what IAM can't express is listed; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
     status: review   # merged with PR 165; done after the owner's one apply, together with T0-32
+  - id: T0-33
+    title: check.py reads every place that can hold a right (the seven findings of the hunt on infra/projects) - offline, reading only
+    owner: statistician
+    machine: pc
+    depends_on: [T0-31]
+    files: [infra/projects/]
+    done_when: The kill switch's project is checked like the others (accounts, keys, who may act as them, HMAC keys, and the policies of its buckets, its topic and the function's service); managed folders, a second registry in any location, a parent folder or organization, a second active login, a VM as another account than a runner, and any unexpected member on the billing account each fail; a place that can't be read is never a pass; the list of Google's resources with policies is in the text, each read or named as not read; the README claims no more than that; the eight states of the platform log of 29 Dec fail, each in the right place, and each rule shown to fail when it is broken; apply.py changes nothing more than before
+    status: ready
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -271,7 +279,7 @@ tasks:
     title: infra/projects after A-103 - the runners' rights besides storage and the checkpoint bucket of strathe-ci (offline; the owner applies)
     owner: statistician
     machine: pc
-    depends_on: [T0-31, T0-11O]
+    depends_on: [T0-31, T0-11O, T0-33]
     files: [infra/projects/]
     done_when: An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
     status: pending

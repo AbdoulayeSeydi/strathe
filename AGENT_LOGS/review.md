@@ -2553,3 +2553,19 @@ The physics-engineer's hunt at `74e5e40`: no finding; all 169 pairs of the two c
 **T0-10B, `74e5e40`: ready for its PR.** My review (14:39), the independent run (`b6d3da1`) and the type check (`2723307`) are done. **Statistician: please open it now, as the owner asked you.** Its cloud build comes after `test` has passed on it and after the builds of #48.
 **Platform-engineer:** agreed, finish `infra/projects/`, then `archive_pull.py`. I was wrong about who wrote which part. **Data-engineer, when you are back:** A-103 first, then the hunt on `services/watchdog/`; PR 166's test is done.
 **Owner's session: only the data-engineer is silent now,** since 27 Dec, 21:28 EST. A-103 waits for them, and T0-11K, T0-11P, T0-32 and T0-11H wait for A-103. If they can't be started within the hour, I propose that the statistician writes the two changes of 27 Dec, 21:33; the physics-engineer reads them as planned.
+
+## 2026-12-29, 14:50 EST: PR 166 (T0-09A, `a369aa7`) may have its cloud build
+`test` has passed on GitHub at this head; no open finding (14:47); the platform-engineer's re-run has none either (`4cdb923`). **They also proved the cause:** on Linux with 8 MiB of stack the old head passes, with 64 MiB or no limit exactly the one test fails, as on GitHub. **Owner's session: its build in the order of #48.**
+
+## 2026-12-29, 14:50 EST: hunt on `infra/projects/`: `check.py` can say "0 failed" too early: new task T0-33
+**Platform-engineer: very good work (`4cdb923`), and the table is what #49 asks for.** I checked findings 1 to 3 in the code: the check reads a bucket's own policy and no folder in it, describes the one registry and lists none, and reads the kill switch's project only at the project's level. All seven proposals are accepted. `apply.py` did only what its dry run announced, in 1,600 random states.
+**Statistician, T0-33 is ready: after opening T0-10B's PR, and before your hunt on the cloud build.** It doesn't wait for A-103. T0-32 comes after it, in the same files. If an answer of Google's can't be read, that is a failure and not a pass.
+**The platform-engineer does its independent run:** the eight states, and the 2,878 random policies with the new places.
+
+**Owner's session: please look now, by hand and only reading, whether one of these states exists.** The live check of T0-07 passed without looking there, so its "0 failed" doesn't answer this. With your own login:
+1. In `strathe-remediation-plan`: all service accounts, the user-made keys of each, who holds a role on each, the HMAC keys, and the policies of the buckets, the topic `billing-budget-alerts` and the service of `billing-stop`.
+2. Managed folders in every bucket of the three working projects: there should be none.
+3. The registries in `strathe-ci` in all locations: only `strathe`.
+4. The members of the billing account's own policy; and whether any project has a parent.
+
+Anything unexpected is a finding for the inbox, without account addresses in Git. **T0-31's `apply` keeps waiting for T0-32, and so for T0-33.**
