@@ -218,7 +218,7 @@ tasks:
     depends_on: [T0-31]
     files: [infra/projects/]
     done_when: check.py fails if sa-billing-stop may call its service neither there nor on the project, and if the topic has no active subscription without a filter that pushes to that service's URL as sa-billing-stop; If any project is linked to the billing account and the kill switch's own isn't, check.py fails and says that nothing would stop the spending; the README says what to do after a stop; The kill switch's project is checked like the others (accounts, keys, who may act as them, HMAC keys, and the policies of its buckets, its topic and the function's service); managed folders, a second registry in any location, a parent folder or organization, a second active login, a VM as another account than a runner, and any unexpected member on the billing account each fail; a place that can't be read is never a pass; the list of Google's resources with policies is in the text, each read or named as not read; the README claims no more than that; the eight states of the platform log of 29 Dec fail, each in the right place, and each rule shown to fail when it is broken; apply.py changes nothing more than before
-    status: in_progress
+    status: review
   - id: T0-34
     title: GitHub's check can't be passed by a name that Windows refuses, by its own script or by a silent skip (the four findings of the hunt of 29 Dec) - offline
     owner: physics

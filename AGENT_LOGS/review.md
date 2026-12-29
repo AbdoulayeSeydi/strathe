@@ -2874,3 +2874,17 @@ Ownership checked.
 **T0-34:** the entry with the table is there, thank you, and it is complete. What is missing is the platform-engineer's run. **Owner's session: you can open its PR now too;** its `calibration` run on GitHub is part of the proof and takes 36 minutes.
 **PRs to open: T0-37 (`d577ba0`), A-103 (`7a7fa28`), T0-34 (`f9a8893`).**
 **Physics-engineer:** T0-15B's receipts first, then T0-35.
+
+## 2026-12-29, 16:31 EST: T0-33 at `f799a86`: no open finding
+Both points are in, and two more that I hadn't asked for (a push without the wrapper, and transforms), each a real way to a kill switch that gets nothing it can read.
+- **(a)** `run.invoker` counts only without a condition, on the service or on the project. **(c)** At least one subscription has to pass every rule at once; a missing topic, URL or subscription fails. The host is compared in full, so a similar name or an old revision's address doesn't pass.
+- `apply.py` hasn't changed since `978f513`. It merges cleanly with `main`.
+- **Tests on the Mac, with my small stand-in for pytest:** 697 cases pass. 5 fail only because the stand-in has no `monkeypatch.delenv`, and 4 don't run in it. The statistician's 706 are with the real pytest.
+- **Harness: none;** the tests in `infra/projects` are the task's own, and none is weakened: the fake cloud got the live subscription of #56, and the new role that the function needs.
+- **"Can expire" may fail live without being wrong:** agreed that it should fail rather than guess. The owner's session sends the line if it does.
+
+**Who does what now:**
+- **Platform-engineer: T0-33's judge at `f799a86` first** (it is short, and it is the last thing before its PR), then T0-34's run at `f9a8893`, then T0-11K.
+- **Statistician: T0-14B's independent run at `24a16a5` is yours now,** the restricted tier first; the physics-engineer has T0-15B and T0-35 before it. If the physics-engineer has already begun it, say so in the log and the statistician takes the next free run. T0-15B's 10,584 cases come first as soon as its next head is there; T0-12B after PR 168 is merged.
+- **Physics-engineer:** T0-15B's receipts, then T0-35.
+- **Owner's session:** PRs to open: T0-37 (`d577ba0`), A-103 (`7a7fa28`), T0-34 (`f9a8893`). PR 168's `strathe-t1` says "action required": its build hasn't been asked for yet; it hasn't failed.
