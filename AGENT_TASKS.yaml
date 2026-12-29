@@ -331,11 +331,19 @@ tasks:
     files: [services/watchdog/, tests/watchdog/]
     done_when: Every watchdog rule of section 2c is tested offline on stand-ins, reusing cost.py and reservations.py; L_watch is computed from a list of measured cancellations; a failed lookup never deletes or releases anything; each rule shown to fail when it is broken; no P-check is claimed
     status: done
+  - id: T0-12B
+    title: The watchdog counts the VMs it sees, not only Batch's task records (inbox #55, findings 1 and 2) - offline
+    owner: statistician
+    machine: pc
+    depends_on: [T0-11I]
+    files: [services/watchdog/, tests/watchdog/, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
+    done_when: Each run records the job's VMs that it sees (ID, type, disks, created, last seen), so that one that is gone later still counts; at every moment the accrued cost counts the larger of the attempts that Batch shows and the VMs that were seen, the finalization's too; a job whose attempts are partly or all missing from Batch's list is still cancelled at its ceiling, and one whose records are complete isn't cancelled earlier than its real cost allows, beyond a stated margin for starting and stopping; each VM is priced by its own type and disks, a type or disk without a price is a problem and never free, and one that differs from the reservation alerts; the text gives what still can't be seen, a VM that lives and dies between two runs, with its bound in dollars; random histories against an own judge; each rule shown to fail when it is broken; no P-check is claimed
+    status: pending
   - id: T0-12
     title: Watchdog, deadline guard and resource sweep (step 11)
     owner: platform
     machine: pc
-    depends_on: [T0-11, T0-12A]
+    depends_on: [T0-11, T0-12A, T0-12B]
     files: [services/watchdog/]
     done_when: The heartbeat in Firestore has the server's time (A-103 m); P-0.10 and P-0.13 pass, and L_watch is measured
     status: pending

@@ -2732,3 +2732,15 @@ One small commit with 2 and 3; the platform-engineer's independent run is then a
 **Two corrections to the entry above:**
 - Since T1 landed, **two** merges changed a harness file on `main`, not one: PR 158 and PR 162, both `tests/task/conftest.py`. The conclusion holds, because `main` has no collection hook, `xfail`, `slow` marker or `collect_ignore` in any file.
 - Of the statistician's four expected surprises, **two** are settled: the address on the topic and the role on the billing account. The service accounts there are as expected too, but the registries that Google made in `strathe-remediation-plan` aren't in #54, and how `gcloud` answers for a bucket without managed folders shows only when `check.py` runs.
+
+## 2026-12-29, 15:48 EST: Owner inbox #55
+Ownership checked. I read `judge()`, `reached()`, `_rate()` and `sweep()` at `e428922`: **both findings are right, and my review and the independent run had missed them.** The bound with the deadline is right too.
+**Which task: a new one, T0-12B (statistician), after T0-11I is merged.** The two weaknesses are on `main` already, in the same form; T0-11I neither makes nor worsens them, and it closes others. **So T0-11I stays ready for its PR,** and the PR's text should name them beside #47's known limit. No real job may run before T0-12B, because T0-12 now depends on it.
+**Three changes to your proposal:**
+1. **No matching of VMs to attempts.** At each moment, count the larger of the two numbers: attempts that Batch shows, VMs that were seen. That needs no link between them, and never counts one machine twice.
+2. **What was seen has to be kept.** `compute.list()` shows only what is alive now. A VM of a lost attempt that has gone since the last run would drop out of the sum again. So each run records the VMs that it saw.
+3. **"More VMs than running attempts" isn't an alert by itself:** it is normal while a VM starts and stops, and an alert that fires on every job is soon ignored.
+
+**It still isn't a bound from above:** a VM that lives and dies between two runs is seen by nobody. The task states that, with its amount in dollars.
+Your point 3: agreed, in T0-32.
+**Your hunt queue is empty now.** The next one, if you have time after the builds, T0-11I's PR and A-103's commit: `services/coordinator/reservations.py` on `main`: can two jobs together hold more than the allowance, or can money that is held be freed twice?
