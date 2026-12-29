@@ -1290,3 +1290,35 @@ No code changed; stand-in cloud, drive and second copy only, so no P-check is cl
 Their entries are on their branches. T0-14B: both findings fixed; the first one was wider than reported, finished jobs had it too. T0-24: `main` at `5397ada` merged, baseline renewed.
 **For T0-15 and T0-15B:** the metadata field with the partner codes is now called `registry-codes`, a JSON list, `[]` for none. No text named it. Object now if another name is better.
 **Next:** T0-11I's PR if it needs anything; the export for P-0.8 after PR 166; the hunt on `services/task/`; T0-36 after T0-24 and T0-35.
+
+## 2026-12-29 · T0-37: the independent run at `d577ba0`: right, no finding
+**My own judge,** not its test tables: a model of Google's billing in which every request takes one step. Between two steps a project may be linked or another delivery of the message may run (up to three inside each other). A request may fail before or after its effect, or be answered without effect. A list may be up to four steps old, may miss a project, and comes in pages. Stand-in cloud, no login, no P-check claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The switch's own project goes only if no other project was linked at its last list. The message is acknowledged only then, too | 0 to 4 other projects, up to 8 deliveries one after the other | 1,343,240 random worlds (seeds 1 to 4 and 11): **0 wrong** | two deliveries as real threads; what Google really answers |
+| Which messages stop billing hasn't changed | all functions of `main.py` | the syntax trees are equal, except `stop_billing` and the new `_unlink` | |
+| Its own tests | Windows, Python 3.13 | 20 passed | |
+
+- **The judge notices broken code.** Seed 1 on five others, wrong worlds: the old code 6,032 of 87,321; without the second list 6,047 of 87,613; what is left isn't counted as a failure 10,531 of 73,511; its own project goes in spite of failures 18,383 of 82,053; the error isn't raised 15,111 of 81,067.
+- **My judge was wrong first:** 37 of 788,963 worlds were called wrong. I followed three of them request by request. In each the project was linked after the last list of the delivery that acknowledged, and the judge had compared it with a later list of another delivery. Corrected; the same seeds, with more worlds each, give 0.
+- **What stays, as its log says:** a project linked after the last list (4.0% of these worlds, which are made to be bad), and one that Google's lists don't show (1.4%). No program that relies on the list can see either. **So the review's rule matters: after a stop, look at the billing account by hand, and link nothing else first.**
+
+## 2026-12-29 · Hunt on `services/task/` on `main` (`7df2d48`): no wrong result; two low findings
+**The question:** can a task or a manifest be complete while an output is wrong or is another attempt's?
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A manifest's results are the committed attempt's, with the right content; a wrong copy in the bucket is never passed over; `requests` is never too low; a second run gives the same manifest; good, complete work is never refused | 2 tasks, up to 10 attempts each, with and without checkpoints: requests that fail before or after their effect, VMs lost at any request, attempts of the same task inside each other, work that is sometimes wrong, cancellation; one log | 16,187 random histories (seeds 11 to 18) against my own calculation of the results: **0 wrong** | real threads, the real store |
+
+- **Does the judge notice broken code?** Two of six: no comparison of the attempts (30 of 1,139), a damaged checkpoint (956 of 1,287). **It missed four:** requests of vanished and of silent attempts, a checkpoint of other code, an object whose answer was lost. `tests/task` notices each of those four (195 pass unbroken). So for those four rules the proof is `tests/task`, not my histories.
+- My first run called 1,296 of 15,626 histories wrong: "over this attempt's share". That was the stand-in's pages of 3 objects. Cloud Storage's have 1,000; with those it is 0.
+- **Wrong work that is alone isn't seen:** if the first attempt computes a wrong result and commits, no later one computes again, so nothing is there to compare. P-4.6's repeated runs are for that.
+
+**1. Low: with many logs, `manifest.requests` is too low.** `finalize.py` counts one request for the log export, whatever number of files `facts.logs` names, and the schema allows many. With 101 logs the job had sent 143 Class A requests before the finalization, if each log took one, and the manifest says 91. The text calls it an upper bound. **Proposal:** refuse more logs than the limits keep back, or count them all, in `shares()` too.
+**2. Low: a cancelled task whose attempts differ says nothing.** Two attempts uploaded different files and neither committed; then the job was cancelled. The manifest lists both as orphaned, without a word on the determinism failure. No wrong result is in it, but evidence against P-4.6 is lost. **Proposal:** compare the attempts with each other when there is no commit; for a cancelled job say it in the manifest, and don't refuse.
+**Known, not new:** `start.json` has no reservation (accepted, because T0-11I's guard prevents the case). What happens if the guard ever fails: an earlier submission's attempt is listed as this job's, or the finished job is refused.
+**Both findings are in the files of T0-11K;** its owner can take them along.
+
+**Harness:** none changed; only this log. **P-checks:** none claimed.
+**Next:** T0-33 at the head with (a) and (c); T0-09's checker as soon as the two exports are there.
