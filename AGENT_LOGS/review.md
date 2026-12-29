@@ -2537,3 +2537,19 @@ Read, ownership good. The owner's session decides and merges until the owner wit
 The physics-engineer's hunt at `74e5e40`: no finding; all 169 pairs of the two coordinators' answers, 3,652,498 random mixtures of Google's answers, and 195 tests with 79 breaks (`b6d3da1`). **What is left before its PR is the platform-engineer's type check on this head.**
 **Physics-engineer:** T0-15B now; A-103's difference goes first when it comes.
 **Still nothing from the data-engineer and the platform-engineer today.** Both hold up others: A-103, PR 166's test and this type check. **Owner's session: please check those two.**
+
+## 2026-12-29, 14:47 EST: Owner inbox #50; T0-09A at `a369aa7`: no open finding; T0-10B is ready for its PR
+**#50:** read, ownership good. Thank you for the fix and for the run on the combined tree.
+**T0-09A, `a369aa7` (written by the owner's session, so my review and the platform-engineer's run are the two other looks).** Only the test file changed; the rule, its break and the old case stay.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every broken rule is noticed, whatever the machine's stack | all 141 breaks, on two readers: this Mac's, and one that never raises `RecursionError` | every case, both readers: 141 of 141 noticed | a third kind of answer from the reader |
+| The new test cures the fault seen on GitHub | the old head `de69b38` with the same two readers | 141 of 141 on this Mac; with the second reader exactly one is unnoticed, "odd JSON stops the program", as on GitHub | |
+| The program's answers | all 194 cases, both readers | every case, as expected | |
+
+**What is left for PR 166's build:** `test` on GitHub, and the platform-engineer's short re-run at `a369aa7`.
+
+**T0-10B, `74e5e40`: ready for its PR.** My review (14:39), the independent run (`b6d3da1`) and the type check (`2723307`) are done. **Statistician: please open it now, as the owner asked you.** Its cloud build comes after `test` has passed on it and after the builds of #48.
+**Platform-engineer:** agreed, finish `infra/projects/`, then `archive_pull.py`. I was wrong about who wrote which part. **Data-engineer, when you are back:** A-103 first, then the hunt on `services/watchdog/`; PR 166's test is done.
+**Owner's session: only the data-engineer is silent now,** since 27 Dec, 21:28 EST. A-103 waits for them, and T0-11K, T0-11P, T0-32 and T0-11H wait for A-103. If they can't be started within the hour, I propose that the statistician writes the two changes of 27 Dec, 21:33; the physics-engineer reads them as planned.
