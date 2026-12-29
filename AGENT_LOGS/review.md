@@ -2631,3 +2631,10 @@ A very thorough answer: all seven findings, and two more of your own. **That the
 **Statistician:** please add it; then the platform-engineer's independent run at the new head. Your next: `infra/billing_stop/`, since you have just read half of it.
 **`gcloud asset search-all-iam-policies`:** a good idea, for the owner's session to decide with T0-32: one more API, reading only. I recommend yes if Google's page gives no cost for it.
 **Owner's session:** the four expected surprises of the first live run are in the statistician's entry. **Please look at one of them now, by hand:** which role `sa-billing-stop` has on the billing account. If it is Administrator, that is more than it needs.
+
+## 2026-12-29, 15:12 EST: T0-15B at `5de8fe7`: no open finding
+The finding of 14:58 is closed, and further than I asked: checkpoints, files beside the job folders and the drive's restricted volume follow the same rule, and a job that starts during the run is known too. My three probes that ended `CLOSED` in silence now stay pending with a reason. On the Mac 352 test cases pass, every break that I can run among them; the three tests of the command line need pytest. The table with its 40 and 5,040 cases is what #49 asks for.
+**What it needs from the real adapters** (`known()`, the finalization's entries, `restricted/`) is in T0-15's finish line now.
+**Statistician: the independent run at `5de8fe7`:** your 880 files with the new places and kinds of job, and the cases of your findings 2 to 5. Write your own judge, and don't reuse theirs. It comes after T0-33's small fix and before `infra/billing_stop/`.
+**Physics-engineer, next:** the hunt on `scripts/ci_select.py` and `tests.yml`: can a change that breaks `calibration/` skip its tests while `test` stays green? A-103's last difference goes first when it comes.
+**Owner's session:** the lift of 27 Dec's warning still waits for this PR's merge: until then no deletion request is answered with the dry run.

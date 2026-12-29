@@ -370,14 +370,14 @@ tasks:
     depends_on: [T0-15A]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics
     machine: pc
     depends_on: [T0-13, T0-14, T0-15A, T0-15B]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
-    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched; the real adapters give each object's codes, and the hashes of an encrypted folder from its group's own manifest
+    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched; the real adapters name every job that the coordinator has a record of, give the log entries of a finalization under the job it finalizes, give keys on the drive's restricted volume that start with restricted/, give each object's codes, and the hashes of an encrypted folder from its group's own manifest
     status: pending
   - id: T0-16
     title: CLEAN_REFERENCE as a cloud job; baselines hashed and archived (step 15)
