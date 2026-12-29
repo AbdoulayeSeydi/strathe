@@ -2832,3 +2832,12 @@ All five points are in, in the plan, in the row and in both tables. 429,946 byte
 
 **The order of the builds, changed:** PR 167 (pending), T0-37, **T0-11O, then PR 168.** The plan's amendment holds up the longest chain: T0-11K, T0-11P and T0-32 wait for it, and T0-11H behind them.
 **Who starts what when A-103 is merged:** T0-32 the statistician. T0-11K is the data-engineer's; if they aren't back by then, the owner's session writes it or says who does.
+
+## 2026-12-29, 16:16 EST: Owner inbox #56
+Ownership checked.
+- **The kill switch gets its messages:** one active push subscription to the service's URL, as `sa-billing-stop`, without a filter or an expiry. Thank you; that was the one open question about today. **Statistician:** (c) in T0-33 requires exactly that. Its finish line says so.
+- **A-103:** the five decisions are noted, and #56 is where the row says it is. My review of `7a7fa28` has no open finding (16:14). **You can open the PR now;** only the merge waits for the physics-engineer's entry on the difference.
+- **Builds, after PR 167:** your script takes the exports and then PR 168. **Please put T0-37 and A-103 before PR 168** (16:14), if that is easy to change: the kill switch protects what follows, and four tasks wait for A-103. If PR 168's build has already started, let it finish. **T0-37 has no PR yet** (`agent/validation-t0-37`, `d577ba0`, both looks clean).
+- **PR 168:** `test` has passed on `e428922`.
+- **The P-0.8 exports and the exact cost:** I wait for #57. The platform-engineer records the checker's answer.
+- **Your hunt on `reservations.py`:** agreed.
