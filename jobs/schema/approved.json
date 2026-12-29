@@ -1,8 +1,10 @@
 {
   "machines": {
-    "n2-standard-4": {"vcpu": 4, "memory_bytes": 17179869184, "min_cpu_platforms": ["Intel Ice Lake"]},
-    "n2-standard-8": {"vcpu": 8, "memory_bytes": 34359738368, "min_cpu_platforms": ["Intel Ice Lake"]},
-    "n2d-standard-4": {"vcpu": 4, "memory_bytes": 17179869184, "min_cpu_platforms": ["AMD Milan"]}
+    "n2-standard-4": {"vcpu": 4, "memory_bytes": 17179869184, "min_cpu_platforms": ["Intel Ice Lake"], "core_types": ["Haswell"]},
+    "n2-standard-8": {"vcpu": 8, "memory_bytes": 34359738368, "min_cpu_platforms": ["Intel Ice Lake"], "core_types": ["Haswell"]},
+    "n2d-standard-4": {"vcpu": 4, "memory_bytes": 17179869184, "min_cpu_platforms": ["AMD Milan"], "core_types": ["Haswell"]}
   },
+  "min_disk_bytes": {"pd-standard": 10737418240, "pd-balanced": 10737418240, "pd-ssd": 10737418240},
+  "min_boot_bytes": 32212254720,
   "max_disk_bytes": 107374182400
 }

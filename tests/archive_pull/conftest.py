@@ -54,15 +54,19 @@ class Cloud:
     """Working buckets shared by the two accounts, each seeing only what the plan lets it read (2c, A-071)."""
 
     def __init__(self, registry):
-        self.registry, self.objects, self.reads = registry, {}, []
+        self.registry, self.objects, self.reads, self.meta = registry, {}, [], {}
         self.break_after = None                         # raise OSError after this many more blocks, as an unplug would
 
     def add(self, bucket, name, data, created="2026-12-20T00:00:00Z", md5=True):
         self.objects[bucket, name] = (data, created, md5)
 
     def add_job(self, tier, job_id, files, records=(), image=None, unlisted=None, created="2026-12-20T00:00:00Z",
-                listed_md5=True, manifest_md5=False):
+                listed_md5=True, manifest_md5=False, codes=None):
+        """`codes`: the registry codes on its definition, which each restricted job has. By default, those of `records`."""
         bucket = ap.RESULTS[tier]
+        if tier == "restricted" or codes is not None:
+            self.add(bucket, f"results/{job_id}/definition.json", b"{}", created)
+            self.mark(bucket, job_id, [r for r in records if r.startswith("partner_")] if codes is None else codes)
         man = {"job_id": job_id, "image": image or IMAGE, "data_rights_record_ids": list(records),
                "inputs": [{"sha256": sha(r.encode()), "rights_record": r} for r in records],
                "outputs": [{"path": r, "sha256": sha(b), "class": "B"} for r, b in files.items() if "logs/" not in r],
@@ -71,6 +75,10 @@ class Cloud:
             e["md5"] = md5(files[e["path"]])
         for r, b in {**files, **(unlisted or {}), "manifest.json": json.dumps(man).encode()}.items():
             self.add(bucket, f"results/{job_id}/{r}", b, created, listed_md5)
+
+
+    def mark(self, bucket, job_id, codes):
+        self.meta[bucket, f"results/{job_id}/definition.json"] = {"registry-codes": json.dumps(codes)}
 
 
 class Store:
@@ -90,7 +98,7 @@ class Store:
 
     def list(self, bucket, prefix):
         self._check(bucket, prefix)
-        return [ap.Obj(n, len(d), hashlib.md5(d).hexdigest() if m else None, t, "1")
+        return [ap.Obj(n, len(d), hashlib.md5(d).hexdigest() if m else None, t, "1", self.c.meta.get((b, n), {}))
                 for (b, n), (d, t, m) in sorted(self.c.objects.items()) if b == bucket and n.startswith(prefix)]
 
     def level(self, bucket, prefix):

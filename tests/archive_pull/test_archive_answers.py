@@ -1,5 +1,6 @@
 """T0-14B: SAFE, healthy and complete are never said too early. Domain: open and restricted jobs, weekly sources, images and
 bundles, in the fakes of conftest.py; histories.py adds random sequences. rclone, Google and a real drive are for T0-14."""
+import dataclasses
 import datetime as dt
 import json
 import os
@@ -7,7 +8,7 @@ import subprocess
 
 import histories
 import pytest
-from conftest import FILES, JOB, ap, sha
+from conftest import FILES, JOB, Store, ap, md5, sha
 
 A, BUCKET, LATE, RECORD = f"{JOB}/out/a.csv", "strathe-results", "logs/finalization.jsonl", "NO_MANIFEST.json"
 CI = "open", BUCKET, "results/ci/", "open", "04_cloud/ci"
@@ -273,6 +274,72 @@ def test_a_proof_counts_for_31_days(job):
     assert job.archive.status("open") == {"job1": "SAFE"} and "job1: SAFE, proven 2027-02-20" in job.lines
 
 
+def test_a_proof_dated_by_a_wrong_clock_doesnt_count(w):
+    """The review's case: the clock is ten years ahead during one export, and right again after it."""
+    w.cloud.add_job("open", "job1", FILES)
+    right = w.time
+    w.time += dt.timedelta(days=3650)
+    assert w.archive.export_job("open", "job1") == "SAFE"                   # by the only clock that it has
+    for later in (0, 400):
+        w.time = right + dt.timedelta(days=later)
+        assert w.archive.status("open") == {"job1": "CHECK OVERDUE"} and "job1: CHECK OVERDUE" in w.lines
+        assert "clock was wrong" in w.text()
+    assert w.archive.export_job("open", "job1") == "CHECK OVERDUE"          # it proves the drive only
+    assert w.archive.check(w.vol()).healthy() and w.archive.status("open") == {"job1": "SAFE"}
+    w.time = right + dt.timedelta(days=425)
+    assert w.archive.status("open") == {"job1": "SAFE"}
+
+
+def test_a_line_with_an_earlier_date_unmasks_the_proofs_before_it(job):
+    """Once the wrong date has passed, only a later line with an earlier date can show that it was wrong."""
+    log = job.roots["open"] / ap.RUNS / "health.jsonl"
+    whole = log.read_bytes()
+    last = max(dt.datetime.fromisoformat(e["time"]) for e in ap.read_lines(log))
+    for line in ({"where": "drive", "rel": "x", "sha256": "0", "ok": True}, {"where": "check"}):
+        for seconds, state in ((-1, "CHECK OVERDUE"), (0, "SAFE"), (1, "SAFE")):
+            log.write_bytes(whole)
+            ap.append_lines(log, [{"time": (last + dt.timedelta(seconds=seconds)).isoformat(), **line}])
+            job.time = last + dt.timedelta(days=20)
+            assert job.archive.job_state(job.vol(), "job1") == state, (line, seconds)
+    log.write_bytes(whole)
+    for seconds, state in ((-1, "CHECK OVERDUE"), (0, "SAFE")):
+        job.time = last + dt.timedelta(seconds=seconds - 1)                 # now() adds a second
+        assert job.archive.job_state(job.vol(), "job1") == state, seconds
+
+
+@pytest.mark.parametrize("step", ["_manifest_add", "_receipt"])             # before and after the lines are written
+def test_the_help_for_a_volume_that_every_command_refuses(w, monkeypatch, step):
+    """A file is damaged between a cut-off export and its recovery. The steps are those of the script's own text."""
+    w.cloud.add_job("open", "job0", {"out/b.csv": b"sound"})
+    w.archive.export_job("open", "job0")
+    w.cloud.add_job("open", "job1", FILES)
+    with monkeypatch.context() as m:
+        m.setattr(ap.Archive, step, lambda *a: (_ for _ in ()).throw(OSError("unplugged")))
+        if step == "_receipt":                          # the lines are there, and the folder in incoming/ still is too
+            m.setattr(ap.shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(OSError("unplugged")))
+        with pytest.raises(OSError):
+            w.archive.export_job("open", "job1")
+    w.damage(A)
+    for act in (lambda: w.new().check(w.vol()), lambda: w.new().export_job("open", "job0"), lambda: w.new().export_job("open", "job1")):
+        with pytest.raises(ap.Refused, match="doesn't have its SHA-256; run the check"):
+            act()
+    text = " ".join(ap.__doc__.split())
+    assert "If every command refuses a volume" in text and "move those that MANIFEST.sha256 doesn't list" in text
+    [commit] = (w.vol().root / "incoming").glob("*/commit.json")                                            # 1
+    names, aside, listed = json.loads(commit.read_bytes())["entries"], w.tmp / "aside", w.archive.manifest(w.vol())
+    aside.mkdir()
+    for i, r in enumerate(r for r in names if r not in listed):                                             # 2
+        os.chmod(w.vol().root / r, 0o600)
+        os.replace(w.vol().root / r, aside / str(i))
+    os.replace(commit.parent, aside / "unit")
+    rep = w.new().check(w.vol())                                                                            # 3
+    assert rep.unrepaired == ([A] if A in listed else [])
+    for r in rep.unrepaired:
+        os.replace(w.vol().root / r, aside / "listed")
+        w.drop_lines(r)
+    assert w.new().export_job("open", "job1") == "SAFE" and w.new().check(w.vol()).healthy()
+
+
 def test_the_date_is_the_oldest_proof(job):
     job.time = ap._day("2027-01-10")
     late(job)
@@ -302,13 +369,15 @@ def test_a_torn_line_in_the_health_log_asks_for_a_check(job):
 
 # ---------------------------------------------------------------- a job that ended without a manifest
 
-def ended(w, tier="open", records=None, job="job1", as_job=None):
+def ended(w, tier="open", records=None, job="job1", as_job=None, codes=None):
+    """`codes`: by default those of the partners among `records`."""
     bucket = ap.RESULTS[tier]
     w.cloud.add(bucket, f"results/{job}/{RECORD}", b'{"outcome": "cancelled"}')
     w.cloud.add(bucket, f"results/{job}/tasks/0/attempts/x/start.json", b"started")
     if records is not None:
         w.cloud.add(bucket, f"results/{job}/definition.json", json.dumps(
             {"labels": {"job_id": as_job or job}, "inputs": [{"rights_record": r} for r in records]}).encode())
+        w.cloud.mark(bucket, job, [r for r in records if str(r).startswith("partner_")] if codes is None else codes)
 
 
 def test_a_job_that_ended_without_a_manifest_is_exported_as_it_is(w):
@@ -332,13 +401,13 @@ def test_a_job_that_ended_without_a_manifest_is_exported_as_it_is(w):
 def test_an_ended_restricted_job_goes_to_the_volume_of_the_partner_it_read(w):
     w.allow("partner_a_pool")
     ended(w, "restricted", ["partner_a_pool", None])
-    ended(w, "restricted", [None], job="job2")
+    ended(w, "restricted", [None, "some_public_set"], job="job2")
     assert w.archive.export_job("restricted", "job1") == w.archive.export_job("restricted", "job2") == "ENDED_WITHOUT_RESULT"
     assert f"{JOB}/{RECORD}" in w.on_drive("partner_a") and f"04_cloud/results/job2/{RECORD}" in w.on_drive("owner_private")
 
 
 @pytest.mark.parametrize("tier, records, as_job, why", [
-    ("restricted", None, None, "nothing shows whose data"), ("restricted", [None], "job2", "another job"),
+    ("restricted", None, None, "nothing shows whose data"), ("open", [None], "job2", "another job"), ("restricted", [None], "job2", "another job"),
     ("restricted", [7], None, "bad rights_record"), ("restricted", [""], None, "bad rights_record"),
     ("restricted", ["partner_a_pool", "partner_b_dives"], None, "2 partners"),
     ("restricted", ["partner_c_lake"], None, "no volume"), ("open", ["partner_a_pool"], None, "an incident")])
@@ -349,6 +418,88 @@ def test_an_ended_job_that_cant_be_placed_is_refused(w, tier, records, as_job, w
     with pytest.raises(ap.Refused, match=why):
         w.archive.export_job(tier, "job1")
     assert not any(w.on_drive(g) for g in w.roots)
+
+
+def own_input(w, tier, how, codes):
+    """A job whose inputs are all our own results, so no rights record names a partner (finalize.py, _existing)."""
+    if how == "ended":
+        ended(w, tier, [None], codes=codes)
+    else:
+        w.cloud.add_job(tier, "job1", {"r.csv": b"x"}, codes=codes)
+
+
+@pytest.mark.parametrize("how", ["ended", "finalised"])
+def test_the_codes_place_a_job_that_read_only_our_own_results(w, how):
+    w.allow("partner_a_pool")
+    own_input(w, "restricted", how, ["partner_a_pool"])
+    assert w.archive.export_job("restricted", "job1") == ("SAFE" if how == "finalised" else "ENDED_WITHOUT_RESULT")
+    assert any(r.startswith(JOB) for r in w.on_drive("partner_a")) and not w.on_drive("owner_private")
+    assert not any(r.startswith(JOB) for g, r in w.copy.files if g != "partner_a")
+    may, why = w.archive.cleanup("restricted", "job1", 1)
+    assert why == {} and len(may) == 3
+
+
+@pytest.mark.parametrize("how", ["ended", "finalised"])
+@pytest.mark.parametrize("tier, codes, why", [
+    ("restricted", ["partner_a_pool", "partner_b_dives"], "2 partners"), ("restricted", ["partner_c_lake"], "no volume"),
+    ("restricted", ["some_public_set"], "no volume"), ("restricted", ["partner_b_dives"], "archive_copies"),
+    ("open", ["partner_a_pool"], "an incident"), ("open", ["some_public_set"], "an incident")])
+def test_codes_that_give_no_volume_are_refused(w, how, tier, codes, why):
+    w.allow("partner_a_pool")
+    w.allow("partner_b_dives", "allowed" if len(codes) == 2 else "not_allowed")
+    own_input(w, tier, how, codes)
+    with pytest.raises(ap.Refused, match=why):
+        w.archive.export_job(tier, "job1")
+    assert not any(w.on_drive(g) for g in w.roots)
+
+
+BAD_CODES = [None, "", "[", "null", "{}", '"partner_a_pool"', "[1]", '[""]', "[null]", '["partner_a_pool", "partner_a_pool"]',
+             "partner_a_pool"]
+
+
+@pytest.mark.parametrize("how", ["ended", "finalised"])
+@pytest.mark.parametrize("tier", ["open", "restricted"])
+def test_a_definition_that_doesnt_say_whose_data_it_was_is_refused(w, how, tier):
+    w.allow("partner_a_pool")
+    own_input(w, tier, how, [])
+    where = ap.RESULTS[tier], "results/job1/definition.json"
+    for bad in BAD_CODES:
+        w.cloud.meta[where] = {"other": "[]"} if bad is None else {"registry-codes": bad}
+        with pytest.raises(ap.Refused, match="doesn't say whose data"):
+            w.archive.export_job(tier, "job1")
+        assert not any(w.on_drive(g) for g in w.roots), bad
+    w.cloud.meta[where] = {"registry-codes": "[]"}                          # an empty list is an answer
+    assert w.archive.export_job(tier, "job1") in ("SAFE", "ENDED_WITHOUT_RESULT")
+    assert w.on_drive("open" if tier == "open" else "owner_private")
+
+
+@pytest.mark.parametrize("how", ["ended", "finalised"])
+def test_a_record_that_the_codes_dont_name_is_refused(w, how):
+    w.allow("partner_a_pool")
+    if how == "ended":
+        ended(w, "restricted", ["partner_a_pool"], codes=[])
+    else:
+        w.cloud.add_job("restricted", "job1", {"r.csv": b"x"}, records=["partner_a_pool"], codes=[])
+    with pytest.raises(ap.Refused, match="names partner_a_pool, but"):
+        w.archive.export_job("restricted", "job1")
+
+
+def test_a_finalised_restricted_job_without_a_definition_is_refused(w):
+    own_input(w, "restricted", "finalised", [])
+    del w.cloud.objects[ap.RESULTS["restricted"], "results/job1/definition.json"]
+    with pytest.raises(ap.Refused, match="nothing shows whose data"):
+        w.archive.export_job("restricted", "job1")
+
+
+def test_an_object_that_doesnt_have_the_md5_of_the_listing_isnt_archived(w, monkeypatch):
+    """A-103 n: without a manifest, the SHA-256 of what was read counts only if its MD5 is the bucket's."""
+    ended(w)
+    real = Store.list
+    monkeypatch.setattr(Store, "list", lambda self, b, p: [
+        dataclasses.replace(o, md5=md5(b"what was written")) if o.name.endswith("start.json") else o for o in real(self, b, p)])
+    with pytest.raises(ap.Refused, match="doesn't have the MD5"):
+        w.archive.export_job("open", "job1")
+    assert not any(r.startswith(JOB) for r in w.on_drive())
 
 
 def test_the_clean_up_of_an_ended_job(w):
@@ -478,4 +629,6 @@ def test_a_job_whose_image_has_no_digest_isnt_restored_as_complete(job):
 def test_random_histories(tmp_path, seed):
     """Five histories each. The platform log says how many more were run on the PC, and with which seeds."""
     said, wrong = histories.run(tmp_path, seed, 5)
+    assert not wrong, wrong[0]
+    said, wrong = histories.run_places(tmp_path, seed, 25)
     assert wrong == [] and said

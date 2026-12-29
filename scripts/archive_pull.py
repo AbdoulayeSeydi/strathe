@@ -28,10 +28,22 @@ write a create-only receipt; make the second copy, read it back and compare. Any
 
 What SAFE means (T0-14B): every object that the job's or source's folder in the bucket holds now, and every file that the
 job's own manifest names, is on the drive and in the second copy, unless it was deleted on request, and each was read and
-compared no longer ago than MAX_AGE. The date of the oldest proof is given with it. After that it is CHECK OVERDUE.
+compared no longer ago than MAX_AGE. The date of the oldest proof is given with it. After that it is CHECK OVERDUE, and also
+if the computer's clock was wrong: the proof's date is later than now, or than a line that was written after it.
 A bucket's objects are create-only (plan 2c), so an export notices an exchanged one only by its size, or by its MD5 if
 the job's manifest and the bucket's listing both give one. The clean-up compares the content itself, because a deletion
 can't be undone.
+
+Whose volume a restricted job goes to (A-072): its definition.json carries the partners' registry codes in its metadata
+(A-101), as CODES says. Without them the job is refused, because inputs of our own have no record that names a partner.
+
+If every command refuses a volume because a file "doesn't have its SHA-256; run the check", and the check says so too, the
+file was damaged between an export that was cut off and its recovery. The cloud still has it. On that volume:
+  1. open incoming/<unit>/commit.json; its "entries" are the files that this export brought;
+  2. move those that MANIFEST.sha256 doesn't list, and then the folder incoming/<unit>, to a place outside the volume;
+  3. run the check. If it names a file as damaged that the second copy doesn't have either, move that file out too and
+     take its line out of MANIFEST.sha256, but only if the file is still in its bucket;
+  4. run the export again, and then the check. Delete what you moved only once they say SAFE and healthy.
 
 Each volume has its own MANIFEST.sha256, because a manifest names every file and partner names stay off the open volume.
 The private config (outside Git) is described at load_config(). The second copy uses the same buckets, folders and
@@ -89,6 +101,7 @@ NOT_JOBS = {"ci", "ledger", "results"}                  # never a job's ID: a fo
 REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
 MAX_AGE = dt.timedelta(days=31)                         # a proof counts this long: 2d's check is monthly, a month has 31 days
 RECORD, DEFINITION = "NO_MANIFEST.json", "definition.json"            # in a job's folder (A-101, A-103)
+CODES = "registry-codes"          # the metadata field of definition.json (A-101): a JSON list, [] for none
 SAFE, ONE_COPY, PENDING, OVERDUE, ENDED = "SAFE", "ONE_COPY", "ARCHIVE_PENDING", "CHECK OVERDUE", "ENDED_WITHOUT_RESULT"
 CHUNK = 1 << 20
 READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
@@ -421,6 +434,7 @@ class Obj:
     md5: str | None = None                              # hex; Cloud Storage has none for composite objects
     created: str = ""
     generation: str = ""
+    meta: dict[str, str] = field(default_factory=dict)  # custom metadata, which a listing brings along
 
 
 class Exists(Exception):
@@ -483,7 +497,7 @@ class GcsStore:
 
     def list(self, bucket: str, prefix: str) -> list[Obj]:
         return [Obj(o["name"], int(o["size"]), base64.b64decode(o["md5Hash"]).hex() if "md5Hash" in o else None,
-                    o["timeCreated"], str(o["generation"]))
+                    o["timeCreated"], str(o["generation"]), dict(o.get("metadata") or {}))
                 for d in self._pages(bucket, prefix=prefix) for o in d.get("items", [])]
 
     def level(self, bucket: str, prefix: str) -> tuple[list[str], list[str]]:
@@ -703,6 +717,19 @@ def parse_definition(data: bytes, job_id: str) -> Job:
         raise Refused(f"{job_id}: {DEFINITION} isn't usable ({type(e).__name__}: {e})") from None
 
 
+def registry_codes(job_id: str, definition: Obj) -> set[str]:
+    """The partners whose data a job used, directly or through our own results. An empty list says "none"; no list says
+    nothing, so it is refused."""
+    try:
+        codes = json.loads(definition.meta[CODES])
+        if not isinstance(codes, list) or not all(isinstance(c, str) and c for c in codes) or len(set(codes)) < len(codes):
+            raise ValueError("not a list of different codes")
+        return set(codes)
+    except (KeyError, ValueError) as e:
+        raise Refused(f"{job_id}: the metadata of {DEFINITION} doesn't say whose data the job used: no usable {CODES} "
+                      f"({type(e).__name__})") from None
+
+
 # ---------------------------------------------------------------- secrets (P-0.14 f)
 
 SECRETS = {
@@ -857,37 +884,48 @@ class Archive:
             append_lines(vol.root / RUNS / "health.jsonl", [
                 {"time": t, "where": where, "rel": r, "sha256": s, "ok": r not in bad} for r, s in entries.items()])
 
-    def _health(self, vol: Volume) -> tuple[dict, dict, bool]:
+    def _health(self, vol: Volume, now: dt.datetime | None = None) -> tuple[dict, dict, bool]:
         """({(where, path, sha256): was its last proof good?}, {the same: when}, is a line cut short?). A cut line may have
         been a failed proof, and an older good one would then count again. So it asks for a check, until one that read both
-        copies is complete."""
-        ok, when, torn = {}, {}, False
+        copies is complete. The lines are in the order in which they were written, so a proof whose date is later than now,
+        or than any line after it, was dated by a wrong clock: its `when` is None."""
+        ok, when, torn, times = {}, {}, False, []
         p = vol.root / RUNS / "health.jsonl"
         for line in p.read_bytes().split(b"\n") if p.exists() else []:
             if not line.strip():
                 continue
             try:
                 e = json.loads(line)
-                t = dt.datetime.fromisoformat(e["time"])
+                times.append(dt.datetime.fromisoformat(e["time"]))
                 if e["where"] == "check":
                     torn = False
                 else:
                     key = e["where"], e["rel"], e["sha256"]
-                    ok[key], when[key] = e["ok"], t
+                    ok[key], when[key] = e["ok"], len(times) - 1
             except (ValueError, KeyError, TypeError):
                 torn = True
-        return ok, when, torn
+        first = [now or self.now()]                            # the earliest time from each line on, from the last one back
+        for t in reversed(times):
+            first.append(min(t, first[-1]))
+        first.reverse()
+        return ok, {k: times[i] if times[i] <= first[i + 1] else None for k, i in when.items()}, torn
 
     def _state(self, vol: Volume, entries: dict[str, str]) -> State:
         """What our own records show for these files. A good proof of the second copy is written only after the drive's file
         was read in the same run, so its time is the oldest one of the two."""
-        ok, when, torn = self._health(vol)
+        now = self.now()
+        ok, when, torn = self._health(vol, now)
         if not all(ok.get(("copy", r, s)) is True and ok.get(("drive", r, s)) is not False for r, s in entries.items()):
             return State(ONE_COPY)
-        since = min(when["copy", r, s] for r, s in entries.items())
+        proven = [when["copy", r, s] for r, s in entries.items()]
+        if None in proven:
+            self.out(f"A proof on the {vol.group} volume has a date later than now, or than a line written after it: the "
+                     "computer's clock was wrong. Set it right, then run the check")
+            return State(OVERDUE)
+        since = min(proven)
         if torn:
             self.out(f"A line of the {vol.group} volume's health.jsonl was cut short, and may have been a failed proof")
-        return State(OVERDUE if torn or self.now() - since > MAX_AGE else SAFE, since)
+        return State(OVERDUE if torn or now - since > MAX_AGE else SAFE, since)
 
     # ---- steps 2 to 4: copy in, read back, move into place
 
@@ -1094,10 +1132,17 @@ class Archive:
         self.check_drive(self.cfg.volumes[OPEN if tier == OPEN else self.cfg.private_group])
         return ReadLog(self._log_path(tier), self.cfg.accounts[tier], self.now)
 
-    def _volume_for(self, tier: str, job_id: str, job: Job) -> Volume:
-        """A job that read a partner's data goes to that partner's volume, so that destroying it destroys the results
-        too (A-072). It needs that partner's permission for archive copies."""
-        records = sorted({r for r in job.records if r in self.cfg.records or r.startswith("partner_")})
+    def _volume_for(self, tier: str, job_id: str, job: Job, definition: Obj | None) -> Volume:
+        """A job that used a partner's data goes to that partner's volume, so that destroying it destroys the results
+        too (A-072). It needs that partner's permission for archive copies. The codes on its definition name the partner:
+        a job that read our own earlier results has no record of theirs among its inputs, finalised or not."""
+        named = {r for r in job.records if r in self.cfg.records or r.startswith("partner_")}
+        if definition is None and tier == RESTRICTED:
+            raise Refused(f"{job_id} has no {DEFINITION}, so nothing shows whose data it used")
+        codes = registry_codes(job_id, definition) if definition else named
+        if named - codes:
+            raise Refused(f"{job_id}: an input names {min(named - codes)}, but the {CODES} of its {DEFINITION} don't")
+        records = sorted(codes)
         if tier == OPEN:
             if records:
                 raise Refused(f"{job_id} read partner data but is in the open results bucket: an incident")
@@ -1114,10 +1159,16 @@ class Archive:
         return self.cfg.volumes[partners[0] if partners else self.cfg.private_group]
 
     def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None, md5: str | None = None) -> Item:
-        """Without a hash from a manifest, the object is read twice, separately, and the two must agree. `md5` is the
-        manifest's, in case the listing has none."""
+        """Without a hash from a manifest, the object is read twice, separately, and the two must agree; and what was read
+        must have the MD5 that the bucket lists (A-103 n). `md5` is the manifest's, in case the listing has none."""
+        def read() -> str:
+            h = hashlib.md5()
+            found = reader.fetch(bucket, obj.name, types.SimpleNamespace(write=h.update))
+            if obj.md5 and h.hexdigest() != obj.md5:
+                raise Refused(f"gs://{bucket}/{obj.name}: what was read doesn't have the MD5 that the bucket lists")
+            return found
         return Item(safe_rel(rel), obj.size, lambda f: reader.fetch(bucket, obj.name, f),
-                    (lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None), obj.md5 or md5)
+                    (lambda: sha) if sha else read, obj.md5 or md5)
 
     @staticmethod
     def _jobs(store, tier: str) -> list[str]:
@@ -1144,7 +1195,7 @@ class Archive:
             self.out(f"NOT ARCHIVED: gs://{bucket}/{x} isn't at a place this script knows (plan 2c)")
         return len(found)
 
-    def export_job(self, tier: str, job_id: str, reader: Reader | None = None) -> str:
+    def export_job(self, tier: str, job_id: str, reader: Reader | None = None) -> State:
         """One ended job, through all six steps, or on a later run whatever its folder has got since. Returns NOT_FINAL,
         DELETED, ONE_COPY, CHECK OVERDUE or SAFE, and ENDED_WITHOUT_RESULT instead of SAFE for a job without a manifest."""
         if not JOB_ID.fullmatch(job_id) or job_id in NOT_JOBS:
@@ -1157,7 +1208,7 @@ class Archive:
         if "manifest.json" not in objs and RECORD not in objs:
             return State("NOT_FINAL")
         job, want = self._read_job(reader, tier, job_id, set(objs))
-        vol, base = self._volume_for(tier, job_id, job), f"04_cloud/results/{job_id}"
+        vol, base = self._volume_for(tier, job_id, job, objs.get(DEFINITION)), f"04_cloud/results/{job_id}"
         dead = self.tombstones()
         for r, s in want.items():
             dead.meet(s, job.md5.get(r))
@@ -1187,8 +1238,7 @@ class Archive:
             return State(ENDED, state.since) if state == SAFE and "manifest.json" not in objs else state
 
     def _read_job(self, reader: Reader, tier: str, job_id: str, names: set[str]) -> tuple[Job, dict[str, str]]:
-        """(the job, {file: the SHA-256 that its manifest gives}). A job without a manifest gives no hash; its definition says
-        whose data it read. Without that, a restricted job could land on another partner's volume (A-072)."""
+        """(the job, {file: the SHA-256 that its manifest gives}). A job without a manifest gives no hash."""
         bucket, folder = RESULTS[tier], f"{JOBS}{job_id}/"
         if "manifest.json" in names:
             raw = reader.bytes(bucket, f"{folder}manifest.json")
@@ -1196,8 +1246,6 @@ class Archive:
             return job, {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
         if DEFINITION in names:
             return parse_definition(reader.bytes(bucket, folder + DEFINITION), job_id), {}
-        if tier == RESTRICTED:
-            raise Refused(f"{job_id} ended without a manifest and has no {DEFINITION}, so nothing shows whose data it read")
         return Job({}, [], ""), {}
 
     def _not_yet(self, vol: Volume, reader: Reader, bucket: str, base: str, objs: dict[str, Obj], want: dict[str, str],
@@ -1207,11 +1255,11 @@ class Archive:
             if s not in dead and entries.get(f"{base}/{r}", s) != s:
                 raise Refused(f"{base}/{r}: the drive's {MANIFEST} doesn't match the job's manifest")
         for r, o in objs.items():
-            p, s = vol.root / base / safe_rel(r), entries.get(f"{base}/{r}")
-            if not s or s in dead:
+            p, had = vol.root / base / safe_rel(r), entries.get(f"{base}/{r}")
+            if not had or had in dead:
                 continue
             if o.md5 and md5.get(r, o.md5) != o.md5 or \
-                    p.is_file() and p.stat().st_size != o.size and disk_hash(p) == s:       # else the drive's is damaged
+                    p.is_file() and p.stat().st_size != o.size and disk_hash(p) == had:       # else the drive's is damaged
                 raise Refused(f"{base}/{r}: the object isn't the one that was archived: an incident")
         out = []
         for r, o in sorted(objs.items()):
@@ -1231,7 +1279,7 @@ class Archive:
         came after a receipt are named in a further one, so together a job's receipts name every file on the volume."""
         files = {r[len(base) + 1:]: s for r, s in sorted(entries.items())}
         name = f"{RECEIPTS}/{job_id}/{vol.uuid.upper()}"
-        numbers, named = [0], {}
+        numbers, named = [0], dict[str, str]()
         for o in reader.list(bucket, name):
             if not (m := re.fullmatch(r"(?:\.([1-9]\d*))?\.json", o.name[len(name):], re.ASCII)):
                 continue
@@ -1268,7 +1316,7 @@ class Archive:
                 self.out(f"{j}: ARCHIVE_PENDING. {e}")
         return failed
 
-    def export_folder(self, tier: str, bucket: str, prefix: str, group: str, dest: str) -> str:
+    def export_folder(self, tier: str, bucket: str, prefix: str, group: str, dest: str) -> State:
         """A folder that grows: T1 reports, ledger, billing, sealed ciphertext. Only what is new is fetched. An object
         whose content changed is kept beside the old one, under a name with its hash. Returns EMPTY, DELETED, ONE_COPY,
         CHECK OVERDUE or SAFE. EMPTY, when the cloud has nothing there, is never SAFE: more likely, it's the wrong place."""
@@ -1313,7 +1361,7 @@ class Archive:
             self.out(f"{w['dest']}: {state.line()}" + f". Nothing is at gs://{w['bucket']}/{w['prefix']}" * (state == "EMPTY"))
         return bad
 
-    def _export_local(self, unit: str, base: str, files: dict[str, Path]) -> str:
+    def _export_local(self, unit: str, base: str, files: dict[str, Path]) -> State:
         """Files made on this Mac (a bundle, an image), into a folder on the open volume. One that is there already must be
         the same, if it was made again."""
         def item(rel, p):
@@ -1335,7 +1383,7 @@ class Archive:
             self._reread(vol, entries)
             return self._answer(vol, entries) if entries else State("DELETED")
 
-    def export_repo(self, clone: Path) -> str:
+    def export_repo(self, clone: Path) -> State:
         """All branches and tags in one bundle, with the proof ledger and the plan as origin/main has them. Stashes
         aren't included. The bundle is cloned once, so it is known to open."""
         def git(*args, cwd=clone):
@@ -1357,7 +1405,7 @@ class Archive:
             return self._export_local(f"repo-{stamp}", f"05_repo/{stamp}", {
                 n: tmp / n for n in ("strathe.bundle", "LEDGER.md", "REMEDIATION_PLAN.md")})
 
-    def export_image(self, ref: str, lock_file: Path, pull) -> str:
+    def export_image(self, ref: str, lock_file: Path, pull) -> State:
         """One image by digest, with the uv.lock it was built from. `pull(ref, path)` writes an OCI archive."""
         m = re.fullmatch(r"[^@\s]+@sha256:([0-9a-f]{64})", ref)
         if not m:
@@ -1379,7 +1427,7 @@ class Archive:
             raise Refused(f"record {record} doesn't say archive_copies: allowed, so its data aren't read")
         vol = self.cfg.volumes[self.cfg.records[record]]
         self.check_drive(vol)
-        reader, places = self.reader(RESTRICTED), {}
+        reader, places = self.reader(RESTRICTED), dict[str, list[Path]]()
         for r, s in self.manifest(vol).items():
             places.setdefault(s, []).append(vol.root / r)
         objs = [o for o in reader.list(PARTNER_BUCKET, f"{record}/") if not o.name.endswith("/")]
@@ -1635,7 +1683,7 @@ class Archive:
         if not names & {"manifest.json", RECORD}:
             raise Refused(f"{job_id} has no manifest.json and no {RECORD}: it hasn't ended")
         job, listed = self._read_job(reader, tier, job_id, names)
-        vol = self._volume_for(tier, job_id, job)
+        vol = self._volume_for(tier, job_id, job, next((o for o in objs if o.name == folder + DEFINITION), None))
         self.check_drive(vol)
         with self.lock(vol):
             manifest, why, sound = self.manifest(vol), {}, {}

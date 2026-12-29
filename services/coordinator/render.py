@@ -18,7 +18,6 @@ from services.coordinator import cost
 from services.coordinator.reservations import RESERVED, job_name
 
 GIB, MIB = 2**30, 2**20
-MIN_BOOT_GIB = 30                           # Batch's smallest boot disk
 IMAGE = "batch-cos"                         # Batch's Container-Optimized OS, its default for jobs that only run containers
 WORK = "work"                               # the device name of the new disk
 NAME = r"[a-z](?:[-a-z0-9]{0,61}[a-z0-9])?"                  # RFC 1035, as Compute Engine wants for networks
@@ -54,9 +53,6 @@ def _check(d: dict, reservation_id: str, r: dict, at: Place, prices, keep) -> dt
     """Refuse whatever wasn't validated or isn't what was reserved. Returns the deadline."""
     wrong = validate.check_definition(d)
     _need(not wrong, "definition: " + "; ".join(wrong))
-    boot = next(x for x in d["disks"] if x["kind"] == "boot")
-    _need(boot["size_bytes"] >= MIN_BOOT_GIB * GIB, f"disks: Batch's boot disks have at least {MIN_BOOT_GIB} GiB")
-    _need(d["image"].startswith(d["region"] + "-docker.pkg.dev/"), "image: must be in the job's region, because W has no price for another's")
 
     _need(isinstance(reservation_id, str) and re.fullmatch(r"[0-9a-f]{32}", reservation_id), "reservation: malformed ID")
     _need(isinstance(r, dict), "reservation: missing")

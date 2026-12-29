@@ -19,6 +19,8 @@ N = "test_archive_answers.py"
 STOPS = "test_a_private_record_that_is_missing_or_unreadable_stops_everything"
 EXPORTED = "test_a_file_known_only_by_its_md5_is_never_exported"
 LATE = "test_what_comes_after_the_first_export_is_archived_in_both_copies_and_in_a_further_receipt"
+CLOCK = "test_a_proof_dated_by_a_wrong_clock_doesnt_count"
+EARLIER, SILENT = "test_a_line_with_an_earlier_date_unmasks_the_proofs_before_it", "test_a_definition_that_doesnt_say_whose_data_it_was_is_refused"
 REREAD, TORN = "test_every_export_reads_the_drive_again", "test_a_torn_line_in_the_health_log_asks_for_a_check"
 WITHOUT = "test_a_job_that_ended_without_a_manifest_is_exported_as_it_is"
 PLACED = "test_an_ended_job_that_cant_be_placed_is_refused"
@@ -33,7 +35,7 @@ BREAKS = [
      "test_files_are_read_only_and_incoming_is_empty"),
     ('old += b"\\n"', 'pass', E, "test_the_existing_manifest_is_kept"),
     ('if r not in objs and s not in dead]', 'if False]', E, "test_a_file_missing_from_the_bucket_is_refused"),
-    ('(lambda: sha) if sha else lambda: reader.fetch(bucket, obj.name, None)', '(lambda: sha)', E,
+    ('(lambda: sha) if sha else read,', '(lambda: sha),', E,
      "test_an_object_the_manifest_doesnt_list_is_archived_and_reported"),
     ('return Reader(self.stores[tier],', 'return Reader(self.stores[OPEN],', E,
      "test_each_tier_is_read_by_its_own_account_onto_its_own_volume"),
@@ -96,7 +98,7 @@ BREAKS = [
     ('or m.group(1) != g:', 'or False:', E, "test_an_unsafe_config_is_refused"),
     ('partners = sorted({self.cfg.records[r] for r in records})', 'partners = records', E,
      "test_all_records_of_one_partner_share_its_volume"),
-    ('if r in self.cfg.records or r.startswith("partner_")})', 'if r in self.cfg.records})', E,
+    ('if r in self.cfg.records or r.startswith("partner_")}', 'if r in self.cfg.records}', E,
      "test_a_partner_record_missing_from_the_config_is_refused"),
     ('for kind in ("outputs", "logs"):', 'for kind in ("outputs",):', E, "test_the_shared_job_manifest_example"),
     ("if i[\"rights_record\"] is not None and i[\"rights_record\"] not in records:", 'if False:', E,
@@ -289,8 +291,8 @@ BREAKS = [
     ('base, items, whole=not (vol.root / base).exists())', 'base, items, whole=not entries)', N,
      "test_a_late_file_after_a_deletion_doesnt_block_the_volume"),
     ('if o.md5 and md5.get(r, o.md5) != o.md5 or \\', 'if \\', N, "test_an_exchanged_object_is_an_incident"),
-    ('p.stat().st_size != o.size and disk_hash(p) == s:', 'False:', N, "test_an_exchanged_object_is_an_incident"),
-    ('p.stat().st_size != o.size and disk_hash(p) == s:', 'p.stat().st_size != o.size:', N,
+    ('p.stat().st_size != o.size and disk_hash(p) == had:', 'False:', N, "test_an_exchanged_object_is_an_incident"),
+    ('p.stat().st_size != o.size and disk_hash(p) == had:', 'p.stat().st_size != o.size:', N,
      "test_every_export_reads_the_drive_again"),
     ('            if (vol.root / base / r).exists():', '            if False:', N,
      "test_a_file_on_the_drive_without_its_line_is_never_replaced"),
@@ -298,7 +300,7 @@ BREAKS = [
      'except KeyError as e:\n                raise Refused(f"{job_id}: its receipt', N,
      "test_a_receipt_that_cant_be_read_stops_the_job"),
     ('if dead.meet(s, md5.get(r)) or dead', 'if dead', N, "test_a_deletion_by_md5_after_a_crash_doesnt_block_the_volume"),
-    ('None), obj.md5 or md5)', 'None), obj.md5)', N, "test_a_deletion_by_md5_after_a_crash_doesnt_block_the_volume"),
+    ('else read, obj.md5 or md5)', 'else read, obj.md5)', N, "test_a_deletion_by_md5_after_a_crash_doesnt_block_the_volume"),
     # gone together with its line
     ('rep.gone += self._own(', 'self._own(', N, "test_a_file_gone_with_its_line_is_noticed_and_fetched_again"),
     ('or self.sample_bad or self.gone)',
@@ -340,13 +342,37 @@ BREAKS = [
      "test_an_image_is_archived_whole_and_with_its_own_lock"),
     ('for r, p in files.items() if f"{base}/{r}" not in there]:', 'for r, p in files.items() if not there]:', N,
      "test_an_image_is_archived_whole_and_with_its_own_lock"),
+    # a wrong clock
+    ('if None in proven:', 'if False:', N, CLOCK),
+    ('if times[i] <= first[i + 1] else None', '', N, CLOCK),
+    ('if times[i] <= first[i + 1] else None', 'if times[i] < first[i + 1] else None', N, CLOCK),
+    ('if times[i] <= first[i + 1] else None', 'if times[i] <= first[-1] else None', N, EARLIER),
+    ('            first.append(min(t, first[-1]))', '            first.append(first[-1])', N, EARLIER),
+    ('                times.append(dt.datetime.fromisoformat(e["time"]))\n                if e["where"] == "check":\n',
+     '                if e["where"] != "check":\n                    times.append(dt.datetime.fromisoformat(e["time"]))\n'
+     '                if e["where"] == "check":\n', N, EARLIER),
+    # whose data it was
+    ('if definition is None and tier == RESTRICTED:', 'if False:', N, "test_a_finalised_restricted_job_without_a_definition_is_refused"),
+    ('codes = registry_codes(job_id, definition) if definition else named', 'codes = named', N,
+     "test_the_codes_place_a_job_that_read_only_our_own_results"),
+    ('if named - codes:', 'if False:', N, "test_a_record_that_the_codes_dont_name_is_refused"),
+    ('next((o for o in objs if o.name == folder + DEFINITION), None)', 'None', N,
+     "test_the_codes_place_a_job_that_read_only_our_own_results"),
+    ('not isinstance(codes, list) or not all(', 'not all(', N, SILENT),
+    ('isinstance(c, str) and c for c in codes)', 'isinstance(c, str) for c in codes)', N, SILENT),
+    ('isinstance(c, str) and c for c in codes)', 'c for c in codes)', N, SILENT),
+    (' or len(set(codes)) < len(codes):', ':', N, SILENT),
+    ('json.loads(definition.meta[CODES])', 'json.loads(definition.meta.get(CODES, "[]"))', N, SILENT),
+    ('dict(o.get("metadata") or {})', '{}', T, "test_a_listing_brings_the_metadata_along"),
+    ('dict(o.get("metadata") or {})', 'dict(o["metadata"])', T, "test_a_listing_brings_the_metadata_along"),
+    ('if obj.md5 and h.hexdigest() != obj.md5:', 'if False:', N, "test_an_object_that_doesnt_have_the_md5_of_the_listing_isnt_archived"),
     # SAFE has a date
-    ('self.now() - since > MAX_AGE', 'False', N, "test_a_proof_counts_for_31_days"),
-    ('self.now() - since > MAX_AGE', 'self.now() - since > dt.timedelta(days=32)', N, "test_a_proof_counts_for_31_days"),
-    ('self.now() - since > MAX_AGE',
-     'self.now() - since >= dt.timedelta(days=31, seconds=-1)',
+    ('now - since > MAX_AGE', 'False', N, "test_a_proof_counts_for_31_days"),
+    ('now - since > MAX_AGE', 'now - since > dt.timedelta(days=32)', N, "test_a_proof_counts_for_31_days"),
+    ('now - since > MAX_AGE',
+     'now - since >= dt.timedelta(days=31, seconds=-1)',
      N, "test_a_proof_counts_for_31_days"),
-    ('since = min(when[', 'since = max(when[', N, "test_the_date_is_the_oldest_proof"),
+    ('since = min(proven)', 'since = max(proven)', N, "test_the_date_is_the_oldest_proof"),
     ('State(OVERDUE if torn or', 'State(OVERDUE if', N, TORN),
     ('                torn = True\n', '                pass\n', N, TORN),
     ('            else:\n                self.out("There is no second copy',
@@ -361,13 +387,11 @@ BREAKS = [
     ('or objs.get(RECORD)', 'or None', N, WITHOUT),
     ('", never citable" * (self == ENDED)', '""', N, WITHOUT),
     ('    if base + RECORD in todo:\n', '    if False:\n', N, WITHOUT),
-    ('        if tier == RESTRICTED:\n            raise Refused(f"{job_id} ended',
-     '        if False:\n            raise Refused(f"{job_id} ended',
-     N, PLACED),
+    ('if definition is None and tier == RESTRICTED:', 'if False:', N, "test_an_ended_job_that_cant_be_placed_is_refused"),
     ('if d["labels"]["job_id"] != job_id:', 'if False:', N, PLACED),
     ('if not all(r is None or isinstance(r, str) and r for r in records):', 'if False:', N, PLACED),
     ('return Job({}, sorted({r for r in records if r}), "")', 'return Job({}, [], "")', N,
-     "test_an_ended_restricted_job_goes_to_the_volume_of_the_partner_it_read"),
+     "test_a_record_that_the_codes_dont_name_is_refused"),
     ('if not names & {"manifest.json", RECORD}:', 'if False:', N, "test_the_clean_up_of_an_ended_job"),
     # check, clean-up, partner, repository
     ('rep.copy_differs += self._read_back(vol, {name: sha})',

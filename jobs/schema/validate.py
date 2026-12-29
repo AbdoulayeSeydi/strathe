@@ -6,14 +6,21 @@ Fields and types are in job.schema.json and manifest.schema.json. The rules betw
 check_definition() and check_manifest() return every refusal found; an empty list means accepted. The rules between fields are checked
 only once the fields themselves are right.
 
-approved.json holds the approved machine types, {type: {"vcpu", "memory_bytes", "min_cpu_platforms"}}, and the largest disk. The
-owner approved them on 26 Dec 2026. Sizes, platform names and what us-central1 has were compared that day with Google's pages:
-https://docs.cloud.google.com/compute/docs/general-purpose-machines, .../instances/specify-min-cpu-platform and .../regions-zones.
+approved.json holds the approved machine types, {type: {"vcpu", "memory_bytes", "min_cpu_platforms", "core_types"}}, and the smallest
+and largest disks. The owner approved the machines and the largest disk on 26 Dec 2026. Sizes, platform names and what us-central1 has
+were compared that day with Google's pages: https://docs.cloud.google.com/compute/docs/general-purpose-machines,
+.../instances/specify-min-cpu-platform and .../regions-zones. The other numbers in it, read on 27 Dec 2026:
+  min_disk_bytes  of a zonal disk, by type: https://docs.cloud.google.com/compute/docs/disks/add-persistent-disk
+  min_boot_bytes  Batch's own: https://docs.cloud.google.com/batch/docs/vm-os-environment-overview
+  core_types      what OPENBLAS_CORETYPE may be. Only Haswell, which needs AVX2: both platforms have it, and our image's OpenBLAS
+                  0.3.33 was seen to use it when asked. It was also seen to ignore a name it doesn't have, Zen included, without a word,
+                  and SkylakeX to crash a CPU without AVX-512. The names: driver/others/dynamic.c in github.com/OpenMathLib/OpenBLAS
 
 Not checked here, because it needs a network or the coordinator's records: that the image, commit, inputs and rights records exist and
 agree, that an input folder holds exactly the files listed for it, prices, E, W, the approval threshold, the quota and the allowance.
 """
 import datetime
+import decimal
 import json
 import math
 import re
@@ -30,9 +37,18 @@ GIB = 2**30
 OPEN_BUCKETS = {"strathe-data-open", "strathe-results"}                 # plan section 2c, A-060, A-071
 RESTRICTED_BUCKETS = {"strathe-data-partner", "strathe-results-restricted", "strathe-sealed"}
 OWN_RESULTS = {"strathe-results", "strathe-results-restricted"}
+REGISTRY = "us-central1-docker.pkg.dev/strathe-ci/strathe/"              # the only one; infra/projects/config.json
 CHECKPOINTS = "gs://strathe-checkpoints/checkpoints/"
 NOT_JOBS = {"ci", "ledger", "results"}   # other folders in the results bucket; scripts/archive_pull.py refuses the same names
 PREEMPTED = 50001                                                       # Batch's exit code for a preempted Spot VM (job.schema.json)
+OWN = "_attempt"                         # each attempt's own two records are below it (services/task/attempt.py; a test compares them)
+RECORDS = {f"{OWN}/start.json", f"{OWN}/end.json"}
+DISAGREE = 43                            # an attempt whose files differ from the committed ones (services/task/storage.py)
+ATTEMPT_ID_LENGTH = 53                   # 20270110T120001Z-, and a UUID of 36
+MAX_NAME = 1024                          # bytes of an object's whole name: https://docs.cloud.google.com/storage/docs/objects, 27 Dec 2026
+MAX_PART = 255                           # bytes between two slashes: NAME_MAX of Linux, include/uapi/linux/limits.h
+CLOCKS = datetime.timedelta(seconds=60)  # how far the clocks of two machines may differ. A choice: far more than synchronised clocks
+#                                          do, and far less than a job takes. Times from one clock are compared exactly
 
 
 # ---------------------------------------------------------------- reading
@@ -180,14 +196,30 @@ def path_error(path):
     """Why this can't be a file's path inside a job's folder, or None."""
     if not plain(path):
         return "isn't a plain relative path"
+    if long_part(path):
+        return f"has a part of more than {MAX_PART} bytes"
     return "is the manifest itself" if path.casefold() == "manifest.json" else None
 
 
+def size(text):
+    """Its bytes in UTF-8. Half a character, which JSON and YAML can hold, is counted too and doesn't stop the check."""
+    return len(text.encode("utf-8", "surrogatepass"))
+
+
+def long_part(path):
+    return any(size(x) > MAX_PART for x in path.split("/"))
+
+
+def folders(paths):
+    """Every folder that these files are in."""
+    return {"/".join(parts[:n]) for parts in (p.split("/") for p in paths) for n in range(1, len(parts))}
+
+
 def _paths(where, paths):
-    """Bad paths, and paths that would be one file on a drive that ignores case."""
-    out, seen = [], set()
+    """Bad paths, and paths that would be one file, or a file and a folder, on a drive that ignores case."""
+    out, seen, within = [], set(), folders(p.casefold() for p in paths)
     for at, p in zip(where, paths):
-        if why := path_error(p) or ("appears twice, ignoring case" if p.casefold() in seen else None):
+        if why := path_error(p) or ("appears twice, ignoring case" if p.casefold() in seen else "is also a folder" if p.casefold() in within else None):
             out.append(f"{at}: {show(p)} {why}")
         seen.add(p.casefold())
     return out
@@ -201,8 +233,9 @@ def load_approved(path=HERE / "approved.json"):
 
 
 def check_definition(d, approved=None):
-    """Every reason to refuse this definition, each starting with its field."""
-    return field_errors(d, load_schema("job.schema.json")) or _definition_rules(d, load_approved() if approved is None else approved)
+    """Every reason to refuse this definition, each starting with its field. approved: another approved.json, for a test. What it
+    leaves out stays as strict as the real one: its disks' smallest sizes, and Haswell as the only core type."""
+    return field_errors(d, load_schema("job.schema.json")) or _definition_rules(d, {**load_approved(), **(approved or {})})
 
 
 def _definition_rules(d, approved):
@@ -221,6 +254,11 @@ def _definition_rules(d, approved):
         need(m["memory_bytes"] == spec["memory_bytes"], f"machine.memory_bytes: {m['type']} has {spec['memory_bytes']}")
         need(m["min_cpu_platform"] in spec["min_cpu_platforms"],
              f"machine.min_cpu_platform: {show(m['min_cpu_platform'])} isn't approved for {m['type']}")
+        core = d["threads"]["OPENBLAS_CORETYPE"]
+        need(core in spec.get("core_types", ["Haswell"]), f"threads.OPENBLAS_CORETYPE: {show(core)} isn't approved for {m['type']} (approved.json)")
+    for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        need(d["threads"][k] <= m["vcpu"], f"threads.{k}: more than the machine's {m['vcpu']} vCPUs")
+    need(d["image"].startswith(REGISTRY), f"image: must be from {REGISTRY}")
     need(d["resource_gate"]["memory_bytes"] <= m["memory_bytes"], "resource_gate.memory_bytes: the pilot used more memory than the machine has")
 
     kinds = [x["kind"] for x in d["disks"]]
@@ -228,6 +266,8 @@ def _definition_rules(d, approved):
     need(kinds.count("new") <= 1, "disks: at most one new disk is allowed")
     for i, x in enumerate(d["disks"]):
         need(x["size_bytes"] <= approved["max_disk_bytes"], f"disks[{i}].size_bytes: over the cap of {approved['max_disk_bytes']} (approved.json)")
+        least = max(approved["min_disk_bytes"][x["type"]], approved["min_boot_bytes"] if x["kind"] == "boot" else 0)
+        need(x["size_bytes"] >= least, f"disks[{i}].size_bytes: a {x['kind']} disk of type {x['type']} has at least {least // GIB} GiB (approved.json)")
         need(x["size_bytes"] % GIB == 0, f"disks[{i}].size_bytes: must be a whole number of GiB, the unit disks are made in")
     asked = {"cpu_vm"} | {f"{k}_disk" for k in kinds}
     need(set(d["resources"]) == asked, f"resources: must be exactly what machine and disks ask for: {', '.join(sorted(asked))}")
@@ -247,6 +287,9 @@ def _definition_rules(d, approved):
     else:
         need(cp["uri_prefix"] == f"{CHECKPOINTS}{job}/", f"checkpoint.uri_prefix: must be {CHECKPOINTS}{job}/")
         need(d["max_checkpoint_bytes"] > 0, "max_checkpoint_bytes: must be above 0 with a checkpoint")
+        need(cp["interval"] < d["timeout_per_task"], "checkpoint.interval: not shorter than timeout_per_task, so none would be made")
+        for i, x in enumerate(cp["fingerprint_fields"]):
+            need(x in d, f"checkpoint.fingerprint_fields[{i}]: {show(x)} isn't a field of the definition")
     if d["provisioning"] == "SPOT":
         need(cp is not None, "provisioning: SPOT is only for jobs with a checkpoint")
         need(PREEMPTED in d["retry_exit_codes"], f"provisioning: SPOT needs a retry on exit code {PREEMPTED}, preemption")
@@ -257,21 +300,33 @@ def _definition_rules(d, approved):
         need(x["uri"] not in uris[:i], f"{at}.uri: appears twice")
         folder = name.endswith("/")
         need(plain(name[:-1] if folder else name), f"{at}.uri: isn't a plain object or folder name")
+        need(not long_part(name) and size(name) <= MAX_NAME, f"{at}.uri: over {MAX_PART} bytes in one part, or {MAX_NAME} in all")
+        own = f"results/{job}/"
+        need(bucket not in OWN_RESULTS or not (name.startswith(own) or folder and own.startswith(name)),
+             f"{at}.uri: holds the job's own results, which change while it runs")
         need(not any(x["uri"].startswith(u) for u in uris if u.endswith("/") and u != x["uri"]), f"{at}.uri: is inside another input")
         for k, wanted in (("files", folder), ("sha256", not folder)):
             need(wanted or k not in x, f"{at}.{k}: only for {'one object' if folder else 'a folder, whose uri ends in /'}")
             need(not wanted or k in x, f"{at}.{k}: missing")
-        seen = set()
-        for j, p in enumerate(f["path"] for f in x.get("files", [])):
+        paths = [f["path"] for f in x.get("files", [])]
+        seen, within = set(), folders(paths)
+        for j, p in enumerate(paths):
             need(plain(p), f"{at}.files[{j}].path: {show(p)} isn't a plain relative path")
             need(p not in seen, f"{at}.files[{j}].path: appears twice")
+            need(p not in within, f"{at}.files[{j}].path: {show(p)} is also a folder, and no disk can hold both")
+            need(not long_part(p) and size(name + p) <= MAX_NAME,
+                 f"{at}.files[{j}].path: over {MAX_PART} bytes in one part, or {MAX_NAME} in all")
             seen.add(p)
         need(bucket in OPEN_BUCKETS | RESTRICTED_BUCKETS, f"{at}.uri: {bucket} isn't a data or results bucket")
         if bucket in RESTRICTED_BUCKETS:
             need(d["tier"] != "T1", f"{at}.uri: a T1 job may read the open tier only")
             need(d["approval"] == "human", "approval: must be human for a job that reads partner, restricted or sealed data")
-        for k in ("rights_record", "data_use_entry"):
-            need(x[k] is not None or bucket in OWN_RESULTS, f"{at}.{k}: only the project's own results may have none")
+        # Reading a dataset is a use, so a manifest with a record needs a data use too. And derived objects are found from the manifests, by
+        # record (plan section 2d): a restricted input without one would break that chain.
+        pair = ("rights_record", "data_use_entry")
+        neither = all(x[k] is None for k in pair) and bucket in OWN_RESULTS - RESTRICTED_BUCKETS
+        for k in pair:
+            need(x[k] is not None or neither, f"{at}.{k}: missing; an input has both a rights record and a data use, or neither if it is an open result of ours")
 
     need(d["max_output_bytes"] >= d["max_log_bytes"], "max_output_bytes: below max_log_bytes, but the exported logs count towards it")
     need(job not in NOT_JOBS, f"labels.job_id: {job} is another folder's name")
@@ -280,6 +335,10 @@ def _definition_rules(d, approved):
          "labels.ledger_claim: isn't one of ledger_claims in lower case with _ for the dot")
     need(d["outputs"]["prefix"] == f"results/{job}/", f"outputs.prefix: must be results/{job}/")
     files = d["outputs"]["files"]
+    longest = len(f"results/{job}/tasks/{d['task_count'] - 1}/attempts//") + ATTEMPT_ID_LENGTH
+    for i, p in enumerate(files):
+        need(p.casefold().split("/")[0] != OWN, f"outputs.files[{i}]: {OWN}/ is for each attempt's own records")
+        need(longest + size(p) <= MAX_NAME, f"outputs.files[{i}]: its object's name would be over {MAX_NAME} bytes")
     return list(dict.fromkeys(out + _paths([f"outputs.files[{i}]" for i in range(len(files))], files)))
 
 
@@ -317,15 +376,29 @@ def _manifest_rules(m, job_id):
     need(m["job_id"] not in NOT_JOBS, f"job_id: {m['job_id']} is another folder's name")
     need(m["machine"]["series"] == m["machine"]["type"].split("-")[0], "machine.series: isn't the machine type's")
     span("", ("started_at", m["started_at"]), ("ended_at", m["ended_at"]))
-    need(_time(m["cost"]["deadline"]), "cost.deadline: isn't a real time")
+    begin, end, deadline = _time(m["started_at"]), _time(m["ended_at"]), _time(m["cost"]["deadline"])
+    need(deadline, "cost.deadline: isn't a real time")
+    need(not (begin and deadline) or begin <= deadline, "cost.deadline: before started_at, and no attempt starts after it")
+    need(decimal.Decimal(m["cost"]["w_wall_usd"]) <= decimal.Decimal(m["cost"]["w_usd"]), "cost.w_wall_usd: above w_usd, which it is a part of")
 
     for i, x in enumerate(m["inputs"]):
         need(x["rights_record"] is None or x["rights_record"] in m["data_rights_record_ids"],
              f"inputs[{i}].rights_record: isn't in data_rights_record_ids")
     need(m["data_use_entries"] or all(x["rights_record"] is None for x in m["inputs"]), "data_use_entries: reading a dataset is a use, so one is needed")
 
+    # An own result without a record may pass on the records of its inputs, so then a record that no input names is right
+    named = {x["rights_record"] for x in m["inputs"]}
+    for i, x in enumerate(m["data_rights_record_ids"]):
+        need(x in named or None in named, f"data_rights_record_ids[{i}]: no input has it")
+
     files = [(f"{k}[{i}].path", x["path"]) for k in ("outputs", "logs") for i, x in enumerate(m[k])]
     out += _paths(*zip(*files))
+    contents = {}
+    for k in ("outputs", "logs"):
+        for i, x in enumerate(m[k]):
+            need(contents.setdefault(x["sha256"], (x["md5"], x["size_bytes"])) == (x["md5"], x["size_bytes"]),
+                 f"{k}[{i}]: another file with this sha256 has another md5 or size_bytes")
+    need(m["requests"]["class_a_ops"] >= len(m["outputs"]), "requests.class_a_ops: fewer than outputs, and each was created by a request")
     names = {x["path"] for x in m["outputs"]}
     need([t["index"] for t in m["tasks"]] == list(range(len(m["tasks"]))), "tasks: must list every index once, in order from 0")
     ids = set()
@@ -335,18 +408,58 @@ def _manifest_rules(m, job_id):
             need(x["attempt_id"] not in ids, f"{at}attempt_id: appears twice")
             ids.add(x["attempt_id"])
             span(at, ("started_at", x["started_at"]), ("ended_at", x["ended_at"]))
+            need(x["attempt_id"][:16] == re.sub("[-:]", "", x["started_at"]), f"{at}attempt_id: its time isn't started_at")
+            stop = x["ended_at"] and _time(x["ended_at"])
+            need(not (stop and end) or stop - end <= CLOCKS, f"{at}ended_at: after the job's ended_at")
+            need((x["outcome"], x["exit_code"]) != ("committed", DISAGREE), f"{at}exit_code: {DISAGREE} says that another attempt was committed")
         committed = sum(x["outcome"] == "committed" for x in t["attempts"])
         need(committed <= 1, f"tasks[{i}].attempts: only one attempt can be the committed one")
         need(committed or m["cancellation"], f"tasks[{i}].attempts: none was committed, and the job wasn't cancelled")
         need(bool(committed) == (f"tasks/{t['index']}/COMPLETE.json" in names),
              f"outputs: tasks/{t['index']}/COMPLETE.json must be there if and only if the task has a committed attempt")
+    starts = [x["started_at"] for t in m["tasks"] for x in t["attempts"]]
+    need(not starts or m["started_at"] == min(starts), "started_at: isn't the start of the earliest attempt")
+    out += _files_of_attempts(m)
     if m["cancellation"]:
         need(_time(m["cancellation"]["at"]), "cancellation.at: isn't a real time")
     if m["approval"]:
-        need(_time(m["approval"]["at"]), "approval.at: isn't a real time")
+        at = _time(m["approval"]["at"])
+        need(at, "approval.at: isn't a real time")
+        need(not (at and begin) or at - begin <= CLOCKS, "approval.at: after the job started")
     need(m["approval"] or m["project"] != "strathe-studies", "approval: a strathe-studies job needs one")
     services = [x["service"] for x in m["cost"]["actual_usd"] or []]
     need(len(services) == len(set(services)), "cost.actual_usd: names a service twice")
+    return out
+
+
+def _files_of_attempts(m):
+    """`outputs` holds the files of the manifest's own attempts and nothing else, and none of them is missing."""
+    out, has = [], {(str(t["index"]), x["attempt_id"]): set() for t in m["tasks"] for x in t["attempts"]}
+    indices = {str(t["index"]) for t in m["tasks"]}                      # a cancelled task may have no attempt
+    done = {(str(t["index"]), x["attempt_id"]) for t in m["tasks"] for x in t["attempts"] if x["outcome"] == "committed"}
+    for i, x in enumerate(m["outputs"]):
+        parts = x["path"].split("/", 4)
+        if len(parts) == 3 and parts[0] == "tasks" and parts[2] == "COMPLETE.json" and parts[1] in indices:
+            continue                                                     # whether it must be there is checked with the task
+        key = (parts[1], parts[3]) if len(parts) == 5 and (parts[0], parts[2]) == ("tasks", "attempts") else None
+        if key not in has:
+            out.append(f"outputs[{i}].path: isn't a file of an attempt that tasks lists")
+        elif key not in done and parts[4] not in RECORDS:
+            out.append(f"outputs[{i}].path: a file of an attempt that wasn't committed isn't a result")
+        else:
+            has[key].add(parts[4])
+    first = None
+    for key, files in has.items():
+        at = f"outputs: the attempt {key[1]} of task {key[0]}"
+        if f"{OWN}/start.json" not in files:
+            out.append(f"{at} has no {OWN}/start.json")
+        if key in done:
+            results = files - RECORDS
+            first = results if first is None else first
+            if not results:
+                out.append(f"{at} was committed, but none of its files is there")
+            elif results != first:
+                out.append(f"{at} doesn't have the same files as the other committed ones")
     return out
 
 

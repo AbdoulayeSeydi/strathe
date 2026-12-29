@@ -1,10 +1,12 @@
 """Random histories of an archive. Every SAFE, healthy, complete and "may be deleted" is compared with what is really there.
 
     python tests/archive_pull/histories.py SEED SECONDS          # prints what was said how often, and each wrong answer
+    python tests/archive_pull/histories.py SEED SECONDS place    # where restricted jobs go
 
 A history has an image, a job and 6 to 18 more steps on the open volume: jobs with and without a result, objects that come
 later, weekly reports, exports (some cut off), damage and loss in either copy, lines that go with their file, deletion
-requests, a health log cut short, and time that passes. The judge knows every byte; the script only what it can read."""
+requests, a health log cut short, time that passes, and a clock that is set wrong, ahead or back. The judge knows every byte
+and the true time; the script only what it can read."""
 import collections
 import contextlib
 import datetime as dt
@@ -21,18 +23,19 @@ from conftest import World, ap, oci, sha
 
 BUCKET, DAY = "strathe-results", dt.timedelta(days=1)
 STEPS = ("job", "job", "ended", "late", "late", "ci", "ci", "image", "export", "export", "export", "crash",
-         "folder", "folder", "check", "check", "damage", "lose", "unline", "cdamage", "clost", "delete", "torn", "wait",
+         "folder", "folder", "check", "check", "damage", "lose", "unline", "cdamage", "clost", "delete", "torn", "wait", "clock",
          "status", "status", "status", "restore", "restore", "restore", "cleanup")
-HARM = {"damage", "lose", "unline", "cdamage", "clost", "torn", "wait"}
+HARM = {"damage", "lose", "unline", "cdamage", "clost", "torn", "wait", "clock"}
 
 
 class History:
     def __init__(self, tmp, seed):
         self.w, self.r, self.seed = World(tmp), random.Random(seed), seed
         self.root = self.w.roots["open"]
-        self.steps, self.wrong, self.said = [], [], collections.Counter()
+        self.steps, self.wrong = [], []
+        self.said: collections.Counter = collections.Counter()
         self.jobs, self.images, self.dead, self.changed, self.harmed = [], {}, set(), {}, False
-        self.last_check = None
+        self.wrong_by, self.proofs, self.begun = dt.timedelta(), [], (self.w.time, self.w.time)
 
     # ---- what is really there
 
@@ -52,6 +55,22 @@ class History:
     def fail(self, what, rel=""):
         self.wrong.append((self.seed, what, rel, list(self.steps)))
 
+    def true(self):
+        return self.w.time - self.wrong_by
+
+    def when(self, since, what, state):
+        """The latest true time at which a proof can have got this date. A date that can be seen to be wrong is a wrong
+        answer: it is later than now, or than a line that was written after it."""
+        spans = [*self.proofs, (*self.begun, self.w.time)]
+        fits = [(true + (since - start), i) for i, (true, start, end) in enumerate(spans) if start <= since <= end]
+        if not fits:
+            self.fail(f"{what} says {state} with a proof of {since}, when none was made")
+            return self.true()
+        at, i = max(fits)
+        if since > self.w.time or any(start < since for _, start, _ in spans[i + 1:]):
+            self.fail(f"{what} says {state} with a proof of {since}, which a wrong clock dated")
+        return at
+
     def judge(self, what, state, pairs, now):
         """`pairs`: {path: content} of what must be in both copies. `now`: the drive was read for this answer."""
         good = state in ("SAFE", "ENDED_WITHOUT_RESULT")
@@ -62,11 +81,12 @@ class History:
             return
         if self.w.time - state.since > 31 * DAY + dt.timedelta(minutes=5):
             self.fail(f"{what} says {state} with a proof of {state.since}")
+        at = self.when(state.since, what, state)
         for rel, data in pairs.items():
             if data in self.dead:
                 continue
             for place, found in (("drive", self.disk(rel)), ("copy", self.copy(rel))):
-                if found == data or not (now and place == "drive") and self.changed.get((place, rel), state.since) > state.since:
+                if found == data or not (now and place == "drive") and self.changed.get((place, rel), at) > at:
                     continue                            # right, or changed only after the date that was given
                 self.fail(f"{what} says {state}, but the {place} hasn't", rel)
 
@@ -198,12 +218,12 @@ class History:
     def step_damage(self):
         rel = self.one(self.files())
         self.w.damage(rel, b"rot!")
-        self.changed["drive", rel] = self.w.time
+        self.changed["drive", rel] = self.true()
 
     def step_lose(self, line=False):
         rel = self.one(self.files())
         self.w.lose(rel, line=line)
-        self.changed["drive", rel] = self.w.time
+        self.changed["drive", rel] = self.true()
 
     def step_unline(self):
         self.step_lose(line=True)
@@ -213,7 +233,7 @@ class History:
         self.w.copy.files["open", rel] = b"rot!"
         if lose:
             del self.w.copy.files["open", rel]
-        self.changed["copy", rel] = self.w.time
+        self.changed["copy", rel] = self.true()
 
     def step_clost(self):
         self.step_cdamage(lose=True)
@@ -247,6 +267,12 @@ class History:
             return
         p.write_bytes(b"".join(x + b"\n" for x in lines[:-1]) + lines[-1][:self.r.randint(1, len(lines[-1]) - 1)])
 
+    def step_clock(self):
+        """Set wrong, or right again."""
+        off = self.r.choice([dt.timedelta(), self.r.choice([-3650, -40, -1, 1, 40, 3650]) * DAY])
+        self.w.time += off - self.wrong_by
+        self.wrong_by = off
+
     def step_wait(self):
         self.w.time += self.r.choice([1, 20, 40]) * DAY
 
@@ -255,6 +281,8 @@ class History:
         for i in range(len(first) + self.r.randint(6, 18)):
             step = first[i] if i < len(first) else self.r.choice(STEPS)
             self.steps.append(step)
+            log = self.root / ap.RUNS / "health.jsonl"
+            size, self.begun = log.stat().st_size if log.exists() else 0, (self.true(), self.w.time)
             before = {d for d in self.dead if d in self.w.copy.files.values() or any(
                 p.read_bytes() == d for r, p in self.w.on_drive().items() if not r.startswith("incoming"))}
             try:
@@ -270,6 +298,8 @@ class History:
                     self.fail(f"{step} stopped: {e}")
             else:
                 self.harmed |= step in HARM
+            if log.exists() and log.stat().st_size > size:
+                self.proofs.append((*self.begun, self.w.time))
             for d in self.dead - before:
                 if d in self.w.copy.files.values() or any(
                         p.read_bytes() == d for r, p in self.w.on_drive().items() if not r.startswith("incoming")):
@@ -277,27 +307,86 @@ class History:
         return self
 
 
+def place(tmp, seed):
+    """One restricted or open job with random inputs, records and codes. The judge's rule: it is archived only if the codes say
+    whose data it is, name every partner that a record names, and fit one volume; and then it lies there and nowhere else."""
+    w, r = World(tmp), random.Random(seed)
+    volume = {"partner_a_pool": "partner_a", "partner_a_flights": "partner_a", "partner_b_dives": "partner_b"}
+    allowed = {x: r.random() < .85 for x in volume}
+    for x, ok in allowed.items():
+        w.allow(x, "allowed" if ok else "not_allowed")
+    pool = [*volume, "partner_c_lake"]
+    codes = r.choice([[], [r.choice(pool)], r.sample(pool[:2], 2), r.sample(pool, 2), ["some_public_set"]])
+    named = [x for x in codes if r.random() < .6] + ([r.choice(pool)] if r.random() < .15 else [])
+    records = [*dict.fromkeys(named), *r.choice([[], ["some_public_set"]])]
+    tier, final, silent = r.choice(["restricted"] * 4 + ["open"]), r.random() < .5, r.random() < .1
+    bucket = ap.RESULTS[tier]
+    if final:
+        w.cloud.add_job(tier, "job1", {"r": r.randbytes(9)}, records=records, codes=codes)
+    else:
+        w.cloud.add(bucket, "results/job1/NO_MANIFEST.json", b"{}")
+        w.cloud.add(bucket, "results/job1/definition.json", json.dumps(
+            {"labels": {"job_id": "job1"}, "inputs": [{"rights_record": x} for x in [*records, None]]}).encode())
+        w.cloud.mark(bucket, "job1", codes)
+    if silent:
+        w.cloud.meta.clear()
+    homes = {volume.get(c) for c in codes}
+    if silent or not {x for x in records if x.startswith("partner_")} <= set(codes) or None in homes or len(homes) > 1 or \
+            not all(allowed[c] for c in codes) or tier == "open" and codes:
+        want = None
+    else:
+        want = "open" if tier == "open" else homes.pop() if homes else "owner_private"
+    try:
+        said = w.archive.export_job(tier, "job1")
+    except ap.Refused:
+        said = "refused"
+    found = {g for g in w.roots if any(x.startswith("04_cloud/results") for x in w.on_drive(g))}
+    found |= {g for g, x in w.copy.files if x.startswith("04_cloud/results")}
+    right = found == ({want} if want else set()) and (said == "refused") == (want is None)
+    case = f"{tier}, codes {codes}, records {records}, silent {silent}, allowed {allowed}"
+    return f"{said}: {want}", None if right else (seed, f"{case}: {said} in {found}, not {want}")
+
+
+def run_places(tmp, seed, n):
+    said: collections.Counter = collections.Counter()
+    wrong: list = []
+    for i in range(n):
+        folder = Path(tempfile.mkdtemp(dir=tmp))
+        what, bad = place(folder, f"{seed}/{i}")
+        said[what] += 1
+        wrong += [bad] if bad else []
+        remove(folder)
+    return said, wrong
+
+
+def remove(folder):
+    for p in folder.rglob("*"):
+        if p.is_file():
+            os.chmod(p, 0o600)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def run(tmp, seed, n):
     """n histories. Returns (what was said how often, the wrong answers)."""
-    said, wrong = collections.Counter(), []
+    said: collections.Counter = collections.Counter()
+    wrong: list = []
     for i in range(n):
         folder = Path(tempfile.mkdtemp(dir=tmp))
         h = History(folder, f"{seed}/{i}").play()
         said += h.said
         wrong += h.wrong
-        for p in folder.rglob("*"):
-            if p.is_file():
-                os.chmod(p, 0o600)
-        shutil.rmtree(folder, ignore_errors=True)
+        remove(folder)
     return said, wrong
 
 
 if __name__ == "__main__":
     seed, end = int(sys.argv[1]), time.time() + float(sys.argv[2])
-    total, bad, count = collections.Counter(), [], 0
+    total: collections.Counter = collections.Counter()
+    bad: list = []
+    count = 0
     with tempfile.TemporaryDirectory(prefix="strathe_hist_", ignore_cleanup_errors=True) as d:
         while time.time() < end:
-            said, wrong = run(d, f"{seed}/{count}", 1)
+            said, wrong = (run_places if sys.argv[3:] == ["place"] else run)(d, f"{seed}/{count}", 1)
             total, bad, count = total + said, bad + wrong, count + 1
     print(json.dumps({"seed": seed, "histories": count, "said": dict(sorted(total.items())), "wrong": len(bad)}))
     for w in bad[:5]:
