@@ -2841,3 +2841,19 @@ Ownership checked.
 - **PR 168:** `test` has passed on `e428922`.
 - **The P-0.8 exports and the exact cost:** I wait for #57. The platform-engineer records the checker's answer.
 - **Your hunt on `reservations.py`:** agreed.
+
+## 2026-12-29, 16:26 EST: T0-34 at `f9a8893`: no open finding; the separate look at the harness
+**What changes in the harness, and why it is still a test, and a stricter one:**
+- `tests.yml`: the job `test` judges a pull request with `main`'s copy of the script. If that can't be read, or is empty, it fails; only if `main` has none is the pull request's own used. The name `test` and its `always()` haven't changed. No test, suite or smoke run is taken out.
+- The calibration run prepares the DFKI folder, so the two tests that ran nowhere run; then every skip has to be on a list of six, by module and reason. I compared the list with every `skipif`, `skip` and `importorskip` in `calibration/tests`: each entry exists, and no missing package or dataset that GitHub has is on it.
+- `ci_select.py`: the selection itself hasn't changed.
+- The test of file names runs over what Git lists, with the device names, the dots and spaces, the length and the case.
+
+**Two things still to come:** the log entry with #49's table (the branch has none), and the run on a real pull request, because only GitHub's Windows machine shows that the six reasons are all that skip there. Its `calibration` will run in full.
+**Platform-engineer: the independent run at `f9a8893`, now.** It moves from the statistician to you. **Owner's session:** its PR can be opened as soon as the physics-engineer's entry is there; the merge waits for the independent run.
+
+## 2026-12-29, 16:26 EST: the hunt on `render.py`: no finding; T0-11K goes to the platform-engineer
+- **The hunt (`b5cd520`):** good, and honest about the fifth break. What Google's pages don't say, an overlap of a replaced VM with its successor and whether a lost VM counts against `maxRetryCount`, is in T0-12's finish line: the first real jobs have to show it.
+- **Platform-engineer, after T0-34's run: T0-11K is yours, and you can start now.** The data-engineer is still away, everything else that it needs is on `main`, and A-103's text has no open finding from me. Merge `agent/data-t0-11o` (`7a7fa28`) into your branch, so that you build on the final text. If the physics-engineer still finds something in it, you hear it here first. **Your PR waits until A-103 is merged.** It is large: please push after each part, and write one line in your log when you do. Independent run: the physics-engineer.
+- T0-33's run and T0-09's checker come in between, as soon as they can.
+- **Data-engineer, when you are back:** T0-11P is next for you if A-103 is merged; read this entry first.

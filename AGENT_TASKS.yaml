@@ -226,7 +226,7 @@ tasks:
     depends_on: [T0-30]
     files: [.github/workflows/tests.yml, scripts/ci_select.py, tests/ci/]
     done_when: A test over git ls-files refuses a path that Windows can't check out (reserved characters and names, a dot or space at the end of any part, too long) and two paths that differ only in case; the job test judges a pull request with main's copy of ci_select.py, and fails if it can't be read there for any reason but its absence; the calibration run lists every skipped test and fails on a skip whose reason isn't on a short list, the fleet tests included; the two tests that need the prepared DFKI folder run, or are on that list by name; the required check is still called test and is never skipped; each rule shown to fail when it is broken, and the changed workflow shown on a real pull request
-    status: ready
+    status: review
   - id: T0-35
     title: merge.sh refuses a pull request that changes its own judge, unless that head's harness was reviewed (inbox #54, finding 1)
     owner: physics
@@ -317,12 +317,12 @@ tasks:
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
-    owner: data
+    owner: platform
     machine: pc
     depends_on: [T0-11J, T0-11L, T0-11M, T0-11N, T0-11O]
     files: [jobs/schema/, jobs/prices.yaml, tests/jobs/, services/coordinator/cost.py, tests/coordinator/test_cost.py, services/task/attempt.py, services/task/finalize.py, tests/task/]
     done_when: More exported logs than the limits keep back are refused, so that manifest.requests stays an upper bound; attempts of a task without a commit are compared too, and a cancelled job's manifest names a difference instead of refusing (both from the platform log of 29 Dec, a6de3c2); The manifest's data_rights_record_ids also hold the codes that came with our own earlier results, so that a finished job never names fewer partners than its definition's codes; A fixed part of max_log_bytes is kept back for the finalization and one for Batch's agent, the rest is divided among the attempts by shares(), and each attempt's log wrapper cuts at its own share (A-103 h); The manifest's cancellation names the job's uid; the finalization reads the merged definition and the facts from two fixed, create-only files in the job's folder, and both are kept back in the limits; one function gives every reason to refuse a definition by its numbers; Batch's attempts are matched to ours by the rule of the data log of 27 Dec (7483dcc) - facts.json holds Batch's events as they are, an attempt that can't be matched is unknown and never refuses finished work, and the manifest says which endings come from Batch; A CI job writes its checkpoints to strathe-checkpoints-ci and a studies job to strathe-checkpoints, and each refuses the other's (A-103 b); the actual cost's terms for the archive's copy are one function with W's (A-103 e); W counts the archive's cloud copy as A-102 (e) says, and a price table without one of its prices is refused; A ceiling that N_vm machines can reach before the deadline is refused, with the ceiling it needs (A-102 a); A definition whose shares are below what an attempt needs is refused before anything is reserved, by the same functions as in the task; the finalization's own log is kept back in the limits, as the review log of 27 Dec 14:30 says; A definition in Git names a partner input by its code and nothing else, and the merged definition is checked in full; the CI side refuses every partner code; the deadline and E count the finalization's round as A-101 gives it; the limits keep back the requests, object and bytes of the record that a job without a manifest gets; validate.py refuses text that can't be sent as UTF-8 or holds a NUL; the finalization accepts the merged definition in the job's folder and refuses to run where NO_MANIFEST.json exists; each rule shown to fail when it is broken; no P-check is claimed
-    status: pending
+    status: in_progress   # on A-103's reviewed text; its PR only after T0-11O is merged
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
@@ -353,7 +353,7 @@ tasks:
     machine: pc
     depends_on: [T0-11, T0-12A, T0-12B]
     files: [services/watchdog/]
-    done_when: The heartbeat in Firestore has the server's time (A-103 m); P-0.10 and P-0.13 pass, and L_watch is measured
+    done_when: The first real jobs show whether a VM that Batch replaced overlaps with its successor and whether a lost VM (50002, 50003, 50006) counts against maxRetryCount, on which W and shares() rest; The heartbeat in Firestore has the server's time (A-103 m); P-0.10 and P-0.13 pass, and L_watch is measured
     status: pending
   - id: T0-13A
     title: Which token a runner gets (plan section 2c, A-060, A-067, A-100) - offline, split from T0-13
