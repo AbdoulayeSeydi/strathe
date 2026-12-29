@@ -48,7 +48,8 @@ class FakeCloud:
         self.vms, self.hmac = [], []
         self.said, self.logins, self.managed = "", [OWNER], []
         # The kill switch's project as Google's pages describe one with a function. Only the owner can see the real one.
-        self.projects[host]["services"] |= {f"{s}.googleapis.com" for s in ("iam", "artifactregistry", "cloudfunctions", "run", "pubsub", "cloudbuild", "eventarc")}
+        self.projects[host]["services"] |= {f"{s}.googleapis.com" for s in ("iam", "artifactregistry", "cloudfunctions", "run", "pubsub", "cloudbuild", "eventarc", "cloudbilling",
+                                                                              "containerregistry", "compute", "oslogin")}
         for sa in ("sa-billing-stop", "sa-fn-build"):
             self.accounts[c.account_email(host, sa)] = {"email": c.account_email(host, sa)}
         for b in ("gcf-v2-sources-1-us-central1", "gcf-v2-uploads-1-us-central1.cloudfunctions.appspot.com"):
@@ -58,7 +59,7 @@ class FakeCloud:
         self.host_repo_policy, self.function_policy, self.service_policy = {}, {}, {}
         self.pubsub = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
             "serviceAccount:billing-budget-alert@system.gserviceaccount.com"]}]}, "subscriptions": {"eventarc-us-central1-billing-stop-1-sub-2": []}}
-        self.run_services = ["billing-stop"]
+        self.run_services, self.run_jobs = ["billing-stop"], []
         self.billing_policy = [{"role": "roles/billing.admin", "members": [f"user:{OWNER}"]}, {"role": "roles/billing.viewer", "members": [MEMBER]}]
         topic = f"projects/{host}/topics/{KILL['topic']}"
         self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic, "retryPolicy": "RETRY_POLICY_RETRY"},
@@ -223,6 +224,8 @@ class FakeCloud:
             return {"etag": "ACAB", "bindings": self.pubsub[pos[1]][pos[3]]}
         elif cmd == "run services list" and self.f("project") == KILL["project"]:
             return [{"metadata": {"name": s}} for s in self.run_services]
+        elif cmd == "run jobs list" and self.f("project") == KILL["project"]:
+            return [{"metadata": {"name": s}} for s in self.run_jobs]
         elif cmd == "run services get-iam-policy billing-stop" and self.f("region") == "us-central1" and self.f("project") == KILL["project"]:
             return {"etag": "ACAB", **self.service_policy}
         elif cmd == "functions get-iam-policy billing-stop" and self.f("region") == "us-central1" and self.f("project") == KILL["project"]:
@@ -1807,6 +1810,13 @@ PLACES = {
     "a stranger deploys its service": (lambda cl: cl.service_policy.update(_rights("roles/run.developer")), f"{HOST}: function (Cloud Run service: access"),
     "anyone calls its service": (lambda cl: cl.service_policy.update(_rights("roles/run.invoker", "allUsers")), f"{HOST}: function (Cloud Run service: access"),
     "a second service": (lambda cl: cl.run_services.append("other"), f"{HOST}: function (must have exactly the Cloud Run service billing-stop, but has: billing-stop, other"),
+    "a VM beside the kill switch": (_vm(STOP, project=HOST), f"{HOST}: nothing else runs (VM v"),
+    "a VM there without an account": (_vm(project=HOST), f"{HOST}: nothing else runs (VM v"),
+    "a Cloud Run job there": (lambda cl: cl.run_jobs.append("j"), f"{HOST}: nothing else runs (Cloud Run job j"),
+    "a service that could run something": (lambda cl: cl.projects[HOST]["services"].add("workflows.googleapis.com"),
+                                           f"{HOST}: only known services (not in config.json: workflows.googleapis.com"),
+    **{f"{s} is off there": (lambda cl, s=s: cl.projects[HOST]["services"].discard(s), f"{HOST}: services enabled (the kill switch can't work without: {s}")
+       for s in KILL["needed_services"]},
     "a stranger changes the function's image": (lambda cl: cl.host_repo_policy.update(_rights("roles/artifactregistry.writer")), f"{HOST}: image registries (us-central1/gcf-artifacts"),
     "a second registry of the same name": (lambda cl: cl.repos.update(again={"name": f"projects/{CI}/locations/us/repositories/strathe", "project": CI}), f"{CI}: only known registries"),
     "a registry where none belongs": (_then(lambda cl: cl.projects[STUDIES]["services"].add("artifactregistry.googleapis.com"), _repo(STUDIES, "us-central1", "x"),
@@ -1839,6 +1849,11 @@ def test_what_belongs_there_passes(cloud):
     _vm(project=STUDIES)(cloud)
     cloud.pubsub["topics"]["more"] = []
     assert failures(cloud) == []
+
+
+def test_without_compute_engine_no_vm_is_asked_for(cloud):
+    cloud.projects[HOST]["services"] -= {"compute.googleapis.com", "oslogin.googleapis.com"}
+    assert failures(cloud) == [] and not [a for a in cloud.log if a[:2] == ["compute", "instances"] and f"--project={HOST}" in a]
 
 
 def test_managed_folders_are_looked_for_in_every_bucket(cloud):
@@ -1875,7 +1890,7 @@ def test_a_place_that_cant_be_read_is_never_a_pass(cloud, nothing):
 
 
 NEW_LISTS = ["auth list", "storage managed-folders list", "pubsub topics list", "pubsub subscriptions list", "run services list", "artifacts repositories list",
-             "iam service-accounts list", "compute instances list"]
+             "iam service-accounts list", "compute instances list", "run jobs list", "services list"]
 
 
 @pytest.mark.parametrize("command", NEW_LISTS)
@@ -1896,6 +1911,13 @@ def test_a_list_that_isnt_whole_fails(cloud, command, answer, said):
     assert failures(cloud) and asked
 
 
+def test_registries_arent_taken_for_none_if_the_services_cant_be_read(cloud):
+    real = cloud.run
+    cloud.run = lambda args: "" if args[:2] == ["services", "list"] else real(args)
+    places = {line.split(" (")[0] for line in failures(cloud)}
+    assert {f"{HOST}: image registries", *(f"{p}: only known registries" for p in CFG["projects"])} <= places
+
+
 def test_what_gcloud_always_says_is_no_warning(cloud):
     cloud.said = "Listing items under project strathe-ci, across all locations.\n"
     assert failures(cloud) == []
@@ -1912,6 +1934,10 @@ def test_gcloud_keeps_what_it_said(monkeypatch):
     (lambda k: k.update(accounts=[]), "accounts needs"), (lambda k: k.update(accounts="sa-billing-stop"), "accounts needs"),
     (lambda k: k.update(accounts=["sa-fn-build"]), "accounts needs"), (lambda k: k["accounts"].append("sa-fn-build"), "accounts needs"),
     (lambda k: k["accounts"].append(1), "accounts needs"),
+    *[(change, "needs two lists of different") for change in (
+        lambda k: k.update(needed_services=[]), lambda k: k.update(other_services="iam.googleapis.com"), lambda k: k["other_services"].append("iam"),
+        lambda k: k["other_services"].append("run.googleapis.com"), lambda k: k["other_services"].append("logging.googleapis.com"),
+        lambda k: k["needed_services"].append(None))],
     (lambda k: k["topic_roles"].update({"roles/pubsub.editor": [MEMBER]}), "topic_roles roles/pubsub.editor has no entry in sources"),
     (lambda k: k["billing_account_roles"].update({"roles/billing.admin": [MEMBER]}), "billing_account_roles roles/billing.admin has no entry"),
     (lambda k: k["topic_roles"].update({"roles/pubsub.publisher": ["allUsers"]}), "needs a list of different members"),

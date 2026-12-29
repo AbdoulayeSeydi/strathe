@@ -147,6 +147,9 @@ These are the kinds that belong to the services of our four projects. **"0 faile
 | Pub/Sub topics and subscriptions of the kill switch's project | only Cloud Billing publishes to `billing-budget-alerts` |
 | The function `billing-stop` and its Cloud Run service | one service, and only `sa-billing-stop` may call it |
 
+In the kill switch's project nothing else may run, because it could run as `sa-billing-stop`: only the services in `config.json`
+(any other fails by name), no VM, no Cloud Run job, and one Cloud Run service. The four services that the kill switch needs must be on.
+
 It also wants exactly one active login in `gcloud`, and VMs that run only as `sa-runner-NN` of their own project.
 
 | Not read | Why, and what would show it |
@@ -155,7 +158,8 @@ It also wants exactly one active login in `gcloud`, and VMs that run only as `sa
 | SSH keys in the metadata of a project or a VM | not a policy, but a way into a VM. The jobs network lets nothing in |
 | Pub/Sub in `strathe-ci` and `strathe-studies`; Pub/Sub schemas and snapshots | nothing of ours uses them |
 | Cloud Build connections; Eventarc triggers and channels | `gcloud` has no command that reads the rights on an Eventarc trigger |
-| Cloud Run jobs, worker pools and instances; Cloud Run in `strathe-ci` and `strathe-studies` | nothing runs there yet. The task that deploys the coordinators and the watchdog adds it |
+| Cloud Run worker pools and instances, and Cloud Build triggers, in the kill switch's project | they could run as an account there. Only someone with a role on the project could make one, and those roles are read |
+| Cloud Run in `strathe-ci` and `strathe-studies` | nothing runs there yet. The task that deploys the coordinators and the watchdog adds it |
 | Cloud Logging views | T0-32 adds the one that the coordinators use |
 | BigQuery and its sharing, connections, data policies and reservations; Dataform; Knowledge Catalog; Service Management; tag keys; Artifact Analysis; Backup and DR | Google switches these services on, and we use none |
 | Workload and workforce identity pools; Identity-Aware Proxy | we use none. A role for someone from outside would show in the policies that are read |

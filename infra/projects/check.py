@@ -73,6 +73,7 @@ class Checker:
         k = self.cfg["kill_switch"]
         host, number = k["project"], str(c.find_project(self.g, k["project"])["projectNumber"])
         ours = {c.account_email(host, sa) for sa in k["accounts"]}
+        self.section(host, "only known services", self.host_runs, host)
         self.section(host, "only known service accounts", self.known_accounts, host, ours,
                      {f"{number}-compute@developer.gserviceaccount.com": "Compute Engine", f"{host}@appspot.gserviceaccount.com": "App Engine"})
         for sa in k["accounts"]:
@@ -82,6 +83,24 @@ class Checker:
         self.section(host, "topics", self.host_topics, host)
         self.section(host, "function", self.host_function, host)
         self.section(host, "image registries", self.host_registries, host)
+
+    def host_runs(self, host):
+        """Whatever runs here could run as the kill switch's account. The services limit what can run at all; then no VM and no
+        Cloud Run job. The function's own service is checked with the function."""
+        k = self.cfg["kill_switch"]
+        on = {s["config"]["name"] for s in self.listed(["services", "list", "--enabled", f"--project={host}"])}
+        missing = set(k["needed_services"]) - on
+        self.add(host, "services enabled", not missing, "the kill switch can't work without: " + ", ".join(sorted(missing)))
+        extra = self.unknown_services(on, {*k["needed_services"], *k["other_services"]})
+        self.add(host, "only known services", not extra, "not in config.json: " + ", ".join(extra))
+        found = [f"VM {v['name']}" for v in self.listed(["compute", "instances", "list", f"--project={host}"])] if "compute.googleapis.com" in on else []
+        found += [f"Cloud Run job {j['metadata']['name']}" for j in self.listed(["run", "jobs", "list", f"--project={host}"])]
+        self.add(host, "nothing else runs", not found, ", ".join(sorted(found)))
+
+    def unknown_services(self, on, known):
+        """The enabled services that aren't known, on by default, or brought along by a known one."""
+        along = {s for svc in known for s in self.cfg.get("services_enabled_with", {}).get(svc, [])}
+        return sorted(on - known - set(self.cfg["default_services"]) - along)
 
     def host_buckets(self, host):
         """The function's code lies in one of them. Google names them, so only their rights are checked."""
@@ -218,8 +237,7 @@ class Checker:
         have = c.enabled_services(self.g, name)
         missing = set(spec["services"]) - have
         self.add(name, "services enabled", not missing, "missing: " + ", ".join(sorted(missing)))
-        along = {s for svc in spec["services"] for s in self.cfg.get("services_enabled_with", {}).get(svc, [])}
-        extra = sorted(have - set(spec["services"]) - set(self.cfg["default_services"]) - along)
+        extra = self.unknown_services(have, set(spec["services"]))
         self.add(name, "only known services", not extra, "not in config.json: " + ", ".join(extra))
         if not spec["compute"]:
             banned = have & {f"{s}.googleapis.com" for s in (

@@ -66,6 +66,10 @@ def validate(cfg):
     if not (type(k["accounts"]) is list and all(type(a) is str for a in k["accounts"]) and len(set(k["accounts"])) == len(k["accounts"])
             and k["service_account"] in [account_email(k["project"], a) for a in k["accounts"]]):
         bad.append("kill_switch accounts needs a list of different account IDs, the function's own among them")
+    on = [k["needed_services"], k["other_services"]]
+    if not all(type(x) is list and all(type(s) is str and s.endswith(".googleapis.com") for s in x) for x in on) or not on[0] or \
+            len({*on[0], *on[1], *cfg["default_services"]}) < len(on[0] + on[1] + cfg["default_services"]):
+        bad.append("kill_switch needs two lists of different *.googleapis.com names, without the default services")
     for where in ("topic_roles", "billing_account_roles"):
         bad += [f"{where} {role} has no entry in sources" for role in k[where] if f"{where} {role}" not in cfg.get("sources", {})]
     defaults = set(cfg["default_services"])

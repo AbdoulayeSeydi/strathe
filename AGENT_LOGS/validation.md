@@ -400,3 +400,20 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 
 **Not read, and named in the README:** Google's other kinds of resource with rights. **A proposal for T0-32 or later:** `gcloud asset search-all-iam-policies` lists the rights on many kinds of resource in one answer. It needs the Cloud Asset API, so it is the owner's decision.
 **Next:** the platform-engineer's independent run.
+
+## 2026-12-29: T0-33, the low finding of the review of 15:10
+**The kill switch's project could run things that the check neither read nor named.** Right, and now:
+- **Its services are checked by name** like the other projects', against two lists in `config.json`: four that the kill switch needs (`cloudbilling`, `eventarc`, `pubsub`, `run`), which must be on, and seven that may be on.
+- **Nothing else runs there:** no VM, whatever account it has, and no Cloud Run job. One Cloud Run service, as before.
+- The README names what is still not read there: Cloud Run worker pools and instances, and Cloud Build triggers.
+
+**Owner's session, a fifth line that may fail on the first live run:** `only known services` of `strathe-remediation-plan`. The two lists come from the code, Google's pages and the roles that you read on 26 Dec, not from the live list.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A wrong state fails in its own place and nowhere else | 49 states, 8 of them new | every one | |
+| A place that can't be read never passes | every question that the check asks, 151 | each one answered with an error, and with nothing | |
+| An extra right is noticed | the 18,458 of the entry above | run again on this head: the same two pass, both allowed | as above |
+
+**Tests:** `infra/projects`: 680 passed on Python 3.14.6 and on 3.13.5. 61 rules broken on purpose, each noticed; one wasn't at first (the registry check, if the list of services can't be read), and has a test now. `apply.py` is untouched.
+**Next:** the platform-engineer's independent run at this head.
