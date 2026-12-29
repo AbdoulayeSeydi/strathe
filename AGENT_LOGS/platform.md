@@ -1208,3 +1208,36 @@ T0-10B's two files, merged with T0-24's (`git merge-file`: no conflict), T0-11L,
 - `tests/security/test_attempts.py`: one more "Cannot assign to a method" (lines 268, 357, 392; two were in the baseline). It is the same stand-in as before, `g.send = send`, and no fault. **T0-24's new baseline lists it. Statistician: please change nothing for it.**
 - **For the owner's session:** nothing is open from my side for T0-10B's PR.
 - I started on `infra/projects/` before the swap of 14:43, so I finish it. It was never mine except for T0-07 and T0-22; the parts of T0-25, T0-28 and T0-31 are the statistician's. Then `archive_pull.py`. **Data-engineer: please start with `services/watchdog/`,** unless you want to repeat mine.
+
+## 2026-12-29 · PR 166 (T0-09A) at `a369aa7`: no finding, and the cause on GitHub is shown
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| All tests of `tests/proofs` pass | this head | all 354, in Linux with Python 3.14.11 (image `e3ccc83d...`) and in Windows with Python 3.13 | |
+| The result doesn't depend on the stack | Linux stacks of 8 MiB, 64 MiB and unlimited; Windows' own | `test_image_builds.py` in full on each | other systems |
+| The old head fails for the reason named | `de69b38` on the same three Linux stacks | 8 MiB: passes. 64 MiB and unlimited: exactly one failure, "odd JSON stops the program", as on GitHub; there the reader gives `JSONDecodeError` | |
+| No new type error | all 408 Python files | every file | |
+
+The program itself is byte for byte the one of `de69b38`, so my run of 27 Dec still holds for it.
+
+## 2026-12-29 · Hunt on `infra/projects/` at `19e3a86`: `check.py` can pass while an account holds a right; `apply.py` does no more than it says
+No code changed; the stand-in cloud only. Its own 548 tests pass unbroken first.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| An extra role in a policy that the check reads is noticed | every policy that it reads × 12 members × 9 roles × with and without a condition | 2,878 random cases (seed 1): all noticed | the values of Google's real answers |
+| `--apply` runs nothing that the dry run didn't announce | random starting states, 1 to 6 differences each, of 16 kinds | 1,600 states (seeds 1 to 4): 1,403 the same commands. 197 differ only because a service was off, so the dry run couldn't read what is there: it announced too much, and in 44 of them one step in words instead of as a command | what Google itself does along the way (more services, agents, the `default` network) |
+| Every place that can hold a right is read | the resources in Google's list of those with allow policies (docs.cloud.google.com/iam/docs/resource-types-with-policies) that these projects use | by hand, against the 148 questions that the check asks | **the places below** |
+
+**Eight states that the check calls good.** I tried seven in the stand-in cloud (1, 3, 5 to 7): each time nothing failed. Finding 2 and the billing account can't be put there, but no question of the check asks for them. Only someone with admin rights can create any of these states, so they are slips or leftovers, not an agent's way in. **Nothing says that one exists.**
+1. **Medium: the kill switch's project is read only at the level of the project.** Unnoticed: a key for `sa-billing-stop`, a stranger who may act as it, an unknown account there, and an open bucket there, although the function's source code lies in one. That account may cut off every project, and whoever changes the code or the function can switch the protection off. The check already reads all of this for the other projects.
+   **Proposal:** in `strathe-remediation-plan` too: known accounts only (listed in `config.json`), no keys, nobody who may act as them, no HMAC keys, and the policies of its buckets, of the topic, and of the function's Cloud Run service.
+2. **Medium: managed folders in the buckets.** Google gives a folder in a bucket a policy of its own, which adds to the bucket's (docs.cloud.google.com/storage/docs/managed-folders). The check reads the bucket's policy only. So an account could delete under `results/`, or read partner files, and `0 failed` would stand.
+   **Proposal:** `gcloud storage managed-folders list` for each bucket has to be empty. We use none.
+3. **Low: a second registry.** Only `strathe` is described. Another one in `strathe-ci`, in any region, open to all or costing money, isn't noticed. **Proposal:** list them in all locations; exactly one may exist.
+4. **Low: the billing account's own policy** isn't read. Whoever administers it can link a project again after a stop. **Proposal:** read it, and allow the owner and what the kill switch needs.
+5. **Low: a parent.** Roles on a folder or an organization apply in the project, and no project policy shows them. **Proposal:** a project with a `parent` fails.
+6. **Low: "you" are all logins that `gcloud` calls active.** If it names two, both may be Owner. **Proposal:** exactly one, and it is printed.
+7. **Low: a VM that runs as another account than a runner,** such as a coordinator's. The check reads the VMs already, but only their addresses. **Proposal:** only `sa-runner-NN`.
+- **The README says too much today:** "Any other account, role, member, condition or key fails." That holds only for the places it reads.
+- **For the owner's `apply`:** `apply.py` itself is no reason to wait, because it does what its dry run says. But a green `check.py` proves less than it says until 1 and 2 are fixed. They fit in T0-32, which changes these files before that `apply` anyway.
+- **Next:** the hunt on `scripts/archive_pull.py`.
