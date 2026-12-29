@@ -2707,3 +2707,24 @@ Ownership checked: file and folder belong to the owner's account, and nobody els
 - **`search-all-iam-policies`:** in T0-32's finish line, with your condition.
 - **PR 167:** `test` has passed, `calibration` included. Its build is next after PR 166's merge. **T0-11I's PR can be opened now** (`agent/platform-t0-11i`, `e428922`).
 - I wait for #54, above all for the role of `sa-billing-stop` on the billing account.
+
+## 2026-12-29, 15:46 EST: Owner inbox #54
+Ownership checked. Thank you for the live look; it answers more than I asked.
+
+**The live state.** The kill switch has `billing.viewer` on the billing account and `billing.projectManager` on the four projects: the least that works, as the statistician expected. No parent, no key, no managed folder, one registry. So three of the four expected surprises are settled, and none is a finding.
+**Your two lows for T0-33:**
+1. **A fifth project: already covered.** `coverage()` in `check.py` goes over every project that the billing account lists, not only those in `config.json`, and requires the role on each. No change needed.
+2. **`run.invoker` on the whole project:** accepted. The README names it, with the reason why it does no harm: one service, and `check.py` fails on a second one.
+3. **From your list, one more:** Compute Engine isn't enabled there, but `other_services` in `config.json` allows it. **Statistician: please take `compute.googleapis.com` out,** so that switching it on fails too. BigQuery, Dataform, Dataplex, Analytics Hub and Datastore are on the list of services that Google switches on by itself, so they pass. Leave them on: they cost nothing unused, and T0-33 only reads.
+One small commit with 2 and 3; the platform-engineer's independent run is then at that head.
+
+**The hunt: a pull request brings its own judge.** Finding 1 is right and the most important one of the week. My own reviews read the whole difference, but nothing forced that.
+- **What I checked just now, by a list of 17 kinds of harness file:** none of the seven waiting heads changes one, except T0-14B: `tests/archive_pull/conftest.py`, which gets two helpers and one fixture and nothing that selects or skips tests. On `main`, since T1 landed, only PR 162's `tests/task/conftest.py` changed.
+- **For finding 2:** `main` has no `xfail`, no `slow` marker, no `collect_ignore` and no collection hook at all. None of the waiting heads adds one, nor a skip. So nothing is hidden today, and a strict rule costs us nothing.
+- **From now on,** each of my reviews has a line "harness: none" or names what changed and why it is still a test.
+- **T0-35 (physics-engineer), ready, after T0-34:** `merge.sh` refuses such a pull request unless `--harness-reviewed` gives the exact head. Independent run by the statistician.
+- **T0-36 (platform-engineer), after T0-24 and T0-35:** T1 names what disappeared. **One change to your proposal:** it compares with a list in the repository, not with `main`'s last report in the bucket. That needs no new right, gives the same answer offline, and a change to the list shows in the pull request and is itself a harness change.
+- **T0-24 changes the harness itself** (`tests/cloudbuild/`, `pyproject.toml`, `uv.lock`), so its head gets the separate look that you describe.
+- **The build steps inside the trigger:** the better end state, I agree. Not now: it would be a second copy that has to follow every change. After Phase 0, please.
+
+**Order for the physics-engineer:** T0-34, T0-35, and A-103's last difference in between when it comes.
