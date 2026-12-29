@@ -50,6 +50,8 @@ What it can't do:
   - See a copy that was changed, cut, compressed or packed in an archive and that no manifest mentions: its hash is different.
   - Tell a common file, such as a licence text, from the partner's own: every copy of anything in `objects`, or that a partner job's
     manifest calls its output, is deleted wherever it is. Read the list first (--list), and use not_partner_data.
+  - Match a file that nothing names, neither the request nor a manifest nor its folder, between a place that gives only MD5 (a bucket) and
+    one that gives only SHA-256 (the encrypted copy, a job's inputs), if no place gives both.
   - See what GitHub or a clone elsewhere keeps and this repository doesn't, or what a link points to outside a scanned folder. Such a
     link blocks closing.
   - Know that an approval is genuine: it is a file. The real gate is that only the owner can enable sa-deletion.
@@ -128,6 +130,15 @@ class Item:
     owner: str | None = None                    # whose volume or prefix it sits in: 'partner_a', or another archive group
     version: str = "live"
     codes: frozenset | None = None              # the registry codes in its metadata: empty if they say "none", None if they aren't there
+    name: str | None = None                     # in an encrypted place, the decrypted name, as the group's manifest has it
+
+    @property
+    def path(self):
+        """What the rules about folders look at."""
+        return self.name or self.key
+
+    def __str__(self):
+        return f"{self.key} ({self.name})" if self.name else self.key
 
 
 class Place:
@@ -138,13 +149,14 @@ class Place:
     def scan(self) -> list[Item]:
         """EVERY copy, hidden versions, soft-deleted objects and snapshots included. Raises Unavailable if it can't see them all:
         an empty list means 'nothing is here'.
-        An encrypted copy has an owner, and the SHA-256 that its group's own manifest gives for its decrypted name (manifest_hashes).
+        An encrypted copy has an owner, its decrypted name, and the SHA-256 that its group's own manifest gives for that name
+        (manifest_hashes).
         A copy of a manifest itself has the hash of its decrypted bytes. No hash is given if the name can't be decrypted or isn't
         listed: outside the partner's own folder, that blocks closing. In the partner's, everything is deleted anyway.
         Kind 'logs': one item for each job's entries that Cloud Logging still holds, with the key '<job_id>/<log>'. A finalization is a
         Batch job of its own (A-101): its entries come under the ID of the job it finalizes, found by the reservation. Entries whose job
         the adapter can't tell keep Batch's name, and block closing.
-        Kind 'drive': what lies in the project's restricted volume has a key that starts with 'restricted/'."""
+        Kinds 'drive' and 'cloud_copy': what belongs to the project's restricted volume has a path that starts with 'restricted/'."""
         raise NotImplementedError
 
     def delete(self, item: Item) -> None:
@@ -624,16 +636,27 @@ def of_partner(item, request):
 
 def coded_job(item):
     """The job whose private list or merged definition this is, or None."""
-    m = CODED.fullmatch(item.key)
+    m = CODED.fullmatch(item.path)
     job = m and (m["list"] or m["job"])
     return job if _is(JOB_ID, job) else None
 
 
-def _of_unknown_job(key, known):
-    """Is it below results/ or checkpoints/, but not in the folder of a job that somebody knows?"""
-    parts = key.split("/")
-    at = next((i for i, p in enumerate(parts[:-1]) if p in ("results", "checkpoints")), None)
+def _of_unknown_job(path, known, bucket):
+    """Is it below results/ or checkpoints/, but not in the folder of a job that somebody knows? In a restricted bucket nothing else belongs,
+    so there the same is asked of whatever lies beside those two."""
+    parts = path.split("/")
+    at = next((i for i, p in enumerate(parts[:-1]) if p in ("results", "checkpoints")), -1 if bucket else None)
     return at is not None and (at + 2 >= len(parts) or parts[at + 1] not in known)
+
+
+def fold(path):
+    return unicodedata.normalize("NFC", path).casefold()            # as macOS compares names
+
+
+def _listed_as_theirs(path, request):
+    """Is this one of the partner's folders or files, as the archive's manifests name them?"""
+    path = fold(path.removeprefix("./"))
+    return any(path.startswith(fold(x)) if x.endswith("/") else path == fold(x) for x in request.manifest_prefixes)
 
 
 def select_logs(items, found):
@@ -648,15 +671,18 @@ def select_logs(items, found):
     return out
 
 
-def select(items, request, found, cloud, restricted=lambda key: False):
-    """`restricted`: may this key hold partner data because of where it is?"""
+def select(items, request, found, kind, bucket=False):
+    """`bucket`: is it a restricted one, where nothing but the folders of jobs belongs?"""
     out, partner = Selection(), request.partner
     jobs_known = found.known | found.jobs | {coded_job(i) for i in items if i.codes is not None}
     known = found.local | found.delete
     by_md5 = {md5: h for h, md5 in [(h, m) for h, (_, m) in known.items()] + list(found.keep.items()) if md5}
     keep_blind = any(md5 is None for md5 in found.keep.values())
     known_blind = any(md5 is None for _, md5 in known.values())
+    cloud = kind == "cloud"
     for it in items:
+        settled = {it.sha256, it.md5} & request.not_partner_data
+        restricted = bucket or kind in ("drive", "cloud_copy") and it.path.startswith("restricted/")
         h = it.sha256 or by_md5.get(it.md5)
         if it.md5 and (it.sha256 in request.not_partner_data or it.md5 in request.not_partner_data):
             out.not_theirs_md5.add(it.md5)
@@ -669,19 +695,21 @@ def select(items, request, found, cloud, restricted=lambda key: False):
         elif it.owner == partner:
             maybe_kept = h in found.keep or (h is None and it.md5 and keep_blind)
             (out.kept_inside if maybe_kept else out.targets).append(it)
-        elif cloud and it.codes is None and CODED.fullmatch(it.key):
+        elif cloud and it.codes is None and CODED.fullmatch(it.path):
             (out.targets if coded_job(it) in found.jobs else out.unidentified).append(it)
         elif h in found.keep:
             continue
-        elif _in_job_folder(it.key, found.jobs, cloud):
+        elif _in_job_folder(it.path, found.jobs, cloud):
             maybe_kept = h is None and found.keep and (it.md5 is None or keep_blind)
             (out.unidentified if maybe_kept else out.targets).append(it)
         elif h in found.local:
             out.shared.append(it)
         elif it.md5 in found.local_md5 and it.md5 not in found.not_theirs_md5 | out.not_theirs_md5:
             out.shared.append(it)
-        elif restricted(it.key) and _of_unknown_job(it.key, jobs_known) and not {it.sha256, it.md5} & request.not_partner_data:
+        elif restricted and _of_unknown_job(it.path, jobs_known, bucket) and not settled:
             out.unidentified.append(it)
+        elif (request.partner in fold(it.path).split("/")[:-1] or _listed_as_theirs(it.path, request)) and not settled:
+            out.unidentified.append(it)             # in a folder that is called the partner's, but nothing names it
         elif h is None and (it.md5 is None or known_blind):      # whoever's folder it is in
             out.unidentified.append(it)
     return out
@@ -712,8 +740,6 @@ def known_md5s(found):
 def strip_manifest(data, request, found):
     """(the archive manifest without the partner's lines, how many those were) (A-096). A line is theirs by its path, or by the hash of
     something deleted. Every other byte stays."""
-    def fold(path):
-        return unicodedata.normalize("NFC", path).casefold()        # as macOS compares names
     out, removed = [], 0
     for line in re.findall(rb"[^\n]*\n|[^\n]+", data):
         text = line.decode("utf-8", "surrogateescape").rstrip("\r\n")
@@ -721,9 +747,7 @@ def strip_manifest(data, request, found):
         if not m and text.strip():
             raise PlaceError("an archive manifest has a line that can't be read")
         if m:
-            path = fold(m.group(2).removeprefix("./"))
-            if m.group(1).lower() in found.delete or m.group(1).lower() in found.local or any(
-                    path.startswith(fold(x)) if x.endswith("/") else path == fold(x) for x in request.manifest_prefixes):
+            if m.group(1).lower() in found.delete.keys() | found.local.keys() or _listed_as_theirs(m.group(2), request):
                 removed += 1
                 continue
         out.append(line)
@@ -940,8 +964,7 @@ def look(place, request, found):
     if place.kind == "logs":
         s = select_logs(items, found)
     else:
-        s = select(items, request, found, place.kind == "cloud",
-                   lambda key: place.name in RESTRICTED or place.kind == "drive" and key.startswith("restricted/"))
+        s = select(items, request, found, place.kind, place.name in RESTRICTED)
     links = place.links()
     s.links, s.outside = len(links), [key for key, stays in links if not stays]
     before = [data for _, data in place.manifests()]
@@ -1171,15 +1194,15 @@ def dry_run(request, world, out=print, names=False):
             f"{s.links} links, {len(s.outside)} of them to outside what was scanned, "
             f"{len(s.clash)} named as the partner's by SHA-256 while not_partner_data has their MD5 (the run refuses)")
         for it in s.targets if names else []:
-            out(f"    delete {it.key}")
+            out(f"    delete {it}")
         for it in s.shared if names else []:
-            out(f"    settle {it.key} {it.sha256 or it.md5}")
+            out(f"    settle {it} {it.sha256 or it.md5}")
         for it in s.unidentified if names else []:
-            out(f"    unidentified {it.key}")
+            out(f"    unidentified {it}")
         for key in s.outside if names else []:
             out(f"    link {key}")
         for it in s.clash if names else []:
-            out(f"    clash {it.key} {it.sha256 or it.md5} (list its SHA-256 instead of the MD5, after checking whose it is)")
+            out(f"    clash {it} {it.sha256 or it.md5} (list its SHA-256 instead of the MD5, after checking whose it is)")
     missing = set(REQUIRED_PLACES | (CUSTODIAN if request.sealed_data else {})) - {p.name for p in world.places}
     out(f"NOT looked at: {', '.join(sorted(missing)) or 'none'}")
 

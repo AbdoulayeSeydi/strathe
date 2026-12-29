@@ -425,3 +425,21 @@ with `restricted/`; that is in the contract too. A file in such a folder can be 
 | Git's history | committed and deleted, packed, on no branch, shallow, partial, no repository | every case, with real repositories | what GitHub keeps and this clone lacks |
 
 This replaces the numbers of the entry above. `tests/jobs/test_job_schema.py` 548 passed. No P-check is claimed.
+
+## 2026-12-29 · T0-15B: the statistician's three findings on `5de8fe7`, all fixed
+
+**1 (medium), the encrypted copy.** `Item` has the decrypted name now. Every rule about folders looks at that name where there is one, and at the key otherwise: the partner's job, a job that nobody knows, `restricted/`, private lists and merged definitions. The listing (`--list`) shows it beside the encrypted name, so that a person can judge it.
+**2 (low), the root of a restricted bucket.** In `strathe-results-restricted` and `strathe-checkpoints`, whatever isn't in the folder of a known job blocks closing, wherever it lies: `job-zz-9/x.bin`, `x.bin`, `ledger/x.json`. A known job's folder at the root counts as that job's.
+**3 (low), MD5 against SHA-256.** In the list of what the program can't do.
+**One more of the same kind, added by me:** a file in a folder that is called the partner's (their code, or a prefix of the request), but that nothing names, wasn't asked about if the adapter didn't give an owner. It blocks closing now, in every place, and `not_partner_data` settles it.
+
+**What the owner will see:** a file found only in the encrypted copy is known only by its SHA-256. Until the request gives its MD5 too, the buckets' files that have only an MD5 can't be told from it, so the run stays pending and deletes nothing there. With the MD5 in `objects` it closes, and the file is gone (tested).
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Behind a `CLOSED`, nothing planted is left that is known, or lies in the folder of the partner, their job or an unknown job | encrypted copy: 4 kinds of file x 40 folders x 4 owners x live or old x only there, on the drive too, or in no manifest x with or without its MD5. Root of the two buckets: 4 kinds x 8 folders x 3 owners x live or old | all 8,064 cases, on the final code: 5,496 closed, 2,416 pending, 152 refused; no copy left | `results/<unknown job>` outside `restricted/` in the encrypted copy or on the drive, if nothing names the file: 02 to 06 have such folders of their own. Two things planted at once: the statistician's worlds |
+| Nothing of others is deleted | the same runs | every one checked | |
+| Every rule is needed | 43 broken rules, 5 of them new | all noticed by a named test | |
+| It doesn't depend on the machine | Windows; Linux, offline | 404 passed on Windows; 398 on Linux, one of them in a second run because my first copy lacked the ledger | 5 tests on Linux that need `git`, which the image lacks. GitHub's check runs them |
+
+`tests/jobs` 548 passed. Made-up data only; no P-check is claimed. The statistician's 10,584 cases are theirs to run again.

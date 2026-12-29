@@ -51,7 +51,7 @@ class Fake(dp.Place):
             self.on_scan(self)
         listed = dp.manifest_hashes(self.lists.values())            # all that an encrypted place knows of its objects
         return [dp.Item(k, sha(c) if self.hashes == "both" else listed.get(self.names[k]) if self.hashes == "none" else None,
-                        md5(c) if self.hashes in ("both", "md5") else None, o, v, self.codes[k]) for k, c, o, v in self.copies]
+                        md5(c) if self.hashes in ("both", "md5") else None, o, v, self.codes[k], self.names[k]) for k, c, o, v in self.copies]
 
     def delete(self, item):
         self.log.append(("delete", self.name, item.key, item.sha256))
@@ -1735,6 +1735,59 @@ def test_a_job_that_starts_while_this_runs_is_known_too(lab):
     assert lab.run()["status"] == "CLOSED"
 
 
+# --- the independent run of 5de8fe7 (29 Dec 2026): the encrypted copy has names too ---
+ENCRYPTED = "strathe-archive-restricted"
+
+
+@pytest.mark.parametrize("owner", [OTHER, "owner_private", None])
+@pytest.mark.parametrize("name, expected", [
+    ("restricted/04_cloud/results/job-fit-1/r.npz", "goes"), ("restricted/results/job-zz-9/r.npz", "blocks"), ("restricted/results/r.npz", "blocks"),
+    ("restricted/checkpoints/job-zz-9/r.ckpt", "blocks"), ("partner_x/new dive.bin", "blocks"), ("old/partner_x/new dive.bin", "blocks"),
+    ("restricted/results/job-open-1/r.npz", "stays"), ("06_billing/results/2026/r.csv", "stays"), ("notes on partner_x", "stays")])
+def test_an_encrypted_copy_is_judged_by_its_decrypted_name(lab, owner, name, expected):
+    """Only the cloud copy has it, and its group's manifest gives its hash. Nothing else names it."""
+    c = lab.at[ENCRYPTED]
+    c.put("zz/q9", "planted", owner, name=name)
+    c.lists[PRIVATE_LIST] += listing((name, "planted"))
+    if expected == "goes":                  # only its SHA-256 is known, so the buckets' files, listed by MD5, can't be told from it
+        assert lab.run()["status"] == "DELETION_PENDING"
+        lab.request["objects"].append(dict(sha256=sha("planted"), md5=md5("planted")))
+    t = lab.run()
+    assert ((ENCRYPTED, "zz/q9") in left(lab)) is (expected != "goes")
+    assert t["status"] == ("DELETION_PENDING" if expected == "blocks" else "CLOSED")
+    assert (sha("planted").encode() in b"".join(c.lists.values())) is (expected != "goes")          # its line goes with it, never before it
+    if expected == "blocks":
+        assert reasons(t)[ENCRYPTED] == "unidentified"
+        lab.request["not_partner_data"] = [sha("planted")]
+        assert lab.run()["status"] == "CLOSED"
+
+
+def test_the_dry_run_shows_the_decrypted_name(lab):
+    lab.at[ENCRYPTED].put("zz/q9", "planted", OTHER, name="restricted/results/job-zz-9/r.npz")
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert "    unidentified zz/q9 (restricted/results/job-zz-9/r.npz)" in out
+
+
+@pytest.mark.parametrize("place", sorted(dp.RESTRICTED))
+@pytest.mark.parametrize("key, expected", [("job-zz-9/x.bin", "blocks"), ("x.bin", "blocks"), ("ledger/x.json", "blocks"), ("job-fit-1/x.bin", "goes"),
+                                           ("job-open-1/x.bin", "stays")])
+def test_the_root_of_a_restricted_bucket(lab, place, key, expected):
+    lab.at[place].put(key, "planted")
+    t = lab.run()
+    assert ((place, key) in left(lab)) is (expected != "goes")
+    assert reasons(t)[place] == ("unidentified" if expected == "blocks" else None)
+
+
+@pytest.mark.parametrize("place, key", [("mac", "Desktop/partner_x/unlisted.bin"), ("pc", "Desktop/Partner_X/unlisted.bin"), ("mac", "01_raw/x/unlisted.bin"), ("archive-drive", "partner_x/unlisted.bin"),
+                                        ("strathe-data-open", "partner_x/unlisted.bin")])
+def test_a_file_in_a_folder_called_the_partners_is_asked_about(lab, place, key):
+    """Nothing names it, and the adapter didn't say that the folder is the partner's."""
+    lab.at[place].put(key, "planted")
+    t = lab.run()
+    assert (place, key) in left(lab) and reasons(t)[place] == "unidentified"
+
+
 # Each rule of T0-15B, broken on purpose: (what, the code, the broken code, the test that must notice it)
 BREAKS = [
     ("another owner's object without a hash", "elif h is None and (it.md5 is None or known_blind):", "elif h is None and it.owner is None and (it.md5 is None or known_blind):",
@@ -1746,7 +1799,7 @@ BREAKS = [
     ("codes aren't read", "for c in item.codes or ())", "for c in ())", lambda lab: test_the_private_list_of_a_refused_job_is_found_by_its_codes(lab, ["partner_x_pool"])),
     ("a code that the request forgot", ' or c.startswith(request.partner + "_")', "", lambda lab: test_the_private_list_of_a_refused_job_is_found_by_its_codes(lab, ["partner_x_forgotten"])),
     ("codes lead to no job", "return out - {None}", "return set()", test_a_cancelled_jobs_definition_leads_to_all_its_outputs),
-    ("no codes, no question", "elif cloud and it.codes is None and CODED.fullmatch(it.key):", "elif False:", lambda lab: test_a_list_or_definition_without_codes_blocks_closing(lab, LIST)),
+    ("no codes, no question", "elif cloud and it.codes is None and CODED.fullmatch(it.path):", "elif False:", lambda lab: test_a_list_or_definition_without_codes_blocks_closing(lab, LIST)),
     ("a list with an odd name", '|job-inputs/.*")', '")', lambda lab: test_a_list_or_definition_without_codes_blocks_closing(lab, "job-inputs/odd name")),
     ("a known job's list", "(out.targets if coded_job(it) in found.jobs else out.unidentified)", "out.unidentified", test_the_definition_of_a_job_we_know_goes_even_without_codes),
     ("a kept model's job is spared", "coded_job(it) not in found.spared", "True", test_a_job_that_used_only_a_kept_model_loses_its_definition_and_no_result),
@@ -1760,16 +1813,21 @@ BREAKS = [
     ("logs of a partner's job", "if job in found.jobs:", "if False:", test_logs_are_cleared_by_their_job_and_wait_for_their_retention),
     ("logs of nobody", "elif job not in found.known:", "elif False:", test_log_entries_of_no_known_job_block_closing),
     ("logs of a job nobody knows", 'elif job not in found.known:', 'elif not _is(JOB_ID, job):', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "a job nobody knows")),
-    ("folders of a job nobody knows", 'elif restricted(it.key) and', 'elif False and', lambda lab: test_what_belongs_to_which_job(lab, "strathe-results-restricted", "a job nobody knows")),
+    ("folders of a job nobody knows", 'elif restricted and', 'elif False and', lambda lab: test_what_belongs_to_which_job(lab, "strathe-results-restricted", "a job nobody knows")),
     ("checkpoints of a job nobody knows", '{"strathe-results-restricted", "strathe-checkpoints"}      #', '{"strathe-results-restricted"}      #', lambda lab: test_what_belongs_to_which_job(lab, "strathe-checkpoints", "a job nobody knows")),
-    ("the drive's restricted volume", 'place.kind == "drive" and key.startswith("restricted/")', 'False', lambda lab: test_what_belongs_to_which_job(lab, "archive-drive", "a job nobody knows")),
-    ("open folders on the drive", 'and key.startswith("restricted/")', '', lambda lab: test_open_storage_isnt_asked_about(lab, "archive-drive", "open/04_cloud/results/job-old-1/a.json")),
+    ("the drive's restricted volume", 'or kind in ("drive", "cloud_copy") and it.path.startswith("restricted/")', '', lambda lab: test_what_belongs_to_which_job(lab, "archive-drive", "a job nobody knows")),
+    ("open folders on the drive", 'and it.path.startswith("restricted/")', '', lambda lab: test_open_storage_isnt_asked_about(lab, "archive-drive", "open/04_cloud/results/job-old-1/a.json")),
     ("a file beside the folders", 'at + 2 >= len(parts) or ', 'at + 2 < len(parts) and ', lambda lab: test_a_file_beside_the_jobs_folders_blocks_closing(lab, "strathe-results-restricted", "results/loose.json")),
     ("the coordinator's jobs are forgotten", ' | set(world.jobs.known())', '', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "known by the coordinator")),
     ("jobs known by codes are forgotten", '{m.job_id for m in manifests} | every |', '{m.job_id for m in manifests} |', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "known by empty codes")),
     ("jobs known by a manifest are forgotten", '{m.job_id for m in manifests} | every |', 'every |', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "known by its manifest")),
-    ("not_partner_data doesn't settle it", ' and not {it.sha256, it.md5} & request.not_partner_data:', ':', lambda lab: test_a_file_of_an_unknown_job_can_be_settled(lab, "md5")),
+    ("not_partner_data doesn't settle it", 'jobs_known, bucket) and not settled', 'jobs_known, bucket)', lambda lab: test_a_file_of_an_unknown_job_can_be_settled(lab, "md5")),
     ("a job that starts meanwhile", 'found.known |= again.known', 'pass', test_a_job_that_starts_while_this_runs_is_known_too),
+    ("only the encrypted name", 'return self.name or self.key', 'return self.key', lambda lab: test_an_encrypted_copy_is_judged_by_its_decrypted_name(lab, OTHER, "restricted/results/job-fit-1/r.npz", "goes")),
+    ("the encrypted copy's restricted volume", 'kind in ("drive", "cloud_copy")', 'kind == "drive"', lambda lab: test_an_encrypted_copy_is_judged_by_its_decrypted_name(lab, OTHER, "restricted/results/job-zz-9/r.npz", "blocks")),
+    ("the root of a restricted bucket", '-1 if bucket else None', 'None', lambda lab: test_the_root_of_a_restricted_bucket(lab, "strathe-checkpoints", "job-zz-9/x.bin", "blocks")),
+    ("a folder with the partner's code", 'request.partner in fold(it.path).split("/")[:-1] or ', '', lambda lab: test_a_file_in_a_folder_called_the_partners_is_asked_about(lab, "mac", "Desktop/partner_x/unlisted.bin")),
+    ("a folder from the request", ' or _listed_as_theirs(it.path, request))', ')', lambda lab: test_a_file_in_a_folder_called_the_partners_is_asked_about(lab, "mac", "01_raw/x/unlisted.bin")),
     ("deleting from Git", "for it in s.targets if place.deletes else []:", "for it in s.targets:", test_a_partners_file_in_gits_history_is_the_owners_to_decide),
 ]
 FILE_BREAKS = [
