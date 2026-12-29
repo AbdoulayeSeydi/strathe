@@ -90,7 +90,7 @@ tasks:
     decisions: ["#9"]
     files: [cloudbuild.yaml, scripts/merge.sh, tests/cloudbuild/, Dockerfile, toolchain.lock, tests/packaging/]
     done_when: A PR without a passing strathe-t1 on its exact head is refused
-    status: review   # the trigger is the owner's step, after A-097 (T0-26)
+    status: done   # accepted 162 and 163, refused 166 and 167 before their builds (29 Dec)
   - id: T0-09A
     title: The comparison for P-0.8 as a program (plan section 2c, A-047) - offline, split from T0-09
     owner: data
@@ -289,7 +289,7 @@ tasks:
     machine: pc
     depends_on: [T0-31, T0-11O, T0-33]
     files: [infra/projects/]
-    done_when: An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
+    done_when: If Google's pricing page lists no charge for searching IAM policies (page and date cited), check.py also reads all policies with gcloud asset search-all-iam-policies, and an unexpected right anywhere fails; if there is a charge, it goes back to the owner's session (inbox #53); An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11

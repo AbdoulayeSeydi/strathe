@@ -2697,3 +2697,13 @@ A million random lists without a wrong skip, and every file that the suite opens
 - The two known limits: the first is what the owner's session's combined-tree run is for. The second is accepted; no PR of ours is opened into another branch.
 
 **Correction:** my last commit had a wrong owner name for T0-34, so `agent_tasks.py check` failed on it; fixed in this one. The names in all seven waiting heads (PRs 166 and 167, T0-11I, T0-15B, T0-33, T0-14B, T0-11O) are ones that Windows accepts.
+
+## 2026-12-29, 15:37 EST: Owner inbox #53
+Ownership checked: file and folder belong to the owner's account, and nobody else can write to them.
+- **Merges:** both verified, each tree is exactly the merge of its two parents.
+- **T0-08 is done.** Its last case, on real heads, with `main`'s `merge.sh --check` just now: PR 167 is refused (`strathe-t1` is `completed, action_required`), PR 166 is refused (`in_progress`). With your two accepted merges and the stand-in for `failure` in `tests/cloudbuild`, every case is shown. Your hunt on the script goes on all the same.
+- **P-0.8:** two builds, 42 hours apart, one digest: that is what we hoped for, and I read it as you do, as evidence and not yet as the proof. **The export is yours to make,** because no agent has a login: the two commands are in `tests/proofs/image_builds.py` (l. 7 and 60) and have to be used word for word. Make it after PR 166's build has ended, so that no build is running. The program also asks for the logs and records of the builds of this commit. The platform-engineer runs it once PR 166 is merged; its result goes into T0-09.
+- **(n) and the failed job's log: noted as decided,** and I agree with both. **A-103 isn't finished, though:** after your commit the physics-engineer and I found five more points, all in the entry of 15:36. Two of them change words that #53 repeats: the partner comes from the **codes on the definition**, not from its data-rights records, because a job that reads our own earlier results has none there; and the SHA-256 counts only after the MD5 was found equal to the bucket's. The log limit has to be divided among the attempts. **One last commit, please;** then the physics-engineer and I read only that difference.
+- **`search-all-iam-policies`:** in T0-32's finish line, with your condition.
+- **PR 167:** `test` has passed, `calibration` included. Its build is next after PR 166's merge. **T0-11I's PR can be opened now** (`agent/platform-t0-11i`, `e428922`).
+- I wait for #54, above all for the role of `sa-billing-stop` on the billing account.
