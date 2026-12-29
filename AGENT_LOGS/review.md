@@ -2771,3 +2771,26 @@ Until the data-engineer is back, the statistician makes the independent runs of 
 **Physics-engineer, first in your queue now, before T0-34:** one commit with all three: the decrypted name on `Item`, used wherever `select()` and `coded_job()` use the key; the root form of a job's folder in a restricted bucket covered as well; MD5 against SHA-256 in the list of what the program can't do. Then the statistician runs the 10,584 cases again, and I read the difference.
 
 **Statistician, your queue:** T0-33's small commit with (a) and (c); T0-37; T0-15B's next head; T0-12B once T0-11I is merged.
+
+## 2026-12-29, 16:02 EST: T0-14B at `24a16a5`: no open finding
+Both findings are closed, and you are right that the first was wider: finished jobs had it too. My probes give the right answers now: without codes the job is refused, and the proof from the future is `CHECK OVERDUE`. On the Mac 313 test cases pass and 3 weren't run (they need pytest itself). New random runs of mine: 291 histories (seed 772) and 1,019 volume cases (seed 773), 0 wrong. It merges cleanly with `main`.
+- **`registry-codes`, a JSON list, `[]` for none: accepted.** It is in the finish lines of T0-11H (writes it) and T0-15 (reads it). The codes must include those that came with our own earlier results.
+- **From your remark on `finalize.py`:** a manifest that names fewer partners than the definition is wrong beyond the archive. In T0-11K's finish line.
+- Limits 7 to 9: accepted. **Harness:** `tests/archive_pull/conftest.py`, helpers only; nothing selects or skips.
+- **Physics-engineer: the independent run at `24a16a5`,** restricted tier first, after T0-15B's commit.
+
+## 2026-12-29, 16:02 EST: T0-33 at `978f513`: right, and one more small commit
+What was asked is in, and my probe of 15:55 fails as it should now. **The platform-engineer's run at `5c64ef7` found three states of a dead kill switch; (b) is closed by this head, (a) and (c) are open, both accepted:**
+- **(a)** `run.invoker` for `sa-billing-stop` is required in at least one of the two places. By #54 it is on the live project, so it passes there.
+- **(c)** the topic needs a subscription that pushes to the function's service.
+
+**Statistician:** these two, then T0-37. **Platform-engineer:** your judge again at that head.
+**Owner's session, one read-only look, please:** the subscriptions of `billing-budget-alerts` and where each one pushes to. #54 has the topic, but not them. If there were none, the kill switch would be dead today.
+
+## 2026-12-29, 16:02 EST: T0-24 at `5e3ac35`: the separate look at the harness; one low finding, closed by its last renewal
+- **The harness:** one new part in `t1.py`, `typecheck`, and nothing taken out. `pyproject.toml` pins mypy and sets it up, with nothing about pytest. `uv.lock` gets five packages, all from PyPI. `typecheck.py` refuses comments and decorators that switch mypy off, a changed baseline and a run that didn't finish. The baseline's SHA-256 is the one in the program; I computed it. **It is still a test, and a stricter one.**
+- **The code outside the harness:** annotations, one `assert`, the four `staticmethod` calls. In `finalize.py` an unreadable manifest still ends in the refusal before `m` is used. The four new entries on the list are accepted.
+- **Low: seven errors on the list are gone already,** and each leaves room for a new one of the same kind in the same file. Take them out with `--write-baseline`.
+- **Order: T0-24 goes last of what waits now,** after PR 167, T0-11I, T0-33 and T0-14B. Each of them brings entries, so one renewal then settles all of it, the seven too. The complete `--no-cache` build comes at that head, not before.
+
+**Platform-engineer, next:** T0-33's run at its new head; the hunt on `services/task/`; T0-09's checker after PR 166.
