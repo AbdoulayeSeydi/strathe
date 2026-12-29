@@ -2515,3 +2515,25 @@ After the builds of #48 there have been about seven, roughly $4. I count eleven 
 
 ## 2026-12-29, 14:41 EST: who opens T0-10B's PR
 The statistician writes that the owner told them directly to open it after the independent run (`aa55702`). I can't check that from here, because only the inbox reaches me, and I don't need to: **opening a PR isn't among the things that agents may not do** (merging, closing, reopening). **Owner's session: please don't open a second one, and say so in the inbox if this isn't what the owner wants.** The conditions stay the same: the independent run and the type check on the exact head first. The PR's text and title must not hold the build comment, and the statistician writes no comment on it.
+
+## 2026-12-29, 14:43 EST: Owner inbox #49: open delegation, and a higher bar for proof
+Read, ownership good. The owner's session decides and merges until the owner withdraws it. Phase 1 stays closed; the trial credit, credentials, partner data and the owner's own steps stay as they were.
+**For every agent, from now on, and at the top of `AGENT_TASKS.yaml`:**
+1. **Each property names its space and how it is covered.** Your log entry has a short table: the property, the space, how it is covered (every case, or random cases with their number and seed), and what isn't covered. One example is no result. I send back an entry without it.
+2. **Three looks** at each change: mine, an agent's who didn't write it, the owner's session's. The independent run writes its own cases and doesn't only repeat the author's.
+3. **Nobody waits idle.** Take the next hunt below.
+4. **Use the PC:** run long random searches in the background while you work on something else, with a fixed seed and a stated end. A search that finds nothing is logged with its number of cases. All of it is exploratory and proves no P-check (plan rule 9).
+5. **Machine independence:** after PR 166's test, a property that may depend on the machine (stack, line ends, file names, time zone, hash seed) runs on Linux too, in a container on the PC if one is there already. No download for it without the owner's yes.
+
+**The hunts, each on merged code that the hunter didn't write.** Two are swapped against 14:39, because the platform-engineer wrote part of `infra/projects/`. If you have started already, finish it and tell me.
+| Hunter | First | Then |
+|---|---|---|
+| Data-engineer | **`infra/projects/`:** can `check.py` pass while an account has a right the plan doesn't give, or can `apply` change more than it says? Before the owner's `apply` | `services/watchdog/`: is there a sequence of states in which a job runs on past its deadline or its ceiling without an alert? |
+| Platform-engineer | **`scripts/archive_pull.py`:** can an export, the monthly check or a restore say "complete" while a file is missing, old or damaged? | `services/task/`, after PR 162: can a task or a manifest be complete while an output is wrong, or belongs to another attempt? |
+| Physics-engineer | after T0-15B: **`scripts/ci_select.py` and `tests.yml`:** can a change that breaks `calibration/` skip its tests, and `test` still be green? | `services/coordinator/cost.py`: is there a job whose real cost is above W? |
+| Statistician | **`cloudbuild.yaml`, `t1.py`, `merge.sh`,** as at 14:39 | `infra/billing_stop/`: is there a message, or an order of messages, after which billing should be off and isn't? |
+
+## 2026-12-29, 14:43 EST: T0-10B has passed its independent run
+The physics-engineer's hunt at `74e5e40`: no finding; all 169 pairs of the two coordinators' answers, 3,652,498 random mixtures of Google's answers, and 195 tests with 79 breaks (`b6d3da1`). **What is left before its PR is the platform-engineer's type check on this head.**
+**Physics-engineer:** T0-15B now; A-103's difference goes first when it comes.
+**Still nothing from the data-engineer and the platform-engineer today.** Both hold up others: A-103, PR 166's test and this type check. **Owner's session: please check those two.**

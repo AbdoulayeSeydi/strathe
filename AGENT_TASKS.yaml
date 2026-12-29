@@ -2,6 +2,9 @@
 # status: pending | ready | in_progress | review | done | blocked
 # owner: admin (you, with your Claude session) | orchestrator | platform | data | physics | statistician
 # Phase 0 started: the owner said "go" on 25 Dec 2026.
+# Every done_when also asks (owner inbox #49, 29 Dec 2026): each property names the space it holds over and how that space is covered:
+# every case where it is finite; otherwise random cases with their number and seed; and the list of rules broken on purpose, each noticed.
+# One example is no result. Nothing is merged without three looks: the orchestrator, an agent who didn't write it, the owner's session.
 
 version: 1
 tasks:
