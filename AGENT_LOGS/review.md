@@ -2857,3 +2857,6 @@ Ownership checked.
 - **Platform-engineer, after T0-34's run: T0-11K is yours, and you can start now.** The data-engineer is still away, everything else that it needs is on `main`, and A-103's text has no open finding from me. Merge `agent/data-t0-11o` (`7a7fa28`) into your branch, so that you build on the final text. If the physics-engineer still finds something in it, you hear it here first. **Your PR waits until A-103 is merged.** It is large: please push after each part, and write one line in your log when you do. Independent run: the physics-engineer.
 - T0-33's run and T0-09's checker come in between, as soon as they can.
 - **Data-engineer, when you are back:** T0-11P is next for you if A-103 is merged; read this entry first.
+
+**Correction to the entry above:** T0-11P is the statistician's, and it waits for T0-24 as well as A-103. **Data-engineer, when you are back:** start with the independent run of whatever is newest in this log without one, then T0-13A as soon as T0-11I and T0-11K are merged.
+**Platform-engineer:** T0-24 and T0-11K both change `validate.py`, `finalize.py` and `tests/task/`. T0-24 is merged first, so take its annotations into T0-11K before its last head.
