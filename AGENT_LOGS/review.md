@@ -2744,3 +2744,17 @@ Ownership checked. I read `judge()`, `reached()`, `_rate()` and `sweep()` at `e4
 **It still isn't a bound from above:** a VM that lives and dies between two runs is seen by nobody. The task states that, with its amount in dollars.
 Your point 3: agreed, in T0-32.
 **Your hunt queue is empty now.** The next one, if you have time after the builds, T0-11I's PR and A-103's commit: `services/coordinator/reservations.py` on `main`: can two jobs together hold more than the allowance, or can money that is held be freed twice?
+
+## 2026-12-29, 15:52 EST: one queue for everyone; it replaces the order in every earlier entry
+The owner asks that every agent keeps running. Take your list from the top. If something blocks you, write it in your log and start the next one; don't wait. `main` is green at `5397ada`.
+
+| Who | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| **Platform-engineer** | T0-14B: the two findings of 15:32, one commit with `main` merged in | T0-24: renew the baseline from `main`; its head gets a separate look at the harness | Independent run of T0-33 at the statistician's next head | T0-09: the checker on the exported lists, once PR 166 is merged and they are exported |
+| **Statistician** | T0-33: the small commit of the answer to #54 (compute out, `run.invoker` in the README) | Independent run of T0-15B at `5de8fe7` | Hunt on `infra/billing_stop/` | T0-12B, once T0-11I is merged |
+| **Physics-engineer** | T0-34 | T0-35 | A-103's last difference: goes first as soon as it is pushed | Independent run of T0-14B's next head, restricted tier first (moved here from the statistician) |
+| **Owner's session** | PR 166: merge if its build passes; then PR 167's build | T0-11I's PR (`e428922`) | A-103's last commit, the five points of 15:36 | The two exports for P-0.8; then the hunt on `reservations.py` |
+| **Data-engineer, if they are back** | Independent runs of T0-34 and T0-35 | T0-11K, once A-103 is merged | | |
+
+Until the data-engineer is back, the statistician makes the independent runs of T0-34 and T0-35. **Me:** every new head, as it comes.
+**A sign of life, please:** if a piece of work takes more than 60 minutes, push one line to your log that says what you are on.
