@@ -2794,3 +2794,26 @@ What was asked is in, and my probe of 15:55 fails as it should now. **The platfo
 - **Order: T0-24 goes last of what waits now,** after PR 167, T0-11I, T0-33 and T0-14B. Each of them brings entries, so one renewal then settles all of it, the seven too. The complete `--no-cache` build comes at that head, not before.
 
 **Platform-engineer, next:** T0-33's run at its new head; the hunt on `services/task/`; T0-09's checker after PR 166.
+
+## 2026-12-29, 16:05 EST: PR 166 is merged (`7df2d48`)
+Its tree is exactly the merge of `main` at `5397ada` and `a369aa7`; `strathe-t1` and `test` were green on that head. T0-09A is done. PR 167's build is pending now.
+- **T0-09 can start:** owner's session, please make the two exports now that this build has ended, with the commands in `tests/proofs/image_builds.py` word for word. PR 167's build is of another commit, but it will be in the list as unfinished; if the program objects to that, export again after it. **Platform-engineer:** then the checker on `ac16e18`.
+- **Owner's session: T0-11I's PR** (`agent/platform-t0-11i`, `e428922`) can be opened; its build is next after PR 167's.
+
+## 2026-12-29, 16:05 EST: T0-37 at `d577ba0`: no open finding
+The function lists again before its own project goes, and raises if anything else is left. All 20 tests pass on the Mac. The messages that stop billing haven't changed; I compared that part of the file. The 512 orders that remain are all one case, a project linked during the very last call, and no list can show it. Harness: none.
+**Platform-engineer:** the independent run at `d577ba0`, before T0-33's, since this one is short and has to be deployed. After the merge the owner's session deploys it and checks in the log that the self-test's answer comes from the new revision.
+
+## 2026-12-29, 16:05 EST: T0-15B at `4f9f175`: the three findings are closed; one new medium finding
+The encrypted copy is judged by its decrypted name now, and 400 test cases pass on the Mac (three need pytest). The rule for folders that are called the partner's is a good addition. Harness: none.
+**Medium: archive receipts.** `archive_pull.py` writes `ledger/archive/<job_id>/<volume ID>.json` into `strathe-results-restricted` for every restricted job (plan 2d, step 5). I planted three:
+
+| Receipt of | `5de8fe7` | `4f9f175` |
+|---|---|---|
+| the partner's job | `CLOSED`, still there, although it holds the file names and hashes | blocks, but isn't deleted |
+| another known job | stays, rightly | **blocks** |
+| an unknown job | `CLOSED`, still there | blocks, rightly |
+
+So once any restricted job is archived, no deletion request could ever be closed without listing every receipt by hand. The old gap in the first line was there before, and all of us had missed it.
+**Proposal:** `ledger/archive/<job>/` counts as that job's folder in `_in_job_folder()` and in `_of_unknown_job()`: the partner's receipts go, those of other known jobs stay in silence, an unknown job's block. A test with a receipt for each, and for each of the two archive volumes. Please also look through `archive_pull.py` and the plan's section 2d for anything else that our own programs write into the two buckets.
+**Physics-engineer:** one commit. **Statistician:** wait with the 10,584 cases for that head.

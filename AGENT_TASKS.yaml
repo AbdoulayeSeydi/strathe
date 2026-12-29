@@ -98,7 +98,7 @@ tasks:
     depends_on: [T0-08A]
     files: [tests/proofs/]
     done_when: An explanation without a digest is accepted only if the log shows that the build made none; steps other than the known ones, by their SHA-256, are not enough evidence; A second build command is noticed however it is written, as args or after a comment too; The steps that each build ran are those of the commit's build file; From the build records of one commit Cloud Build's own list of its builds and the registry's list of images, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # PR 166
+    status: done   # PR 166
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -106,7 +106,7 @@ tasks:
     depends_on: [T0-08, T0-09A]
     files: [tests/proofs/test_p0_8.py]
     done_when: The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
-    status: pending
+    status: ready   # waits for the two exports by the owner's session
   - id: T0-10A
     title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10
     owner: statistician
@@ -250,7 +250,7 @@ tasks:
     depends_on: [T0-06]
     files: [infra/billing_stop/]
     done_when: After the other projects are unlinked the function lists the linked ones again, and while another one is there it keeps its own project linked and raises, so that Pub/Sub delivers the message again; no message that stopped billing before now doesn't; the stand-in stops listing a project that was unlinked; the 4,096 orders of the validation log are run again with the number that is left and why; each rule shown to fail when it is broken; then the owner deploys it and a selfTest message is answered by the new version
-    status: ready
+    status: review
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -409,7 +409,7 @@ tasks:
     machine: pc
     depends_on: [T0-15A]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
-    done_when: In the encrypted copy a file is judged by its decrypted name too, so one in the partner's or an unknown job's folder never stays behind a CLOSED; the same holds for a job's folder at the root of a restricted bucket; what the program can't find is listed, a file known only by MD5 on one side and SHA-256 on the other among them; An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
+    done_when: An archive receipt (ledger/archive/<job>/) counts as part of its job's folder, so the partner's goes, one of another known job stays without blocking, and one of an unknown job blocks; In the encrypted copy a file is judged by its decrypted name too, so one in the partner's or an unknown job's folder never stays behind a CLOSED; the same holds for a job's folder at the root of a restricted bucket; what the program can't find is listed, a file known only by MD5 on one side and SHA-256 on the other among them; An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
     status: in_progress
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
@@ -417,7 +417,7 @@ tasks:
     machine: pc
     depends_on: [T0-13, T0-14, T0-15A, T0-15B]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
-    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched; the real adapters read the codes from the metadata field registry-codes, as archive_pull.py does; the real adapters name every job that the coordinator has a record of, give the log entries of a finalization under the job it finalizes, give keys on the drive's restricted volume that start with restricted/, give each object's codes, and the hashes of an encrypted folder from its group's own manifest
+    done_when: P-0.15 passes, with strathe-checkpoints-ci among the buckets that are searched; the real adapters give what the encrypted copy holds of the restricted volume a decrypted name that starts with restricted/; the real adapters read the codes from the metadata field registry-codes, as archive_pull.py does; the real adapters name every job that the coordinator has a record of, give the log entries of a finalization under the job it finalizes, give keys on the drive's restricted volume that start with restricted/, give each object's codes, and the hashes of an encrypted folder from its group's own manifest
     status: pending
   - id: T0-16
     title: CLEAN_REFERENCE as a cloud job; baselines hashed and archived (step 15)
