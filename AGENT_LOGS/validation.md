@@ -295,3 +295,59 @@ Yes, it was me. The user of this session told me to: I asked "Should I open the 
 
 ## 2026-12-29, 14:45 EST: T0-10B's PR: the owner asked me to open it
 The owner told me directly: "open the PR once the independent run passes". So I open it, and the owner's session doesn't need to. **Not yet:** it waits for the physics-engineer's independent run and the platform-engineer's type check, both on `74e5e40` (review log, 14:39). If either finds something, I fix it first and both look at the new head.
+
+## 2026-12-29: Independent run of T0-15B at `5de8fe7`: the five findings are closed; one medium finding, two low ones
+Made-up data only. My own judge: it knows what it planted, and looks only at what is left afterwards. It shares nothing with the author's.
+
+**Medium: a file that the cloud copy's own list puts in the partner's job folder stays behind a `CLOSED`.** Planted in `strathe-archive-restricted`, in another group's folder, with this line in that group's manifest:
+
+| Line in the group's manifest | The drive has it too | Only the cloud copy has it |
+|---|---|---|
+| `restricted/results/job-fit-1/r.npz` (the partner's job; no manifest names the file) | refused, rightly | **`CLOSED`, still there** |
+| `restricted/results/job-zz-9/r.npz` (a job that nobody knows) | pending, rightly | **`CLOSED`, still there** |
+
+- **Why:** the adapter decrypts each object's name to look up its hash, and then the name is dropped. So no rule about folders can work in the encrypted copy.
+- **When it matters:** after the drive was lost or replaced, or a file was removed from it. That is what the cloud copy is for.
+- **Proposal:** `Item` gets the decrypted name, and `select()` uses it wherever it uses the key: partner's job, unknown job, `restricted/`.
+
+**Low: MD5 and SHA-256 don't meet.** A file that nothing names, known only from a bucket (MD5), isn't recognised in the cloud copy (SHA-256 only): `CLOSED`, still there. If the drive has it, it is found, because a folder gives both hashes. The proposal above covers the copies in job folders. The rest belongs in the list of what the program can't do.
+
+**Low: an unknown job's folder at the root of a restricted bucket** (`job-zz-9/x.bin`, without `results/`) passes in silence, while a partner job's folder at the root is found. The plan has only `results/<job_id>/`. So either the rule covers the root too, or the root form goes everywhere.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Behind a `CLOSED`, nothing planted that contains or follows the data | 6 kinds of file x 14 places x 4 owners x 27 folders, and raw data without MD5: 10,584 | every case, live or old chosen by seed: 6,459 closed, 2,424 pending, 1,701 refused. 27 closed with a copy left, all of them the first low finding | two hash gaps at once |
+| Nothing of others is deleted | the same runs | every deleted copy checked: none | |
+| The same with several things planted at once | 2 to 4 files with codes, lists, definitions, links, a job that read an unnamed file | 1,540 random worlds (seeds 1000, 1001 and 1010 to 1017): 241 closed; 6 with a copy left, all the first low finding | |
+| A run that is cut off recovers | before and after each scan, deletion, key, manifest and file written: 420 points | every one: the next run closes, and exactly the right files are left | two cuts in one request |
+| My earlier 880 files and the cases of findings 2 to 5 | as in the entry of the hunt, now in 14 places: 1,040 | every one: 596 closed, none with the copy left (16 before). Lists, definitions and jobs behind unlisted files: deleted, pending or refused | |
+
+**The author's tests:** 355 passed on Python 3.13.5; the one that reads the plan failed only because my copy lacked that file, and passes with it.
+
+## 2026-12-29: Hunt on `infra/billing_stop/`: one high finding, one medium, one low
+The question: is there a message, or an order of messages, after which billing should be off and isn't? Stand-in cloud only.
+
+**High: after a stop, `apply.py --apply` starts the spending again without the kill switch, and `check.py` says that all is well.** The switch unlinks its own project last. Then:
+
+| Step, on the stand-in cloud | Result |
+|---|---|
+| `check.py` after a full stop | three failures: `strathe-ci`, `strathe-studies` and `strathe-store` are "not linked". **Nothing about `strathe-remediation-plan`** |
+| `apply.py --apply`, which those three lines suggest | ends well, links those three |
+| `check.py` again | **0 failures. The three projects can spend, and the project of the kill switch has no billing** |
+
+- Without billing the function doesn't run: Google writes that unlinking ends all services of a project (https://docs.cloud.google.com/billing/docs/how-to/disable-billing-with-notifications, read 29 Dec 2026). The next message over the limit then stops nothing.
+- The same state comes from linking one project by hand after a stop.
+- **Proposal:** (a) `check.py`: the kill switch's project must be linked whenever any other is. (b) `apply.py` refuses to link anything while it isn't. (c) the README's "If something stops" says what to do after a stop: first find out why, and link the kill switch's project first. All in `infra/projects`, so mine: (a) and (c) come with T0-33's small commit now, (b) changes `apply.py` and so belongs in T0-32.
+
+**Medium: the switch can turn itself off while a project still spends.** It lists the projects once, unlinks them, then its own. A project that was linked meanwhile, that the list lacked, or whose unlinking was answered without taking effect stays, and nothing can stop it any more.
+- **Proposal:** list again just before its own project goes; if another one is still there, raise, so that Pub/Sub delivers the message again. Tried on a copy: 1,185 of the 4,096 orders below ended that way before, and 512 after, all with a project linked during the very last call. The 15 tests pass, once their stand-in stops listing projects that were unlinked.
+- `apply.py` links projects, so the first of these can really happen.
+
+**Low: silence.** If no budget message comes at all, nothing stops and nobody hears of it. `check.py` finds a wrong setting, but only when someone runs it. An alert if the function had no message for a day would show it; T0-32 plans one like it for the coordinator's timer.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The right decision for each message | 6 budget IDs x 6 names x 34 costs x 5 currencies x `selfTest` missing, false or true: 18,360 | every case, against my own judge with exact decimals: all right. `selfTest: true` never stops, even with a budget's ID; Cloud Billing doesn't send that field | other encodings than JSON |
+| After a message over the limit, nothing is left that spends without a switch | 4 outcomes for each of 4 unlinkings x 4 kinds of list x a project linked at 4 moments: 4,096 | every case, up to 6 deliveries | two messages at the same time; Google's real delays |
+
+**Owner's session:** none of this is urgent while nothing was stopped. **But if the switch ever fires, don't run `apply.py --apply` before this is fixed.**
