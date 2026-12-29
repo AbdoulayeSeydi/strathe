@@ -1007,3 +1007,52 @@ repeated it. The first valid run missed 9 of 80; new tests cover them.
    (<https://docs.github.com/en/rest/checks/runs>, read 27 Dec 2026).
 
 **The code is unchanged:** without docstrings, the syntax tree is the same as at `dc3cea2` (compared by a script). **Tests:** `tests/runner` 135 passed on Windows and on Linux (12 new cases; 54 breaks, 11 more than before, all noticed).
+
+## 2026-12-27 · T0-11M: the validator refuses definitions that can't run and manifests that contradict themselves (plan section 2c, P-0.4). Needs one change outside its files
+**Domain:** a job definition or a manifest as a document. Whether the image, commit, inputs and records exist isn't checked here. The limits on requests, objects and bytes (finding 1) are T0-11K's, an approval that is missing (finding 6) is T0-11L's.
+**Files:** `jobs/schema/validate.py`, `approved.json`, the two schemas (`job_seed` at most 2**64 - 1), `tests/jobs/`.
+
+**Stopped here, for the orchestrator: six tests of `tests/coordinator/test_render.py` fail on this branch, and that file isn't mine.** (`test_threads_reach_the_task`, `test_a_broken_rule_is_noticed` 1, 3, 4, 46 and 47.)
+- Three breaks (1, 3, 4) are of `render.py`'s own checks on the boot disk and the image's region. The validator refuses both before them now, so they can't be reached, and breaking them changes nothing.
+- Three use the core type `Zen`, which is refused now (reason below).
+- **Proposal, tried in a scratch copy (83 passed):** the two checks leave `render.py`; `Zen` becomes `Haswell`; the four breaks of the two checks become two that remove the call of the validator. The two tests stay as they are and still pass. That is 4 lines more and 10 fewer in the two files.
+  Please add both files to T0-11M, or say that T0-11I takes them: I own it, and `render.py` is in its files. **T0-11M shouldn't be merged before one of the two.**
+
+**The rules for definitions**
+| Rule | Number and source |
+|---|---|
+| Fingerprint fields are fields of the definition; no output below `_attempt/`; no file that is also a folder, for outputs (ignoring case) and for an input folder | the task's code |
+| At most 255 bytes for each part of a name, 1,024 for an object's whole name | Linux's NAME_MAX; [Google](https://docs.cloud.google.com/storage/docs/objects) |
+| No input that holds the job's own results: below its prefix, or a folder above it | |
+| New disk: at least 10 GiB, for each of the three types | [the table of zonal sizes](https://docs.cloud.google.com/compute/docs/disks/add-persistent-disk) |
+| Boot disk: at least 30 GiB | Batch's, as in `render.py` |
+| Image from `us-central1-docker.pkg.dev/strathe-ci/strathe/` only | a test compares it with `infra/projects/config.json` |
+| Threads at most the vCPUs; the checkpoint interval below `timeout_per_task`; a rights record for every restricted input | the review log |
+| `OPENBLAS_CORETYPE`: only `Haswell`, for all three machines | below |
+
+**The core types, tried in our image** (`e3ccc83d`, OpenBLAS 0.3.33) on this PC's i9-9900K, which has no AVX-512: `Haswell` is used as asked. `Zen`, `SapphireRapids` and a made-up name are **ignored without a word**, and OpenBLAS chooses by itself. `SkylakeX` and `Cooperlake` crash with an illegal instruction.
+So `Zen` fixes nothing in our image, and on Ice Lake OpenBLAS would choose by itself. Haswell needs AVX2, which Ice Lake and Milan have; I couldn't try it on either. `SkylakeX` may be added for `n2` when a real run there has shown it.
+
+**The rules for manifests:** every output is a task's COMPLETE.json or a file of an attempt that is listed; an attempt that wasn't committed has only its two records; every attempt has its start.json; committed attempts have the same files, at least one. `started_at` is the earliest attempt's, and an attempt ID's time is its start.
+No attempt ends after the job, and no approval comes after the start, with 60 s for the difference between two machines' clocks (a choice, named `CLOCKS`). The deadline isn't before the start. At least one Class A request for each output; one SHA-256 has one size and one MD5; W_wall at most W; no committed attempt with exit 43.
+- **A record that no input names is refused only if every input has a record.** An own result without one may pass on the records of its inputs, and a test of T0-11A says so on purpose.
+- **Not refused, because it can be true:** W below E, exit 45 or no known end for a committed attempt, a cancellation before the first attempt started.
+- **`finalize()`:** all 100 tests of `tests/task` pass unchanged, so every manifest it writes there is still accepted.
+
+**Tests** (PC, Windows, Python 3.13): `tests/jobs` 734 passed (548 before). 105 cases, each one change to an example that is accepted: 65 refusals, **none of which the old code gives**, and 40 that must stay accepted, most of them at the exact edge.
+- 74 named breaks, each noticed by its case. A sweep over every new check, condition, part of a condition and edge: 115 changes, all noticed. Its first run found 12 that weren't: nine missing cases, now added, and two needless conditions, now gone.
+- Half a character and the first and last year of the calendar don't stop the check with an error, and ten times the tasks take ten times the work. All three were wrong or untested in my first version.
+- **Merged with `main` at `60446fe` (clean):** task 100, proofs 231, packaging 55, cloudbuild 92, delete_partner 231 passed. On the branch itself: jobs 734 passed; `tests/coordinator` 293 passed, **6 failed** as said above. `tests/runner` 135 passed.
+- **Changed in `test_job_schema.py`:** the made-up manifest now has the files of its attempts and starts with the first of them, and the made-up disks have sizes that Google can make. No assertion was loosened.
+**No P-check is claimed.** Independent run: the statistician.
+
+## 2026-12-27 · T0-11M, second part: the review's finding (14:58), and `render.py`
+**The finding was right.** An input with a rights record and no data use was accepted, and the manifest of that job would have been refused after the work was paid for. **Now an input has both, or neither, and neither only in `strathe-results`.** The rule for manifests hasn't changed.
+**The test for the whole class:** for each of my cases whose definition is accepted, the manifest that `finalize()` would write from it is checked too. It takes over the inputs, records, uses, machine, threads, provisioning, seeds, commit, image and the output files' names. On `8c5782d` it names two cases: the one you found, and the same in the open bucket.
+**Its limit:** the test builds that manifest itself, after `finalize.py`. If `finalize()` later copies another field, the test won't know.
+**`render.py` and its test:** changed as proposed. The two checks that can't be reached are gone, and three breaks remove the call of the validator, one for each kind of refusal. All tests of `tests/coordinator` pass, so the six failures of the entry above are gone.
+**Tests** (PC, Windows, Python 3.13, with `main` at `60446fe` merged in): jobs 745, coordinator 297, task 100, runner 135, proofs 231, packaging 55, cloudbuild 92, delete_partner 231 and watchdog 43 passed.
+- 110 cases now: 69 refusals and 41 that must stay accepted. **One refusal is an old rule** (open data with neither record), kept as a case because the new code could have lost it. 78 named breaks, each noticed.
+- The sweep over every changed check, condition and edge: 117 changes, all noticed.
+- On `8c5782d`, four of the new cases and the class test fail.
+**No P-check is claimed.**

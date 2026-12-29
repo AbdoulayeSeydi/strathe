@@ -146,7 +146,8 @@
       "properties": {
         "job_seed": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 18446744073709551615
         },
         "task_seed_rule": {
           "description": "The counter-based scheme of plan section 6C, keyed by the job seed and the task index, never by the attempt",
