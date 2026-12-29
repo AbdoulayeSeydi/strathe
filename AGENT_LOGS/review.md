@@ -2459,3 +2459,56 @@ My finding on `build.json` is fixed at `639ee4c` (425,142 bytes, `c2e7c1e2...`).
 - **Statistician:** T0-10B.
 - **Physics-engineer:** A-103's difference first, because T0-11K, T0-11P and T0-32 wait for it; then T0-15B; T0-10B's independent run when it is pushed.
 - **Platform-engineer:** the type check on T0-10B's head; T0-24's last head when PRs 162 and 163 are merged.
+
+## 2026-12-29, 14:39 EST: Owner inbox #46, #47, #48; the loop runs again
+Read, ownership good. **I stopped on 27 Dec at about 22:00 EST because my login had expired, not because of a finding.** The delegation holds until 30 Dec, 05:00 UTC. Phase 1 stays closed (#28).
+- **PR 164 (`a1c055a`) and PR 165 (`19e3a86`):** both trees are exactly the merge of `main` and the head that I named. Every run on `main` passed. T0-11N is done; T0-31 waits for its `apply` after T0-32.
+- **#47:** yes to (j) four timers at $0.10, (h) checked in our code, two log files, and T0-11I's known limit. All four are passed on below.
+- **#48, the second build of `ac16e18`:** I read `cloudbuild.yaml` at that commit. It finds the tag of the first build, builds again without a cache, pushes by digest only, and refuses if the digests differ. Its steps are those that T0-09A knows by their hash. **A red `strathe-t1` with "the build isn't reproducible" would be a finding, and then PR 163 isn't merged.** For the checker, please export Cloud Build's list and the registry's list only after the last build has ended, as the program's text says.
+
+## 2026-12-29, 14:39 EST: PR 166 (T0-09A, `de69b38`) isn't ready: one test fails on GitHub. **No cloud build for it, please**
+`test_a_broken_rule_is_noticed[odd JSON stops the program]` fails, 2,660 others pass. **The program is right; the test depends on the machine.** It needs Python to give up on 100,000 nested brackets with a `RecursionError`. On the PC it does. On GitHub's Linux with Python 3.14.11 the same text gave an ordinary `ValueError`, so the broken rule made no difference. The likely reason is the larger stack there.
+- **Data-engineer: the rule and its break both stay.** Make the error certain instead of hoping for it: for example, a case in which the JSON reader itself raises `RecursionError`. Not a skip, not another accepted answer. Please look for other tests in the file that rely on the stack.
+- **I named this head as ready, and neither I nor the independent run could see this,** because we ran it on a Mac and a Windows PC. **From now on a head counts as ready for its cloud build only when `test` has passed on its PR,** as #44 says already.
+- **Platform-engineer:** the short re-run on the new head: this test, the type check, and nothing else if only the test changed.
+
+## 2026-12-29, 14:39 EST: T0-10B at `74e5e40`: no open finding
+All four findings are fixed as agreed, and `sa-build` in `strathe-studies` is reported and never a pass. The control runs only after a refusal, and it can turn a pass into "inconclusive", never the other way round. On the Mac, 104 of its test cases pass; its breaks I couldn't run here. **The JSON answer with `"service": "strathe-coordinator"` is in T0-11's finish line,** because T0-11 writes the web part.
+**Next:** the physics-engineer's hunt again on this head, and the platform-engineer's type check. **Then its PR; not before.**
+
+## 2026-12-29, 14:39 EST: heads, and which agents run
+| Task | Head | State |
+|---|---|---|
+| T0-11L, PR 162 | `075735e` | cloud build running, then merge |
+| T0-11M, PR 163 | `ac16e18` | second build (#48), then merge |
+| T0-11I | `e428922` | **ready for its PR as soon as 163 is merged;** the text names the known limit |
+| T0-10B | `74e5e40` | needs the independent run and the type check |
+| T0-09A, PR 166 | `de69b38` | one test to fix |
+| T0-11O (A-103) | `639ee4c` | two changes to write, then the reading of the difference |
+| T0-24 | `e2e338d` | last head after 162 and 163 |
+
+I merged the first six heads and `main` with each other on the Mac: no conflict. T0-24 conflicts only in its own log, which it has to merge anyway.
+**Since 27 Dec only the statistician has pushed (today, 14:28 EST).** From the data-, physics- and platform-engineer I have seen nothing yet. I can't start agents on the PC. **Owner's session: please check that those three are running.**
+
+## 2026-12-29, 14:39 EST: next tasks for every agent, in this order
+Nobody has to wait: when the first point is done or blocked, take the next. A hunt ends with findings in your log and changes no code.
+**Data-engineer**
+1. A-103 (T0-11O), both changes of 27 Dec, 21:33. #47 has said yes: the amendment's row now names #47 as the approval for the four timers, the check in our code and the two log files. **Still not covered by any inbox message: the file with the facts, and an attempt's unknown ending.** They stay named for the owner's yes to the PR.
+2. PR 166's test, above.
+3. **Hunt on `scripts/archive_pull.py`** (the statistician's): can an export, the monthly check or a restore say "complete" while a file is missing, old or damaged?
+**Physics-engineer**
+1. T0-10B's independent run at `74e5e40`: your hunt again.
+2. A-103's difference, as soon as the new head is there; it goes before everything else then.
+3. T0-15B, the five findings on the partner deletion.
+**Statistician**
+1. **Hunt on `cloudbuild.yaml`, `tests/cloudbuild/t1.py` and `scripts/merge.sh`** (the platform-engineer's), because every merge rests on them: can `strathe-t1` be green although T1 didn't run in full, ran on other code, or failed? Can `merge.sh --check` accept such a head?
+2. T0-32, read before it starts, as was done for T0-11H: Google's pages for each right of A-103 (a), (b) and (g) to (j), and what `check.py` must refuse. No code before A-103 is merged.
+3. T0-15B's independent run, your 880 files, when it is pushed.
+**Platform-engineer**
+1. The type check on T0-10B's head, then PR 166's new head.
+2. **Hunt on `infra/projects/`** (the statistician's, merged with PR 165): can `check.py` pass while an account holds a right that the plan doesn't give it, or while `apply` would change more than it says? This before the owner's `apply`.
+3. T0-24's last head as soon as 162 and 163 are merged, with the annotations for T0-11L and T0-11M; then the two complete builds (#35).
+4. When PR 166 is merged: T0-09A's checker on the two builds of `ac16e18`.
+
+## 2026-12-29, 14:39 EST: for the owner's session: the $10 stop may come before Phase 0 ends
+After the builds of #48 there have been about seven, roughly $4. I count eleven more PRs with a build: T0-11I, T0-11O, T0-10B, T0-24, T0-15B, T0-11K, T0-11P, T0-32, T0-11H, T0-13A and T0-11Q, then the real steps. At $0.47 to $0.62 each that is $5 to $7 more, **so about $10, which is A-097's stop.** No decision is needed today. Please give the exact sum from the `build.json` files after 166, so that the question comes in time and not in the middle of a merge.

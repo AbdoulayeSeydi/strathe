@@ -95,7 +95,7 @@ tasks:
     depends_on: [T0-08A]
     files: [tests/proofs/]
     done_when: An explanation without a digest is accepted only if the log shows that the build made none; steps other than the known ones, by their SHA-256, are not enough evidence; A second build command is noticed however it is written, as args or after a comment too; The steps that each build ran are those of the commit's build file; From the build records of one commit Cloud Build's own list of its builds and the registry's list of images, the program says pass, fail or not enough evidence; two uncached builds on different days with one digest are the only pass; a build without a record counts as a failure until it is explained; a PC build is never counted as one of the two; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: in_progress   # PR 166 is open, one test fails on GitHub's machine
   - id: T0-09
     title: P-0.8 reproducible image - two builds of one commit on different days (step 8)
     owner: platform
@@ -119,7 +119,7 @@ tasks:
     depends_on: [T0-10A]
     files: [security/, tests/security/]
     done_when: A 403 of the studies coordinator counts only if the CI coordinator accepted a token made the same way; an overwrite counts as refused only if Google names storage.objects.create; each output names the account it ran as; every target that has a region includes it; no sa-build is expected in strathe-studies, and one that is there is reported; each rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: review
   - id: T0-10
     title: Agent account and credential boundary (step 9)
     owner: orchestrator
@@ -207,7 +207,7 @@ tasks:
     depends_on: [T0-07, T0-11J]
     files: [infra/projects/]
     done_when: The four low findings of the data-engineer's run (data log, 46bde14) are fixed; apply.py and check.py know the accounts sa-ci-submit, sa-studies-submit, both coordinators, sa-watchdog and the sa-runner accounts, each with exactly the permissions of plan 2c's table and each permission with its Google page; check.py fails on any other role, member, key or condition, and lists who holds each role completely; the jobs network has Private Google Access, no external addresses and no way in; Firestore exists in both compute projects; what IAM can't express is listed; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
-    status: review
+    status: review   # merged with PR 165; done after the owner's one apply, together with T0-32
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -239,7 +239,7 @@ tasks:
     depends_on: [T0-11J]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/test_p0_1.py]
     done_when: The four points the owner's session approved in inbox #38 are in the plan and nothing else is, the ledger's size and SHA-256 agree, and an independent agent has read it against the inbox
-    status: review
+    status: done   # PR 164
   - id: T0-11O
     title: Amendment A-103 (plan v8.17) - a runner's rights besides storage, checkpoints in CI, the heartbeat in Firestore, the image that T1 passed, the archive's copy in the actual cost
     owner: data
@@ -286,7 +286,7 @@ tasks:
     machine: pc
     depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D, T0-11E, T0-11F, T0-11G, T0-11H, T0-11I, T0-11J, T0-11K, T0-31, T0-11O, T0-11P, T0-32, T0-11Q]
     files: [services/coordinator/, scripts/cloud_batch_runner.py, tests/coordinator/]
-    done_when: P-0.3, P-0.4, P-0.6 and P-0.11 pass
+    done_when: Every answer of the coordinator's service, errors and unknown addresses included, is a JSON object with "service" = "strathe-coordinator" (T0-10B); P-0.3, P-0.4, P-0.6 and P-0.11 pass
     status: pending
   - id: T0-12A
     title: What the watchdog decides (plan section 2c) - deadline, accrued cost, unregistered and excess jobs, resource sweep; offline, split from T0-12
