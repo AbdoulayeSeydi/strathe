@@ -2728,3 +2728,7 @@ One small commit with 2 and 3; the platform-engineer's independent run is then a
 - **The build steps inside the trigger:** the better end state, I agree. Not now: it would be a second copy that has to follow every change. After Phase 0, please.
 
 **Order for the physics-engineer:** T0-34, T0-35, and A-103's last difference in between when it comes.
+
+**Two corrections to the entry above:**
+- Since T1 landed, **two** merges changed a harness file on `main`, not one: PR 158 and PR 162, both `tests/task/conftest.py`. The conclusion holds, because `main` has no collection hook, `xfail`, `slow` marker or `collect_ignore` in any file.
+- Of the statistician's four expected surprises, **two** are settled: the address on the topic and the role on the billing account. The service accounts there are as expected too, but the registries that Google made in `strathe-remediation-plan` aren't in #54, and how `gcloud` answers for a bucket without managed folders shows only when `check.py` runs.
