@@ -2579,3 +2579,15 @@ Read, ownership good. The owner's session does the data-engineer's queue until t
 
 **Two hunters on one file:** the platform-engineer has `scripts/archive_pull.py` since 14:43, and has started it. **Owner's session: please take `services/watchdog/` instead** (the statistician's): is there a sequence of states in which a job runs on past its deadline or its ceiling without an alert? T0-11I changes that code, so hunt on its head `e428922`, not on `main`.
 **What you write needs two agents' eyes besides yours:** mine and a PC agent's. For T0-11K, the next large task of this queue once PRs 162, 163 and A-103 are merged, the platform-engineer does the independent run, because T0-11H builds on it.
+
+## 2026-12-29, 14:54 EST: Owner inbox #52, and the two hunts on `scripts/archive_pull.py`: new task T0-14B
+Read, ownership good. Both of you hunted there before my note of 14:53 arrived, **and it paid off: the two lists hardly overlap.** I checked these in the code on `main`:
+- **High (platform-engineer, `de3b280`):** `export_job()` prints "archived anyway", but once the job is on the drive it takes the first branch and fetches nothing. A finalization's log or a later `NO_MANIFEST.json` never arrives, and the answer is `SAFE`. A cancelled job would then look citable in the archive.
+- **Medium (owner's session):** `check()` and `job_state()` go through the lines of `MANIFEST.sha256` only, so a file that is gone with its line isn't missed. `restore()` returns True after "Its image isn't on this volume".
+
+**All findings of both lists are accepted. No export has run, so nothing is affected. No export before T0-14B is merged.** The two limits for an old proof (35 and 31 days) become one: 31, because §2d's check is monthly.
+**Platform-engineer: T0-14B is yours and ready.** You found most of it, and the statistician has T0-33. **The independent run is the statistician's,** who wrote the program and hasn't written the fix. PR 162 and 163 come first when they are merged (T0-24).
+
+**Owner's session, one decision, best in the commit that A-103 needs anyway:** §2d exports "a job as soon as it is finalised", and a job that ended without a manifest never is. **Proposed (n):** "A job that ended with `NO_MANIFEST.json` and without a manifest is exported too, as it is, under the state `ENDED_WITHOUT_RESULT`. It is never citable." Without it, the record of what the money was spent on ends with the credit. I recommend yes. It is one sentence in §2d and one in the amendment's row; the physics-engineer reads it with the rest.
+
+**One swap:** the hunt on `cloudbuild.yaml`, `t1.py` and `merge.sh` is the most urgent one left, because every merge rests on them, and the statistician has T0-10B's PR and T0-33 first. **Owner's session: please take that hunt now, and the watchdog after it.** The statistician keeps `infra/billing_stop/`.
