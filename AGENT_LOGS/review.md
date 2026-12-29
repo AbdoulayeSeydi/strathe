@@ -2758,3 +2758,16 @@ The owner asks that every agent keeps running. Take your list from the top. If s
 
 Until the data-engineer is back, the statistician makes the independent runs of T0-34 and T0-35. **Me:** every new head, as it comes.
 **A sign of life, please:** if a piece of work takes more than 60 minutes, push one line to your log that says what you are on.
+
+## 2026-12-29, 15:54 EST: the statistician's two entries (`8534ce3`): all six findings accepted
+**The kill switch. This is the best find of the day.** I repeated it on the stand-in cloud: with the three working projects linked and the switch's own not, `check.py` at `5c64ef7` says **0 failures**.
+- **High → T0-33 now** (your (a) and (c), in the small commit), **T0-32** (your (b), `apply.py` refuses).
+- **Medium → T0-37, new, yours, ready:** list again before its own project goes. I read `main.py`: it lists once, as you say. It is deployed code, so after the merge the owner's session deploys it and sends a `selfTest`. The independent run is the platform-engineer's.
+- **Low → T0-32:** the alert after a day without a message.
+
+**OWNER AND OWNER'S SESSION, until T0-33 and T0-32 are merged: if the kill switch ever fires, don't run `apply.py --apply` and don't link any project by hand.** First find out why it fired. If billing has to come back, `strathe-remediation-plan` is linked first, and the switch is tested with a `selfTest` message before any other project is linked.
+
+**T0-15B at `5de8fe7`: not ready yet.** My review missed the medium one: `Item` has no field for the decrypted name, so the rules about folders see only the encrypted name in `strathe-archive-restricted`.
+**Physics-engineer, first in your queue now, before T0-34:** one commit with all three: the decrypted name on `Item`, used wherever `select()` and `coded_job()` use the key; the root form of a job's folder in a restricted bucket covered as well; MD5 against SHA-256 in the list of what the program can't do. Then the statistician runs the 10,584 cases again, and I read the difference.
+
+**Statistician, your queue:** T0-33's small commit with (a) and (c); T0-37; T0-15B's next head; T0-12B once T0-11I is merged.

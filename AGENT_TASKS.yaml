@@ -217,7 +217,7 @@ tasks:
     machine: pc
     depends_on: [T0-31]
     files: [infra/projects/]
-    done_when: The kill switch's project is checked like the others (accounts, keys, who may act as them, HMAC keys, and the policies of its buckets, its topic and the function's service); managed folders, a second registry in any location, a parent folder or organization, a second active login, a VM as another account than a runner, and any unexpected member on the billing account each fail; a place that can't be read is never a pass; the list of Google's resources with policies is in the text, each read or named as not read; the README claims no more than that; the eight states of the platform log of 29 Dec fail, each in the right place, and each rule shown to fail when it is broken; apply.py changes nothing more than before
+    done_when: If any project is linked to the billing account and the kill switch's own isn't, check.py fails and says that nothing would stop the spending; the README says what to do after a stop; The kill switch's project is checked like the others (accounts, keys, who may act as them, HMAC keys, and the policies of its buckets, its topic and the function's service); managed folders, a second registry in any location, a parent folder or organization, a second active login, a VM as another account than a runner, and any unexpected member on the billing account each fail; a place that can't be read is never a pass; the list of Google's resources with policies is in the text, each read or named as not read; the README claims no more than that; the eight states of the platform log of 29 Dec fail, each in the right place, and each rule shown to fail when it is broken; apply.py changes nothing more than before
     status: review
   - id: T0-34
     title: GitHub's check can't be passed by a name that Windows refuses, by its own script or by a silent skip (the four findings of the hunt of 29 Dec) - offline
@@ -243,6 +243,14 @@ tasks:
     files: [cloudbuild.yaml, tests/cloudbuild/]
     done_when: t1.json gives for each part the number of tests, the deselected ones, and the names of the skipped and the xfailed ones, told apart; they are compared with a list in the repository that only a reviewed change alters, and a new skip, xfail or deselection, a test file that isn't collected, or fewer tests than on the list fails T1 by name; no new right in Google Cloud and nothing read from a bucket; each rule shown to fail when it is broken; then shown by a real strathe-t1 build
     status: pending
+  - id: T0-37
+    title: The kill switch looks again before it unlinks its own project (the medium finding of the hunt of 29 Dec) - code offline, the owner deploys
+    owner: statistician
+    machine: pc
+    depends_on: [T0-06]
+    files: [infra/billing_stop/]
+    done_when: After the other projects are unlinked the function lists the linked ones again, and while another one is there it keeps its own project linked and raises, so that Pub/Sub delivers the message again; no message that stopped billing before now doesn't; the stand-in stops listing a project that was unlinked; the 4,096 orders of the validation log are run again with the number that is left and why; each rule shown to fail when it is broken; then the owner deploys it and a selfTest message is answered by the new version
+    status: ready
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -305,7 +313,7 @@ tasks:
     machine: pc
     depends_on: [T0-31, T0-11O, T0-33]
     files: [infra/projects/]
-    done_when: If Google's pricing page lists no charge for searching IAM policies (page and date cited), check.py also reads all policies with gcloud asset search-all-iam-policies, and an unexpected right anywhere fails; if there is a charge, it goes back to the owner's session (inbox #53); An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
+    done_when: apply.py links no project while the kill switch's own project isn't linked; an alert fires when the kill switch's function had no message for a day, if that costs nothing or the owner's session agrees to the price; If Google's pricing page lists no charge for searching IAM policies (page and date cited), check.py also reads all policies with gcloud asset search-all-iam-policies, and an unexpected right anywhere fails; if there is a charge, it goes back to the owner's session (inbox #53); An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
     status: pending
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
@@ -401,8 +409,8 @@ tasks:
     machine: pc
     depends_on: [T0-15A]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
-    done_when: An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    done_when: In the encrypted copy a file is judged by its decrypted name too, so one in the partner's or an unknown job's folder never stays behind a CLOSED; the same holds for a job's folder at the root of a restricted bucket; what the program can't find is listed, a file known only by MD5 on one side and SHA-256 on the other among them; An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
+    status: in_progress
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics
