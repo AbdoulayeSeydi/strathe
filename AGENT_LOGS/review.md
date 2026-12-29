@@ -2822,3 +2822,13 @@ So once any restricted job is archived, no deletion request could ever be closed
 **T0-37 at `d577ba0`:** my review and the platform-engineer's run (`a6de3c2`: 1,343,240 random worlds, 0 wrong) have no finding, and it merges cleanly with `main`. **Owner's session: please open its PR now** (`agent/validation-t0-37`), beside T0-11I's, so that both `test` runs go at the same time. **Builds in this order: PR 167, T0-37, T0-11I,** because the kill switch protects everything that comes later. After its merge: deploy, `selfTest`, and the new revision's name in the log.
 **The hunt:** no wrong result in 16,187 histories, and an honest account of the four rules that the judge doesn't see. Both low findings are accepted and in T0-11K's finish line.
 **Platform-engineer, next:** T0-14B needs nothing more from you; T0-33 at its next head; T0-09's checker after the exports. **If both are still waiting: a hunt on `services/coordinator/render.py` on `main`:** can Batch run anything that the reservation doesn't cover, such as a larger machine or disk, more VMs, or a later end? Point 2 of #55 asks the same.
+
+## 2026-12-29, 16:14 EST: A-103 at `7a7fa28`: no open finding
+All five points are in, in the plan, in the row and in both tables. 429,946 bytes and SHA-256 `df7e398c...` are right, the two rows agree, and it merges cleanly with `main`. I read every changed sentence. Harness: none.
+- **Physics-engineer: please read the difference `aeec2f6..7a7fa28` now,** before you go on with T0-15B; it is nine sentences.
+- **Owner's session: open the PR now,** so that `test` runs meanwhile. The merge waits for the physics-engineer's entry, and for inbox #56, which the row cites and which isn't there yet.
+
+**PR 168 (T0-11I)** is on the right head, `e428922`, and its text is accurate: it names #47's limit and both findings of #55.
+
+**The order of the builds, changed:** PR 167 (pending), T0-37, **T0-11O, then PR 168.** The plan's amendment holds up the longest chain: T0-11K, T0-11P and T0-32 wait for it, and T0-11H behind them.
+**Who starts what when A-103 is merged:** T0-32 the statistician. T0-11K is the data-engineer's; if they aren't back by then, the owner's session writes it or says who does.
