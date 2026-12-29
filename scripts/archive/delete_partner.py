@@ -26,6 +26,7 @@ The order is strict: a place that isn't cleared (an unplugged drive) holds up th
 How things are found: from the dataset's hashes, forward through the job manifests (inputs to outputs) and the coordinator's list of
 jobs that used it; then by a scan of every place for those hashes, for the partner's own volume or prefix, and for the folders of
 those jobs, which also hold logs, checkpoints and unfinished attempts (and the job's own manifest, which names its inputs).
+Log entries, and folders in restricted storage, of a job that nobody knows block closing: no manifest, no codes and no coordinator names it.
 Private input lists and merged definitions (A-101) are found by the registry codes in their metadata, and lead to their job.
 A file known only by where it is, which neither the request nor a manifest names, is deleted there and not hunted. If the same bytes are
 also somewhere else, nobody has said whose they are: it stops, until the request lists them in objects or in not_partner_data. It
@@ -99,6 +100,7 @@ MANIFEST_LINE = re.compile(r"\\?([0-9a-fA-F]{64}) [ *](.+)")                    
 EMPTY = hashlib.sha256(b"").hexdigest()
 EMPTY_MD5 = hashlib.md5(b"").hexdigest()
 # What A-101 marks with registry codes: a job's private input list, and its merged definition
+RESTRICTED = {"strathe-results-restricted", "strathe-checkpoints"}      # buckets where a job's folder may hold partner data
 CODED = re.compile(r"job-inputs/(?P<list>[^/]+)\.json|results/(?P<job>[^/]+)/definition\.json|job-inputs/.*")
 
 
@@ -139,7 +141,10 @@ class Place:
         An encrypted copy has an owner, and the SHA-256 that its group's own manifest gives for its decrypted name (manifest_hashes).
         A copy of a manifest itself has the hash of its decrypted bytes. No hash is given if the name can't be decrypted or isn't
         listed: outside the partner's own folder, that blocks closing. In the partner's, everything is deleted anyway.
-        Kind 'logs': one item for each job's entries that Cloud Logging still holds, with the key '<job_id>/<log>'."""
+        Kind 'logs': one item for each job's entries that Cloud Logging still holds, with the key '<job_id>/<log>'. A finalization is a
+        Batch job of its own (A-101): its entries come under the ID of the job it finalizes, found by the reservation. Entries whose job
+        the adapter can't tell keep Batch's name, and block closing.
+        Kind 'drive': what lies in the project's restricted volume has a key that starts with 'restricted/'."""
         raise NotImplementedError
 
     def delete(self, item: Item) -> None:
@@ -171,6 +176,10 @@ class Jobs:
 
     def using(self, source_ids: set, hashes: set) -> dict:
         """{job_id: is it running} for every job, finished or not, that ever named one of these records or inputs."""
+        raise NotImplementedError
+
+    def known(self) -> set:
+        """Every job_id it has a record of, whosever data it used, refused and cancelled jobs included."""
         raise NotImplementedError
 
     def cancel(self, job_id: str) -> None:
@@ -517,6 +526,7 @@ class Found:
     downstream: set = field(default_factory=set)    # jobs and files that rest on a kept C only: their claims are withdrawn too
     spared: set = field(default_factory=set)    # jobs that name the partner's records, and whose manifests show that they used at most a kept C
     readers: dict = field(default_factory=dict)     # sha256 -> the jobs that read it
+    known: set = field(default_factory=set)     # jobs that a manifest, a codes metadata or the coordinator names, whosever data they used
 
     def read_elsewhere(self):
         """Files known only by their place, which nobody has named, that another job read: it may have made something from them."""
@@ -619,20 +629,29 @@ def coded_job(item):
     return job if _is(JOB_ID, job) else None
 
 
+def _of_unknown_job(key, known):
+    """Is it below results/ or checkpoints/, but not in the folder of a job that somebody knows?"""
+    parts = key.split("/")
+    at = next((i for i, p in enumerate(parts[:-1]) if p in ("results", "checkpoints")), None)
+    return at is not None and (at + 2 >= len(parts) or parts[at + 1] not in known)
+
+
 def select_logs(items, found):
-    """Log entries have no hash: they are the partner's if their job used the data."""
+    """Log entries have no hash: they are the partner's if their job used the data. If nobody knows the job, nobody can say."""
     out = Selection()
     for it in items:
         job = it.key.split("/")[0]
         if job in found.jobs:
             out.targets.append(it)
-        elif not _is(JOB_ID, job):
+        elif job not in found.known:
             out.unidentified.append(it)
     return out
 
 
-def select(items, request, found, cloud):
+def select(items, request, found, cloud, restricted=lambda key: False):
+    """`restricted`: may this key hold partner data because of where it is?"""
     out, partner = Selection(), request.partner
+    jobs_known = found.known | found.jobs | {coded_job(i) for i in items if i.codes is not None}
     known = found.local | found.delete
     by_md5 = {md5: h for h, md5 in [(h, m) for h, (_, m) in known.items()] + list(found.keep.items()) if md5}
     keep_blind = any(md5 is None for md5 in found.keep.values())
@@ -661,6 +680,8 @@ def select(items, request, found, cloud):
             out.shared.append(it)
         elif it.md5 in found.local_md5 and it.md5 not in found.not_theirs_md5 | out.not_theirs_md5:
             out.shared.append(it)
+        elif restricted(it.key) and _of_unknown_job(it.key, jobs_known) and not {it.sha256, it.md5} & request.not_partner_data:
+            out.unidentified.append(it)
         elif h is None and (it.md5 is None or known_blind):      # whoever's folder it is in
             out.unidentified.append(it)
     return out
@@ -865,12 +886,15 @@ class World:
 
 
 def coded_jobs(request, world):
-    """The jobs whose private lists or merged definitions carry one of the partner's codes (A-101), also if they were refused or never ended."""
-    out = set()
+    """(the jobs whose private lists or merged definitions carry one of the partner's codes (A-101), also if they were refused or never
+    ended; every job that has such a list or definition with its codes)"""
+    out, every = set(), set()
     for p in world.places:
         items = attempt(p.scan) if p.kind == "cloud" else []
-        out |= {coded_job(i) for i in items if of_partner(i, request)} if isinstance(items, list) else set()
-    return out - {None}
+        if isinstance(items, list):
+            out |= {coded_job(i) for i in items if of_partner(i, request)}
+            every |= {coded_job(i) for i in items if i.codes is not None}
+    return out - {None}, every - {None}
 
 
 def find(request, world):
@@ -879,7 +903,7 @@ def find(request, world):
     _, tombstones = read_tombstones(world.deletions, world.private)
     old = tombstones.get(request.request_id)
     known = old.get("jobs", []) if old else []
-    coded, explained = coded_jobs(request, world), {o["sha256"] for t in tombstones.values() for o in t["objects"] + t["kept"]}
+    (coded, every), explained = coded_jobs(request, world), {o["sha256"] for t in tombstones.values() for o in t["objects"] + t["kept"]}
     found, named = trace(request, manifests, coded, known, explained), set()
     while True:
         running = world.jobs.using(set(request.source_ids), set(found.delete))
@@ -889,6 +913,7 @@ def find(request, world):
         named |= set(running)
         found = trace(request, manifests, named | coded, known, explained)
     running = {j: on for j, on in running.items() if j in found.jobs}
+    found.known = {m.job_id for m in manifests} | every | set(world.jobs.known())
     # What an earlier run recorded still counts: the manifests it came from may be gone by now
     for o in old.get("place_md5", []) if old else []:
         found.local_md5.setdefault(o["md5"], o["class"])
@@ -912,7 +937,11 @@ def find(request, world):
 def look(place, request, found):
     """Everything execute() would act on in one place."""
     items = place.scan()
-    s = select_logs(items, found) if place.kind == "logs" else select(items, request, found, place.kind == "cloud")
+    if place.kind == "logs":
+        s = select_logs(items, found)
+    else:
+        s = select(items, request, found, place.kind == "cloud",
+                   lambda key: place.name in RESTRICTED or place.kind == "drive" and key.startswith("restricted/"))
     links = place.links()
     s.links, s.outside = len(links), [key for key, stays in links if not stays]
     before = [data for _, data in place.manifests()]
@@ -1024,6 +1053,7 @@ def execute(request, world, today):
             world.jobs.cancel(job)
         again, running = find(request, world)
         _need(not any(running.values()), "a job that uses the data is still running; nothing was deleted")
+        found.known |= again.known
         _need(again.jobs == traced, "new jobs used the data meanwhile; nothing was deleted. Run it again")
     except Unavailable:
         raise Refused("the coordinator can't be reached, so use can't be stopped; nothing was deleted") from None
@@ -1111,6 +1141,9 @@ def confirmation(request, t):
 class _NoCoordinator(Jobs):
     def using(self, source_ids, hashes):
         return {}
+
+    def known(self):
+        return set()
 
 
 def dry_run(request, world, out=print, names=False):

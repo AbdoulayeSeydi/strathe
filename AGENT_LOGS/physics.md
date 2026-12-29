@@ -406,3 +406,22 @@ test of a copy planted everywhere leaves out those two, which have tests of thei
 - A job that read an unlisted file under somebody else's record, when only a bucket holds that file: buckets give MD5, inputs have SHA-256, so nothing links the two. The job schema is the first defence there.
 - A link to outside blocks until the folder it leads to is part of what is scanned. If the owner scans a folder with many such links, that means scanning a higher one.
 - Git: a copy is found only if it is the same file, byte for byte.
+
+## 2026-12-29 · T0-15B: the finding of the review at 14:58 (a job that nobody knows), and the table of #49
+
+**Fixed.** `Jobs.known()` is new: every job the coordinator has a record of. A job is known if a manifest, the codes on its list or definition, or the coordinator names it. Entries in `studies-logs` of any other job block closing as `unidentified`, a
+`fin-` name too. The contract of `scan()` now says that a finalization's entries come under the job it finalizes, found by the reservation.
+The same holds for a job's folder in `strathe-results-restricted` and `strathe-checkpoints`, and for a file that lies beside those folders. **I added the restricted volume of the drive,** because once the credit is over that is the only copy. The key of what lies there starts
+with `restricted/`; that is in the contract too. A file in such a folder can be settled with `not_partner_data`. Log entries can't, because they have no hash: they wait for the coordinator's word or for their retention.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Log entries and job folders: the partner's go, another known job's stay, all others block | 4 places x 10 kinds of job (the partner's, found in two ways; an untranslated finalization; unknown; a name that only starts the same; no name; known in four ways) | all 40 cases | what the real coordinator and adapter answer (T0-11H, T0-15) |
+| Nothing planted stays behind a `CLOSED` if a scan can tell whose it is | 4 kinds of file x 14 places x 4 owners x 5 folders x live or old x plain, in another group's manifest, and for raw data without MD5 | all 5,040 cases, each with a chance of 1 in 4 of a second copy somewhere (seeds 1 to 10): 3,697 closed, 1,045 pending, 298 refused | a file that nothing names, outside the partner's storage and jobs. That is all that was left in 9 cases |
+| An unknown job's item: closed only if the item itself is gone | the 288 of those cases in the two buckets and the logs, without a second copy | all; gone in each of the 104 that closed | |
+| Every rule is needed | 38 broken rules | all 38 noticed by a named test | rules without a break in the list; T0-15A's have theirs in its own entry |
+| It doesn't depend on the machine | Windows; Linux in the image that is on the PC, offline | 356 passed on Windows, 350 on Linux | 5 tests of the Git adapter on Linux, because that image has no `git`. GitHub's check runs them |
+| Links | inside, outside, to nowhere; a junction on Windows, a symbolic link on Linux | every case | mounted volumes |
+| Git's history | committed and deleted, packed, on no branch, shallow, partial, no repository | every case, with real repositories | what GitHub keeps and this clone lacks |
+
+This replaces the numbers of the entry above. `tests/jobs/test_job_schema.py` 548 passed. No P-check is claimed.

@@ -121,6 +121,11 @@ class Coordinator(dp.Jobs):
         self.asked += 1
         return {j: r for j, (s, i, r) in self.jobs.items() if set(s) & source_ids or set(i) & hashes}
 
+    def known(self):
+        if not self.up:
+            raise dp.Unavailable("coordinator")
+        return set(self.jobs)
+
     def cancel(self, job_id):
         self.log.append(("cancel", job_id))
         self.jobs[job_id][2] = self.stubborn
@@ -1663,6 +1668,73 @@ def test_the_command_can_search_a_repository(command, repo, capsys):
     assert "git-history: 2 copies to delete" in out and "git-history" not in out.split("NOT looked at")[1]
 
 
+# --- the review of 1dc952c (29 Dec 2026): a job that nobody knows ---
+JOB_PLACES = {"studies-logs": "{}/batch_task_logs", "strathe-results-restricted": "results/{}/facts.json",
+              "strathe-checkpoints": "checkpoints/{}/tasks/0/seq-1-a.ckpt", "archive-drive": "restricted/04_cloud/results/{}/facts.json"}
+WHOSE = {"the partner's job": ("job-fit-1", "goes"), "the partner's job, found by the coordinator": ("job-half-1", "goes"),
+         "a finalization that the adapter didn't translate": ("fin-" + "0a" * 16, "blocks"), "a job nobody knows": ("job-unknown-9", "blocks"),
+         "a job's name with something after it": ("job-open-10", "blocks"), "no job's name": ("not a job", "blocks"),
+         "known by its manifest": ("job-fleet-1", "stays"), "known by the coordinator": ("job-refused-1", "stays"),
+         "known by its codes": ("job-coded-1", "stays"), "known by empty codes": ("job-coded-2", "stays")}
+
+
+@pytest.mark.parametrize("place", list(JOB_PLACES))
+@pytest.mark.parametrize("whose", list(WHOSE))
+def test_what_belongs_to_which_job(lab, place, whose):
+    name, expected = WHOSE[whose]
+    lab.jobs.jobs["job-refused-1"] = [["partner_y_survey"], [], False]
+    b = lab.at["strathe-data-partner"]
+    b.put("job-inputs/job-coded-1.json", "addresses", codes=["partner_y_survey"])
+    b.put("job-inputs/job-coded-2.json", "addresses", codes=[])
+    key = JOB_PLACES[place].format(name)
+    lab.at[place].copies = [c for c in lab.at[place].copies if c[0] != key]
+    lab.at[place].put(key, "planted")
+    t = lab.run()
+    assert ((place, key) in left(lab)) is (expected != "goes")
+    assert t["status"] == ("DELETION_PENDING" if expected == "blocks" else "CLOSED")
+    assert reasons(t)[place] == ("unidentified" if expected == "blocks" else None)
+
+
+@pytest.mark.parametrize("known_as", ["sha256", "md5"])
+def test_a_file_of_an_unknown_job_can_be_settled(lab, known_as):
+    lab.at["archive-drive"].put("restricted/results/job-unknown-9/a.json", "planted")
+    assert lab.run()["status"] == "DELETION_PENDING"
+    lab.request["not_partner_data"] = [sha("planted") if known_as == "sha256" else md5("planted")]
+    assert lab.run()["status"] == "CLOSED" and ("archive-drive", "restricted/results/job-unknown-9/a.json") in left(lab)
+
+
+@pytest.mark.parametrize("place, key", [("strathe-results-restricted", "results/loose.json"), ("strathe-checkpoints", "checkpoints/loose.ckpt")])
+def test_a_file_beside_the_jobs_folders_blocks_closing(lab, place, key):
+    lab.at[place].put(key, "planted")
+    assert reasons(lab.run())[place] == "unidentified"
+
+
+@pytest.mark.parametrize("place, key", [("strathe-results", "results/ci/abc/build.json"), ("mac", "study/results/run 1/plot.png"),
+                                        ("archive-drive", "open/04_cloud/results/job-old-1/a.json")])
+def test_open_storage_isnt_asked_about(lab, place, key):
+    lab.at[place].put(key, "planted")
+    assert lab.run()["status"] == "CLOSED" and (place, key) in left(lab)
+
+
+def test_the_dry_run_lists_what_belongs_to_unknown_jobs(lab):
+    lab.at["studies-logs"].put("job-unknown-9/batch_task_logs", "entries")
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert "    unidentified job-unknown-9/batch_task_logs" in out and "    unidentified job-open-1/batch_task_logs" not in out
+
+
+def test_a_job_that_starts_while_this_runs_is_known_too(lab):
+    """The coordinator has it by the second look, before anything is deleted."""
+    real = lab.jobs.cancel
+
+    def cancel(job_id):
+        real(job_id)
+        lab.jobs.jobs["job-late-1"] = [[], [sha("open data")], True]
+        lab.at["studies-logs"].put("job-late-1/batch_task_logs", "entries")
+    lab.jobs.cancel = cancel
+    assert lab.run()["status"] == "CLOSED"
+
+
 # Each rule of T0-15B, broken on purpose: (what, the code, the broken code, the test that must notice it)
 BREAKS = [
     ("another owner's object without a hash", "elif h is None and (it.md5 is None or known_blind):", "elif h is None and it.owner is None and (it.md5 is None or known_blind):",
@@ -1686,7 +1758,18 @@ BREAKS = [
     ("what a record explains", 'for o in t["objects"] + t["kept"]}\n    found, named', "for o in []}\n    found, named", test_a_file_that_an_earlier_record_names_is_explained),
     ("links are forgotten", '"link_outside" if s.outside else None', "None", test_a_link_that_leads_outside_blocks_closing),
     ("logs of a partner's job", "if job in found.jobs:", "if False:", test_logs_are_cleared_by_their_job_and_wait_for_their_retention),
-    ("logs of nobody", "elif not _is(JOB_ID, job):", "elif False:", test_log_entries_of_no_known_job_block_closing),
+    ("logs of nobody", "elif job not in found.known:", "elif False:", test_log_entries_of_no_known_job_block_closing),
+    ("logs of a job nobody knows", 'elif job not in found.known:', 'elif not _is(JOB_ID, job):', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "a job nobody knows")),
+    ("folders of a job nobody knows", 'elif restricted(it.key) and', 'elif False and', lambda lab: test_what_belongs_to_which_job(lab, "strathe-results-restricted", "a job nobody knows")),
+    ("checkpoints of a job nobody knows", '{"strathe-results-restricted", "strathe-checkpoints"}      #', '{"strathe-results-restricted"}      #', lambda lab: test_what_belongs_to_which_job(lab, "strathe-checkpoints", "a job nobody knows")),
+    ("the drive's restricted volume", 'place.kind == "drive" and key.startswith("restricted/")', 'False', lambda lab: test_what_belongs_to_which_job(lab, "archive-drive", "a job nobody knows")),
+    ("open folders on the drive", 'and key.startswith("restricted/")', '', lambda lab: test_open_storage_isnt_asked_about(lab, "archive-drive", "open/04_cloud/results/job-old-1/a.json")),
+    ("a file beside the folders", 'at + 2 >= len(parts) or ', 'at + 2 < len(parts) and ', lambda lab: test_a_file_beside_the_jobs_folders_blocks_closing(lab, "strathe-results-restricted", "results/loose.json")),
+    ("the coordinator's jobs are forgotten", ' | set(world.jobs.known())', '', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "known by the coordinator")),
+    ("jobs known by codes are forgotten", '{m.job_id for m in manifests} | every |', '{m.job_id for m in manifests} |', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "known by empty codes")),
+    ("jobs known by a manifest are forgotten", '{m.job_id for m in manifests} | every |', 'every |', lambda lab: test_what_belongs_to_which_job(lab, "studies-logs", "known by its manifest")),
+    ("not_partner_data doesn't settle it", ' and not {it.sha256, it.md5} & request.not_partner_data:', ':', lambda lab: test_a_file_of_an_unknown_job_can_be_settled(lab, "md5")),
+    ("a job that starts meanwhile", 'found.known |= again.known', 'pass', test_a_job_that_starts_while_this_runs_is_known_too),
     ("deleting from Git", "for it in s.targets if place.deletes else []:", "for it in s.targets:", test_a_partners_file_in_gits_history_is_the_owners_to_decide),
 ]
 FILE_BREAKS = [
