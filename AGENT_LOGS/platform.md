@@ -1241,3 +1241,28 @@ No code changed; the stand-in cloud only. Its own 548 tests pass unbroken first.
 - **The README says too much today:** "Any other account, role, member, condition or key fails." That holds only for the places it reads.
 - **For the owner's `apply`:** `apply.py` itself is no reason to wait, because it does what its dry run says. But a green `check.py` proves less than it says until 1 and 2 are fixed. They fit in T0-32, which changes these files before that `apply` anyway.
 - **Next:** the hunt on `scripts/archive_pull.py`.
+
+## 2026-12-29 · Hunt on `scripts/archive_pull.py` at `19e3a86`: it can say SAFE while a file is missing, old or damaged
+No code changed; stand-in cloud, drive and second copy only, so no P-check is claimed. Its own 216 tests pass unbroken first (Windows, Python 3.13).
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `check` says "healthy" only if every file that the drive's manifest lists is right in both copies | random histories of 4 to 14 steps, of 14 kinds (jobs, late files, exports, a break in the middle, damage and loss on either side, checks, restores) | 1,037 checks: all right | rclone and a real drive; deletion requests |
+| `cleanup` lists only what is in both copies | the same histories | 397 runs: all right. By hand: wrong for an object without an MD5 (finding 7) | |
+| `restore` says "complete" only if every file of the job came back | the same | 106 restores: 3 wrong, all finding 1 | images |
+| "SAFE" from `export`, `weekly` and `status` is true at that moment | the same | 902, 775 and 137 times SAFE. Together 189 wrong files, each from finding 1, 2 or 3, none unexplained | |
+
+2,103 histories, seeds 101 to 109. An earlier round (seeds 1 to 8) had 27 wrong "healthy": that was my judge's mistake with empty files, and it is corrected.
+
+1. **High: a file that reaches a job's folder after the job's first export is never archived, and the program says it was.** On the second run, `export_job()` finds the job on the drive and looks only at what is there. It prints "2 objects aren't in its manifest; **archived anyway**, read twice", then `SAFE`; neither file is on the drive or in the second copy. `status`, `check` and `restore` don't notice either.
+   **The plan creates such files after the manifest:** the finalization's own log (A-103 h), and `NO_MANIFEST.json` for a cancellation that the manifest doesn't name (A-102 d). So a job that was cancelled, and isn't citable, would look complete and citable in the archive. `cleanup` does keep these files, but they are lost with the credit.
+   **Proposal:** fetch every object that the drive lacks, as `export_folder()` does, and write a second receipt for them. `status` compares the names in the bucket with the drive.
+2. **Medium: `weekly`, `sealed`, `repo` and `image` say SAFE without reading the drive.** If the files were proven once, the drive's copy may be damaged or gone. In one case, a missing file whose listing has an MD5, the run stops with `FileNotFoundError`, and the sources after it aren't exported. `export_job()` does read the drive again. **Proposal:** `_verify()` in both functions, before the answer.
+3. **Medium: SAFE has no date.** The second copy counts as proven for ever after one success: after 400 days without a check and with both copies damaged, `status` still says SAFE. The second copy lives only as long as the credit (§2d), so this will happen. **Proposal:** `status` gives the age of the oldest proof, and after more than 31 days (§2d's check is monthly) it says `CHECK OVERDUE`, not SAFE.
+4. **Medium: an ended job without a manifest is never exported.** For a job with `NO_MANIFEST.json` (A-101), `export` says `NOT_FINAL`, exits with 0, and `status` counts it as unfinished, without a reminder or a deadline. The record of why money was spent without a result is lost at the end of the trial. **Proposal:** such a folder is exported as it is, as `ENDED_WITHOUT_RESULT`. The plan's §2d speaks only of finalised jobs, so this may need the owner's word.
+5. **Low: a cut-off line can hide a known fault.** `read_lines()` says that a line cut short "can only make a copy look unproven, never the opposite". If the line that records a failed proof is cut short, the older success counts again: `ONE_COPY` became `SAFE`. **Proposal:** a torn line in `health.jsonl` makes `status` ask for a check.
+6. **Low: the manifests in the second copy are never read back.** They are there to rebuild a lost drive. With a damaged one, `check` says healthy, with a sample too. **Proposal:** the monthly check compares the newest one.
+7. **Low: three smaller ones.** (a) `cleanup` allows the deletion of an object without an MD5 whose content isn't the archived one; that needs somebody who can replace objects. (b) `check` on a volume without any file and without a second copy says healthy, with 0 files. (c) `partner` says "0 cloud objects don't match" when there are none, or when the original is gone from the drive and only its line is left.
+- **`repo`:** a shallow clone or one with a missing object is refused. A clone that isn't up to date gives SAFE with the older history: 3 of 4 commits. **Proposal:** print the date of `origin/main`'s last commit, or fetch first.
+- **Before the first export** at least 1 and 2 should be fixed. None has run yet, as far as I know.
+- **T0-33:** I do its independent run when it is pushed: the eight states and the random policies, with the new places.
