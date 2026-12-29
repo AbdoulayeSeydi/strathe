@@ -373,3 +373,36 @@ new or tighter tests fixed. Some breaks ran against part of the suite, so "more"
 | wrong bucket name | `test_class_c_delete_takes_the_models_and_what_was_built_on_them` and 201 more |
 | agreed fields renamed | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
 | missing files unchecked: agreement on classes | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
+
+## 2026-12-29 · T0-15B: the five findings on the partner deletion, for review
+
+**Files:** `scripts/archive/delete_partner.py`, `tests/delete_partner/test_delete_partner.py`, this log. Made-up data, fakes and temporary folders only. `--execute` stays refused. No P-check is claimed.
+
+1. **Sealed data in another group's encrypted folder (high).** (a) `manifest_hashes()` gives each object the SHA-256 from its group's own manifest; the contract of `Place.scan()` asks the
+   real adapter for it. (b) An object without a usable hash blocks closing in every folder but the partner's own. (c) Manifest lines go only when nothing else is left in that place.
+   **One more of the same kind, found while rereading:** a file that only a manifest puts in the partner's folder, and that the request forgot, would have lost its line and stayed.
+   The run now stops and asks.
+2. **Private lists and merged definitions (medium).** `Item.codes`. One of the partner's codes makes the object class A and leads to its job, so also to the job's results, checkpoints and logs. Without codes it
+   blocks closing. A job whose definition is seen only during the run keeps the request open for one more run.
+3. **What a job made from an unlisted file (medium).** An input of unknown origin is reported for every job, whoever it names, and so is a file known only by its place that another job read. The run
+   refuses until the request settles it. **I report and don't trace by myself:** a common file in a partner job's folder would otherwise pull unrelated jobs into the deletion. Once
+   the file is in `objects`, everything made from it is traced.
+4. **Links (low).** Counted, never followed, and one that leads outside the scanned folder, or nowhere, blocks closing. `os.walk` does enter Windows junctions, as the statistician wrote; it no longer can.
+5. **Logs and Git (low).** `studies-logs` and `git-history` are required places, and come last, so that neither holds up a deletion. Logs go by their job. `GitPlace` is a real adapter: it
+   hashes every file that a repository stores, packed or on no branch, and refuses shallow and partial clones. A hit blocks, and nothing is deleted. New option `--repo DIR` for the dry run. This
+   repository: 5,367 files in under 3 s.
+
+**Tests:** 296 passed (231 before), 27 of them breaks that a named test must notice (26 on Linux, where links to folders are never entered). `tests/jobs` 548, `tests/ci` 125 and `proofs/test_p0_1.py` 34 passed.
+**My own planting, before the statistician's:** 896 cases (4 kinds of file x 14 places x 4 owners x 2 folders x live or old): 790 `CLOSED`, 106 pending. Behind a `CLOSED` only log entries of an unrelated job
+stayed. Another 796 random cases with a second copy, a manifest line or a missing MD5: no copy of a named file stayed. A file that nothing names, outside the partner's own storage and jobs, can't be found
+by any scan. Both ran before the last addition to point 1, which can only make the program stop more often.
+
+**Changed in existing tests, and why:** the fake cloud copy now takes its hashes from its manifests, so its two other files have a name and a line; the two new places are in the test world and in the expected order; the
+test of a copy planted everywhere leaves out those two, which have tests of their own. No expected result was weakened.
+
+**Its limits**
+- **For T0-11H:** every `definition.json` and private list needs the codes in its metadata, **an empty list if there are none.** Without that field each open definition blocks every deletion.
+- **For T0-15, the real adapters:** the codes; the hashes from each group's manifest, and those of the manifests themselves; one item per job for the logs; every ref of GitHub fetched first, pull requests included; `strathe-checkpoints-ci`.
+- A job that read an unlisted file under somebody else's record, when only a bucket holds that file: buckets give MD5, inputs have SHA-256, so nothing links the two. The job schema is the first defence there.
+- A link to outside blocks until the folder it leads to is part of what is scanned. If the owner scans a folder with many such links, that means scanning a higher one.
+- Git: a copy is found only if it is the same file, byte for byte.

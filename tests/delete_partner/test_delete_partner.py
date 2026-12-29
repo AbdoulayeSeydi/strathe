@@ -5,7 +5,10 @@ from the script. They show that the procedure is right if the real ones behave a
 import datetime
 import hashlib
 import json
+import os
+import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -32,17 +35,23 @@ class Fake(dp.Place):
     def __init__(self, name, kind, log, hashes="both"):
         self.name, self.kind, self.log, self.hashes = name, kind, log, hashes
         self.copies, self.keys, self.up, self.on_scan, self.lists = [], set(), True, None, {}       # lists: archive manifests
+        self.names, self.codes, self.found_links = {}, {}, []       # key -> decrypted name; key -> registry codes in the metadata
 
-    def put(self, key, content, owner=None, version="live"):
+    def put(self, key, content, owner=None, version="live", name=None, codes=None):
         self.copies.append((key, content, owner, version))
+        self.names[key], self.codes[key] = name, None if codes is None else frozenset(codes)
+
+    def links(self):
+        return self.found_links
 
     def scan(self):
         if not self.up:
             raise dp.Unavailable(self.name)
         if self.on_scan:
             self.on_scan(self)
-        return [dp.Item(k, sha(c) if self.hashes == "both" else None, md5(c) if self.hashes in ("both", "md5") else None, o, v)
-                for k, c, o, v in self.copies]
+        listed = dp.manifest_hashes(self.lists.values())            # all that an encrypted place knows of its objects
+        return [dp.Item(k, sha(c) if self.hashes == "both" else listed.get(self.names[k]) if self.hashes == "none" else None,
+                        md5(c) if self.hashes in ("both", "md5") else None, o, v, self.codes[k]) for k, c, o, v in self.copies]
 
     def delete(self, item):
         self.log.append(("delete", self.name, item.key, item.sha256))
@@ -137,6 +146,7 @@ def listing(*lines):
 OURS = [("01_raw/X/dive.bin", "raw dive"), ("01_raw/X/notes.txt", ""), ("03_runs/plots copy.png", "plots")]
 THEIRS = [("01_raw/Y/dive.bin", "partner_y dive"), ("01_raw/open/data.csv", "open data"), ("restricted/model.json", "model")]
 OLD_LIST = "_manifests/MANIFEST.0123456789abcdef.sha256"
+PRIVATE_LIST = "owner_private/_manifests/MANIFEST.aaaaaaaaaaaaaaaa.sha256"
 
 
 RAW, CONVERTED, SEALED = "raw dive", "converted dive", "sealed ciphertext"
@@ -226,13 +236,19 @@ class Lab:
         c.keys = {P, OTHER, "owner_private"}
         c.put("partner_x/q1", RAW, P)
         c.put("partner_x/q2", CONVERTED, P)
-        c.put("partner_y/q1", "partner_y dive", OTHER)
-        c.put("owner_private/q1", "ledger", "owner_private")
+        c.put("partner_y/q1", "partner_y dive", OTHER, name="01_raw/Y/dive.bin")
+        c.put("owner_private/q1", "ledger", "owner_private", name="06_billing/ledger.csv")
+        c.lists[PRIVATE_LIST] = listing(("06_billing/ledger.csv", "ledger"))
         new["strathe-archive-open"].put("Strathe_Data/open/data.csv", "open data")
         new["mac"].put("Downloads/copy of dive.bin", RAW)                       # in no manifest: only the hash scan finds it
         new["mac"].put("strathe/README.md", "open data")
         new["pc"].put("tmp/plots.png", "plots")
         new["custodian"].keys = {P}
+        new["studies-logs"].hashes = "none"
+        new["studies-logs"].put("job-fit-1/batch_task_logs", "entries")
+        new["studies-logs"].put("job-open-1/batch_task_logs", "entries")
+        new["git-history"].deletes = False
+        new["git-history"].put("0a1b", "open data")
         d.lists["MANIFEST.sha256"] = listing(THEIRS[0], *OURS, *THEIRS[1:])
         c.lists[OLD_LIST] = listing(*OURS[:1], *THEIRS)
         self.initial = self.everything()
@@ -292,7 +308,8 @@ SURVIVORS = {("strathe-data-open", "open/data.csv"), ("strathe-data-partner", "p
              ("strathe-results", "results/job-fleet-1/score.json"), ("strathe-results", "results/job-open-1/out.json"),
              ("archive-drive", "partner_y/dive.bin"), ("archive-drive", "open/data.csv"),
              ("strathe-archive-restricted", "partner_y/q1"), ("strathe-archive-restricted", "owner_private/q1"),
-             ("strathe-archive-open", "Strathe_Data/open/data.csv"), ("mac", "strathe/README.md")}
+             ("strathe-archive-open", "Strathe_Data/open/data.csv"), ("mac", "strathe/README.md"),
+             ("studies-logs", "job-open-1/batch_task_logs"), ("git-history", "0a1b")}
 MODELS = {("strathe-results-restricted", "results/job-fit-1/model.json"), ("archive-drive", "restricted/model.json")}
 
 
@@ -330,7 +347,7 @@ def test_long_chains_are_followed_in_any_order(lab):
     assert sha("step 30") in found.delete and "job-chain-29" in found.jobs
 
 
-@pytest.mark.parametrize("name", list(dp.REQUIRED_PLACES))
+@pytest.mark.parametrize("name", [n for n, kind in dp.REQUIRED_PLACES.items() if kind not in ("logs", "git")])      # these two: below
 def test_a_planted_copy_in_no_manifest_is_found_everywhere(lab, name):
     if name == "strathe-archive-restricted":
         lab.at[name].put("partner_x/planted", CONVERTED, P)     # ciphertext has no usable hash: found by whose prefix it is in
@@ -623,6 +640,8 @@ def test_the_partners_lines_leave_every_manifest_and_no_other_byte_changes(lab):
     lab.run()
     assert lab.at["archive-drive"].lists == {"MANIFEST.sha256": listing(*THEIRS) + odd}
     new = listing(*THEIRS)
+    private = lab.at["strathe-archive-restricted"].lists.pop(PRIVATE_LIST)
+    assert private == listing(("06_billing/ledger.csv", "ledger"))
     assert lab.at["strathe-archive-restricted"].lists == {f"_manifests/MANIFEST.{hashlib.sha256(new).hexdigest()[:16]}.sha256": new}
     assert list(lab.at["strathe-archive-open"].lists) == ["_manifests/MANIFEST.open.0123456789abcdef.sha256"]      # nothing of theirs in it
 
@@ -731,7 +750,7 @@ def test_the_order_of_everything(lab):
     assert lab.log[0] == ("cancel", "job-half-1") and [x for x in lab.log if x[0] == "cancel"] == [lab.log[0]]
     assert ("manifest", "archive-drive", "MANIFEST.sha256") in lab.log and ("manifest", "strathe-archive-restricted", OLD_LIST) in lab.log
     kinds = [lab.at[x[1]].kind for x in lab.log[1:]]
-    assert kinds == sorted(kinds, key=["cloud", "drive", "cloud_copy", "machine", "custodian"].index)
+    assert kinds == sorted(kinds, key=["cloud", "drive", "cloud_copy", "machine", "custodian", "logs", "git"].index)
     copy = [x[0] for x in lab.log if x[1] == "strathe-archive-restricted" and x[0] != "manifest"]
     assert copy == ["destroy_key", "delete", "delete"]          # the key first, then the ciphertext
     assert [x[0] for x in lab.log if x[1] == "archive-drive"] == ["destroy_key", "manifest"]       # the volume, not file by file
@@ -1339,3 +1358,367 @@ def test_the_places_are_the_ones_in_the_plan():
     text = (ROOT / "REMEDIATION_PLAN.md").read_text(encoding="utf-8")
     buckets = {n for n in dp.REQUIRED_PLACES if n.startswith("strathe-") and "archive" not in n}
     assert len(buckets) == 6 and all(f"`{b}`" in text for b in buckets)
+
+
+# --- T0-15B: the five findings of the statistician's break hunt (27 Dec 2026) ---
+def reasons(t):
+    return {x["place"]: x.get("reason") for x in t["locations"]}
+
+
+# 1. sealed data in another group's encrypted folder
+def sealed_in_the_private_group(lab):
+    c = lab.at["strathe-archive-restricted"]
+    c.put("owner_private/q7", SEALED, "owner_private", name="07_sealed/s1.enc")
+    c.lists[PRIVATE_LIST] += listing(("07_sealed/s1.enc", SEALED))
+    return c
+
+
+def test_a_sealed_file_in_the_private_groups_folder_is_deleted(lab):
+    c = sealed_in_the_private_group(lab)
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+    assert listing(("06_billing/ledger.csv", "ledger")) in c.lists.values() and sha(SEALED).encode() not in b"".join(c.lists.values())
+
+
+@pytest.mark.parametrize("owner", ["owner_private", OTHER, None])
+def test_an_object_that_no_manifest_explains_blocks_closing_in_every_folder_but_the_partners(lab, owner):
+    c = lab.at["strathe-archive-restricted"]
+    c.put("somewhere/q8", SEALED, owner, name="07_sealed/unlisted.enc")
+    t = lab.run()
+    assert t["status"] == "DELETION_PENDING" and reasons(t)["strathe-archive-restricted"] == "unidentified"
+    assert listing(*OURS[:1]).strip() in c.lists[OLD_LIST]          # the lines stay: they may be the only trace
+
+
+def test_the_manifests_lines_stay_until_the_objects_are_gone(lab):
+    c = sealed_in_the_private_group(lab)
+    before, real = dict(c.lists), c.delete
+    c.delete = lambda item: None if item.key.endswith("q7") else real(item)         # says nothing, does nothing
+    t = lab.run()
+    assert reasons(t)["strathe-archive-restricted"] == "remains" and c.lists == before
+    c.delete = real
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_a_file_that_only_a_manifest_calls_the_partners_is_asked_about(lab):
+    """The request forgot it. Its line would have gone for its path, and the object would have stayed."""
+    c = lab.at["strathe-archive-restricted"]
+    c.put("owner_private/q9", "unlisted dive", "owner_private", name="01_raw/X/forgotten.bin")
+    c.lists[PRIVATE_LIST] += listing(("01_raw/X/forgotten.bin", "unlisted dive"))
+    lab.initial, before = lab.everything(), dict(c.lists)
+    with pytest.raises(dp.Refused, match="1 files elsewhere"):
+        lab.run()
+    assert lab.unchanged() and c.lists == before
+    lab.request["objects"].append(dict(sha256=sha("unlisted dive"), md5=md5("unlisted dive")))
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_hashes_from_a_groups_own_manifests():
+    a, b = listing(("x/1", "one"), ("x/2", "two")), listing(("./x/1", "one"), ("x/2", "changed"), ("x/3", "three")) + b"\n"
+    assert dp.manifest_hashes([a, b]) == {"x/1": sha("one"), "x/3": sha("three")}           # x/2: they disagree, so nobody knows
+    assert dp.manifest_hashes([a, b, a]) == {"x/1": sha("one"), "x/3": sha("three")}
+
+
+# 2. private input lists and merged definitions (A-101)
+LIST, DEFINITION = "job-inputs/job-new-1.json", "results/job-new-1/definition.json"
+
+
+@pytest.mark.parametrize("codes", [["partner_x_pool"], ["partner_y_survey", "partner_x_flights"], ["partner_x_forgotten"]], ids=str)
+def test_the_private_list_of_a_refused_job_is_found_by_its_codes(lab, codes):
+    lab.at["strathe-data-partner"].put(LIST, "addresses", codes=codes)
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_a_cancelled_jobs_definition_leads_to_all_its_outputs(lab):
+    r = lab.at["strathe-results-restricted"]
+    r.put(DEFINITION, "merged definition", codes=["partner_x_pool"])                # the coordinator doesn't list this job
+    r.put("results/job-new-1/tasks/0/attempts/a1/part.npz", "new half output")
+    lab.at["strathe-checkpoints"].put("checkpoints/job-new-1/tasks/0/seq-1.ckpt", "new checkpoint")
+    lab.at["studies-logs"].put("job-new-1/batch_task_logs", "entries")
+    lab.at["archive-drive"].put("restricted/results/job-new-1/definition.json", "merged definition")        # a drive has no metadata
+    t = lab.run()
+    assert t["status"] == "CLOSED" and "job-new-1" in t["jobs"] and left(lab) == SURVIVORS | MODELS
+
+
+@pytest.mark.parametrize("key", [LIST, DEFINITION, "job-inputs/odd name", "job-inputs/deep/er.json"])
+def test_a_list_or_definition_without_codes_blocks_closing(lab, key):
+    b = lab.at["strathe-data-partner"]
+    b.put(key, "addresses")
+    t = lab.run()
+    assert t["status"] == "DELETION_PENDING" and reasons(t)["strathe-data-partner"] == "unidentified"
+    b.codes[key] = frozenset()                                                      # its metadata say "no partner"
+    assert lab.run()["status"] == "CLOSED" and ("strathe-data-partner", key) in left(lab)
+
+
+def test_another_partners_list_stays(lab):
+    lab.at["strathe-data-partner"].put(LIST, "addresses", codes=["partner_y_survey"])
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS | {("strathe-data-partner", LIST)}
+
+
+def test_the_definition_of_a_job_we_know_goes_even_without_codes(lab):
+    lab.at["strathe-data-partner"].put("job-inputs/job-half-1.json", "addresses")
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_a_job_that_used_only_a_kept_model_loses_its_definition_and_no_result(lab):
+    lab.manifests[2]["data_rights_record_ids"] = ["partner_x_pool"]
+    lab.at["strathe-results"].put("results/job-fleet-1/definition.json", "merged definition", codes=["partner_x_pool"])
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_codes_seen_only_during_the_run_are_followed_too(lab):
+    """The bucket can't be read when the run starts, so its definition is seen only while the bucket is cleared. An earlier bucket holds
+    the same job's output, and was cleared before."""
+    r = lab.at["strathe-results-restricted"]
+    r.put(DEFINITION, "merged definition", codes=["partner_x_pool"])
+    lab.at["strathe-data-open"].put("results/job-new-1/part.npz", "new half output")
+    lab.at["strathe-data-open"].hashes = "both"
+    r.up = False
+
+    def back(place):
+        r.up = r.up or lab.path.exists()                                            # the record is written: the clearing has begun
+    lab.at["strathe-data-open"].on_scan = back
+    t = lab.run()
+    assert t["status"] == "DELETION_PENDING" and "job-new-1" in lab.saved()["jobs"] and ("strathe-results-restricted", DEFINITION) not in left(lab)
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_a_job_learned_during_the_run_is_followed_by_the_next_even_if_nothing_of_it_is_left(lab):
+    r = lab.at["strathe-results-restricted"]
+    r.put(DEFINITION, "merged definition", codes=["partner_x_pool"])
+    r.up = False
+
+    def back(place):
+        r.up = r.up or lab.path.exists()
+    lab.at["strathe-data-open"].on_scan = back
+    t = lab.run()
+    assert set(reasons(t).values()) == {None} and t["status"] == "DELETION_PENDING"  # every place is clear, but its claims weren't looked for
+    assert lab.run()["status"] == "CLOSED"
+
+
+# 3. what a job made from a file that nothing names
+def reader(lab, record):
+    extra = job("job-second-1", ["leftover"], [("made from it", "C")])
+    extra["inputs"][0]["rights_record"] = record
+    extra["data_rights_record_ids"] = [record] if record else []
+    lab.manifests.append(extra)
+    lab.at["strathe-results"].put("results/job-second-1/out.json", "made from it")
+
+
+@pytest.mark.parametrize("where", ["drive", "bucket"])
+@pytest.mark.parametrize("record", [None, "ref_open"])
+def test_a_job_that_read_an_unlisted_file_is_reported(lab, where, record):
+    if where == "drive":
+        lab.at["archive-drive"].put("partner_x/leftover.npz", "leftover", P)        # known by SHA-256 from the scan
+    else:
+        lab.at["strathe-results-restricted"].put("results/job-half-1/leftover.npz", "leftover")     # by MD5 only, which inputs don't have
+    reader(lab, record)
+    lab.initial = lab.everything()
+    if (where, record) == ("bucket", "ref_open"):
+        assert lab.run()["status"] == "CLOSED"                                      # its limit: another record vouches for the file, and no hash links them
+        return
+    with pytest.raises(dp.Refused, match="1 (inputs|files) .*not_partner_data"):
+        lab.run()
+    assert lab.unchanged()
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert f"    settle an input {sha('leftover')} of job-second-1" in out
+    lab.request["objects"].append(dict(sha256=sha("leftover"), md5=md5("leftover")))
+    assert lab.run()["status"] == "CLOSED"
+    assert ("strathe-results", "results/job-second-1/out.json") in left(lab)        # class C, to keep
+    assert sha("made from it") in [k["sha256"] for k in lab.saved()["kept"]] and "job-second-1" in lab.saved()["jobs"]
+
+
+def test_the_same_file_can_be_settled_as_not_the_partners(lab):
+    lab.at["archive-drive"].put("partner_x/leftover.npz", "leftover", P)
+    reader(lab, None)
+    lab.request["not_partner_data"] = [sha("leftover")]
+    t = lab.run()
+    assert t["status"] == "CLOSED" and "job-second-1" not in t["jobs"]
+
+
+def test_a_file_that_an_earlier_record_names_is_explained(lab):
+    """After the first run the manifests of the partner's jobs are gone, and the fleet job's input, the kept model, has no origin any more."""
+    lab.at["archive-drive"].up = False
+    lab.run()
+    lab.manifests = lab.manifests[2:]
+    lab.at["archive-drive"].up = True
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+# 4. links
+def test_a_link_that_leads_outside_blocks_closing(lab):
+    lab.at["mac"].found_links = [("a", True), ("Desktop/old drive", False)]
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert any(x.startswith("mac: ") and "2 links, 1 of them to outside" in x for x in out) and "    link Desktop/old drive" in out
+    t = lab.run()
+    assert t["status"] == "DELETION_PENDING" and reasons(t)["mac"] == "link_outside"
+    lab.at["mac"].found_links = [("a", True)]
+    assert lab.run()["status"] == "CLOSED"
+
+
+def link(path, target):
+    if os.name == "nt":                                             # a junction needs no special right, a symbolic link does
+        import _winapi
+        _winapi.CreateJunction(str(target), str(path))
+    else:
+        path.symlink_to(target)
+
+
+def test_the_folder_adapter_reports_links_and_never_follows_them(tmp_path):
+    place, outside, gone = folder(tmp_path), tmp_path / "elsewhere", tmp_path / "unplugged"
+    outside.mkdir()
+    gone.mkdir()
+    (outside / "dive copy.bin").write_bytes(RAW.encode())
+    link(place.root / "in", place.root / "a")
+    link(place.root / "out", outside)
+    link(place.root / "a" / "nowhere", gone)
+    gone.rmdir()
+    assert sorted(place.links()) == [("a/nowhere", False), ("in", True), ("out", False)]
+    assert sorted(i.key for i in place.scan()) == ["a/b/dive.bin", "notes.txt"]
+
+
+# 5. the logs and Git's history
+def test_logs_are_cleared_by_their_job_and_wait_for_their_retention(lab):
+    logs = lab.at["studies-logs"]
+    real = logs.delete
+
+    def refuse(item):
+        raise dp.PlaceError("Cloud Logging deletes whole logs only")
+    logs.delete = refuse
+    t = lab.run()
+    assert t["status"] == "DELETION_PENDING" and [n for n, why in reasons(t).items() if why] == ["studies-logs", "git-history"]
+    logs.delete = real
+    logs.copies = [c for c in logs.copies if not c[0].startswith("job-fit-1/")]     # their retention has passed
+    assert lab.run()["status"] == "CLOSED" and left(lab) == SURVIVORS | MODELS
+
+
+def test_log_entries_of_no_known_job_block_closing(lab):
+    lab.at["studies-logs"].put("no job at all/batch_agent_logs", "entries")
+    assert reasons(lab.run())["studies-logs"] == "unidentified"
+
+
+def test_a_partners_file_in_gits_history_is_the_owners_to_decide(lab):
+    git = lab.at["git-history"]
+    git.put("0c2d", CONVERTED)
+    git.delete = lambda item: pytest.fail("nothing is ever deleted from Git here")
+    for _ in range(2):
+        t = lab.run()
+        assert t["status"] == "DELETION_PENDING" and {n: why for n, why in reasons(t).items() if why} == {"git-history": "remains"}
+    git.copies = [c for c in git.copies if c[0] != "0c2d"]
+    assert lab.run()["status"] == "CLOSED"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A repository in which a partner's file was committed, deleted again and packed, and another left on no branch."""
+    root = tmp_path / "repo"
+    root.mkdir()
+
+    def git(*args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "core.autocrlf=false", *args],
+                       check=True, capture_output=True, env=env)
+    git("init", "-q", "-b", "main")
+    (root / "dive.bin").write_bytes(RAW.encode())
+    (root / "notes.txt").write_bytes(b"mine")
+    git("add", ".")
+    git("commit", "-qm", "one")
+    git("rm", "-q", "dive.bin")
+    git("commit", "-qm", "two")
+    git("gc", "-q")
+    (root / "loose.csv").write_bytes(CONVERTED.encode())
+    git("add", "loose.csv")
+    git("rm", "-q", "--cached", "loose.csv")
+    (root / "loose.csv").unlink()
+    return root
+
+
+def test_the_git_adapter_sees_everything_that_was_ever_stored(repo, lab):
+    place = dp.GitPlace(repo)
+    assert {i.sha256 for i in place.scan()} == {sha(RAW), sha("mine"), sha(CONVERTED)} and not list(repo.rglob("dive.bin"))
+    assert {i.md5 for i in place.scan()} == {md5(RAW), md5("mine"), md5(CONVERTED)}
+    lab.at["git-history"] = place
+    out = []
+    dp.dry_run(lab.load(), lab.world, out.append, names=True)
+    assert any(x.startswith("git-history: 2 copies to delete") for x in out) and "dive.bin" not in str([x for x in out if "git" in x])
+    assert reasons(lab.run())["git-history"] == "remains"
+    with pytest.raises(dp.PlaceError):
+        place.delete(place.scan()[0])
+
+
+def test_a_repository_that_isnt_whole_isnt_clean(repo, tmp_path):
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", repo.as_uri(), str(shallow)], check=True, capture_output=True)
+    for root in (shallow, tmp_path / "nothing", tmp_path):
+        with pytest.raises(dp.Unavailable):
+            dp.GitPlace(root).scan()
+    subprocess.run(["git", "-C", str(repo), "config", "remote.origin.promisor", "true"], check=True)
+    with pytest.raises(dp.Unavailable):
+        dp.GitPlace(repo).scan()
+
+
+def test_the_command_can_search_a_repository(command, repo, capsys):
+    assert command("--repo", str(repo)) == 0
+    out = capsys.readouterr().out
+    assert "git-history: 2 copies to delete" in out and "git-history" not in out.split("NOT looked at")[1]
+
+
+# Each rule of T0-15B, broken on purpose: (what, the code, the broken code, the test that must notice it)
+BREAKS = [
+    ("another owner's object without a hash", "elif h is None and (it.md5 is None or known_blind):", "elif h is None and it.owner is None and (it.md5 is None or known_blind):",
+     lambda lab: test_an_object_that_no_manifest_explains_blocks_closing_in_every_folder_but_the_partners(lab, "owner_private")),
+    ("manifests give hashes", "out[path] = h if out.get(path, h) == h else None", "pass", test_a_sealed_file_in_the_private_groups_folder_is_deleted),
+    ("two manifests disagree", "h if out.get(path, h) == h else None", "h", lambda lab: test_hashes_from_a_groups_own_manifests()),
+    ("the lines go first", 'if why != "manifest_lines":', "if False:", test_the_manifests_lines_stay_until_the_objects_are_gone),
+    ("a line without its object", "s.shared += [i for i in items if i.sha256 in forgotten", "s.shared += [i for i in items if False", test_a_file_that_only_a_manifest_calls_the_partners_is_asked_about),
+    ("codes aren't read", "for c in item.codes or ())", "for c in ())", lambda lab: test_the_private_list_of_a_refused_job_is_found_by_its_codes(lab, ["partner_x_pool"])),
+    ("a code that the request forgot", ' or c.startswith(request.partner + "_")', "", lambda lab: test_the_private_list_of_a_refused_job_is_found_by_its_codes(lab, ["partner_x_forgotten"])),
+    ("codes lead to no job", "return out - {None}", "return set()", test_a_cancelled_jobs_definition_leads_to_all_its_outputs),
+    ("no codes, no question", "elif cloud and it.codes is None and CODED.fullmatch(it.key):", "elif False:", lambda lab: test_a_list_or_definition_without_codes_blocks_closing(lab, LIST)),
+    ("a list with an odd name", '|job-inputs/.*")', '")', lambda lab: test_a_list_or_definition_without_codes_blocks_closing(lab, "job-inputs/odd name")),
+    ("a known job's list", "(out.targets if coded_job(it) in found.jobs else out.unidentified)", "out.unidentified", test_the_definition_of_a_job_we_know_goes_even_without_codes),
+    ("a kept model's job is spared", "coded_job(it) not in found.spared", "True", test_a_job_that_used_only_a_kept_model_loses_its_definition_and_no_result),
+    ("codes seen during the run", "found.jobs.add(coded_job(it))", "pass", test_codes_seen_only_during_the_run_are_followed_too),
+    ("closing with a job learned on the way", "if found.jobs != traced or found.read_elsewhere():", "if False:", test_a_job_learned_during_the_run_is_followed_by_the_next_even_if_nothing_of_it_is_left),
+    ("the record forgets such a job", 't["jobs"] = sorted(found.jobs)', "pass", test_codes_seen_only_during_the_run_are_followed_too),
+    ("a file of unknown origin", "found.unexplained |= unexplained(m, data, set(explained))", "pass", lambda lab: test_a_job_that_read_an_unlisted_file_is_reported(lab, None, "bucket")),
+    ("a file known by its place", "if self.readers.get(h, set()) - self.jobs}", "if False}", lambda lab: test_a_job_that_read_an_unlisted_file_is_reported(lab, "ref_open", "drive")),
+    ("what a record explains", 'for o in t["objects"] + t["kept"]}\n    found, named', "for o in []}\n    found, named", test_a_file_that_an_earlier_record_names_is_explained),
+    ("links are forgotten", '"link_outside" if s.outside else None', "None", test_a_link_that_leads_outside_blocks_closing),
+    ("logs of a partner's job", "if job in found.jobs:", "if False:", test_logs_are_cleared_by_their_job_and_wait_for_their_retention),
+    ("logs of nobody", "elif not _is(JOB_ID, job):", "elif False:", test_log_entries_of_no_known_job_block_closing),
+    ("deleting from Git", "for it in s.targets if place.deletes else []:", "for it in s.targets:", test_a_partners_file_in_gits_history_is_the_owners_to_decide),
+]
+FILE_BREAKS = [
+    ("a link to nowhere stays inside", "perhaps to a drive that isn't attached\n                return False", "\n                return True", test_the_folder_adapter_reports_links_and_never_follows_them, "tmp_path"),
+    ("every link stays inside", ".is_relative_to(self.root.resolve())", ".exists()", test_the_folder_adapter_reports_links_and_never_follows_them, "tmp_path"),
+    ("a shallow repository", '!= "false" or', '== "x" or', test_a_repository_that_isnt_whole_isnt_clean, "repo"),
+    ("a partial clone", ' or self._ask("config", "--get-regexp", r"^remote\\..*\\.promisor$")', "", test_a_repository_that_isnt_whole_isnt_clean, "repo"),
+]
+if os.name == "nt":                                                 # os.walk enters a junction, but never a symbolic link
+    FILE_BREAKS.append(("links are followed", "inside.remove(d)", "pass", test_the_folder_adapter_reports_links_and_never_follows_them, "tmp_path"))
+
+
+def broken(monkeypatch, old, new):
+    source = Path(dp.__file__).read_text(encoding="utf-8")
+    assert source.count(old) == 1, "the break must hit exactly one place"
+    m = types.ModuleType("delete_partner_broken")
+    m.__file__ = dp.__file__
+    monkeypatch.setitem(sys.modules, m.__name__, m)                 # dataclasses look their module up there
+    exec(compile(source.replace(old, new), "broken", "exec"), m.__dict__)
+    monkeypatch.setitem(globals(), "dp", m)
+
+
+@pytest.mark.parametrize("old, new, test", [b[1:] for b in BREAKS], ids=[b[0] for b in BREAKS])
+def test_a_broken_rule_is_noticed(lab, monkeypatch, old, new, test):
+    broken(monkeypatch, old, new)
+    with pytest.raises((AssertionError, pytest.fail.Exception, dp.Refused)):      # Refused: where the whole rule is that it goes on
+        test(lab)
+
+
+@pytest.mark.parametrize("old, new, test, needs", [b[1:] for b in FILE_BREAKS], ids=[b[0] for b in FILE_BREAKS])
+def test_a_broken_rule_of_an_adapter_is_noticed(tmp_path, request, monkeypatch, old, new, test, needs):
+    given = request.getfixturevalue(needs)
+    broken(monkeypatch, old, new)
+    with pytest.raises((AssertionError, pytest.fail.Exception, dp.Unavailable)):
+        test(given) if needs == "tmp_path" else test(given, tmp_path)
