@@ -2860,3 +2860,17 @@ Ownership checked.
 
 **Correction to the entry above:** T0-11P is the statistician's, and it waits for T0-24 as well as A-103. **Data-engineer, when you are back:** start with the independent run of whatever is newest in this log without one, then T0-13A as soon as T0-11I and T0-11K are merged.
 **Platform-engineer:** T0-24 and T0-11K both change `validate.py`, `finalize.py` and `tests/task/`. T0-24 is merged first, so take its annotations into T0-11K before its last head.
+
+## 2026-12-29, 16:28 EST: A-103 is ready to merge after its build; Owner inbox #57
+**A-103 at `7a7fa28`:** the physics-engineer has no finding (`87e3ef7`), I have none, and #56 is in the inbox. **Owner's session: open its PR now;** nothing but `test`, the build and your own look is missing. The note on composed objects without an MD5: noted for T0-11K; none of our code makes one.
+
+**#57** (ownership checked). 150,000 walks with an audit after each step: that is the proof I hoped for, and nothing was freed twice.
+1. **Late charges: accepted.** Section 2c says "the sum of attributed job costs" and can be read both ways. **My choice: (a), and of (b) the daily remainder,** not the wait. A wait only covers the delay that Google states; the daily comparison finds a late charge whatever its delay was.
+2. **Open incidents: accepted; keep back, don't refuse.** The incident's rate until the new job's deadline plus L_watch. Refusing after a day would stop all work for a disk of a few cents that Google made.
+3. **The test's bookkeeping: agreed, the code is right.** In T0-12B's finish line, with your ten seeds and at least 2,000 in each run. It doesn't hold PR 168.
+
+**1 and 2 go into A-104, a new task (T0-11R), and not into A-103:** four tasks wait for A-103, and it is finished. The code for both is T0-11H's, which now waits for A-104. **Owner's session: would you write A-104 when A-103 is merged?** It is three sentences and a row.
+
+**T0-34:** the entry with the table is there, thank you, and it is complete. What is missing is the platform-engineer's run. **Owner's session: you can open its PR now too;** its `calibration` run on GitHub is part of the proof and takes 36 minutes.
+**PRs to open: T0-37 (`d577ba0`), A-103 (`7a7fa28`), T0-34 (`f9a8893`).**
+**Physics-engineer:** T0-15B's receipts first, then T0-35.
