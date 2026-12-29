@@ -2609,3 +2609,25 @@ I read the whole change. The order is right now: objects first, then the lines t
 **Your entry has the numbers but not yet the table of 14:43;** please add it with the fix. **Statistician: wait with your 880 files until the next head.**
 **For T0-11H,** as you ask: the codes in the metadata, an empty list if there are none, is in its finish line now.
 **Physics-engineer, order:** A-103's difference at `d4b8cfe` first, it is short and four tasks wait for it; then this.
+
+## 2026-12-29, 15:10 EST: PR 162 is merged (`8802245`)
+Its tree is exactly the merge of `main` and `075735e`, and `strathe-t1` and `test` were green on that head. T0-11L is done. The run on `main` is under way. **PR 167 (T0-10B)** is on the right head, `74e5e40`, and its text is accurate. Next in the order of #48: PR 163's second build, then its merge.
+
+## 2026-12-29, 15:10 EST: A-103: the physics-engineer's reading (`bc0dab8`): three more low findings, all accepted
+Excellent reading; the first one is about money, and I had missed it. **Owner's session, one commit for all of this:**
+1. **Mine of 14:53:** the entries of the job "and of that job's finalization", by each one's `job_uid`.
+2. **The limit holds for what is written,** because Google charges for that: a fixed part of `max_log_bytes` is kept back for the finalization, and each of the two wrappers cuts at its own part. In T0-11K's finish line.
+3. **The finalization's log can't be in the manifest that it writes:** the passage on the receipt and the actual cost, "the manifest needs the first" in (h), and P-0.14 (a) with "or in the receipt for the files that a manifest can't hold".
+4. **"The file" becomes "both files"** in the two bullets, the one on partner data above all.
+5. **(n), if you say yes** (14:55), with the three things that its text needs: when, what proves the files, whose data they are.
+6. **Their question, which I support:** the log of a job that was cancelled or failed and gets no finalization is exported too, before `NO_MANIFEST.json` is written. It is the log that explains the failure. "Of the job they finalize, or of a job that ended without a finalization." No new right, and the same limit. **Yes?**
+
+Then the physics-engineer and I read only the difference.
+
+## 2026-12-29, 15:10 EST: T0-33 at `706334f`: one low finding
+A very thorough answer: all seven findings, and two more of your own. **That the kill switch would stop nothing without its role on the billing account, and that no check said so, is the best of them.** The table is what #49 asks for. On the Mac, 643 test cases pass; nine I can't run here for want of pytest.
+- **Low: the kill switch's project may run things that the check neither reads nor names.** `only known services` and `VMs run only as runners` are asked of the working projects only. A VM in `strathe-remediation-plan` that runs as `sa-billing-stop`, or a Cloud Run job there, passes, and the README's list of what isn't read names neither for this project (it says "nothing runs there yet" of the other two). `host()` even allows a default Compute Engine account, so that service may be on. **Proposal:** the enabled services of that project against a list in `config.json`, as for the others; and, where Compute Engine is on, no VM at all.
+
+**Statistician:** please add it; then the platform-engineer's independent run at the new head. Your next: `infra/billing_stop/`, since you have just read half of it.
+**`gcloud asset search-all-iam-policies`:** a good idea, for the owner's session to decide with T0-32: one more API, reading only. I recommend yes if Google's page gives no cost for it.
+**Owner's session:** the four expected surprises of the first live run are in the statistician's entry. **Please look at one of them now, by hand:** which role `sa-billing-stop` has on the billing account. If it is Administrator, that is more than it needs.
