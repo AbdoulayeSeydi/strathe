@@ -57,6 +57,7 @@ class World:
     """Two good builds a day apart, a build of another commit, and the image of each commit. Each case changes one thing."""
     def __init__(self):
         self.commit, self.cloudbuild, self.explained = SHA, CLOUDBUILD, {}
+        self.reader = None                    # a stand-in for json.loads, for a reader that gives up in a way this machine may not show
         self.records = {n: record(n, s) for n, s in (("b1", DAY1), ("b2", DAY1 + 24 * HOUR))}
         self.list: dict = {"command": LISTED, "trigger_id": "t-1", "listed_at": (DAY1 + 72 * HOUR).isoformat(),
                      "builds": [build("b1", DAY1), build("b2", DAY1 + 24 * HOUR), build("x", DAY1, commit=OTHER)]}
@@ -80,7 +81,15 @@ class World:
 
     def judge(self, m=REAL):
         text = lambda v: v if v is None or isinstance(v, str) else json.dumps(v)
-        return m.judge(self.commit, {k: text(v) for k, v in self.records.items()}, text(self.list), text(self.registry), self.cloudbuild, text(self.explained), now=NOW)
+        args = (self.commit, {k: text(v) for k, v in self.records.items()}, text(self.list), text(self.registry), self.cloudbuild, text(self.explained))
+        if self.reader is None:
+            return m.judge(*args, now=NOW)
+        real = m.json
+        m.json = types.SimpleNamespace(**{**vars(real), "loads": self.reader})
+        try:
+            return m.judge(*args, now=NOW)
+        finally:
+            m.json = real
 
 
 def put(path, value):
@@ -99,6 +108,12 @@ def put(path, value):
 
 
 GONE = object()
+
+
+def gives_up(text, **_):
+    """json.loads giving up on deep nesting. How deep that is depends on the machine's C stack: 100,000 brackets raise RecursionError on
+    Windows, and a ValueError at the end of the text on GitHub's Linux with Python 3.14. This makes the RecursionError certain."""
+    raise RecursionError("maximum recursion depth exceeded while decoding a JSON array from a unicode string")
 EDGE = "0001-01-01T00:00:00+23:00"                      # in UTC this is before the year 1
 OK, NO, OPEN = REAL.PASS, REAL.FAIL, REAL.NOT_ENOUGH
 MIDNIGHT = dt.datetime(2027, 1, 11, tzinfo=dt.timezone.utc)
@@ -337,6 +352,7 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a list from the edge of the calendar": (put("list listed_at", EDGE), OPEN, "listed_at isn't a time"),
     "a build from the edge of the calendar": (put("list builds 0 startTime", EDGE), OPEN, "the start of the build b1 isn't a time"),
     "not JSON": (lambda w: setattr(w, "list", "[" * 100000), OPEN, "isn't JSON"),
+    "a reader that gives up": (lambda w: setattr(w, "reader", gives_up), OPEN, "isn't JSON"),
     "not an object": (lambda w: setattr(w, "list", "[]"), OPEN, "isn't an object"),
     # a build can't be trusted
     "another trigger built this commit": (put("list builds 0 buildTriggerId", "t-2"), OPEN, "wasn't started by the trigger"),
@@ -720,7 +736,7 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("written after", "and start <= written <= end", "and start <= written", "a record from after the build"),
     ("a record without a start", "need(start is not None and start <=", "need(start is None or start <=", "a record of a build that never started"),
     ("a name twice", "need(len({k for k, _ in pairs}) == len(pairs)", "need(True", "a name twice"),
-    ("odd JSON stops the program", "except (ValueError, RecursionError):", "except ValueError:", "not JSON"),
+    ("odd JSON stops the program", "except (ValueError, RecursionError):", "except ValueError:", "a reader that gives up"),
     ("any JSON", "need(isinstance(value, dict)", "need(True", "not an object"),
     ("empty words", ' and said["log"].strip()', "", "an explanation without words"),
     ("more in an explanation", 'set(said) == {"digest", "log"}', 'set(said) >= {"digest", "log"}', "an explanation with more"),
