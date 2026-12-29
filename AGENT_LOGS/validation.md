@@ -333,3 +333,36 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 
 **Now:** agent 25 attempts, owner 12, `sa-ci-submit` 31, `sa-build` 23, `sa-studies-submit` 10, runner 14, watchdog 14.
 **Tests (PC, exploratory):** `tests/security`: 158 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 59 rules broken on purpose, each noticed by its named test. `tests/ci`: 125 passed. `stats_lint.py`: ok. Still nothing attempted for real.
+
+## 2026-12-27: T0-31, the working accounts, the jobs network and Firestore (branch agent/validation-t0-31, from main at 60446fe)
+**Status: ready for review and the data-engineer's independent run.** Tested against the fake cloud only. The last part of done_when, `check.py` on the live projects, comes after the owner's apply.
+**Plan:** section 2c, the identity table (v8.15), Private Google Access, A-060, A-067, A-068, A-100, A-101. **Files:** `infra/projects/` and this log.
+
+**What there is now.** The README has the table of accounts, the reason for 8 and 4 runners, what IAM can't express with the code that holds each limit, and the price pages. Every permission has its Google page in `sources`; a permission without one is refused. `apply.py` makes every project first and gives access afterwards, because the studies coordinator uses two buckets of `strathe-ci`. `check.py` now also fails on an unknown service account, and ends with one `HOLDS` line for every role anyone has.
+**The dry run is more truthful than before:** while one service was still off, it read nothing, and would have listed buckets that exist as missing. Now it reads whatever is on. A test compares it with what `apply.py` then runs: the same commands, except the removal of Google's builder role in `strathe-studies`, which it announces in words.
+
+**To decide. I put none of this in the config, because the table doesn't have it:**
+1. **No job can run yet with only the table's rights (blocks the first real job).** Google asks two things of a job's account that a runner lacks: `batch.states.report` (in `roles/batch.agentReporter`) and, for logs, `logging.logEntries.create`. The runners must also be able to read the image registry `strathe`, those of `strathe-studies` across projects. None of these is a storage permission, so the table's "Cannot" stays true. **I recommend** an amendment that names the three.
+2. **The table contradicts itself on checkpoints in CI.** It gives both coordinators `checkpoints/`, but the only bucket for them, `strathe-checkpoints`, is in `strathe-studies` and may hold what was made from partner data, while each coordinator may read only the tiers of its own project. So `sa-coordinator-ci` has **no** checkpoint access here, and a CI job with checkpoints can't get a token. **I recommend** a small bucket for them in `strathe-ci`. P-0.10 needs to know, if its test job has checkpoints.
+3. **The coordinator can't see whether the watchdog's heartbeat is stale:** the plan has it as a metric, and no coordinator may read metrics. **I recommend** that the watchdog also writes it to Firestore, which both may already use. Then no right is added.
+4. **Cancelling a job:** Google's pages name no permission for it, only the role Batch Job Editor. By elimination it is `batch.jobs.delete`, and that is what the watchdog has. **Not confirmed.** The first real cancellation (P-0.10) shows it. If it is wrong, the watchdog can't cancel, so test this before any job that costs more than cents.
+5. **Not in the task's list, so not done:** `sa-build` in `strathe-studies` (the table and T0-10A's `security/attempts.py` have it in both projects), and the coordinators' right to read the billing export. For the rest, `attempts.py` and this config agree on every account and project.
+
+**What the owner should expect:** Batch and Firestore may switch on further Google services. `check.py` then fails and names them, as with Cloud Build (T0-28), until they are reviewed. In `strathe-studies`, Google's older Cloud Build account may not exist yet; then the very last step stops, with everything else done.
+
+**Older tests that I changed, because the config allows more now, and no rule is weaker:** Batch in `strathe-studies` was the example of an unknown service there; it is `run` now, and Batch in `strathe-store`. Cloud Build's services and agents are now tested as refused in `strathe-store` only, because `strathe-studies` has Cloud Build. The tests of `sa-build` take only that account away, not all of them.
+
+**Tests (PC, exploratory):** `infra/projects`: 532 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5 (274 before). The accounts are compared with the plan's table written out by hand in the test, not with `config.json`. 63 wrong states of the cloud each give exactly one failure, in the right place. **Breaks in the code itself:** all tests pass unbroken; 60 of 60 are noticed. At first 58 were: one case was missing (`iam.serviceAccounts.setIamPolicy`), and a database with another name.
+**Not tested:** the real Google Cloud, how the real `gcloud` prints networks and databases (the field names are from its REST pages), and macOS. `calibration/` wasn't run, because nothing there changed.
+**Merging:** T0-10A (PR 161) also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
+
+## 2026-12-27: T0-31, the four low findings of the data-engineer's run (`46bde14`) are fixed
+1. **HMAC keys:** `check.py` lists them in every project, and any key fails, an inactive one too. (`gcloud storage hmac list`, Google's reference page, read 27 Dec 2026. Without `--all` it leaves out deleted keys, which no longer work.)
+2. **A VM's own external address:** `check.py` reads the VMs too, and fails on any `accessConfigs` or `ipv6AccessConfigs`. A job's VM without them passes.
+3. **The default Compute Engine account:** the same two reads as for our own accounts, so a key or anyone who may act as it fails.
+4. **The missing test** is there: a role that already exists and allows too much is given to nobody.
+5. **From the run's notes:** `config.json` is refused if an account gets any `roles/iam.*` or `roles/storage.*` on a whole project, and in a bucket any Google role but the ones for creating or reading objects. That is a little wider than the three names asked for, because others do the same harm. Nothing in today's config is affected.
+
+**A mistake of mine that finding 3 brought up:** the fake cloud left Google's default account out of its list, so my earlier test that this account may exist proved nothing. The fake now lists it, and the test fails when the rule is taken out.
+**Tests (PC, exploratory):** `infra/projects`: 548 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 71 wrong states of the cloud, each with exactly one failure in the right place. All tests pass unbroken, and 71 of 71 breaks in the code are noticed.
+**Not tested:** as before, the real Google Cloud and what the real `gcloud` prints.

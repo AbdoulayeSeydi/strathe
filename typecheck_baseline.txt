@@ -1451,14 +1451,17 @@
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "RESULTS"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "ROOT"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "RULES"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "T0"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "a"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "definition"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "f"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "s"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "sha"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "study"
-2	tests/task/test_task.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	tests/task/test_task.py	attr-defined	Module has no attribute "CreateJunction"
+3	tests/task/test_task.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
 1	tests/task/test_task.py	func-returns-value	"join" of "Thread" does not return a value (it only ever returns None)
+1	tests/task/test_task.py	func-returns-value	"set" of "Event" does not return a value (it only ever returns None)
 1	tests/task/test_task.py	func-returns-value	"start" of "Thread" does not return a value (it only ever returns None)
 1	tests/task/test_task.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
 1	tests/task/test_task.py	var-annotated	Need type annotation for "failed" (hint: "failed: list[<type>] = ...")

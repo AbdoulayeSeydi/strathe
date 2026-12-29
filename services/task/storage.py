@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TRIES = 5                                    # of one request, 1, 2, 4 and 8 seconds apart
+LAST_REQUEST = 30                            # seconds for an attempt's last record, which may be sent after the deadline; our choice
 PAGE = 1000                                  # Cloud Storage's largest page of a listing
 
 # A task's exit codes. Batch retries only the codes in retry_exit_codes, and jobs/schema/job.schema.json allows none of these there
@@ -68,25 +69,37 @@ def utcnow() -> dt.datetime:
 
 class Deadline:
     """The job's deadline: submission plus max_wall_clock, in UTC. check() stops the attempt from the deadline on. arm() ends the whole
-    process at the deadline, for work that is far from its next checkpoint. Only a library call that holds Python's lock can delay it."""
+    process at the deadline, for work that is far from its next checkpoint. last() takes over for the attempt's last request: it ends the
+    process with the attempt's own exit code if that request hangs. Only a library call that holds Python's lock can delay either."""
 
     def __init__(self, at: dt.datetime, now=utcnow, kill=os._exit):
         if at.tzinfo is None:
             raise Stop(REFUSED, "the deadline has no time zone")
-        self.at, self.now, self.kill, self.timer = at, now, kill, None
+        self.at, self.now, self.kill = at, now, kill
+        self.timer: threading.Timer | None = None
+        self.last_timer: threading.Timer | None = None
 
     def check(self) -> None:
         if self.now() >= self.at:
             raise Stop(DEADLINE, f"past the job's deadline, {self.at:%Y-%m-%dT%H:%M:%SZ}")
 
+    def _start(self, seconds: float, code: int) -> threading.Timer:
+        timer = threading.Timer(seconds, self.kill, (code,))
+        timer.daemon = True
+        timer.start()
+        return timer
+
     def arm(self) -> None:
-        self.timer = threading.Timer(max(0.0, (self.at - self.now()).total_seconds()), self.kill, (DEADLINE,))
-        self.timer.daemon = True
-        self.timer.start()
+        self.timer = self._start(max(0.0, (self.at - self.now()).total_seconds()), DEADLINE)
+
+    def last(self, code: int) -> None:
+        self.disarm()
+        self.last_timer = self._start(LAST_REQUEST, code)
 
     def disarm(self) -> None:
-        if self.timer:
-            self.timer.cancel()
+        for timer in (self.timer, self.last_timer):
+            if timer:
+                timer.cancel()
 
 
 class Hashes:

@@ -54,14 +54,18 @@ Anything not listed here fails, by name. A later task that adds an account or a 
   with another one isn't on that list, so it fails by name until it is reviewed, then goes in
   `services_enabled_with` under the service that brings it. **Compute Engine** brings `backupdr`, `oslogin` and
   `servicenetworking` (T0-22): they pass only in a project with Compute Engine, never in `strathe-store`. **Cloud Build**
-  brings `containerregistry`, `iamcredentials` and `pubsub`, and two more service agents (T0-28): only in `strathe-ci`.
+  brings `containerregistry`, `iamcredentials` and `pubsub`, and two more service agents (T0-28): in both compute projects,
+  never in `strathe-store`. **Batch and Firestore** may bring others too. We don't know them, so the check will name them.
 - **Sources:** every entry in `google_agents` and `services_enabled_with` has a line in `sources` saying where it comes
   from, a Google page or a dated observation of the live projects. `config.json` is refused without one.
 - **Google's own API service agent** (`{number}@cloudservices.gserviceaccount.com`) gets
   `roles/compute.instanceGroupManagerServiceAgent` with Compute Engine, and nothing broader: it is no longer allowed
   Editor, which the live projects showed it doesn't have (T0-22, 26 Dec 2026).
-- **Bucket roles:** the defaults Cloud Storage gives the project's own Owners, Editors and Viewers, and in
-  `strathe-results` the one role of `sa-build` below.
+- **Bucket roles:** the defaults Cloud Storage gives the project's own Owners, Editors and Viewers, and those of
+  our own accounts below.
+- **Our own accounts (T0-31):** exactly those below, each with exactly its roles. Any other account, role, member, condition
+  or key fails, HMAC keys for Cloud Storage included. The same goes for keys and users of Google's default Compute Engine account.
+  Google's own `roles/iam.*` and `roles/storage.*` are refused in `config.json` for a whole project.
 - **`sa-build` (T0-25)** is the account Cloud Build uses in `strathe-ci`. `apply.py` creates it and gives it exactly three
   roles: `roles/logging.logWriter` on the project, `roles/artifactregistry.writer` on the registry `strathe`, and
   `roles/storage.objectCreator` on `strathe-results`, only under `results/ci/`. That last role can create files but not
@@ -81,8 +85,56 @@ Anything not listed here fails, by name. A later task that adds an account or a 
   soft delete. Restricted: no soft delete, versioning, retention or holds. §2d doesn't say whether the open one
   has versioning or an unlocked retention period, so the check doesn't look at either.
 
+## The working accounts, the jobs network and Firestore (T0-31)
+`check.py` ends with a `HOLDS` line for every role that anyone has on the projects, the working buckets, the registry and the
+accounts themselves. Everything comes from the identity table in plan §2c. Each permission has its Google page in `sources`.
+
+| Account | Project | May |
+|---|---|---|
+| `sa-ci-submit` | ci | read objects under `results/ci/` in `strathe-results` |
+| `sa-studies-submit` | studies | nothing yet: calling the coordinator comes with its deployment |
+| `sa-coordinator-ci` | ci | create and read jobs; act as its project's runners; read and write Firestore records; read `strathe-data-open`; in `strathe-results`, read `results/` and create under `results/`, `ledger/spend/` and `ledger/actual/` |
+| `sa-coordinator-studies` | studies | the same, with the same two open buckets of `strathe-ci`; look up a build; read `strathe-data-partner`; read and create under `results/` in `strathe-results-restricted` and under `checkpoints/` in `strathe-checkpoints` |
+| `sa-watchdog` | both, one each | list, read and cancel jobs; read and write Firestore records; list VMs, disks, snapshots and addresses; delete disks; write its heartbeat |
+| `sa-runner-01` to `08` (ci), `01` to `04` (studies) | both | nothing |
+
+- **Why 8 and 4 runners:** the plan asks for twice the jobs that may run at once, which are 4 and 2 (decision #17). A runner
+  belongs to one job at a time, and stays taken until that job's VMs are gone. Change `max_concurrent_jobs`, not the accounts.
+- **Our own roles** (`roles` in `config.json`) hold only what the table needs, because Google's allow more: its
+  [Storage Object User](https://docs.cloud.google.com/storage/docs/access-control/iam-roles) can also delete objects, for example. `config.json` is refused if one of ours could
+  delete or replace an object, change access, make a token or start a build, or if a grant names `strathe-sealed`.
+- **The network `strathe-jobs`** has one subnet, in the compute region, with Private Google Access. Nothing can come in, because
+  [a network without rules lets nothing in](https://docs.cloud.google.com/vpc/docs/firewalls). So the check refuses every
+  firewall rule or policy, every external address (reserved, or a VM's own), and every router (which Cloud NAT would need).
+  Google's `default` network has rules that let traffic in. No job uses it. `apply.py` never deletes, so removing it is up to you.
+- **Firestore:** one database, `(default)`, in the compute region, protected against deletion, without point-in-time recovery.
+
+**What IAM can't express, and what holds the limit instead**
+
+| Limit in the plan | What IAM allows | What holds it |
+|---|---|---|
+| List only under `results/` or `checkpoints/` | Listing the names in the whole bucket. Google's condition for it [breaks other storage calls](https://docs.cloud.google.com/iam/docs/conditions-attribute-reference) | The coordinator's code; a job's token has its own limit |
+| The watchdog doesn't change the allowance; only the coordinator charges it | Writing every record in its project's Firestore | The allowance is in the coordinator's configuration; `reservations.py` |
+| The watchdog deletes only unattached disks with a job label | Deleting any disk in the two compute projects | `services/watchdog/watchdog.py` |
+| The watchdog cancels jobs, but doesn't delete them | Probably both: Google documents no permission for cancelling alone | The watchdog's code; the first real cancellation (P-0.10) has to confirm the permission |
+| One runner per job; a runner gets only its own job's tokens | Acting as any runner of its project | The lease in `reservations.py`; the coordinator |
+| The studies coordinator reads only what a job declares | Reading all of `strathe-data-partner` | The coordinator's checks of the job |
+
+Never overwriting an object *is* held by IAM: that needs `storage.objects.delete`, and nobody here has it.
+
+**Cost.** Nothing here runs, and none of it has a price of its own that we found. Use is priced on these pages:
+[Firestore](https://cloud.google.com/firestore/pricing) (free each day: 50,000 reads, 20,000 writes, 1 GiB stored;
+[the limits](https://docs.cloud.google.com/firestore/quotas)); [network](https://cloud.google.com/vpc/pricing) (we found no line that
+says a network, a subnet or Private Google Access is free, nor a price for them);
+[Batch](https://docs.cloud.google.com/batch/docs/get-started) (free itself; its VMs aren't);
+[Cloud Build](https://cloud.google.com/build/pricing); [Monitoring](https://cloud.google.com/products/observability/pricing) (the
+heartbeat is one custom metric; the first 150 MiB a month are free).
+
 ## If something stops
 `apply.py` stops at the first error, and running it again continues from there.
+- **`stratheBuildStarter` can't be given in `strathe-studies`, because `{number}@cloudbuild.gserviceaccount.com` doesn't
+  exist:** Google may not have made that account there yet. It is the last step, so everything else is done. Send the message to
+  the statistician; don't add Google's role.
 - **"The kill switch isn't as the plan describes it":** nothing was changed. Fix the kill switch first.
 - **A project or bucket name is taken:** these names are shared by all of Google Cloud. Don't pick
   another one; the plan names them, so a new name needs a decision.
@@ -95,10 +147,10 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **`only allowed roles` or `only known services` fails on something Google added:** don't remove it; send the
   line to the platform engineer.
 - **`roles/cloudbuild.builds.builder` fails in `strathe-ci`:** Google switched the older account on. Run `apply.py --apply` again:
-  it swaps the role (A-098). Create the trigger only once `check.py` passes, and never add Google's role to the config.
+  it swaps the role (A-098). The same goes for `strathe-studies`. Create the trigger only once `check.py` passes, and never add Google's role to the config.
 - **`roles/cloudbuild.builds.builder was not removed`:** our role couldn't be read back as it should be, so Google's stayed and
   triggers still work. The line says what is wrong. Send it to the platform engineer; don't edit the role by hand.
-- **A role for `sa-build` is refused because the account doesn't exist:** it was made seconds ago. Run `apply.py --apply` again.
+- **A role is refused because an account doesn't exist:** it was made seconds ago. Run `apply.py --apply` again.
 - **An API isn't enabled in `strathe-remediation-plan`:** the budget commands need
   `billingbudgets.googleapis.com` there. The error names the API.
 

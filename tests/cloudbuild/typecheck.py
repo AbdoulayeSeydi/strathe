@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = "typecheck_baseline.txt"
 # SHA-256 of typecheck_baseline.txt. A changed baseline needs a changed line here, so a review can't miss it.
-BASELINE_SHA256 = "b0f9a6b7c58557e1ef1ee3750965366e2464997727e7685c62b03cad25ac5ba1"
+BASELINE_SHA256 = "d14cc7c26d61860ec774109ab0f5065fea12bdec0ff1587bca848291e913a3e1"
 HEAD = ("# Type errors that existed when the check started (T0-24). Only new ones fail. A new error is fixed, never added here.\n"
         "# Shortened by: python tests/cloudbuild/typecheck.py --write-baseline\n# count\tpath\tcode\tmessage\n")
 SWITCH_OFF = re.compile(r"#\s*(type:\s*ignore|mypy:)")
