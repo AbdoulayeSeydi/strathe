@@ -59,12 +59,20 @@ class FakeCloud:
         self.host_repo_policy, self.function_policy, self.service_policy = {}, {}, {}
         self.pubsub = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
             "serviceAccount:billing-budget-alert@system.gserviceaccount.com"]}]}, "subscriptions": {"eventarc-us-central1-billing-stop-1-sub-2": []}}
+        # The live one as the owner described it on 29 Dec 2026 (inbox #56)
+        self.subs = {"eventarc-us-central1-billing-stop-1-sub-2": {
+            "topic": f"projects/{host}/topics/{KILL['topic']}", "state": "ACTIVE", "expirationPolicy": {},
+            "pushConfig": {"pushEndpoint": "https://billing-stop-abc-uc.a.run.app?__GCP_CloudEventsMode=X",
+                           "oidcToken": {"serviceAccountEmail": KILL["service_account"], "audience": "https://billing-stop-abc-uc.a.run.app"}}}}
+        self.topic = {}
+        self.projects[host]["policy"].append({"role": "roles/run.invoker", "members": [MEMBER]})
         self.run_services, self.run_jobs = ["billing-stop"], []
         self.billing_policy = [{"role": "roles/billing.admin", "members": [f"user:{OWNER}"]}, {"role": "roles/billing.viewer", "members": [MEMBER]}]
         topic = f"projects/{host}/topics/{KILL['topic']}"
         self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic, "retryPolicy": "RETRY_POLICY_RETRY"},
                          "serviceConfig": {
             "service": f"projects/{host}/locations/us-central1/services/billing-stop",
+            "uri": "https://billing-stop-abc-uc.a.run.app",
             "serviceAccountEmail": KILL["service_account"],
             "environmentVariables": {"BILLING_ACCOUNT": f"billingAccounts/{ACCOUNT}", "GROSS_BUDGET_ID": "g-1",
                                      "NET_BUDGET_ID": "n-1", "HOST_PROJECT": host}}}
@@ -219,7 +227,8 @@ class FakeCloud:
             return [m for m in self.managed if m["bucket"] == pos[3][5:]]
         elif pos[0] == "pubsub" and self.f("project") == KILL["project"]:
             if pos[2] == "list":
-                return [{"name": f"projects/{KILL['project']}/{pos[1]}/{x}"} for x in self.pubsub[pos[1]]]
+                more = self.subs if pos[1] == "subscriptions" else {KILL["topic"]: self.topic}
+                return [{"name": f"projects/{KILL['project']}/{pos[1]}/{x}", **more.get(x, {})} for x in self.pubsub[pos[1]]]
             assert pos[2] == "get-iam-policy"
             return {"etag": "ACAB", "bindings": self.pubsub[pos[1]][pos[3]]}
         elif cmd == "run services list" and self.f("project") == KILL["project"]:
@@ -872,7 +881,7 @@ def test_two_members_of_one_role_can_both_be_listed(cloud):
     _policy(cloud, KILL["project"]).append({"role": "roles/editor", "members": [m.format(number=n) for m in TWO]})
     cfg = copy.deepcopy(CFG)
     for listed, missing in ((TWO, []), (TWO[:1], TWO[1:]), (TWO[1:], TWO[:1])):
-        cfg["kill_switch"]["other_roles"] = {"roles/editor": listed}
+        cfg["kill_switch"]["other_roles"] = {"roles/editor": listed, "roles/run.invoker": [MEMBER]}
         chk = check.Checker(cloud, c.validate(cfg), ACCOUNT)
         chk.all()
         assert [d for ok, _, _, d in chk.results if not ok] == [f"roles/editor: {m.format(number=n)}" for m in missing]
@@ -1760,6 +1769,29 @@ def _vm(*emails, project=CI):
     return _in("vms", "v", networkInterfaces=[{}], serviceAccounts=[{"email": e} for e in emails], selfLink=f"https://x/projects/{project}/zones/z/instances/v")
 
 
+SUB = "eventarc-us-central1-billing-stop-1-sub-2"
+NO_MESSAGE = f"{HOST}: messages get to the function (no subscription brings the messages to the function: "
+
+
+def _sub(**fields):
+    return lambda cl: cl.subs[SUB].update(fields)
+
+
+def _push(**fields):
+    return lambda cl: cl.subs[SUB]["pushConfig"].update(fields)
+
+
+def _no_invoker(cl):
+    cl.projects[HOST]["policy"] = [b for b in cl.projects[HOST]["policy"] if b["role"] != "roles/run.invoker"]
+
+
+def _second_sub(good):
+    def go(cl):
+        cl.pubsub["subscriptions"]["more"], cl.subs["more"] = [], copy.deepcopy(cl.subs[SUB])
+        cl.subs[SUB if good else "more"]["state"] = "RESOURCE_ERROR"
+    return go
+
+
 def _compute(cl):
     cl.projects[HOST]["services"].add("compute.googleapis.com")
 
@@ -1821,6 +1853,24 @@ PLACES = {
                                            f"{HOST}: only known services (not in config.json: workflows.googleapis.com"),
     **{f"{s} is off there": (lambda cl, s=s: cl.projects[HOST]["services"].discard(s), f"{HOST}: services enabled (the kill switch can't work without: {s}")
        for s in KILL["needed_services"]},
+    "nobody may call the service": (_no_invoker, f"{HOST}: function (sa-billing-stop may not call the service"),
+    "no subscription": (lambda cl: cl.pubsub["subscriptions"].clear(), NO_MESSAGE + "none"),
+    "a subscription of another topic only": (_sub(topic=f"projects/{HOST}/topics/other"), NO_MESSAGE + "none"),
+    "it lost its topic": (_sub(topic="_deleted-topic_"), NO_MESSAGE + "none"),
+    **{f"the subscription {what}": (change, NO_MESSAGE + f"{SUB} {why}") for what, change, why in (
+        ("has an error", _sub(state="RESOURCE_ERROR"), "isn't active"), ("doesn't say its state", lambda cl: cl.subs[SUB].pop("state"), "isn't active"),
+        ("is detached", _sub(detached=True), "isn't active"), ("has a filter", _sub(filter='attributes.x = "y"'), "has a filter"),
+        ("changes messages", _sub(messageTransforms=[{"javascriptUdf": {}}]), "changes its messages"),
+        ("expires", _sub(expirationPolicy={"ttl": "2678400s"}), "can expire"), ("doesn't say if it expires", lambda cl: cl.subs[SUB].pop("expirationPolicy"), "can expire"),
+        ("only waits to be asked", _sub(pushConfig={}), "doesn't push to"), ("pushes elsewhere", _push(pushEndpoint="https://example.com/x"), "doesn't push to"),
+        ("pushes to a name that starts the same", _push(pushEndpoint="https://billing-stop-abc-uc.a.run.app.example.com"), "doesn't push to"),
+        ("pushes to an old revision", _push(pushEndpoint="https://old---billing-stop-abc-uc.a.run.app"), "doesn't push to"),
+        ("pushes without encryption", _push(pushEndpoint="http://billing-stop-abc-uc.a.run.app"), "doesn't push to"),
+        ("pushes without the wrapper", _push(noWrapper={"writeMetadata": True}), "pushes without the wrapper"),
+        ("pushes as nobody", lambda cl: cl.subs[SUB]["pushConfig"].pop("oidcToken"), "doesn't push as"),
+        ("pushes as another account", _push(oidcToken={"serviceAccountEmail": "x@example.com"}), "doesn't push as"))},
+    "the topic changes messages": (lambda cl: cl.topic.update(messageTransforms=[{"javascriptUdf": {}}]), f"{HOST}: messages get to the function (the topic changes"),
+    "the function has no URL": (lambda cl: cl.function["serviceConfig"].update(uri=""), f"{HOST}: messages get to the function"),
     "a stranger changes the function's image": (lambda cl: cl.host_repo_policy.update(_rights("roles/artifactregistry.writer")), f"{HOST}: image registries (us-central1/gcf-artifacts"),
     "a second registry of the same name": (lambda cl: cl.repos.update(again={"name": f"projects/{CI}/locations/us/repositories/strathe", "project": CI}), f"{CI}: only known registries"),
     "a registry where none belongs": (_then(lambda cl: cl.projects[STUDIES]["services"].add("artifactregistry.googleapis.com"), _repo(STUDIES, "us-central1", "x"),
@@ -1847,6 +1897,7 @@ def test_a_right_in_any_place_fails_there_and_nowhere_else(cloud, name):
 
 def test_what_belongs_there_passes(cloud):
     cloud.service_policy.update(_rights("roles/run.invoker", MEMBER))
+    _no_invoker(cloud)                          # on the service alone is enough
     _account("1-compute@developer.gserviceaccount.com")(cloud)
     _account(f"{HOST}@appspot.gserviceaccount.com")(cloud)
     _vm(RUNNER[15:])(cloud)
@@ -1861,6 +1912,18 @@ def test_a_vm_beside_the_kill_switch_fails_whatever_its_account(cloud, account):
     _compute(cloud)
     _vm(*account, project=HOST)(cloud)
     assert [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: only known services", f"{HOST}: nothing else runs"]
+
+
+def test_a_condition_on_the_right_to_call_the_service_isnt_enough(cloud):
+    _no_invoker(cloud)
+    cloud.projects[HOST]["policy"].append({"role": "roles/run.invoker", "members": [MEMBER], "condition": {"expression": "true"}})
+    assert [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: only allowed roles", f"{HOST}: function"]
+
+
+@pytest.mark.parametrize("good", [False, True])
+def test_one_good_subscription_is_enough(cloud, good):
+    _second_sub(good)(cloud)
+    assert failures(cloud) == []
 
 
 def test_after_a_stop_the_check_says_that_the_kill_switch_is_off(cloud):

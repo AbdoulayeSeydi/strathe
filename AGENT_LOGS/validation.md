@@ -432,3 +432,19 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 
 **Tests:** `infra/projects`: 682 passed on Python 3.14.6 and on 3.13.5. 62 rules broken on purpose, each noticed. The search of 18,458 extra rights ran at `5c64ef7`; nothing that it tests changed since.
 **Next:** the platform-engineer's independent run at this head.
+
+## 2026-12-29: T0-33, two more states of a dead kill switch (review of 16:02, inbox #56)
+- **(a) `sa-billing-stop` must be able to call its service:** `run.invoker` without a condition, on the service or on the project.
+- **(c) The messages must get to the function:** at least one subscription of the topic is active and attached, has no filter and no expiry, and pushes to exactly the function's own URL as `sa-billing-stop`.
+- **Two more that Google's page of the subscription shows:** a push "without wrapper" (the function would find neither the budget's ID nor the cost, so it would stop nothing) and a transform on the subscription or the topic, which can change or drop messages. Both fail.
+- **May fail live without being wrong:** the check wants to see `expirationPolicy` in `gcloud`'s answer, empty for "never", because Google's page says that a missing one means 31 days. If it fails with "can expire", please send the line.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A wrong state fails in its own place and nowhere else | 70 states, 21 of them new: no subscription, another topic, no topic, 15 kinds of bad subscription, a topic that transforms, no URL, nobody may call | every one | combinations |
+| One good subscription is enough, whichever it is | a good and a bad one, in both orders | both | |
+| A place that can't be read never passes | every question that the check asks | each one answered with an error, and with nothing | |
+
+**Tests:** `infra/projects`: 706 passed on Python 3.14.6 and on 3.13.5. 80 rules broken on purpose, each noticed. `apply.py` is untouched.
+**Not covered:** the function's network settings and which revision gets the traffic. The self-test message shows both.
+**Next:** the platform-engineer's judge again at this head.

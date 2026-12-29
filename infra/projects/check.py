@@ -9,6 +9,7 @@ import argparse
 import json
 import re
 import sys
+from urllib.parse import urlsplit
 
 import common as c
 from apply import budget_name
@@ -81,6 +82,7 @@ class Checker:
         self.section(host, "no HMAC keys", self.hmac_keys, host)
         self.section(host, "buckets", self.host_buckets, host)
         self.section(host, "topics", self.host_topics, host)
+        self.section(host, "messages get to the function", self.host_delivery, host)
         self.section(host, "function", self.host_function, host)
         self.section(host, "image registries", self.host_registries, host)
 
@@ -125,18 +127,54 @@ class Checker:
                 bad += [f"{x}: {w}" for w in c.differences(self.held(f"{host} {kind[:-1]} {x}", policy), needed, needed)]
         self.add(host, "topics", not bad, "; ".join(bad))
 
+    def host_delivery(self, host):
+        """The function's description names its topic, but what brings it the messages is a subscription (T0-33 c). Fields:
+        https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions"""
+        k, bad = self.cfg["kill_switch"], []
+        topic, url = f"projects/{host}/topics/{k['topic']}", self.function(host)["uri"]
+        for t in self.listed(["pubsub", "topics", "list", f"--project={host}"]):
+            if t["name"] == topic and t.get("messageTransforms"):
+                bad.append("the topic changes its messages (messageTransforms)")
+        why = {s["name"].rsplit("/", 1)[-1]: self.undelivered(s, url) for s in self.listed(["pubsub", "subscriptions", "list", f"--project={host}"])
+               if s.get("topic") == topic}
+        if all(why.values()):                               # also if there is none
+            bad.append("no subscription brings the messages to the function: " + ("; ".join(f"{n} {', '.join(w)}" for n, w in sorted(why.items())) or "none"))
+        self.add(host, "messages get to the function", not bad, "; ".join(bad))
+
+    def undelivered(self, s, url):
+        """Why this subscription may not bring every message to that service, in the form that the function reads."""
+        push = s.get("pushConfig") or {}
+        to = urlsplit(push.get("pushEndpoint", ""))
+        return [text for wrong, text in (
+            (s.get("state") != "ACTIVE" or s.get("detached"), "isn't active"),
+            (s.get("filter"), "has a filter"),
+            (s.get("messageTransforms"), "changes its messages"),
+            ("expirationPolicy" not in s or s["expirationPolicy"].get("ttl"), "can expire"),
+            ((to.scheme, to.netloc) != ("https", urlsplit(url).netloc), "doesn't push to the function's service"),
+            (push.get("noWrapper"), "pushes without the wrapper that the function reads"),
+            ((push.get("oidcToken") or {}).get("serviceAccountEmail") != self.cfg["kill_switch"]["service_account"], "doesn't push as sa-billing-stop"))
+            if wrong]
+
+    def function(self, host):
+        k = self.cfg["kill_switch"]
+        return self.g.read(["functions", "describe", k["function"], f"--region={k['function_region']}", f"--project={host}"])["serviceConfig"]
+
     def host_function(self, host):
         """The function and the Cloud Run service under it have policies of their own. Another service could run as the same account."""
         k, bad = self.cfg["kill_switch"], []
         where = [f"--region={k['function_region']}", f"--project={host}"]
-        service = self.g.read(["functions", "describe", k["function"], *where])["serviceConfig"]["service"].rsplit("/", 1)[-1]
+        service = self.function(host)["service"].rsplit("/", 1)[-1]
         have = sorted(s["metadata"]["name"] for s in self.listed(["run", "services", "list", f"--project={host}"]))
         if have != [service]:
             bad.append(f"must have exactly the Cloud Run service {service}, but has: " + ", ".join(have))
         may = {("roles/run.invoker", c.kill_member(self.cfg), None)}
         for what, ok, command in (("function", set(), ["functions", "get-iam-policy", k["function"]]),
                                   ("Cloud Run service", may, ["run", "services", "get-iam-policy", service])):
-            bad += [f"{what}: {w}" for w in c.differences(self.held(f"{host} {what}", self.g.read([*command, *where])), ok, set())]
+            policy = self.g.read([*command, *where])
+            bad += [f"{what}: {w}" for w in c.differences(self.held(f"{host} {what}", policy), ok, set())]
+        # `policy` is the service's now. Without this role there or on the project, every message is refused.
+        if not any(c.has_binding(p, "roles/run.invoker", c.kill_member(self.cfg)) for p in (policy, c.iam_policy(self.g, host))):
+            bad.append("sa-billing-stop may not call the service, so no message can start it")
         self.add(host, "function", not bad, "; ".join(bad))
 
     def host_registries(self, host):

@@ -150,6 +150,10 @@ These are the kinds that belong to the services of our four projects. **"0 faile
 In the kill switch's project nothing else may run, because it could run as `sa-billing-stop`: only the services in `config.json`
 (any other fails by name), no VM, no Cloud Run job, and one Cloud Run service. The four services that the kill switch needs must be on.
 
+And the kill switch must be able to work at all: its project is linked to billing, `sa-billing-stop` may call the service, and a subscription
+of `billing-budget-alerts` brings it every message: active, without a filter, a transform or an expiry, pushed to the function's own URL as
+`sa-billing-stop`. The self-test message above shows the same thing for real.
+
 It also wants exactly one active login in `gcloud`, and VMs that run only as `sa-runner-NN` of their own project.
 
 | Not read | Why, and what would show it |
