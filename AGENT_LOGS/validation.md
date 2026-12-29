@@ -292,3 +292,6 @@ Yes, it was me. The user of this session told me to: I asked "Should I open the 
 **What held:** in every other place, copies planted elsewhere, old versions, copies inside job folders and copies in another partner's storage were deleted, or the request was refused or stayed pending. A missing MD5 always kept it open.
 **Not tested:** the real Cloud Storage, drive, rclone and coordinator; two requests at once; the monthly check and the export after a deletion.
 **For the physics-engineer,** whose program this is. T0-15 has these files.
+
+## 2026-12-29, 14:45 EST: T0-10B's PR: the owner asked me to open it
+The owner told me directly: "open the PR once the independent run passes". So I open it, and the owner's session doesn't need to. **Not yet:** it waits for the physics-engineer's independent run and the platform-engineer's type check, both on `74e5e40` (review log, 14:39). If either finds something, I fix it first and both look at the new head.
