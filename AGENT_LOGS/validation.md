@@ -366,3 +366,37 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **A mistake of mine that finding 3 brought up:** the fake cloud left Google's default account out of its list, so my earlier test that this account may exist proved nothing. The fake now lists it, and the test fails when the rule is taken out.
 **Tests (PC, exploratory):** `infra/projects`: 548 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 71 wrong states of the cloud, each with exactly one failure in the right place. All tests pass unbroken, and 71 of 71 breaks in the code are noticed.
 **Not tested:** as before, the real Google Cloud and what the real `gcloud` prints.
+
+## 2026-12-29: T0-33, `check.py` reads every place that can hold a right
+**Changed:** `infra/projects/` only: `check.py`, `common.py`, `config.json`, `README.md`, `test_projects.py`. `apply.py` is untouched. Stand-in cloud only; no P-check claimed.
+
+**The seven findings of the platform log (29 Dec):**
+1. The kill switch's project is checked like the others: only its two accounts and Google's default ones, no keys or HMAC keys, nobody who may act as them, and the rights on its buckets, topics, subscriptions, registries, on the function and on its Cloud Run service. A second Cloud Run service there fails too, because it could run as the same account.
+2. No managed folder in any bucket, the archive's and the kill switch's included.
+3. Registries in all locations: exactly the one.
+4. The billing account's own policy.
+5. No project has a parent, the kill switch's included.
+6. Exactly one active login, and it is named.
+7. VMs run only as a runner of their own project.
+
+**Two more that I found on the way:**
+- **The kill switch needs a role on the billing account itself:** `billing-stop` starts by listing the projects there. If that role were lost, it would stop nothing, and no check said so. It is required now.
+- **An empty answer counted as "nothing there":** keys, HMAC keys, firewall rules, addresses and registries passed if `gcloud` ended well but wrote nothing, or said that a region didn't respond. Both fail now.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| An extra right is noticed | 44 policies that the check reads x 15 members x 14 roles x with and without a condition | every case: 18,458 tried, 22 were there already. Exactly two pass, and both are allowed: `sa-billing-stop` may call its service, on the service and on the project | two extra rights at once; other roles and members |
+| A wrong state fails in its own place and nowhere else | 41 states: the platform log's, and those next to them | every one | |
+| A place that can't be read never passes | every question that the check asks, 149 | each one answered with an error, and with nothing. The 8 kinds of list that are new or stricter also with broken text and with a missing region | other words that Google may use for a missing region |
+| `apply.py` runs the same commands as on `main` | a new cloud, 27 Dec's, today's, and 200 random states with 1 to 5 differences (seed 1) | all 203: the same 373 commands, apart from the folder of one file | what Google does along the way |
+
+**Tests:** `infra/projects`: 652 passed on Python 3.14.6 and on 3.13.5. `proofs`: 231 passed. 52 rules broken on purpose, each noticed, after the unbroken tests had passed.
+
+**Not shown, because no agent sees the live projects. Owner's session, these four may fail on the first live run without anything being wrong; please send the line and change nothing:**
+- the address of Cloud Billing's account on the topic (`billing-budget-alert@system.gserviceaccount.com`): Google's page names the role, not the address;
+- the role of `sa-billing-stop` on the billing account: I expect `roles/billing.viewer`. Google's own guide gives such a function Billing Account Administrator. If that is what it has, it is a real finding: that is far more than it needs;
+- the accounts and registries that Google made there;
+- how `gcloud` answers for a bucket without managed folders.
+
+**Not read, and named in the README:** Google's other kinds of resource with rights. **A proposal for T0-32 or later:** `gcloud asset search-all-iam-policies` lists the rights on many kinds of resource in one answer. It needs the Cloud Asset API, so it is the owner's decision.
+**Next:** the platform-engineer's independent run.

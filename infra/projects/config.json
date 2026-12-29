@@ -11,6 +11,9 @@
     "gross_stop_usd": 250,
     "net_budget": "strathe net charge stop",
     "net_stop_usd": 0.01,
+    "accounts": ["sa-billing-stop", "sa-fn-build"],
+    "topic_roles": {"roles/pubsub.publisher": ["serviceAccount:billing-budget-alert@system.gserviceaccount.com"]},
+    "billing_account_roles": {"roles/billing.viewer": ["serviceAccount:sa-billing-stop@strathe-remediation-plan.iam.gserviceaccount.com"]},
     "other_roles": {
       "roles/artifactregistry.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"],
       "roles/cloudbuild.builds.builder": [
@@ -75,6 +78,8 @@
     "compute.googleapis.com": ["backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"]
   },
   "sources": {
+    "topic_roles roles/pubsub.publisher": "https://docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications (Cloud Billing gets the Publisher role on the topic), read 29 Dec 2026. The page doesn't give the account's address: it is from memory, so the first live run shows it",
+    "billing_account_roles roles/billing.viewer": "https://docs.cloud.google.com/billing/docs/reference/rest/v1/billingAccounts.projects/list (billing-stop lists the linked projects, which needs billing.resourceAssociations.list on the billing account; often given to its viewers), read 29 Dec 2026. Which role it has live isn't known here",
     "google_agents compute.googleapis.com roles/compute.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Compute Engine Service Agent)",
     "google_agents compute.googleapis.com roles/compute.instanceGroupManagerServiceAgent": "https://cloud.google.com/compute/docs/access/iam (Google APIs Service Agent, {number}@cloudservices); seen on strathe-ci and strathe-studies, 26 Dec 2026",
     "google_agents artifactregistry.googleapis.com roles/artifactregistry.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Artifact Registry Service Agent)",

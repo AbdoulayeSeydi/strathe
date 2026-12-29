@@ -58,11 +58,16 @@ def validate(cfg):
         for key in ("alert_budget_usd", *(["cpu_quota"] if spec["compute"] else [])):
             if type(spec[key]) is not int or spec[key] <= 0:
                 bad.append(f"{name}: {key} isn't a whole number above 0")
-    for roles in (k["other_roles"], *cfg["google_agents"].values()):
+    for roles in (k["other_roles"], k["topic_roles"], k["billing_account_roles"], *cfg["google_agents"].values()):
         for role, members in roles.items():
             if type(members) is not list or not members or len(set(map(str, members))) < len(members) or not all(
                     type(m) is str and ":" in m for m in members):         # ":" also keeps allUsers out
                 bad.append(f"{role} needs a list of different members, like serviceAccount:...")
+    if not (type(k["accounts"]) is list and all(type(a) is str for a in k["accounts"]) and len(set(k["accounts"])) == len(k["accounts"])
+            and k["service_account"] in [account_email(k["project"], a) for a in k["accounts"]]):
+        bad.append("kill_switch accounts needs a list of different account IDs, the function's own among them")
+    for where in ("topic_roles", "billing_account_roles"):
+        bad += [f"{where} {role} has no entry in sources" for role in k[where] if f"{where} {role}" not in cfg.get("sources", {})]
     defaults = set(cfg["default_services"])
     for service, extra in cfg.get("services_enabled_with", {}).items():
         if type(extra) is not list or not extra or len(set(extra)) < len(extra) or not all(
@@ -297,6 +302,7 @@ class Gcloud:
 
     def __init__(self):
         self.exe = shutil.which("gcloud")
+        self.said = ""                          # what the last command wrote besides its answer
         if not self.exe:
             raise SystemExit("gcloud isn't installed here. The owner runs this on the Mac.")
         self.env = dict(os.environ, CLOUDSDK_CORE_DISABLE_PROMPTS="1",
@@ -309,6 +315,7 @@ class Gcloud:
             raise GcloudError(f"gcloud {' '.join(args[:4])}: timed out") from e
         if p.returncode:
             raise GcloudError(f"gcloud {' '.join(args[:4])}: {p.stderr.strip()[-600:]}")
+        self.said = p.stderr
         return p.stdout
 
     def read(self, args):

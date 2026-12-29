@@ -39,7 +39,7 @@ gcloud functions logs read billing-stop --region=us-central1 --project=strathe-r
 ```
 
 ## What the check allows
-Anything not listed here fails, by name. A later task that adds an account or a bucket adds it to
+In the places that it reads (the table below), anything not listed here fails, by name. A later task that adds an account or a bucket adds it to
 `config.json` and to the check in the same pull request.
 - **Project roles:** you (the account logged in to `gcloud`) as Owner, the kill switch, and the agents
   Google creates for the enabled services (`google_agents`, from Google's
@@ -64,7 +64,7 @@ Anything not listed here fails, by name. A later task that adds an account or a 
 - **Bucket roles:** the defaults Cloud Storage gives the project's own Owners, Editors and Viewers, and those of
   our own accounts below.
 - **Our own accounts (T0-31):** exactly those below, each with exactly its roles. Any other account, role, member, condition
-  or key fails, HMAC keys for Cloud Storage included. The same goes for keys and users of Google's default Compute Engine account.
+  or key fails in the places that the check reads, HMAC keys for Cloud Storage included. The same goes for keys and users of Google's default Compute Engine account.
   Google's own `roles/iam.*` and `roles/storage.*` are refused in `config.json` for a whole project.
 - **`sa-build` (T0-25)** is the account Cloud Build uses in `strathe-ci`. `apply.py` creates it and gives it exactly three
   roles: `roles/logging.logWriter` on the project, `roles/artifactregistry.writer` on the registry `strathe`, and
@@ -130,6 +130,38 @@ says a network, a subnet or Private Google Access is free, nor a price for them)
 [Cloud Build](https://cloud.google.com/build/pricing); [Monitoring](https://cloud.google.com/products/observability/pricing) (the
 heartbeat is one custom metric; the first 150 MiB a month are free).
 
+## What the check reads, and what it doesn't
+A right can be given on many kinds of resource. Google lists them:
+[resource types with policies](https://docs.cloud.google.com/iam/docs/resource-types-with-policies) (read 29 Dec 2026).
+These are the kinds that belong to the services of our four projects. **"0 failed" says something only about the first table.**
+
+| Read | What may be there |
+|---|---|
+| Projects | the roles above |
+| Folders and organizations | none: no project may have a parent, because its roles would hold in the project too |
+| The billing account | you as Billing Account Administrator, and `sa-billing-stop` with `roles/billing.viewer`, which it needs to list the projects |
+| Service accounts, their keys and HMAC keys | the accounts in `config.json` and Google's default ones; no key; nobody acts as them, except the coordinators as their runners |
+| Buckets | Google's defaults and the roles in `config.json` |
+| Managed folders | none, in any bucket: the rights on a folder add to the bucket's |
+| Image registries | exactly `strathe` in `strathe-ci`, in all locations. In the kill switch's project any registry, but without rights of its own |
+| Pub/Sub topics and subscriptions of the kill switch's project | only Cloud Billing publishes to `billing-budget-alerts` |
+| The function `billing-stop` and its Cloud Run service | one service, and only `sa-billing-stop` may call it |
+
+It also wants exactly one active login in `gcloud`, and VMs that run only as `sa-runner-NN` of their own project.
+
+| Not read | Why, and what would show it |
+|---|---|
+| Compute Engine: disks, images, snapshots, instances, subnets, templates and its other kinds | someone would have to give a right on a single one. A task that keeps one of them has to add it here |
+| SSH keys in the metadata of a project or a VM | not a policy, but a way into a VM. The jobs network lets nothing in |
+| Pub/Sub in `strathe-ci` and `strathe-studies`; Pub/Sub schemas and snapshots | nothing of ours uses them |
+| Cloud Build connections; Eventarc triggers and channels | `gcloud` has no command that reads the rights on an Eventarc trigger |
+| Cloud Run jobs, worker pools and instances; Cloud Run in `strathe-ci` and `strathe-studies` | nothing runs there yet. The task that deploys the coordinators and the watchdog adds it |
+| Cloud Logging views | T0-32 adds the one that the coordinators use |
+| BigQuery and its sharing, connections, data policies and reservations; Dataform; Knowledge Catalog; Service Management; tag keys; Artifact Analysis; Backup and DR | Google switches these services on, and we use none |
+| Workload and workforce identity pools; Identity-Aware Proxy | we use none. A role for someone from outside would show in the policies that are read |
+
+**An answer that can't be read, is empty, or lacks a region is a FAIL,** never "nothing there".
+
 ## If something stops
 `apply.py` stops at the first error, and running it again continues from there.
 - **`stratheBuildStarter` can't be given in `strathe-studies`, because `{number}@cloudbuild.gserviceaccount.com` doesn't
@@ -151,6 +183,8 @@ heartbeat is one custom metric; the first 150 MiB a month are free).
 - **`roles/cloudbuild.builds.builder was not removed`:** our role couldn't be read back as it should be, so Google's stayed and
   triggers still work. The line says what is wrong. Send it to the platform engineer; don't edit the role by hand.
 - **A role is refused because an account doesn't exist:** it was made seconds ago. Run `apply.py --apply` again.
+- **`strathe-remediation-plan` or `billing account` fails on something Google or you made:** don't remove it; send the line, without
+  account addresses. The expected values come from Google's pages, because no agent can see the live project (T0-33).
 - **An API isn't enabled in `strathe-remediation-plan`:** the budget commands need
   `billingbudgets.googleapis.com` there. The error names the API.
 
