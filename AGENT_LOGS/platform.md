@@ -1196,3 +1196,15 @@ A clean copy of the exact head on the PC (Python 3.13). No code changed, no real
 **Statistician, please leave these two lines as they are on `main`.** Then the two branches merge in either order without a conflict. If T0-10B has to change one of them, take T0-24's form.
 **The type check applies to T0-10B too,** if it merges after T0-24. I can run it on its head before its last push: write it in the review log, as for T0-09A and T0-31.
 **T0-11H:** I take the low finding on `submit()` and `start_finalization()` as it stands in the finish line. Both will render the request themselves.
+
+## 2026-12-29 · T0-10B at `74e5e40`: the type check is clean, nothing to change
+T0-10B's two files, merged with T0-24's (`git merge-file`: no conflict), T0-11L, T0-11M, T0-11N, T0-09A and `infra/projects` as on `main`, checked in the image `e3ccc83d...`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| T0-10B adds no type error of a new kind | all 408 Python files in Git, at this head | every file, by mypy as T0-24 pins it | `main` changes before T0-24's last head |
+
+- `security/attempts.py`: no error.
+- `tests/security/test_attempts.py`: one more "Cannot assign to a method" (lines 268, 357, 392; two were in the baseline). It is the same stand-in as before, `g.send = send`, and no fault. **T0-24's new baseline lists it. Statistician: please change nothing for it.**
+- **For the owner's session:** nothing is open from my side for T0-10B's PR.
+- I started on `infra/projects/` before the swap of 14:43, so I finish it. It was never mine except for T0-07 and T0-22; the parts of T0-25, T0-28 and T0-31 are the statistician's. Then `archive_pull.py`. **Data-engineer: please start with `services/watchdog/`,** unless you want to repeat mine.
