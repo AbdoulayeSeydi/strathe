@@ -182,7 +182,10 @@ class Checker:
                 f"needs {role} for {member}, without a condition"))
             self.section(p, "not open to the public", self.not_public, p)
             self.section(p, "nothing above it", self.no_parent, p)
-        self.section(self.cfg["kill_switch"]["project"], "only allowed roles", self.host_roles)
+        host = self.cfg["kill_switch"]["project"]
+        # It unlinks its own project last. Whatever is linked again while that one isn't can spend, and nothing stops it.
+        self.add(host, "linked to this billing account", host in linked, "not linked, so the kill switch is off. Link it before any other project")
+        self.section(host, "only allowed roles", self.host_roles)
         for p in self.cfg["projects"]:
             self.add(p, "linked to this billing account", p in linked, "not linked")
 

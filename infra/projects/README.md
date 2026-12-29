@@ -145,7 +145,7 @@ These are the kinds that belong to the services of our four projects. **"0 faile
 | Managed folders | none, in any bucket: the rights on a folder add to the bucket's |
 | Image registries | exactly `strathe` in `strathe-ci`, in all locations. In the kill switch's project any registry, but without rights of its own |
 | Pub/Sub topics and subscriptions of the kill switch's project | only Cloud Billing publishes to `billing-budget-alerts` |
-| The function `billing-stop` and its Cloud Run service | one service, and only `sa-billing-stop` may call it |
+| The function `billing-stop` and its Cloud Run service | one service, and only `sa-billing-stop` may call it. It has `roles/run.invoker` on the whole project too. That does no harm, because there is only this one service, and the check fails on a second |
 
 In the kill switch's project nothing else may run, because it could run as `sa-billing-stop`: only the services in `config.json`
 (any other fails by name), no VM, no Cloud Run job, and one Cloud Run service. The four services that the kill switch needs must be on.
@@ -172,6 +172,9 @@ It also wants exactly one active login in `gcloud`, and VMs that run only as `sa
   exist:** Google may not have made that account there yet. It is the last step, so everything else is done. Send the message to
   the statistician; don't add Google's role.
 - **"The kill switch isn't as the plan describes it":** nothing was changed. Fix the kill switch first.
+- **The kill switch has fired** (`check.py` says that projects are "not linked"): don't run `apply.py --apply` yet. The kill switch unlinked its
+  own project last, so it is off, and anything you link now can spend without it. First find out why it fired. If you decide to go on, link
+  `strathe-remediation-plan` first, send the self-test above, and only then run `apply.py`.
 - **A project or bucket name is taken:** these names are shared by all of Google Cloud. Don't pick
   another one; the plan names them, so a new name needs a decision.
 - **Billing can't be linked:** Google limits how many projects a billing account can have, and this adds

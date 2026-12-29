@@ -49,7 +49,7 @@ class FakeCloud:
         self.said, self.logins, self.managed = "", [OWNER], []
         # The kill switch's project as Google's pages describe one with a function. Only the owner can see the real one.
         self.projects[host]["services"] |= {f"{s}.googleapis.com" for s in ("iam", "artifactregistry", "cloudfunctions", "run", "pubsub", "cloudbuild", "eventarc", "cloudbilling",
-                                                                              "containerregistry", "compute", "oslogin")}
+                                                                              "containerregistry")}
         for sa in ("sa-billing-stop", "sa-fn-build"):
             self.accounts[c.account_email(host, sa)] = {"email": c.account_email(host, sa)}
         for b in ("gcf-v2-sources-1-us-central1", "gcf-v2-uploads-1-us-central1.cloudfunctions.appspot.com"):
@@ -1760,6 +1760,10 @@ def _vm(*emails, project=CI):
     return _in("vms", "v", networkInterfaces=[{}], serviceAccounts=[{"email": e} for e in emails], selfLink=f"https://x/projects/{project}/zones/z/instances/v")
 
 
+def _compute(cl):
+    cl.projects[HOST]["services"].add("compute.googleapis.com")
+
+
 def _folder(bucket):
     return lambda cl: cl.managed.append({"bucket": bucket, "name": "results/"})
 
@@ -1810,8 +1814,8 @@ PLACES = {
     "a stranger deploys its service": (lambda cl: cl.service_policy.update(_rights("roles/run.developer")), f"{HOST}: function (Cloud Run service: access"),
     "anyone calls its service": (lambda cl: cl.service_policy.update(_rights("roles/run.invoker", "allUsers")), f"{HOST}: function (Cloud Run service: access"),
     "a second service": (lambda cl: cl.run_services.append("other"), f"{HOST}: function (must have exactly the Cloud Run service billing-stop, but has: billing-stop, other"),
-    "a VM beside the kill switch": (_vm(STOP, project=HOST), f"{HOST}: nothing else runs (VM v"),
-    "a VM there without an account": (_vm(project=HOST), f"{HOST}: nothing else runs (VM v"),
+    "Compute Engine is on there": (_compute, f"{HOST}: only known services (not in config.json: compute.googleapis.com"),
+    "its own project has no billing": (lambda cl: cl.linked.discard(HOST), f"{HOST}: linked to this billing account (not linked, so the kill switch is off"),
     "a Cloud Run job there": (lambda cl: cl.run_jobs.append("j"), f"{HOST}: nothing else runs (Cloud Run job j"),
     "a service that could run something": (lambda cl: cl.projects[HOST]["services"].add("workflows.googleapis.com"),
                                            f"{HOST}: only known services (not in config.json: workflows.googleapis.com"),
@@ -1851,9 +1855,20 @@ def test_what_belongs_there_passes(cloud):
     assert failures(cloud) == []
 
 
-def test_without_compute_engine_no_vm_is_asked_for(cloud):
-    cloud.projects[HOST]["services"] -= {"compute.googleapis.com", "oslogin.googleapis.com"}
+@pytest.mark.parametrize("account", [(), (STOP,)])
+def test_a_vm_beside_the_kill_switch_fails_whatever_its_account(cloud, account):
     assert failures(cloud) == [] and not [a for a in cloud.log if a[:2] == ["compute", "instances"] and f"--project={HOST}" in a]
+    _compute(cloud)
+    _vm(*account, project=HOST)(cloud)
+    assert [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: only known services", f"{HOST}: nothing else runs"]
+
+
+def test_after_a_stop_the_check_says_that_the_kill_switch_is_off(cloud):
+    """apply.py links the three projects again, but not the kill switch's: that must not look like "all is well"."""
+    cloud.linked.clear()
+    assert len(failures(cloud)) == 4
+    do_apply(cloud)
+    assert HOST not in cloud.linked and [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: linked to this billing account"]
 
 
 def test_managed_folders_are_looked_for_in_every_bucket(cloud):

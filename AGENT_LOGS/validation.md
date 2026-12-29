@@ -417,3 +417,18 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 
 **Tests:** `infra/projects`: 680 passed on Python 3.14.6 and on 3.13.5. 61 rules broken on purpose, each noticed; one wasn't at first (the registry check, if the list of services can't be read), and has a test now. `apply.py` is untouched.
 **Next:** the platform-engineer's independent run at this head.
+
+## 2026-12-29: T0-33, the small commit of the answer to #54, and one finding of my own
+- **Compute Engine is out of `other_services`:** switching it on in the kill switch's project fails now, and a VM there fails besides.
+- **`run.invoker` on the whole project** is in the README, with the reason why it does no harm.
+- **From my hunt on `infra/billing_stop/` (validation-log, high):** the kill switch's own project must be linked to the billing account. After a stop, `apply.py --apply` linked the three projects again and not this one, and the
+  check said "0 failed", with the kill switch off. It fails now, before and after `apply.py`. The README says what to do after a stop. **Still open, for T0-32:** `apply.py` itself should refuse to link anything while that project isn't linked. It is untouched here.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A wrong state fails in its own place and nowhere else | 49 states | every one | |
+| After a full stop, and after `apply.py` ran on it | both | the check names the kill switch's project each time | a stop that is half done |
+| A place that can't be read never passes | every question, 150 | each one answered with an error, and with nothing | |
+
+**Tests:** `infra/projects`: 682 passed on Python 3.14.6 and on 3.13.5. 62 rules broken on purpose, each noticed. The search of 18,458 extra rights ran at `5c64ef7`; nothing that it tests changed since.
+**Next:** the platform-engineer's independent run at this head.

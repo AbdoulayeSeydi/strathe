@@ -13,7 +13,7 @@
     "net_stop_usd": 0.01,
     "accounts": ["sa-billing-stop", "sa-fn-build"],
     "needed_services": ["cloudbilling.googleapis.com", "eventarc.googleapis.com", "pubsub.googleapis.com", "run.googleapis.com"],
-    "other_services": ["artifactregistry.googleapis.com", "billingbudgets.googleapis.com", "cloudbuild.googleapis.com", "cloudfunctions.googleapis.com", "cloudresourcemanager.googleapis.com", "compute.googleapis.com", "iam.googleapis.com"],
+    "other_services": ["artifactregistry.googleapis.com", "billingbudgets.googleapis.com", "cloudbuild.googleapis.com", "cloudfunctions.googleapis.com", "cloudresourcemanager.googleapis.com", "iam.googleapis.com"],
     "topic_roles": {"roles/pubsub.publisher": ["serviceAccount:billing-budget-alert@system.gserviceaccount.com"]},
     "billing_account_roles": {"roles/billing.viewer": ["serviceAccount:sa-billing-stop@strathe-remediation-plan.iam.gserviceaccount.com"]},
     "other_roles": {
@@ -80,7 +80,7 @@
     "compute.googleapis.com": ["backupdr.googleapis.com", "oslogin.googleapis.com", "servicenetworking.googleapis.com"]
   },
   "sources": {
-    "kill_switch services": "infra/billing_stop/main.py calls cloudbilling and cloudresourcemanager; https://docs.cloud.google.com/functions/docs/building (Cloud Build, Artifact Registry); the service agents in other_roles, which the owner read on 26 Dec 2026; README (billingbudgets); compute, because Google made its default account there. The live list isn't known here, so the first live run may name more",
+    "kill_switch services": "infra/billing_stop/main.py calls cloudbilling and cloudresourcemanager; https://docs.cloud.google.com/functions/docs/building (Cloud Build, Artifact Registry); the service agents in other_roles, which the owner read on 26 Dec 2026; README (billingbudgets). Compute Engine is off there (the owner, 29 Dec 2026) and stays off. The live list isn't known here, so the first live run may name more",
     "topic_roles roles/pubsub.publisher": "https://docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications (Cloud Billing gets the Publisher role on the topic), read 29 Dec 2026. The page doesn't give the account's address: it is from memory, so the first live run shows it",
     "billing_account_roles roles/billing.viewer": "https://docs.cloud.google.com/billing/docs/reference/rest/v1/billingAccounts.projects/list (billing-stop lists the linked projects, which needs billing.resourceAssociations.list on the billing account; often given to its viewers), read 29 Dec 2026. Which role it has live isn't known here",
     "google_agents compute.googleapis.com roles/compute.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Compute Engine Service Agent)",
