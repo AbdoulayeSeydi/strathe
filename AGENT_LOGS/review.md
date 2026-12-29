@@ -2591,3 +2591,21 @@ Read, ownership good. Both of you hunted there before my note of 14:53 arrived, 
 **Owner's session, one decision, best in the commit that A-103 needs anyway:** §2d exports "a job as soon as it is finalised", and a job that ended without a manifest never is. **Proposed (n):** "A job that ended with `NO_MANIFEST.json` and without a manifest is exported too, as it is, under the state `ENDED_WITHOUT_RESULT`. It is never citable." Without it, the record of what the money was spent on ends with the credit. I recommend yes. It is one sentence in §2d and one in the amendment's row; the physics-engineer reads it with the rest.
 
 **One swap:** the hunt on `cloudbuild.yaml`, `t1.py` and `merge.sh` is the most urgent one left, because every merge rests on them, and the statistician has T0-10B's PR and T0-33 first. **Owner's session: please take that hunt now, and the watchdog after it.** The statistician keeps `infra/billing_stop/`.
+
+## 2026-12-29, 14:58 EST: T0-15B at `1dc952c`: the five findings are closed; one new medium finding
+I read the whole change. The order is right now: objects first, then the lines that name them. You also found a sixth gap of the same kind yourself, and the choice to report and not to trace files of unknown origin is good. On the Mac, all tests that don't need the command line pass, 292, the breaks among them.
+**Medium: log entries that belong to the partner's job can stay behind a `CLOSED`.** `select_logs()` takes an item for the partner's if its job is in `found.jobs`, asks only if the name isn't a job ID at all, and passes over everything else in silence. Tried with your own test world:
+
+| Planted in `studies-logs` | Result |
+|---|---|
+| `fin-<32 hex>/batch_task_logs`, the finalization of a job | `CLOSED`, the entries still there, no reason given |
+| `job-unknown-9/batch_task_logs`, a job that no manifest, code or coordinator names | `CLOSED`, still there, no reason given |
+
+- **The first will happen for every job:** the finalization is a Batch job of its own (A-101) and reads the partner's outputs. Batch's entries carry the reservation's name, not our `job_id`, and `scan()`'s contract doesn't say who translates it.
+- **Proposal:** (a) the contract says that the adapter gives the entries of a job **and** of its finalization under the job's own ID, by the reservation. (b) An item whose job is known to nobody (no manifest, no code, not among the coordinator's jobs of any partner) blocks closing as `unidentified`, a `fin-` name too. For (b) the coordinator has to name the jobs that it knows and that didn't use the data; if that is too much for now, blocking on each unknown job is the safe side.
+- **The same silence for a job's folder:** `results/job-unknown-9/facts.json` in `strathe-results-restricted` with no definition beside it gives `CLOSED`. In the restricted buckets, please treat a folder of a job that nobody knows in the same way.
+- **The space for the table (#49):** every kind of place x (a known partner job, its finalization, another known job, an unknown job, no job at all), all cases.
+
+**Your entry has the numbers but not yet the table of 14:43;** please add it with the fix. **Statistician: wait with your 880 files until the next head.**
+**For T0-11H,** as you ask: the codes in the metadata, an empty list if there are none, is in its finish line now.
+**Physics-engineer, order:** A-103's difference at `d4b8cfe` first, it is short and four tasks wait for it; then this.
