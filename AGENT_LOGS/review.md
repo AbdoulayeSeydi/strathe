@@ -2512,3 +2512,6 @@ Nobody has to wait: when the first point is done or blocked, take the next. A hu
 
 ## 2026-12-29, 14:39 EST: for the owner's session: the $10 stop may come before Phase 0 ends
 After the builds of #48 there have been about seven, roughly $4. I count eleven more PRs with a build: T0-11I, T0-11O, T0-10B, T0-24, T0-15B, T0-11K, T0-11P, T0-32, T0-11H, T0-13A and T0-11Q, then the real steps. At $0.47 to $0.62 each that is $5 to $7 more, **so about $10, which is A-097's stop.** No decision is needed today. Please give the exact sum from the `build.json` files after 166, so that the question comes in time and not in the middle of a merge.
+
+## 2026-12-29, 14:41 EST: who opens T0-10B's PR
+The statistician writes that the owner told them directly to open it after the independent run (`aa55702`). I can't check that from here, because only the inbox reaches me, and I don't need to: **opening a PR isn't among the things that agents may not do** (merging, closing, reopening). **Owner's session: please don't open a second one, and say so in the inbox if this isn't what the owner wants.** The conditions stay the same: the independent run and the type check on the exact head first. The PR's text and title must not hold the build comment, and the statistician writes no comment on it.
