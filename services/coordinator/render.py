@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from jobs.schema import validate
 from services.coordinator import cost
-from services.coordinator.reservations import RESERVED, job_name
+from services.coordinator.reservations import RESERVED, definition_sha256, job_name
 
 GIB, MIB = 2**30, 2**20
 IMAGE = "batch-cos"                         # Batch's Container-Optimized OS, its default for jobs that only run containers
@@ -62,11 +62,13 @@ def _check(d: dict, reservation_id: str, r: dict, at: Place, prices, keep) -> dt
     _need(deadline - start == dt.timedelta(seconds=d["max_wall_clock"]), "reservation: its deadline isn't this definition's max_wall_clock")
     w = cost.worst_case_cost(d, prices, keep, r.get("l_watch_s"))
     _need(r.get("w") == str(w.total), f"reservation: it holds W ${r.get('w')}, but this definition's W is ${w.total}")
+    _need(r.get("definition_sha256") == definition_sha256(d), "definition: it isn't the one that was reserved")
     _need(d["approval"] == "none" or r.get("approval"), "approval: the definition needs a person's approval, and the reservation has none")
 
     _need(isinstance(at.project, str) and re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", at.project), "project: malformed")
     _need(isinstance(at.runner, str) and re.fullmatch(rf"sa-runner-[0-9]{{2}}@{at.project}\.iam\.gserviceaccount\.com", at.runner),
           "runner: must be one of this project's sa-runner accounts")
+    _need(at.runner == r.get("runner"), "runner: it isn't the one that is leased to this reservation")
     for name in ("network", "subnetwork"):
         _need(isinstance(getattr(at, name), str) and re.fullmatch(NAME, getattr(at, name)), f"{name}: malformed")
     return deadline
