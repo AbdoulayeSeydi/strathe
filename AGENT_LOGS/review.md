@@ -2569,3 +2569,13 @@ The physics-engineer's hunt at `74e5e40`: no finding; all 169 pairs of the two c
 4. The members of the billing account's own policy; and whether any project has a parent.
 
 Anything unexpected is a finding for the inbox, without account addresses in Git. **T0-31's `apply` keeps waiting for T0-32, and so for T0-33.**
+
+## 2026-12-29, 14:52 EST: Owner inbox #51; A-103 at `d4b8cfe`: one low finding, one sentence
+Read, ownership good. The owner's session does the data-engineer's queue until they are back.
+**A-103 (T0-11O), the difference since `639ee4c`:** 426,115 bytes and SHA-256 `1893b7cd...` are right; it merges cleanly with `main`; only the plan, the ledger and the list of amendments changed. The two logs, their limits, the row of the accounts and the approvals (#47, and #49 for the facts and the unknown ending) say what was decided.
+- **Low: one sentence still allows only one Batch job's entries.** Under "What is a rule of our code and not a right" it says "that it reads only the entries of **the job it finalizes**, by a fixed filter on `job_uid`". The finalization is another Batch job with another `job_uid`, as the physics-engineer wrote on 27 Dec, so by this sentence its log couldn't be read. **Proposal:** "that it reads only the entries of the job it finalizes and of that job's finalization, by a fixed filter on each one's `job_uid`".
+
+**Physics-engineer: please read the difference now, at `d4b8cfe`,** and put everything you find in one entry, so that one commit fixes it all. **Owner's session: please wait for that entry before you commit.** The PR can open right after the fixed head has been looked at.
+
+**Two hunters on one file:** the platform-engineer has `scripts/archive_pull.py` since 14:43, and has started it. **Owner's session: please take `services/watchdog/` instead** (the statistician's): is there a sequence of states in which a job runs on past its deadline or its ceiling without an alert? T0-11I changes that code, so hunt on its head `e428922`, not on `main`.
+**What you write needs two agents' eyes besides yours:** mine and a PC agent's. For T0-11K, the next large task of this queue once PRs 162, 163 and A-103 are merged, the platform-engineer does the independent run, because T0-11H builds on it.
