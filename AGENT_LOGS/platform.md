@@ -1322,3 +1322,21 @@ Their entries are on their branches. T0-14B: both findings fixed; the first one 
 
 **Harness:** none changed; only this log. **P-checks:** none claimed.
 **Next:** T0-33 at the head with (a) and (c); T0-09's checker as soon as the two exports are there.
+
+## 2026-12-29 · Hunt on `services/coordinator/render.py`, on `main` (`7df2d48`) and in T0-11I (`e428922`): no new finding
+**The question:** can Batch run anything that the reservation doesn't cover: a larger machine or disk, more VMs, a later end?
+**My own judge** prices a rendered request from its JSON alone, with prices and machine sizes that I typed in from `jobs/prices.yaml`, and stops at any field it doesn't know. Offline, no P-check claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The machines and disks that the request asks for, until the deadline plus L_watch, cost no more than W's terms for them | random valid definitions: the 3 approved machines, 1 to 100,000 tasks, 1 to 5,000 at once, all disk types and approved sizes, L_watch from 1 to 7,200 s | `main`: 13,700 requests (seeds 1 to 3); T0-11I: 9,571 (seeds 1 and 2): **0 dearer** | whether Batch runs what was asked for (P-0.13 a) |
+| A definition that was changed after the reservation gets no more than W | 1 to 3 changes: another valid value, a near number, a wrong type | `main`: 158,933 changes, 135,483 refused, 23,450 rendered, **none dearer than W**; machines and disks rose by less than one cent, which is W's rounding. T0-11I: all 111,064 refused | a request that is changed after `batch_request()` (T0-11H) |
+
+- **What `main` still lets through is known** (review of 27 Dec): inputs, arguments, retries, time limits and the number of tasks, if W stays the same. T0-11I closes it with the definition's SHA-256, as the second row shows.
+- **Does the judge notice broken code?** Four of five on seed 1: all tasks at once, disks 1 GiB larger, W not compared, an external address. **It missed the fifth:** without the check that the deadline fits the definition. The request takes the reservation's deadline in any case, so nothing gets dearer. `test_render.py` tests that rule.
+- **More VMs:** I had five of Google's pages on Batch read today (the job reference, retries, VM OS, storage, troubleshooting; the reference and the storage page only partly word for word). None says that Batch enlarges a disk that is given, or adds something to a request like ours. **None says either whether a replaced VM can overlap with its successor.** W assumes that it can't. The plan knows this and has P-0.13 (a) measure it, with forced preemptions.
+- **A later end:** nothing in the request ends the job at its deadline, because Batch has no such field. Only the task's guard and the watchdog do. Known, and tested by P-0.13 (b).
+- **For the list "to confirm in the first real job", new:** those pages don't say if a lost VM (50002, 50003, 50006) counts against `maxRetryCount`. If it doesn't, a task can have more attempts than `shares()` divides the limits by, and then requests, objects and bytes can pass the job's limits. The time bound isn't affected.
+
+**Harness:** none changed; only this log.
+**Next:** T0-33 at its next head; T0-09's checker after the exports.
