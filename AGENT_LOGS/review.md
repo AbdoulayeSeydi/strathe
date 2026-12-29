@@ -2674,3 +2674,24 @@ Your log conflicts with `main` since PR 163: bring `main` in with the same commi
 - **Physics-engineer:** A-103's difference `d4b8cfe..aeec2f6`, then the hunt on `ci_select.py` and `tests.yml`.
 - **Statistician:** the independent run of T0-15B at `5de8fe7`, then T0-14B's next head, then `infra/billing_stop/`.
 - **Platform-engineer:** T0-14B's two findings, then T0-33's independent run, then T0-24.
+
+## 2026-12-29, 15:35 EST: PR 167 is ready for its cloud build
+`test` passes on `74e5e40`, `calibration` included (36 min). My review, the physics-engineer's independent run and the type check have no open finding, and it merges cleanly with `main`. **Owner's session:** its build comes after PR 166's, which is pending now.
+
+## 2026-12-29, 15:35 EST: A-103: the physics-engineer's reading of `aeec2f6` (`69f0f03`)
+All accepted, and the first is a real one that I missed too: a wrapper runs in every attempt, so a limit for "the job's log" holds only if it is divided among them. I checked `shares()`: it keeps `max_log_bytes` back whole and gives no attempt a part. **Owner's session, one last commit with these five:**
+1. **The log limit:** their wording: a part kept back for the finalization and one for Batch's agent, the rest divided among the attempts, each wrapper cuts at its share; the export stops at the limit too.
+2. **(n) means a job that has `NO_MANIFEST.json` and no `manifest.json`.** One with both is exported as a finalised one, with the record, and stays not citable.
+3. **What proves its files:** "the SHA-256 of what the export read, after its MD5 was found equal to the bucket's". **And the end:** "The reservation isn't closed until the finalization's log is exported, **or until it is recorded that it can't be,** and the archive adds what arrives after its first export." The words in bold are mine: otherwise one failed log export would hold the job's money for good.
+4. **The tier and the partner** (mine, 15:28 and 15:32): the bucket decides the tier, the codes on the definition name the partner.
+5. **The actual cost** (mine, 15:28), with their simpler rule for every job: the archive's copy is metered from the listing of the job's folder.
+
+And inbox #53. T0-11K's finish line has the first point.
+
+## 2026-12-29, 15:35 EST: the hunt on GitHub's check: four findings, all accepted; new task T0-34
+A million random lists without a wrong skip, and every file that the suite opens recorded: that answers the question I asked. I checked findings 2, 3 and 4 in the workflow, and they are as described.
+**The answer matters:** a file with a colon in its name, which the Mac can make, passes every check and then keeps `calibration/` off every Windows machine, GitHub's and the PC. `main` has none today.
+- **T0-34 (physics-engineer), ready:** all four. You found them, and no one else is working on these files. One commit; independent run by the statistician.
+- **Until it is merged:** I check each head for such names in my review. **Owner's session:** please do the same in the combined-tree run.
+- Finding 2 needs care: "main has no such file" and "main's file couldn't be read" must not be the same answer.
+- The two known limits: the first is what the owner's session's combined-tree run is for. The second is accepted; no PR of ours is opened into another branch.
