@@ -4,7 +4,8 @@ run() applies every rule once, on what the adapters show it; Cloud Scheduler sta
 
     store, batch       as in services/coordinator/reservations.py
     attempts(job)      [Attempt], from Batch's task records
-    compute.list()     [Resource]: every disk, snapshot, VM and reserved IP address of the project; raises if any part is missing
+    compute.list()     [Resource]: every disk, snapshot, VM and reserved IP address of the project, each VM with its disks; raises if any
+                       part is missing
     compute.delete(r)  deletes that disk
     alert(key, text)   the same key means the same trouble as in an earlier run
     heartbeat(time)    written only after a complete run
@@ -15,7 +16,17 @@ the other rules go on. Then there is no heartbeat, and the coordinator accepts n
 cancels, deletes or releases anything.
 
 Recovery, slots, runner accounts and unregistered jobs are reservations.py's, and prices are cost.py's. What a job may cost comes from the
-facts in its reservation (A-101), so no definition is read. Its finalization, fin-<id>, counts as the same job: one deadline, one ceiling."""
+facts in its reservation (A-101), so no definition is read. Its finalization, fin-<id>, counts as the same job: one deadline, one ceiling.
+
+Batch's records can miss a VM, for example one that it lost and replaced. So each run also keeps the job's VMs that it sees, and at every
+moment the accrued cost counts the larger of the two numbers: attempts that ran, by Batch's records, and VMs that existed (T0-12B).
+  - What nobody sees: a VM without an attempt in Batch's records that lives and dies between two runs, and of any such VM the time after
+    the last run that saw it. For each such VM that is at most the time between two runs, 5 minutes, x its price: with jobs/prices.yaml of
+    29 Dec 2026 $0.02 to $0.15 (n2d-standard-4 to n2-standard-32, vm_overhead 0.10 and 100 GiB of pd-ssd included). If runs fail or are
+    late, it is more, and then there is no heartbeat either.
+  - Nothing is counted that wasn't paid for. But a VM exists before its attempt starts and after it ends, and vm_overhead, which stands for
+    that time, is added all the same. So a job whose records are complete can be stopped at 1 / (1 + vm_overhead) of its ceiling in real
+    VM time, which is 91% with the default of 10%, and no earlier."""
 from __future__ import annotations
 
 import datetime as dt
@@ -59,6 +70,7 @@ class Resource:
     users: tuple | None = None                          # what a disk is attached to; () only if Google says nothing, None if unknown
     type: str = ""                                      # of a disk or a machine, for its price
     size_bytes: int = 0                                 # 0: not known, so it has no price
+    disks: tuple | None = None                          # of a VM: ((type, size in bytes), ...); None if unknown
 
 
 @dataclass
@@ -82,31 +94,44 @@ def _seconds(d: dt.timedelta) -> Fraction:
     return Fraction(d // dt.timedelta(microseconds=1), 10**6)
 
 
-def _spans(attempts, now: dt.datetime) -> list[tuple]:
-    """(start, end) of each attempt, as far as `now`. One that starts later, by another clock, has cost nothing yet."""
-    out = []
+def _pieces(job: dict, attempts, vms, prices, now: dt.datetime) -> list[tuple]:
+    """[(since, until, dollars per second)] up to `now`. In each piece the VMs that existed count at their own prices, and as many more at the
+    reservation's as attempts ran beyond their number. No attempt is matched with a VM: so one machine is never counted twice.
+    `vms` are record_vms()'s. One without a price counts as the reservation's machine, which is a guess, but never free."""
+    usual, changes = _rate(job, prices), {}
+
+    def add(start, end, attempt, vm, price):
+        """One that starts later than `now`, by another clock, has cost nothing yet."""
+        if (end := min(end, now)) > start:
+            for at, sign in ((start, 1), (end, -1)):
+                changes[at] = [x + sign * y for x, y in zip(changes.get(at, (0, 0, 0)), (attempt, vm, price))]
     for a in attempts:
         if a.ended is not None and a.ended < a.started:
             raise ValueError("an attempt ends before it starts")
-        end = now if a.ended is None else min(a.ended, now)
-        out.append((a.started, max(a.started, end)))
+        add(a.started, now if a.ended is None else a.ended, 1, 0, 0)
+    for v in vms:
+        own = usual if v["usd_per_hour"] is None else \
+            cost.money(v["usd_per_hour"]) * (1 + cost.money(job["vm_overhead"], "vm_overhead")) / cost.HOUR
+        add(dt.datetime.fromisoformat(v["created"]), dt.datetime.fromisoformat(v["seen"]), 0, 1, own)
+    out, times, tries, machines, price = [], sorted(changes), 0, 0, Fraction(0)
+    for since, until in zip(times, times[1:]):
+        tries, machines, price = (x + y for x, y in zip((tries, machines, price), changes[since]))
+        out.append((since, until, price + max(0, tries - machines) * usual))
     return out
 
 
-def accrued(job: dict, attempts, prices, now: dt.datetime) -> Fraction:
-    """Dollars so far: each attempt's VM time x the on-demand price x (1 + vm_overhead)."""
-    return sum((_seconds(end - start) for start, end in _spans(attempts, now)), Fraction(0)) * _rate(job, prices)
+def accrued(job: dict, attempts, prices, now: dt.datetime, vms=()) -> Fraction:
+    """Dollars so far: the VM time x the on-demand price x (1 + vm_overhead)."""
+    return sum((_seconds(until - since) * rate for since, until, rate in _pieces(job, attempts, vms, prices, now)), Fraction(0))
 
 
-def reached(job: dict, attempts, prices, now: dt.datetime) -> dt.datetime | None:
+def reached(job: dict, attempts, prices, now: dt.datetime, vms=()) -> dt.datetime | None:
     """When the accrued cost reached max_cost_usd_hard, or None. L_watch counts from then, not from when the watchdog looked."""
-    spans, left = _spans(attempts, now), cost.money(job["max_cost_usd_hard"], "max_cost_usd_hard") / _rate(job, prices)
-    times = sorted({t for span in spans for t in span})
-    for since, until in zip(times, times[1:]):
-        running = sum(start <= since and end >= until for start, end in spans)
-        if running and left <= running * _seconds(until - since):
-            return since + dt.timedelta(microseconds=math.floor(left / running * 10**6))
-        left -= running * _seconds(until - since)
+    left = cost.money(job["max_cost_usd_hard"], "max_cost_usd_hard")
+    for since, until, rate in _pieces(job, attempts, vms, prices, now):
+        if rate and left <= rate * _seconds(until - since):
+            return since + dt.timedelta(microseconds=math.floor(left / rate * 10**6))
+        left -= rate * _seconds(until - since)
     return None
 
 
@@ -131,6 +156,7 @@ class _Run:
     def __init__(self, settings, options, store, batch, attempts, compute, prices, alert, clock):
         self.settings, self.options, self.store, self.batch, self.attempts = settings, options, store, batch, attempts
         self.compute, self.prices, self.sink, self.now, self.report = compute, prices, alert, clock, Report()
+        self.unsaved: dict = {}                         # {reservation ID: its VMs in this run, if they couldn't be saved}
 
     def alert(self, key: str, text: str) -> None:
         try:
@@ -148,6 +174,49 @@ class _Run:
             return action(*args)
         except Exception as e:
             self.problem(what, f"{type(e).__name__}: {e}")
+
+    # -------------------------------------------- the VMs
+
+    def look(self) -> None:
+        """Keep the VMs of each job, before the jobs are judged. If the list fails, they are judged by what was seen before."""
+        now, jobs = self.now(), {}                      # the time before the list: a VM in it existed then, or was made during the call
+        for x in self.compute.list():
+            if x.kind == "vm" and (job_id := x.labels.get("job_id")):
+                jobs.setdefault(job_id, []).append(x)
+        for job_id, vms in jobs.items():
+            self.step(f"keeping the VMs of {job_id}", self.keep, job_id, vms, now)
+
+    def keep(self, job_id: str, vms: list, now: dt.datetime) -> None:
+        def read(tx):
+            j = tx.get(f"jobs/{job_id}")
+            return (j["reservation_id"], rs._reservation(tx, j["reservation_id"])) if j else (None, None)
+        reservation_id, r = self.store.run(read)
+        if reservation_id is None or r["state"] == rs.RELEASED:
+            return                                      # the sweep deals with a VM that no reservation accounts for
+        listed = {}
+        for x in vms:
+            rate = self.vm_per_hour(x)
+            listed[x.id] = {"type": x.type, "disks": None if x.disks is None else [{"type": t, "size_bytes": n} for t, n in x.disks],
+                            "created": x.created.isoformat(), "usd_per_hour": None if rate is None else format(cost.round_up(rate, 9), "f")}
+        self.unsaved[reservation_id] = {k: {**v, "seen": now.isoformat()} for k, v in listed.items()}
+        rs.record_vms(self.store, reservation_id, listed, now)
+        del self.unsaved[reservation_id]
+        for x in vms:
+            self.step(f"comparing VM {x.id}", self.compare, x, r, listed[x.id]["usd_per_hour"])
+
+    def compare(self, x: Resource, r: dict, rate: str | None) -> None:
+        if rate is None:
+            self.problem(f"pricing VM {x.id}", f"{x.name}, {x.type or 'type unknown'}, disks {x.disks}, job {r['job_id']}: the table has no such "
+                         "price, so it counts as the reservation's machine")
+        planned = sorted((d["type"], d["size_bytes"]) for d in r["disks"])
+        if x.type != r["machine"]["type"] or x.disks is not None and sorted(x.disks) != planned:
+            self.alert(f"another machine: vm {x.id}", f"{x.name} of job {r['job_id']} is {x.type} with the disks {x.disks}; its reservation, and so "
+                       f"its W, is for {r['machine']['type']} with {planned}")
+
+    def seen(self, reservation_id: str) -> list:
+        """The VMs of this reservation, its finalization's too, as far as any run has seen them."""
+        kept = self.store.run(lambda tx: tx.get(f"vms/{reservation_id}")) or {}
+        return list({**kept, **self.unsaved.get(reservation_id, {})}.values())
 
     # -------------------------------------------- jobs
 
@@ -200,7 +269,7 @@ class _Run:
         tries, ceiling, first = self.attempts(job), self.ceiling(r), rs.job_name(reservation_id)
         if job.name != first:                           # the finalization goes on where the first job's cost stopped
             tries = [*tries, *self.attempts(rs.Job(first, r["uid"], r["batch_state"]))]
-        crossed = reached({**r, "max_cost_usd_hard": ceiling}, tries, self.prices, self.now())
+        crossed = reached({**r, "max_cost_usd_hard": ceiling}, tries, self.prices, self.now(), self.seen(reservation_id))
         if crossed is None:
             return False
         lowered = "" if ceiling == r["max_cost_usd_hard"] else ", lowered for a test"
@@ -275,15 +344,26 @@ class _Run:
         return self.store.run(read)
 
     def per_hour(self, r: Resource) -> Fraction | None:
-        """What it costs, or None if the price table has no such price."""
+        """What it costs, or None if the price table has no such price. A VM's disks count with it only where its job is judged: in the sweep
+        they are resources of their own."""
         try:
-            if r.kind == "disk" and r.size_bytes <= 0:
-                return None
             if r.kind == "disk":
-                return Fraction(r.size_bytes, cost.GIB) * self.prices.of(f"disk_{r.type}") / cost.HOURS_PER_MONTH
+                return self.disk_per_hour(r.type, r.size_bytes)
             return cost.machine_per_hour(r.type, self.prices) if r.kind == "vm" else None
         except cost.Refused:
             return None
+
+    def disk_per_hour(self, kind: str, size: int) -> Fraction | None:
+        return Fraction(size, cost.GIB) * self.prices.of(f"disk_{kind}") / cost.HOURS_PER_MONTH if size > 0 else None
+
+    def vm_per_hour(self, x: Resource) -> Fraction | None:
+        """The same for a VM with its disks. Every VM has a boot disk, so without any its disks aren't known."""
+        try:
+            disks = [self.disk_per_hour(*d) for d in x.disks or [("", 0)]]
+        except cost.Refused:
+            return None
+        machine = self.per_hour(x)
+        return None if machine is None or None in disks else machine + sum(disks)
 
     def sweep(self) -> None:
         found = self.compute.list()                     # before the reservations: a job's resources come after its reservation
@@ -331,6 +411,7 @@ def run(*, settings: rs.Settings, options: Options = Options(), store, batch, at
         r.step("reading the test ceiling", _check_test, settings, options)
         if r.report.problems:                           # it is refused, but the rules must go on
             r.options = Options(options.clock_ahead)
+    r.step("keeping the VMs", r.look)
     r.step("checking the jobs", r.jobs)
     r.step("cancelling unregistered jobs", r.unregistered)
     r.step("the sweep", r.sweep)
