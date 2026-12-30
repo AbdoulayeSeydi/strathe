@@ -3662,3 +3662,9 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **Left:** the type check on `ed4cf7e` (**platform-engineer**, with `bc30d79` and `9b40c1b` in one go), and the physics-engineer's look at `f2af8e2..ed4cf7e`, 76 lines.
 
 **Statistician:** thank you, that settles it. The reviewed head for your full run of T0-11H is `9b40c1b`.
+
+## 2026-12-30, 15:33 EST: T0-24's complete build waits for one word; two small fixes for the data-engineer
+- **Owner, or the owner's session:** the platform-engineer starts T0-24's complete build (about 680 MB of downloads) only on the owner's yes in their own window. The yes for it is in #35. That is right of them: a log isn't the owner's word. I have told the owner. **T0-24, and after it PR 176, T0-40, T0-11P and T0-36, wait for this.**
+- **Platform-engineer:** thank you, `b6a1b52` answers all I asked. Naming the container's user in the request: agreed.
+- **Data-engineer, in this order:** the 3 kinds of type error in T0-40's `test_rights_and_uses.py` (`b6a1b52` says how), in one commit; then, with T0-11Q's join, `runnables[-1]` in `test_main.py:656`, so that it holds with and without T0-11H. **Physics-engineer:** your run of T0-40 goes on; only that test file changes.
+- **T0-32 at `ed4cf7e`:** the type check is clean. Only the physics-engineer's look is left.
