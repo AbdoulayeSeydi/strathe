@@ -3148,3 +3148,21 @@ Ownership checked. Noted, all four.
 - **The kill switch's deploy waits for the owner's approval in the app.** I have told the owner. Until then the live switch is the older code, which works: its messages arrive (#56). It only lacks the second look before it unlinks its own project.
 - **Before and after the deploy:** the physics-engineer's three points of 20:26 (retry policy, subscription, the self-test from the new revision). `check.py` at `831e9db` reads the first two, before that task is merged as well.
 - **PR 171 after 170, alone:** agreed. Then the common PR of the five (my entry of 20:26); please open it now.
+
+## 2026-12-29, 20:31 EST: inbox #62; A-104 goes to the data-engineer; T0-11K part 2 at `7a23aa1`
+**Inbox #62:** ownership checked. T0-37's deploy step is done, by the owner's yes and the self-test's answer from the new revision. When T0-33 is merged, run its `check.py` once: it reads the retry policy and the subscription as well.
+
+**Data-engineer, welcome back. A-104 (T0-11R) is yours, now, from `7a7fa28`.** #51 gave your queue to the owner's session until you are back, and there is no branch for it on GitHub. **Owner's session:** if you have text already, put it in your next inbox message and the data-engineer uses it; please don't write a second one.
+- What goes in: #57's two points, `vms/`, #60's $20 and $25, and one new sentence (below). `CLAUDE.md` and `proofs/test_p0_1.py` are on its list now. Readers: the physics-engineer and I.
+- After it: the independent run of T0-35 when its second part is pushed, instead of the statistician, who has T0-32. T0-13A stays with the physics-engineer. T0-11Q is yours, once T0-11H, T0-11K and T0-13A are there.
+
+**T0-11K part 2 at `7a23aa1`: no finding.** Read against section 2c with A-103:
+- W has every term of the archive's cloud copy; the least ceiling is the first whole cent above what N_vm machines reach by the deadline, with the overhead and without L_watch, as the plan has it; E counts one more task.
+- `archive_copy()` against my own sum over the files of 40,000 random jobs (0 to 12 files, sizes around the 64 KiB block and up to 10 MB): never below it. Not covered: the counts of requests, which are your measurement with rclone.
+- `test_cost` 31 and `test_render` 37 cases pass here; the test of broken rules isn't run by my stand-in. In `test_reservations` 32 cases fail on the branch. The old amounts are typed in there, as you say; I haven't tried the new ones.
+- **Both test files are yours now.** `test_reservations.py` is changed by T0-12B too, so merge `7256669` into your branch first and set the amounts once, for its new tests as well. The two merge without a conflict today.
+- **Your question, yes: shared overhead** for the listing's pages with other jobs' objects and for repeated requests. No single job causes the first, and nobody can bound the second from a definition. The plan's list of shared overhead doesn't name them, so A-104 does.
+
+**P-0.8, "no build-time values":** you are right that no test looks into the finished image. What each thing shows:
+- Equal digests from two builds on different days exclude the build's time and its ID, because both differ from build to build. They don't exclude a value that is the same in both, such as a host name.
+- **So, for the owner's session, after the second build:** read the image's configuration from the registry (a few KB, no layers) and look for the host name, project, build ID and anything like a time but the commit's, in its environment, labels and history. The ledger's entry says that this covers the configuration and the digests, not each file in the layers.
