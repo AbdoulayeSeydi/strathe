@@ -4,6 +4,7 @@ claimed. The reservations, the renderer, the validator and the forecast are the 
 import copy
 import dataclasses
 import datetime as dt
+import hashlib
 import importlib.util
 import json
 import random
@@ -99,6 +100,16 @@ class GitHub:
         return self.files[ref, path]
 
 
+# What the coordinators may do in the buckets: infra/projects/config.json as T0-32 has it (f2af8e2). {bucket: folders}; list is for the whole bucket
+MAY_LIST = {"strathe-results", "strathe-results-restricted"}
+MAY_GET = {"strathe-results": ("results/", "ledger/actual/"), "strathe-results-restricted": ("results/",), "strathe-data-partner": ("job-inputs/",)}
+MAY_CREATE = {"strathe-results": ("results/", "ledger/actual/", "ledger/spend/"), "strathe-results-restricted": ("results/",)}
+
+
+class Forbidden(Exception):
+    """403. Google's pages don't say whether a missing object is one too for who may not list. Here it is, so that nothing rests on it."""
+
+
 class Bucket:
     """`fault`: what happens to the next create: refused (Transient, not made) or lost (made, and the answer is lost)."""
     def __init__(self, w):
@@ -108,24 +119,39 @@ class Bucket:
         self.all[bucket, name] = data
         self.meta[bucket, name] = {} if codes is None else {"registry-codes": json.dumps(codes)}
 
+    def may(self, rights, bucket, name):
+        if not name.startswith(rights.get(bucket, ())) or self.w.project == "strathe-ci" and bucket != "strathe-results":
+            raise Forbidden(name)
+
     def get(self, bucket, name):
         self.w.asked("get")
+        self.may(MAY_GET, bucket, name)
+        self.look(bucket, name)
         if (bucket, name) not in self.all:
             raise Missing
         return self.all[bucket, name]
 
+    def look(self, bucket, name):
+        if (bucket, name) not in self.all and bucket not in MAY_LIST:
+            raise Forbidden(name)
+
     def metadata(self, bucket, name):
         self.w.asked("metadata")
+        self.may(MAY_GET, bucket, name)
+        self.look(bucket, name)
         if (bucket, name) not in self.all:
             raise Missing
         return dict(self.meta[bucket, name])
 
     def list(self, bucket, prefix):
         self.w.asked("list")
-        return [Item(n, len(x), "") for (b, n), x in sorted(self.all.items()) if b == bucket and n.startswith(prefix)]
+        if bucket not in MAY_LIST:
+            raise Forbidden(prefix)
+        return [Item(n, len(x), hashlib.md5(x).hexdigest()) for (b, n), x in sorted(self.all.items()) if b == bucket and n.startswith(prefix)]
 
     def create(self, bucket, name, data, metadata):
         self.w.steps()
+        self.may(MAY_CREATE, bucket, name)
         fault, self.fault = self.fault, None
         if fault == "refused":
             raise Transient
@@ -500,7 +526,12 @@ def test_an_approval_counts_for_one_job():
 
 def test_the_private_list():
     def meta(w, value): w.bucket.meta["strathe-data-partner", LIST] = value
-    for change, why in ((lambda w: w.bucket.all.pop(("strathe-data-partner", LIST)), "there is none"), (lambda w: w.bucket.all.update({("strathe-data-partner", LIST): b'{"secret-name'}), "it isn't JSON"),
+    def none(bucket, name):
+        if bucket == "strathe-data-partner":
+            raise Missing
+    for change, why in ((lambda w: w.bucket.all.pop(("strathe-data-partner", LIST)), "the private list: the lookup failed (Forbidden)"),
+                        (lambda w: (w.bucket.all.pop(("strathe-data-partner", LIST)), put_in(w.bucket, look=none)), "there is none, but the definition names partner data"),
+                        (lambda w: w.bucket.all.update({("strathe-data-partner", LIST): b'{"secret-name'}), "it isn't JSON"),
                         (lambda w: w.bucket.all.update({("strathe-data-partner", LIST): b"\xffsecret-name"}), "it isn't JSON"), (lambda w: w.bucket.all.update({("strathe-data-partner", LIST): b"null"}), "it is empty"),
                         (lambda w: w.private(A, job="pilot-2"), "it is another job's"), (lambda w: w.private(A, uri="gs://strathe-data-open/secret-name"), "the private list: "),
                         (lambda w: w.private(A, meta=[A, B]), "its metadata names other"), (lambda w: w.private(A, meta=[]), "its metadata names other"), (lambda w: meta(w, {}), "doesn't say whose data"),
@@ -761,7 +792,7 @@ def test_two_calls_at_once():
         w.steps = Bag(seen=0)
         w.store.steps = w.batch.steps = step
         put_in(w, asked=lambda what: step())
-        w.bucket.w = w.github.w = Bag(asked=lambda what: step(), steps=step, order=w.order)
+        w.bucket.w = w.github.w = Bag(asked=lambda what: step(), steps=step, order=w.order, project=w.project)
         outer = w.submit()
         if not inner:
             break
@@ -901,7 +932,8 @@ BREAKS = [
     ("    except Missing:\n        raise Refused(f\"the definition: the commit", "    except ZeroDivisionError:\n        raise Refused(f\"the definition: the commit", NAMES),
     ("    except (ValueError, RecursionError) as e:", "    except ZeroDivisionError as e:", FILLED), ('"build_id": build_id}', '"build_id": tag[1]}', STUDY), ('"time": when[1] + "Z"', '"time": when[0]', STUDY),
     # the private list, the codes and the rights
-    ("{validate.LISTS}/{job_id}.json", "{validate.LISTS}/pilot-2.json", PARTNER), ("    if project == validate.STUDIES:\n        name", "    if True:\n        name", [test_partner_data_never_in_ci]),
+    ("{validate.LISTS}/{job_id}.json", "{validate.LISTS}/pilot-2.json", PARTNER), ("    if project == validate.STUDIES:\n        inputs", "    if True:\n        inputs", [test_partner_data_never_in_ci]),
+    ("            if coded:\n                raise\n", "            raise\n", STUDY), ("            if coded:\n                raise\n", "            pass\n", LOOKUPS),
     ('raise Refused("the private list: it isn\'t JSON") from None', "raise", LISTED), ('_need(private is not None, "the private', '_need(True, "the private', LISTED),
     ("private, project)\n    _need(not wrong,", "private, project)\n    _need(True,", LISTED + [lambda: test_every_rule_of_the_definition_is_asked("strathe-ci", {"args": ["-m", "study"]}, "task program")]),
     ("private, project)\n    _need(not wrong,", "None, project)\n    _need(not wrong,", PARTNER), ('"the private list") == named,', '"the private list") >= named,', LISTED), ('"the private list") == named,', '"the private list") <= named,', LISTED),
@@ -1176,7 +1208,8 @@ def test_the_actual_cost():
         x = w.closed("manifest.json")
         m, p = w.json(MANIFEST), {k: float(v) for k, v in PRICES.price.items()}
         files = {n: len(b) for (where, n), b in w.bucket.all.items() if where == w.where() and n.startswith("results/pilot-1/")}
-        points = sum(len(b) for (_, n), b in w.bucket.all.items() if n.startswith("checkpoints/pilot-1/"))
+        points = w.d["max_checkpoint_bytes"]
+        assert points == (0 if project == "strathe-ci" else GIB)
         size, n = sum(files.values()), len(files)
         months = 365 * 24 / float(cost.HOURS_PER_MONTH)
         want = {"VMs and disks": 1.25, "logging": 1.5 * 2**20 / GIB * p["logging"], "results storage": size / GIB * months * p["storage"], "export": size / GIB * p["egress"],
@@ -1203,6 +1236,18 @@ def test_big_results_are_billed_to_their_buckets_project():
         assert float(total) > 40 and (float(here) > 25) == inside and (here == "1.00") != inside
     k["checkpoint_bytes"] = 100 * GIB
     assert float(s.actual_cost(World("strathe-studies").c, {}, k, "1.00", 0)[2]) == pytest.approx(1 + 100 * float(PRICES.of("storage")) * 720 / float(cost.HOURS_PER_MONTH), abs=0.011)
+
+
+def test_the_stand_ins_rights():
+    """infra/projects/config.json gives at least these, once T0-32 is in it. Until then the reading of ledger/actual/ is missing there."""
+    projects = json.loads((ROOT / "infra" / "projects" / "config.json").read_text(encoding="utf-8"))["projects"]
+    for project, account in (("strathe-ci", "sa-coordinator-ci"), ("strathe-studies", "sa-coordinator-studies")):
+        grants = [g for g in next(x[account] for x in projects[project].values() if isinstance(x, dict) and account in x)["grants"] if "checkpoints" not in g["bucket"]]
+        for role, mine in (("stratheObjectGetter", MAY_GET), ("stratheObjectCreator", MAY_CREATE), ("stratheObjectLister", dict.fromkeys(MAY_LIST, ()))):
+            theirs = {g["bucket"]: tuple(g["under"]) for g in grants if g["role"] == role}
+            for bucket, under in mine.items():
+                if project == "strathe-studies" or bucket == "strathe-results":
+                    assert theirs[bucket] in (under, ()) or (role, theirs[bucket], under) == ("stratheObjectGetter", ("results/",), ("results/", "ledger/actual/")), (project, role, theirs)
 
 
 def test_who_is_billed_for_a_bucket():
@@ -1832,7 +1877,7 @@ def test_random_histories():
                         late = True
                         w.stop("uid-1", "late")
                 else:
-                    w.follow(5)
+                    w.follow(rng.choice([5, 5, 30]))
             else:
                 w.now += rng.choice([5 * MIN, 5 * HOUR])
         consistent(w)
@@ -1897,7 +1942,8 @@ END_BREAKS = [
     ("        log = _export_or_say(e, d, there, LOG, r[\"uid\"], limits.job_log_bytes(d))\n", "        log = {\"missing\": \"\"}\n"), ("        except Exists:\n            pass\n    second", "        except ZeroDivisionError:\n            pass\n    second"),
     ('limits.finalize_log_bytes(d)) if r["fin_requests"] else None', 'limits.finalize_log_bytes(d)) if False else None'), ('limits.finalize_log_bytes(d)) if r["fin_requests"] else None', 'limits.finalize_log_bytes(d))'),
     ('FINALIZATION_LOG, r["fin_uid"], limits.finalize_log_bytes(d))', 'FINALIZATION_LOG, r["uid"], limits.finalize_log_bytes(d))'), ('FINALIZATION_LOG, r["fin_uid"], limits.finalize_log_bytes(d))', 'FINALIZATION_LOG, r["fin_uid"], limits.job_log_bytes(d))'),
-    ("    there = _folder(c, d)\n    points", "    points"), ('if d["checkpoint"] else []', "if False else []"), ('m["requests"][k] if m else d[f"max_{k}"]', 'd[f"max_{k}"]'), ('m["requests"][k] if m else d[f"max_{k}"]', 'm["requests"][k] if m else 0'),
+    ("    there = _folder(c, d)\n    a, b", "    a, b"), ('"checkpoint_bytes": d["max_checkpoint_bytes"]', '"checkpoint_bytes": 0'),
+    ('any((x.name, x.md5) == (name, hashes(data)["md5"])', "any(True"), ('any((x.name, x.md5) == (name, hashes(data)["md5"])', 'any(False'), ('m["requests"][k] if m else d[f"max_{k}"]', 'd[f"max_{k}"]'), ('m["requests"][k] if m else d[f"max_{k}"]', 'm["requests"][k] if m else 0'),
     ('sum(x.size for x in there.values()),\n', "0,\n"), ('"objects": len(there)', '"objects": 0'), ('    c.store.run(lambda tx: tx.set(f"closing/{rid}", found))\n', "    pass\n"),
     # the actual cost
     ('k["class_b"] + k["objects"], 1000)', 'k["class_b"], 1000)'), ('Fraction(k["class_a"], 1000) * p.of("class_a") + ', ""), ('("logging", Fraction(logged, gib)', '("logging", Fraction(0, gib)'), ("cost._gib_months(k[\"bytes\"], c.keep.results_days)", "cost._gib_months(k[\"bytes\"], 30)"),

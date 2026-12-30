@@ -242,10 +242,16 @@ def merged(c: Coordinator, d: dict) -> dict:
     job_id = d["labels"].get("job_id") if isinstance(d.get("labels"), dict) else None
     _need(isinstance(job_id, str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", job_id), "labels.job_id: malformed")     # it names objects
     if project == validate.STUDIES:
+        inputs = d["inputs"] if isinstance(d.get("inputs"), list) else []
+        coded = any(isinstance(x, dict) and "registry_code" in x for x in inputs)
         name = f"{validate.LISTS}/{job_id}.json"
         try:
             raw = _look("the private list", c.bucket.get, "strathe-data-partner", name)
         except Missing:
+            raw = None
+        except Refused:                                 # it may not list that bucket, and Google's pages don't say if a missing object is a 403 then
+            if coded:
+                raise
             raw = None
         if raw is not None:
             try:
@@ -316,7 +322,12 @@ def spend_record(c: Coordinator, reservation_id: str) -> bool:
     _need(r and r["uid"], "the spend record: Batch has no job of this reservation")
     record = {"job_id": r["job_id"], "reservation_id": reservation_id, "e": r["e"], "w": r["w"], "deadline": r["deadline"], "l_watch_s": r["l_watch_s"],
               "approval": r["approval"], "batch_job_uid": r["uid"]}
-    return _create(c.bucket, LEDGER, f"ledger/spend/{r['job_id']}.json", limits.encode(record), {})
+    name, data = f"ledger/spend/{r['job_id']}.json", limits.encode(record)
+    try:
+        c.bucket.create(LEDGER, name, data, {})
+        return True
+    except Exists:                                      # the coordinator may list this folder and not read it (infra/projects/config.json)
+        return any((x.name, x.md5) == (name, hashes(data)["md5"]) for x in c.bucket.list(LEDGER, name))
 
 
 def _submit(c: Coordinator, d: dict, approval: dict | None) -> Outcome:
@@ -625,10 +636,9 @@ def close(e: Endings, rid: str, r: dict, cancelled: list) -> str | None:
             pass
     second = _export_or_say(e, d, there, FINALIZATION_LOG, r["fin_uid"], limits.finalize_log_bytes(d)) if r["fin_requests"] else None
     there = _folder(c, d)
-    points = c.bucket.list(limits.checkpoint_bucket(d["tier"]), f"checkpoints/{r['job_id']}/") if d["checkpoint"] else []
     a, b = (m["requests"][k] if m else d[f"max_{k}"] for k in ("class_a_ops", "class_b_ops"))
     found = {"record": record, "named": named, "finalization_log": second, "bucket": where, "objects": len(there), "bytes": sum(x.size for x in there.values()),
-             "folders": limits.folders(d), "checkpoint_bucket": limits.checkpoint_bucket(d["tier"]), "checkpoint_bytes": sum(x.size for x in points),
+             "folders": limits.folders(d), "checkpoint_bucket": limits.checkpoint_bucket(d["tier"]), "checkpoint_bytes": d["max_checkpoint_bytes"],
              "class_a": a, "class_b": b}
     c.store.run(lambda tx: tx.set(f"closing/{rid}", found))
     return None
@@ -636,7 +646,8 @@ def close(e: Endings, rid: str, r: dict, cancelled: list) -> str | None:
 
 def actual_cost(c: Coordinator, r: dict, k: dict, compute: str, logged: int) -> tuple[list, str, str]:
     """(the lines per service, their total, the part that this project's bill shows) (A-062, A-103 e). The VMs and disks are the bill's rows of the
-    job. All else is metered, with the terms of W: Google's rows for it don't name a job. The requests go to several projects' buckets, so none
+    job. All else is metered, with the terms of W: Google's rows for it don't name a job. The checkpoints count as the job's limit, because the
+    coordinator may not list their bucket, and so do the requests of a job without a manifest. The requests go to several projects' buckets, so none
     of them counts as this project's: the daily check then charges them once more, which is the safe side."""
     p, gib = c.prices, cost.GIB
     size, stored = Fraction(k["bytes"], gib), BILLED[k["bucket"]]
