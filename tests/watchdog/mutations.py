@@ -44,7 +44,7 @@ BREAKS = [
     ("rate = self.vm_per_hour(x)", "rate = self.per_hour(x)", "test_what_is_kept"),
     ("        if rate is None:\n            self.problem", "        if False:\n            self.problem", "test_a_vm_without_a_price"),
     ("x.disks or [(\"\", 0)]", "x.disks or []", "test_a_vm_without_a_price"),
-    ("None in disks else", "False else", "test_a_vm_without_a_price"),
+    ("len(known) < len(disks) else", "False else", "test_a_vm_without_a_price"),
     ("None if machine is None or", "None if", "test_a_vm_without_a_price"),
     ('x.type != r["machine"]["type"] or', "", "test_a_vm_that_isnt"),
     ('or x.disks is not None and sorted(x.disks) != planned:', ":", "test_a_vm_that_isnt"),

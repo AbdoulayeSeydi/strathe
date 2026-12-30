@@ -246,7 +246,10 @@ def test_a_cost_that_cant_be_worked_out_cancels_nothing_and_stops_the_heartbeat(
 
 # ---------------------------------------------------------------- the VMs that were seen, beside Batch's records (T0-12B)
 
-def vm(world, job_id, created, type=JOB["machine"]["type"], disks=tuple((d["type"], d["size_bytes"]) for d in JOB["disks"])):
+JOBS_DISKS = tuple((x["type"], x["size_bytes"]) for x in JOB["disks"])
+
+
+def vm(world, job_id, created, type=JOB["machine"]["type"], disks=JOBS_DISKS):
     """A VM of the job, since `created`. Returns it."""
     world.add("vm", "vm", world.now - created, {"job_id": job_id}, None, type, 0)
     world.compute.all[-1] = dataclasses.replace(world.compute.all[-1], disks=disks)

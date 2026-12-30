@@ -103,7 +103,8 @@ def _pieces(job: dict, attempts, vms, prices, now: dt.datetime) -> list[tuple]:
     """[(since, until, dollars per second)] up to `now`. In each piece the VMs that existed count at their own prices, and as many more at the
     reservation's as attempts ran beyond their number. No attempt is matched with a VM: so one machine is never counted twice.
     `vms` are record_vms()'s. One without a price counts as the reservation's machine, which is a guess, but never free."""
-    usual, changes = _rate(job, prices), {}
+    changes: dict = {}
+    usual = _rate(job, prices)
 
     def add(start, end, attempt, vm, price):
         """One that starts later than `now`, by another clock, has cost nothing yet."""
@@ -184,7 +185,8 @@ class _Run:
 
     def look(self) -> None:
         """Keep the VMs of each job, before the jobs are judged. If the list fails, they are judged by what was seen before."""
-        now, jobs = self.now(), {}                      # the time before the list: a VM in it existed then, or was made during the call
+        jobs: dict = {}
+        now = self.now()                                # the time before the list: a VM in it existed then, or was made during the call
         for x in self.compute.list():
             if x.kind == "vm" and (job_id := x.labels.get("job_id")):
                 jobs.setdefault(job_id, []).append(x)
@@ -368,7 +370,8 @@ class _Run:
         except cost.Refused:
             return None
         machine = self.per_hour(x)
-        return None if machine is None or None in disks else machine + sum(disks)
+        known = [x for x in disks if x is not None]
+        return None if machine is None or len(known) < len(disks) else machine + sum(known)
 
     def sweep(self) -> None:
         found = self.compute.list()                     # before the reservations: a job's resources come after its reservation
