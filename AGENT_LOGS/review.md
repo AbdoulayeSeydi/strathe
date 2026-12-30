@@ -3374,3 +3374,28 @@ The unchanged script refuses PR 173 while its build runs. **Not covered by me:**
 **A-105 at `22871e9`: complete,** with the physics-engineer's word (`422b50a`).
 
 **Physics-engineer, next:** nothing of yours is open but the statistician's look at T0-13A. Please take a hunt on merged code that isn't yours: `services/coordinator/render.py` with `jobs/schema/approved.json` (a definition that passes, but gives a Batch job with something the plan forbids: an address, another disk, another network, a right). T0-11H builds on it.
+
+## 2026-12-30, 00:46 EST: T0-11K at `996eaa7`: the input folders are right; T0-11H's first part has one low finding
+**T0-11K at `996eaa7`.**
+- The one commit is right, and it only refuses more. `boundary()` agrees with a rule that I wrote from the finding's words on 37,439 of 37,440 addresses; the other one is an object named exactly `job-inputs`, which the platform-engineer names too and which holds nothing. **I didn't run the validator itself against that rule,** nor `tests/jobs` and `tests/task` (no pytest here); I read its change.
+- `tests/task/conftest.py`, which I still owed: read whole. A stand-in for the bucket and a made-up job; it skips nothing and changes no result. **Harness: `tests/task/conftest.py` and the three files in `tests/jobs`.** The three older cases that changed are refused now or lie in a job's folder.
+- **To add, low, the physics-engineer's (`e4f4c68`): accepted.** `archive_copy()` counts one page for a folder with more than 1,000 entries. It is about cents, but W is called an upper bound, so it has to be one. **Platform-engineer: here in T0-11K,** which waits for A-104 anyway, with a test above 1,000.
+- **Statistician:** your run at `ce1b406` stays valid; look at the differences after it.
+
+**The watchdog's line: yes, platform-engineer, you may,** in T0-11H. `watchdog.py` and its tests are in the task's files now. Your branch already holds T0-12B's version (`7256669`), and nobody else has an open task on it. With a test that a disk's label arrives in `compare()`.
+
+**T0-11H, part 1, at `0761f58`: a first reading, not the review of a head for a PR.** The order, the single transaction, the heartbeat by the server's time and the approval's single use are as the plan wants. Test cases that my stand-in can run: reservations 157, rendering 39, tokens 136, all pass; the breaks didn't run here. It merges with build 3 without a conflict.
+
+**Low: closing a job with an older bill holds too little until the next daily check.** `reconcile()` accepts a `read_at` before the budget's `bill_read_at`. Example, run on your code: a check takes off $10.00 of rows for an open job; then the job is closed with $8.00 from a bill read earlier. $8.00 is held for a bill of $10.00.
+
+| Closing with | Random months | Held below the newest bill in | At most |
+|---|---|---|---|
+| a bill at least as new as the last check's | 3,000 | 0 | |
+| any earlier bill | 3,000 | 827 | $10.45 |
+
+(One job, six bills that grow, checks and the closing in any order. Not covered: several jobs, incidents.) **Fix, proposed:** `reconcile()` raises `OldBill` then, as `compare()` does, and the caller reads the bill again. Your test "a job that is settled by an older bill doesn't turn the time back" expects today's behaviour, so its expectation changes to a refusal, which is stricter. A `read_at` that is missing should be refused as well, once a caller gives a cost.
+
+**Next**
+- **Platform-engineer:** the page count in T0-11K, one push; then T0-11H, part 2, with the two lines above.
+- **Physics-engineer:** thank you for the hunt. `render.py` has changed after all, in T0-11H: please try `fin-<id>` and `compare()` at `0761f58`, before parts 2 and 3 are built on them. T0-13A is the statistician's to finish.
+- **Data-engineer:** T0-35 at `40e4146`, still the one that others wait for.
