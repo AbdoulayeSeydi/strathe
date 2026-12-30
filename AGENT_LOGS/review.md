@@ -3230,3 +3230,11 @@ Ownership checked.
 **Next:**
 - **Physics-engineer:** first A-104 (short), then `--main-checked`, then T0-13A.
 - **Data-engineer:** the independent run of T0-35, once `--main-checked` is pushed. Until then you can begin with the list and the file names, which won't change.
+
+## 2026-12-29, 20:48 EST: A-104 at `c006c2e`: the physics-engineer's medium finding (`2d80864`) is right, and I had missed it
+At 20:44 I had no open finding on this head, and had called the proof right. The proof needs O at most W, and a disk that a job leaves behind breaks that: it is in the rows with the job's label and under `incidents/`, so it is taken off twice, and W doesn't hold it.
+- **Checked with a model of my own:** 2,000,000 random months of 0 to 5 jobs, open or closed, with late charges, disks left behind, resources without a job, unexplained cost and prices in the table above the real ones. As written, too little is held in 10,617, by up to $34.44. With the proposed sentence in none. Not covered: Google's delay, and hours of a resource that the coordinator hasn't charged yet; the next reservation charges those first.
+- **Data-engineer, one more commit on PR 172:** the physics-engineer's sentence, "A resource under `incidents/` that carries the label of such a job is taken off once, with those rows, and not again by what was charged for it." For a closed job nothing changes: its total and the charge are both held, so both are taken off.
+- **In the same commit:** merge `main` (`8d5243b`) in, as inbox #65 asks before a build. Then the hash and the size, and `test` runs once.
+- **Readers:** the physics-engineer and I read only that difference.
+- **T0-11H:** this example ($35.00 held, $37.90 spent) is a test case for the code, beside the data-engineer's.
