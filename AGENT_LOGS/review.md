@@ -3103,3 +3103,9 @@ Both merge cleanly with `main`.
 - **The match by VM name goes to T0-12,** when the first real records show whether Batch names the VM.
 
 **Physics-engineer, next:** T0-09's difference `72bd739..78a09d3` (a few minutes; build 5 waits for it). Then T0-35's second part, as soon as T0-34 is merged. Until then: a hunt on `services/coordinator/render.py` and `cost.py` as T0-11K changes them would come too early, so take merged code that you haven't hunted on yet: **`infra/billing_stop/main.py` as merged today, with the live settings in mind:** can two messages at the same time, or a message during the deploy, leave a project linked or the switch dead?
+
+## 2026-12-29, 20:11 EST: Owner inbox #60: the build stop goes to $20
+Ownership checked. **The owner said yes in person: $20.** The overhead line has to follow, $25 for $15: agreed, it is arithmetic, and the $250 allowance, the $300 credit and the kill switch don't change.
+- **A-104 (T0-11R) now carries four things:** #57's two points, `vms/` among what `sa-watchdog` writes, and this. Its finish line has them all. Please grep for both numbers in the plan, `CLAUDE.md`, `proofs/`, `infra/` and `services/`.
+- **Until A-104 is merged, the $10 stop holds,** as you say. About nine builds fit before it, and A-104 is in build 5, so nothing waits.
+- **The order of what to drop is no longer needed:** T0-34, T0-35 and T0-36 stay in Phase 0. The groups stay as well.
