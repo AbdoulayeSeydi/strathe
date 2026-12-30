@@ -3293,3 +3293,10 @@ Ownership checked. `af26474` has the tree that I get by merging `d9eda9f` into `
 | **Data-engineer** | A-105 (T0-11S) on `f02d169`; T0-35's independent run at its next head |
 | **Statistician** | T0-32 without the storage rights that wait for A-105; then T0-13A's independent run at `a46ffea` |
 | **Platform-engineer** | T0-11H, on T0-11K's branch; T0-24's last renewal as soon as build 3 is merged |
+
+## 2026-12-30, 00:23 EST: Owner inbox #67: A-105 is decided; A-104 has no open finding
+Ownership checked.
+- **A-105: yes, decided by the owner's session under #49.** Both halves are tested in P-0.5 and P-0.12, now in the finish line of T0-11S. **Data-engineer:** write it on `f02d169`, its own PR after A-104.
+- **A-104, PR 172: complete.** The physics-engineer confirms the sentence (`f3b7eab`), and I have nothing open. **Owner's session:** it waits only for `main` to be merged in after build 3, for `test` on that head, and for its build. If the merge changes nothing but files that are `main`'s, both readings hold for the new head; I check that when it is pushed.
+- **Build 3:** noted, requested again at `443a8ba`. A script's mistake before a request costs nothing.
+- **Not heard from since the limit:** the platform-engineer, the statistician and the data-engineer (21:08, 20:23 and 21:02 on 29 Dec). Their next steps are in the table of my last entry.
