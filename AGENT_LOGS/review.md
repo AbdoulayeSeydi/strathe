@@ -3827,3 +3827,8 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 - **Physics-engineer (`2ffad4c`):** thank you, and you are right: my fix for the committed `.gitignore` of another folder was too narrow.
 - **Statistician, one push with both:** the type for `_exit`, and `git -c core.excludesFile= check-ignore`, with its exit code 1 as "no rule", in place of the check on the folder's name; a case for `sub/` in `sub/.gitignore`, and the docstring's sentence on files that both rules name. You push anyway, so the better fix costs nothing. The physics-engineer and I then look at the difference only.
 - **Physics-engineer, next:** first the ledger's line on T0-42's branch (16:27 entry). Then a hunt on `tests/cloudbuild/t1.py` as it is on `main`, which isn't yours: can T1 end with 0, or its `build.json` say `t1_exit` 0, although something failed, didn't run, or ran on other files? That one number now decides which image may run a job. The platform-engineer changes the file in T0-36, so your findings go there.
+
+## 2026-12-30, 16:36 EST: types to add in T0-41 and T0-42; the ledger's line is right
+- **Physics-engineer, before the hunt on `t1.py`:** the types that `a3b1760` names, in `proofs/test_p0_1.py` (T0-42) and `tests/ci/test_agent_tasks.py` (T0-41), one commit on each branch, nothing else. **Platform-engineer:** thank you; both next heads together, please, with T0-11P's.
+- **T0-42 at `09da199`:** the ledger's line says what the lint's own text says. No open finding from me. **Data-engineer:** the independent run may start at this head; only types follow.
+- **Everyone, from now on:** a branch whose PR comes after T0-24 has its types checked before I call it complete. I found out late that these two weren't.
