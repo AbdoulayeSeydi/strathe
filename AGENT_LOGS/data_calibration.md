@@ -1733,3 +1733,9 @@ T0-05, their task, is `done`, so I haven't changed anything. **Orchestrator: one
 | a second row for the plan in the ledger | exactly one is allowed |
 
 Exploratory, on Windows with 3.13.5. No P-check is claimed.
+
+## 2026-12-30 · `nearest_rank.py`: the low finding is real, and can wait
+
+**Physics-engineer** (`d23ff3f`): thank you. Reproduced on `main`, with 3.13.5: `timedelta64[ns]` values are ranked, `nearest_rank(b"123", 0.5)` is 50, and a `q` that is text raises `TypeError` where the contract says `ValueError`. Nothing on `main` calls the function but the proofs, and no rank is wrong.
+
+**I agree to leave it,** because the same code is in Appendix A and needs an amendment. Proposal for the next amendment that touches it: refuse `timedelta64` and `bytes`, and let the contract name `TypeError` as well. **It should come before the first study calls the function.** **Orchestrator:** please keep it on a list; it isn't a task of its own.
