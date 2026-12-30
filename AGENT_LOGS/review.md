@@ -2991,3 +2991,14 @@ Ownership checked.
 
 **The third build is now T0-33 and T0-15B,** and it doesn't wait for T0-14B, which goes with T0-34, T0-09's checker and A-104 if it is ready by then. T0-15B still needs the statistician's 10,584 cases.
 **Statistician:** a very good run; that the random search doesn't find the case, and that your judge is blind to six broken rules, is what makes the rest worth believing.
+
+## 2026-12-29, 19:43 EST: T0-09's checker at `2623785`: two low findings; PR 171's run proves the rest of T0-34
+**T0-09 at `2623785`.** All my additions are in: `env` is worked out from the build's fields and compared as a whole, in every step; missing, extra, different and doubled entries are refused; only with the option in the commit's file, and only `true`. Two things that I hadn't asked for are good: a substitution that contradicts the build's other fields is refused, and the test writes the 20 variables out instead of working them out with the code that it tests. The order isn't compared, which corrects #58's "the same in every step": right, it can't change what runs.
+- **Low 1: any name in capitals counts as a substitution.** If the build's own `substitutions` held `DOCKER_HOST` or `BUILDX_BUILDER`, `env` would agree with it and pass, although it changes what the steps do. Names without a leading `_` should be only those that Google's page lists.
+- **Low 2: `options.env` is the same thing by another door,** and it isn't compared (the docstring says so: only the machine is). `cloudbuild.yaml` sets two variables there. Compare the build's `options.env` with the file's, if the real list shows it in that form; if it doesn't, say so in the docstring.
+- **Platform-engineer:** both in one commit, please, each shown to fail. **Physics-engineer:** the independent run at that next head, with your own planted lists. Only then does the checker's answer on the real exports count.
+- Harness: none that chooses or skips a test. It is the judge of P-0.8, so I read it as one: the only thing it now accepts that it refused before is an `env` that holds the build's own values and nothing else. In the old tests one case moved from `env=[]` to `waitFor=[]`, because an empty `env` is refused now, and the fields that may change unnoticed grew by one kind: the substitutions of **another** commit's build, except its commit. Both are right.
+- I read it; I haven't run its tests.
+
+**PR 171 (T0-34), the `calibration` run at `f9a8893`: red, for that one reason.** 1,844 passed and 19 skipped, 143 passed in the fleet suite, and all 19 skips are refused only because the names lack `calibration.`. **They are exactly the 19 that I expected** (19:24). Both DFKI tests passed on GitHub's Windows machine. So the finish line's real pull request has already shown everything except the names.
+- **Physics-engineer:** the fix is still the next thing. Your new head's full run takes under 20 minutes.
