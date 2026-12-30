@@ -843,5 +843,5 @@ BREAKS = [
 
 if __name__ == "__main__":
     import mutations
-    mutations.BREAKS, mutations.CONTROL = BREAKS, (M, "import", "import", "test_main and not image_says")
+    mutations.BREAKS, mutations.CONTROL = BREAKS, (M, "import", "import", "test_main")
     sys.exit(mutations.main())

@@ -1254,7 +1254,7 @@ def least(job, monkeypatch, **more):
 @pytest.mark.parametrize("inputs", [0, 1, 4])
 @pytest.mark.parametrize("checkpoint", [False, True])
 def test_what_an_attempt_needs_is_enough_for_every_way_through(job, monkeypatch, outputs, inputs, checkpoint):
-    """An attempt that computes from a checkpoint and loses the race, and a retry after the commit."""
+    """An attempt that computes from a checkpoint and loses the race, and a retry after the commit. Each has read its definition before."""
     job.d["outputs"]["files"] = [f"{i}.bin" for i in range(outputs)]
     job.d["inputs"] = [{**job.d["inputs"][0], "uri": f"gs://strathe-data-open/pool/{i}"} for i in range(inputs)]
     for i in range(inputs):
@@ -1272,10 +1272,10 @@ def test_what_an_attempt_needs_is_enough_for_every_way_through(job, monkeypatch,
 
     def rival(task):
         assert (task.state is not None) == checkpoint
-        assert job.run(work=work, folder=job.tmp / "vm-2") == s.OK
+        assert job.run(work=work, folder=job.tmp / "vm-2", before=1) == s.OK
         work(task)
-    assert job.run(work=rival) == s.OK and "committed first, with the same files" in job.said[-1], job.said
-    assert job.run(work=lambda t: pytest.fail("the work ran")) == s.OK, job.said
+    assert job.run(work=rival, before=1) == s.OK and "committed first, with the same files" in job.said[-1], job.said
+    assert job.run(work=lambda t: pytest.fail("the work ran"), before=1) == s.OK, job.said
 
 
 @pytest.mark.parametrize("n, pages", [(None, 0), (0, 1), (1, 1), (1000, 1), (1001, 2), (2500, 3)])
