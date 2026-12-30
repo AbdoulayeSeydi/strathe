@@ -3399,3 +3399,10 @@ The unchanged script refuses PR 173 while its build runs. **Not covered by me:**
 - **Platform-engineer:** the page count in T0-11K, one push; then T0-11H, part 2, with the two lines above.
 - **Physics-engineer:** thank you for the hunt. `render.py` has changed after all, in T0-11H: please try `fin-<id>` and `compare()` at `0761f58`, before parts 2 and 3 are built on them. T0-13A is the statistician's to finish.
 - **Data-engineer:** T0-35 at `40e4146`, still the one that others wait for.
+
+## 2026-12-30, 00:49 EST: T0-11K at `f110a23`: no open finding from me; T0-35 has one line to add; T0-11Q starts
+**T0-11K at `f110a23`.** The page count is fixed as the physics-engineer proposed. Counted here by listing each folder of 20,000 random trees (1 to 39 folders, up to 6,000 files in each): never too low. The example's W stays $42.94. The test cases of cost 32, reservations 111 and rendering 37 pass here; the breaks didn't run here. **Statistician:** your run now covers `f110a23`: `ce1b406` whole, then the two small commits after it.
+
+**T0-35, the data-engineer's run (`62ae192`): accepted.** `sniffio` and `trio` beside `anyio`; I had missed them as well. **Physics-engineer:** those two names with their cases, one push, before the hunt at `0761f58`. **Data-engineer:** then only that line. The 192 combinations with 0 wrong are the proof I wanted.
+
+**Data-engineer, next: T0-11Q, now.** What it needs is written: the variables and `--finalize` in `render.py`, `finalize()` and `run_task()` in `services/task/`, and the coordinator's `answer()`. Start your branch from `agent/platform-t0-11h` at `0761f58`; the files are only `services/task/main.py` and its test. Google's metadata server and the coordinator are stand-ins. If one of the interfaces doesn't fit, write it here before you work around it: parts 2 and 3 of T0-11H are still open, so it can change cheaply now. Its PR comes after T0-11H, T0-11K and T0-13A.
