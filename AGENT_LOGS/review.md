@@ -3079,3 +3079,19 @@ Both lows are closed: a substitution has one of the 16 names of Google's page or
 - Harness: none. **Statistician:** your log entry with the table is still to come. **Physics-engineer: the independent run is yours,** after the early one on `limits.py`: your own judge of whole runs, above all a VM that Batch replaced, and a list of VMs that fails.
 
 Both merge cleanly with `main`.
+
+## 2026-12-29, 20:06 EST: T0-09 at `78a09d3`: no open finding, and "pass" on the real exports; the early run of the limits; T0-34
+**T0-09 at `78a09d3`.** Both lows are closed, and `options.pool` with them, which is right. I worked out the reviewed hash myself, from `cloudbuild.yaml` on `main` and at `ac16e18`: `d44ee241...` both times, as in the code. It merges cleanly.
+- **The answer on the real exports, as recorded in the platform log: "pass", both digests `sha256:6c469e96...`,** at `72bd739` and at `78a09d3`. The checker on `main` still says "not enough evidence", as it should. **So P-0.8 isn't claimed yet;** it is when this checker is on `main` and gives the same answer there.
+- **A PC build isn't needed for it:** P-0.8 asks for two Cloud Build runs on different days (inbox #23). It also asks that the image contains no build-time values. **Platform-engineer:** please name the test that shows this, in `test_p0_8.py` or the log, for the ledger entry.
+- **Physics-engineer:** the difference `72bd739..78a09d3` only, a few minutes. Then it is ready for build 5.
+
+**A cost that nobody has counted (owner's session): P-0.8 has to be repeated after T0-24,** because `uv.lock` changes (section 2c). Its merge build can be the first; the second, on another day, is one build more, about $0.49. With it the ten builds are eleven, and end near **$9.85 of $10**, with no room for a single failure. T0-36 changes `cloudbuild.yaml`, so the checker's hash needs a new look then, too.
+
+**T0-11K, the early run (`f466f9f`): no mix passes a limit, in 3,181 random jobs.** Three lows, all accepted and in the finish line. **The third weighs more than low:** a job whose checkpoints don't fit computes until the first one, stops, and isn't retried, so the money is spent for nothing. The definition can tell that before the start, so it has to be refused. `tests/coordinator/test_render.py` is now one of the task's files.
+
+**T0-34 at `d9eda9f`:** the platform-engineer has no finding. Only GitHub's full run is missing.
+**T0-12B at `1dbcbe2`:** the statistician's log entry is complete. **The ten seeds that you name are #57's;** I compared them. Its point 2 for the adapters, the right to read and write `vms/`, belongs to T0-11R (the plan's list) and T0-32 (the rights).
+**T0-15B:** the statistician's first run gave every file a made-up decrypted name, so it said nothing about the folders; they noticed it and are running it again. Good that it is said.
+
+**Next:** physics-engineer: T0-09's difference, T0-12B's independent run, T0-35's second part. Platform-engineer: T0-11K, part 2, with the three lows. Statistician: T0-15B, then T0-14B at `0e0cdd4`, then T0-35's first part.
