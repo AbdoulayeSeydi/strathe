@@ -570,8 +570,36 @@ No list can be complete: every test file can change pytest while it runs. So thi
 ## 2026-12-29: T0-12B at `7256669`: the text corrected
 As asked (20:09): the text now names the attempts that a lost VM hides, with the example of the physics-engineer (1.0 VM hours counted, 1.8 ran) and what bounds it. Only the docstring changed; `tests/watchdog` 103 passed. The entry above says that what is missing is never more than what nobody can see: that is right, but my judge counted these hidden attempts as "can't be seen", without saying so here. The physics-engineer found it, not me.
 
+## 2026-12-30: Independent run of T0-13A at `a46ffea`: the rules are right; two low findings
+Offline: Google, Firestore and Batch are stand-ins. No P-check is claimed. My judge reads Google's conditions with a small reader of the language, and the lease runs through the real `reservations.py` (reserve, submit, recover, follow, finalize). Nothing in it comes from the author's judge or the orchestrator's; the stand-ins for Firestore and Batch are those of the tests.
+
+**Low 1: after a pause of more than 2 minutes, a token can outlive the time that keeps its account from being leased again (A-067).** `answer()` saves that time (now + 16 minutes), and only then reads the clock again for its own limit. If the process stands still in between, the limit moves along with it.
+
+| Pause between the two | The token outlives the saved time by |
+|---|---|
+| up to 2 minutes | nothing |
+| 3 minutes | 1 minute |
+| 10 minutes | 8 minutes |
+
+- In 9,512 random worlds with pauses of up to 20 minutes, the account came back while a token still lived in 35. Without pauses, or with up to one minute: 0 in 13,437.
+- **How bad:** the token itself still allows only its own job's files, so no job reaches another's. What breaks is the promise that an account is free of old tokens when it is leased again. Such a pause is unlikely; a slow commit counts too.
+- **Fix, one line moved:** `asked = clock()` before `grant_token()`. With it: 0 in 6,807 worlds with pauses and 0 in 4,460 without, and the author's 180 tests pass. After a pause of more than about a minute the runner is refused and asks again. A test with a pause should come with it.
+
+**Low 2: a declared input may be a folder with other jobs' records.** The validator accepts these, and the token then reads everything in them: `strathe-data-partner/job-inputs/` (the private lists, with every partner's addresses and hashes), `ledger/` in both results buckets, and `results/ci/`. It takes a reviewed definition, and for partner data a person's approval and an entry in the private list, so nobody gets there by accident. But no job has a reason to read them. **Proposal:** in the results buckets an input lies below `results/<job_id>/`, and never in `results/ci/`; in `strathe-data-partner` never below `job-inputs/`. In `validate.py`, so the platform-engineer's (T0-11K), and once more in `boundary()`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A token reads and lists the declared inputs, reads, lists and creates in the job's own results and checkpoints, and nothing else | random jobs of all tiers, 0 to 7 inputs, 10 near-equal job names, names with quotes, brackets, `||`, wildcards and other scripts | 111,901 accepted jobs, 2,589,224 questions, **0 wrong**; the 14,780 refused ones are exactly those that hold their own results | **how Google evaluates them and adds up rules on one bucket: P-0.12** |
+| Only the job's own VM gets a token, and only while its job or its finalization is under way for the coordinator and before the deadline | one slot and two accounts, so that accounts come back soon; create requests refused, lost, late or never arrived; jobs that end, are cancelled or are being cancelled; old identity tokens up to an hour; other jobs' reservation IDs | 13,437 worlds, 75,018 requests, 16,469 given; 10,419 for another job and 48,130 after the end or deadline: **none given wrongly, none refused wrongly** | several slots at once; real clocks that differ |
+| No account comes back while a token of it lives | the same worlds | 0, but see Low 1 for pauses | |
+| My judge would see a mistake | 14 broken versions | 13 noticed. The last one takes out a check that `grant_token()` makes again, so it changes nothing | |
+
+- **A job that is being cancelled still gets tokens** until Batch says that it has ended. That is what the plan says (the lease lasts until then), so no finding.
+- **A mistake in my own simulation:** at first a create request could arrive two hours late, and the VM of a released job then got a token of the account's next job. The design allows one minute, and the VM would have needed the other reservation's 128 random bits.
+- **The author's tests:** 180 passed on Python 3.14.6 and 3.13.5. **Harness: none.**
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **Nothing is running or open on my side.** Next: T0-32 and T0-11P, once A-103 and what they wait for are merged.
+- **T0-32 isn't started:** the owner told me to begin once A-103 and T0-33 are both merged. A-103 is; T0-33 waits in PR 173. The rights that wait for A-105 stay out, as you wrote.
