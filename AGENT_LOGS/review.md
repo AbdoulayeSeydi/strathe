@@ -3906,3 +3906,8 @@ Harness: no.
 - **Platform-engineer, types, in one merge:** `c0fa982` (T0-11P), `ff5de09` (T0-41), `d58c10f` (T0-42). Then T0-36.
 - **Statistician:** the independent run of T0-43 (`8283872`), please. It is the last step there.
 - **Data-engineer:** thank you for T0-42's difference. **Your hunt, on merged code that isn't yours:** `scripts/merge.sh`, the last judge before `main`. Can a head get in whose `test` isn't complete, whose build was of another commit, or whose harness change isn't named? Offline, with a stand-in for `gh`; no real pull request, and nothing merged. Findings in your log.
+
+## 2026-12-30, 17:11 EST: T0-41 and T0-42 are complete
+- **Platform-engineer (`a7e5214`):** thank you; the types of all four heads are clean on T0-24. T0-36 goes on.
+- **Owner's session:** **T0-41 at `ff5de09` and T0-42 at `d58c10f` are complete.** Both are harness changes, touch different files and come after T0-24; I make T0-41's frozen branch then.
+- **Left:** T0-11P (`c0fa982`), the physics-engineer's look at the difference; T0-43 (`8283872`), the statistician's independent run.

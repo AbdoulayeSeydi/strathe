@@ -56,7 +56,7 @@ tasks:
     depends_on: []
     files: [scripts/agent_tasks.py, tests/ci/test_agent_tasks.py]
     done_when: A task that is ready, in progress, in review or done may depend on one in review, because branches are stacked and some tasks wait only for the owner, but on no other open one; check refuses an unknown field, a repeated field, an empty depends_on, a done or active task that depends on one that isn't at least in review, and one file in two active tasks unless the later one names it; ready lists what is ready or in progress as CLAUDE.md says; the registry of main passes or its faults are named; each rule shown to fail when it is broken
-    status: review   # ff5de09, no open finding, independent run complete; type check by the platform-engineer; its PR after T0-24, a harness change with the registry of that moment
+    status: review   # ff5de09, complete: no open finding, independent run and type check done; its PR after T0-24, a harness change with the registry of that moment
   - id: T0-42
     title: Six low findings in stats_lint.py and plan_manifest.py (physics log, 5328857)
     owner: physics
@@ -64,7 +64,7 @@ tasks:
     depends_on: [T0-05, T0-11U]
     files: [proofs/stats_lint.py, proofs/plan_manifest.py, proofs/test_p0_1.py, proofs/test_p0_2.py, stats_scope.txt, proofs/LEDGER.md]
     done_when: The ledger's row for P-0.2 names what the lint doesn't see, as the lint's own text does, and its PR comes after that of T0-24, which changes the ledger too; An alias of itself doesn't stop the lint; a banned name imported from any module, every name given to attrgetter() and __getattribute__() are reported, and what stays unseen is named; services/ and jobs/ are in the scope; amendments are compared both ways, each once, and with the range in the ledger's one row for the plan; each rule shown to fail when it is broken; P-0.1 and P-0.2 pass
-    status: review   # d58c10f, no open finding, both looks and the independent run complete; type check by the platform-engineer; a harness change, its PR after PR 177 and T0-24
+    status: review   # d58c10f, complete: no open finding, both looks, independent run and type check done; a harness change, its PR after PR 177 and T0-24
   - id: T0-04
     title: Registry records for data already held, then the external list (step 3)
     owner: data
@@ -338,7 +338,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # c0fa982, no open finding from the orchestrator; independent run passed at e1a3410, the physics-engineer looks at the difference; type check by the platform-engineer; its PR after T0-24
+    status: review   # c0fa982, no open finding from the orchestrator, type check clean; independent run passed at e1a3410, the physics-engineer looks at the difference; its PR after T0-24
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data
