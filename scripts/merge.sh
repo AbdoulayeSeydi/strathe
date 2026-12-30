@@ -8,7 +8,7 @@
 # Run main's copy, never the pull request's, which could have been changed as well:
 #   git fetch origin && bash <(git show origin/main:scripts/merge.sh) --check 137
 # For the owner: agents never merge. It is a procedure, not enforcement: GitHub's own button still works.
-# Needs gh (logged in) and python3.
+# Needs gh (logged in) and python3, 3.10 or newer.
 set -euo pipefail
 repo=AbdoulayeSeydi/strathe
 check=0 reviewed=
@@ -56,20 +56,34 @@ passed test 15368                         # GitHub Actions (https://api.github.c
 [ -z "$reviewed" ] || [ "$reviewed" = "$sha" ] || no "the harness was reviewed at $reviewed, but the head is $sha"
 files=$(gh api -X GET --paginate "repos/$repo/pulls/$1/files" -F per_page=100) || no "can't read the files of pull request $1"
 count=$(printf %s "$pr" | py 'import json, sys; print(json.load(sys.stdin).get("changed_files"))') || no "can't read how many files it changes"
+t1=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$repo/contents/tests/cloudbuild/t1.py?ref=main") || no "can't read main's t1.py"
 harness=$(printf %s "$files" | py '
-import json, re, sys
+import ast, json, re, sys
 FOLDERS = (".github/", "tests/cloudbuild/", "tests/ci/")
-FILES = ("cloudbuild.yaml", ".dockerignore", "scripts/merge.sh", "scripts/ci_select.py")
+FILES = ("cloudbuild.yaml", ".dockerignore", "scripts/merge.sh", "scripts/ci_select.py",
+         "lint_baseline.txt", "stats_scope.txt", "typecheck_baseline.txt")    # a line more there makes the judge quieter
 # Wherever they are: what sets pytest up, what is installed, and what Python would load in place of pytest or before it
 NAMES = re.compile(r"conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.(cfg|py)|pyproject\.toml|uv\.(lock|toml)|toolchain\.lock|\.python-version"
-                   r"|.*requirements.*\.(txt|in)|(.*\.)?dockerfile(\..*)?|\.gitattributes|.*\.pth")
+                   r"|.*requirements.*\.(txt|in)|(.*\.)?dockerfile(\..*)?|\.gitattributes|.*\.pth|\.?ruff\.toml")
 MODULES = re.compile(r"(_?pytest|pluggy|xdist|execnet|iniconfig|sitecustomize|usercustomize)(\.py)?")
+# `python -m pytest` looks in its own folder before it looks in the library: at the root and in calibration/, these replace a module that pytest loads
+if not getattr(sys, "stdlib_module_names", None):
+    sys.exit("refused: it needs Python 3.10 or newer")
+FIRST = {m.casefold() for m in sys.stdlib_module_names} | {"pygments", "packaging", "py", "colorama", "exceptiongroup", "tomli", "anyio", "typing_extensions"}
+# The programs that T1 runs from the root are judges, by the list in t1.py of main
+JUDGES = {x.value.casefold() for a in ast.parse(sys.argv[2]).body if isinstance(a, ast.Assign) and getattr(a.targets[0], "id", "") == "COMMANDS"
+          for folder, command in (v.elts for v in a.value.values) if getattr(folder, "value", None) == "."
+          for x in command.elts if isinstance(x, ast.Constant) and x.value.endswith(".py")}
+if not JUDGES:
+    sys.exit("refused: the t1.py of main names no program that judges")
 
 def harness(path):
     low = path.casefold()
     parts = low.split("/")
-    return ((low + "/").startswith(FOLDERS) or low in FILES or NAMES.fullmatch(parts[-1]) is not None
-            or any(MODULES.fullmatch(p) for p in parts))
+    here = parts[1:] if parts[0] == "calibration" else parts
+    return ((low + "/").startswith(FOLDERS) or low in FILES or low in JUDGES or NAMES.fullmatch(parts[-1]) is not None
+            or any(MODULES.fullmatch(p) for p in parts)
+            or bool(here) and re.sub(r"(\.[^.]+)?\.(pyc?|pyd|so)$", "", here[0]) in FIRST)
 
 text, files, at = sys.stdin.buffer.read().decode("utf-8").strip(), [], 0
 while at < len(text):           # one list for each page, or one for all, depending on the version of gh
@@ -82,7 +96,7 @@ if not files or not len(names) == len(files) == (int(sys.argv[1]) if sys.argv[1]
 if any(f["status"] == "renamed" and not f.get("previous_filename") for f in files):
     sys.exit("refused: GitHub gave no old name for a renamed file")
 names |= {f["previous_filename"] for f in files if f.get("previous_filename")}
-print("\n".join(sorted(ascii(n) for n in names if harness(n))))' "$count") || exit 1
+print("\n".join(sorted(ascii(n) for n in names if harness(n))))' "$count" "$t1") || exit 1
 if [ -n "$harness" ]; then
   printf 'it changes how pull requests are judged:\n%s\n' "$harness" >&2
   [ "$reviewed" = "$sha" ] || no "review those files separately, then give --harness-reviewed $sha"
