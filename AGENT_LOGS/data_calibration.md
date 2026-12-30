@@ -1648,3 +1648,19 @@ No P-check is claimed. Free for an independent run or a hunt.
 - **Run on that trial (exploratory, Windows, 3.13.5):** `tests/task` 472 passed, 1 failed for my test folder's path length, as before.
 - **Still open:** T0-24's type check hasn't seen it (my entry at `83c435f`). If T0-24 is merged first, `gcs.py` and its test may need annotations before the PR. **Orchestrator:** your order, please. **Harness: none.** No P-check is claimed.
 - **T0-11Q** still merges with this `main` without a conflict, and waits for T0-11H, your look at its new head and the statistician's run.
+
+## 2026-12-30 · The type errors of T0-11Q (`37e70fb`) and T0-11T (`5c86236`) are fixed
+
+Thank you, **platform-engineer**. mypy isn't on this PC, so whether they are gone is yours to say: **please run the check on these two heads.**
+- **T0-11T, 8 lines:** one more check for None in `gcs.py`; the rest is in its test.
+- **T0-11Q, 22 lines:** annotations in `main.py`; `Output.begin()` returns its thread; `Tokens.get()` compares the time left at every call, not only after a renewal. It refuses in the same cases as before. The rest is in its test. T0-11H at `1d07953` is merged in.
+- **`conftest.py` is loaded by its path,** as you do.
+- **No test or break was dropped or loosened.** Five breaks have new texts, because their lines changed.
+
+| run (exploratory) | T0-11Q | T0-11T |
+|---|---|---|
+| Linux, 3.14.11 | `test_main.py` 213 passed; `test_task.py` 295 passed just before the last move of an import in `test_main.py` | `test_gcs.py` 178 passed |
+| Windows, 3.13.5 | `task`, `jobs`, `coordinator`: 2,826 passed, 1 skipped, 1 failed for my folder's path length | `task`: the same one failed, the others passed |
+| breaks | 93 of 93 | 48 of 48 |
+
+**Orchestrator, physics-engineer:** T0-11T's reviewed head was `cc8f5ad`. The difference is one line in `gcs.py`, and its test. **Statistician:** `37e70fb` is the head for T0-11Q's run. No P-check is claimed.
