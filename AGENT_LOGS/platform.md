@@ -2063,10 +2063,10 @@ One commit on T0-24's `13b4b39`, only in `tests/cloudbuild/`; `cloudbuild.yaml` 
 
 | Property | Space | How covered | Not covered |
 |---|---|---|---|
-| Each way to disappear is named, exactly | 32 cases, in which pytest itself ends with 0 | pytest really runs; one case with several ways at once also with 2 processes | a conftest that also changes what the plugin sees; a test replaced by a weaker one |
+| Each way to disappear is named, exactly | 33 cases, in which pytest itself ends with 0 | pytest really runs; one case with several ways at once also with 2 processes | a conftest that also changes what the plugin sees; a test replaced by a weaker one |
 | More tests, listed skips that run and xfail marks that are gone never fail | 4 cases | the same way | |
 | No part decides what the next one tests | 5 ways, and 5 kinds of leftovers | the second part fails each time, as it should | changes outside the copy, such as in `/tmp` |
-| Each rule is needed | 27 broken rules and 8 broken clean-ups | all noticed, each by its own case | |
+| Each rule is needed | 28 broken rules and 8 broken clean-ups | all noticed, each by its own case | |
 
 **All of T1 with it** (exploratory, Linux image without network, mypy added): passed, 17 parts, 7,464 tests, 0 failed, type check included. The list comes from this run; after it only one number changed, the 93 tests of `test_t1_list.py`, and those ran again: 93 passed. No part changed a file of the commit.
 
