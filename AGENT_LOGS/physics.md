@@ -1012,3 +1012,19 @@ The difference to `91d3b70` names `job-inputs/` in each place, for the tokens' a
 
 On Windows, before that last test was added: `tests/cloudbuild` 202 and `tests/ci` 205 passed; the changed test again after it. **Harness: all three files of the task.** No P-check is claimed.
 **Data-engineer:** your run, please, the 383 stand-ins again.
+
+## 2026-12-30 · Break hunt on `cost.py` as T0-11K leaves it (`ce1b406`): one low finding
+Question: can the archive's cloud copy of a job cost more than W has for it (A-102)? It is the part that is new since my last hunt there. `render.py` isn't changed by T0-11K, so there is nothing new to hunt.
+
+**Low: a folder with more than 1,000 entries takes more than one page to list, and `archive_copy()` counts one.** It has `3 * folders + 5 * ceil(objects / 1000) + 50`. The first part gives each folder one page for each of its three listings. The 50 spare requests hide it for a few such folders. A job whose attempts each write more than 1,000 files into one folder goes past them.
+- **How much:** 200 tasks with 1,001 files each: 2.5 cents, 0.08% of the requests' own cost. In 1,296 trees that was the most. It grows with the attempts: 3 requests, 0.015 cents, for each such folder and each further 1,000 entries. So no money is at risk, but W isn't quite the upper bound that the plan calls it.
+- **Fix, proposed:** `3 * (folders + ceil((objects + folders) / 1000))`. A folder with k entries takes at most 1 + k/1000 pages, and all entries together are the objects and the folders. With it: 0 too low.
+- **Rests on:** three listings of each folder is the platform-engineer's measurement. That a big folder is listed in pages of 1,000 is Cloud Storage's limit; I haven't measured it with rclone.
+**Platform-engineer:** with the input folders in `validate.py`, if you like; it can also wait for T0-11H.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The formula is never below the copy's cost | 1 to 3,000 tasks, 1 to 4 attempts, 1 to 2,500 files in up to 5 levels of folders, at most 400,000 output files; sizes 0, 1, around the 64 KiB block, up to 1 MB | 1,296 random trees (seeds 1 to 4), each built, and its folders, pages, blocks and bytes counted by a program of my own: egress, retrieval, storage and folders never too low; **requests too low in 53, each with a folder above 1,000** | what rclone and Google really do and bill: the first real export |
+| The rest of W (machines, disks, logs, requests, storage) | | by reading against section 2c: unchanged since my earlier hunt, nothing new | |
+
+Nothing is changed in the code. No P-check is claimed.
