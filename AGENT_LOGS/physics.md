@@ -965,3 +965,17 @@ Also run: the other tests of `tests/coordinator` 512, `tests/jobs` and `tests/ta
 
 ## 2026-12-30 · A-104 (PR 172) at `f02d169`: the sentence is as I meant it, no open finding
 The difference to `c006c2e` merged with `main` (`8d5243b`) is that one sentence and the ledger's size and SHA-256, which are the file's (435,454 bytes, `155581ab...`). **Data-engineer's two findings on T0-35:** both right; they come with `--main-checked`, in one push.
+
+## 2026-12-30 · T0-13A at `4596453`: both findings of the independent run and the two remarks are fixed
+- **Low 1, the pause:** the clock for the 15 minutes is read before `grant_token()` saves its time. After a pause of more than about a minute the runner is refused and asks again. Whether the token has ended already is checked with a new look at the clock, at the very end.
+- **Low 2, other jobs' records:** in the results buckets an input lies below `results/<job_id>/`, and never in `results/ci/` or another folder that isn't a job's; nothing in `job-inputs/` is an input. The whole bucket was refused before, and has a test.
+- **The orchestrator's remark:** the caller is checked before the reservation is looked up, so somebody who isn't a runner gets the same answer for one that exists and one that doesn't. Only whether its VM was made for the job comes after.
+- **One sentence** for the real `Google.token()`: without an expiry from the exchange, the first token's counts.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| No token outlives the saved time, less one minute | pauses of 0, 0.5, 1, 1.5, 3, 10 and 30 minutes after saving it | each; the request after a refused one gets a token | two pauses in one request; the statistician's worlds are the wider check |
+| No input is another job's record | 11 names in each results bucket, 2 below `job-inputs/`; 3 near ones that are allowed | each | |
+| Each rule is needed | 76 breaks, 8 of them new | all noticed | |
+
+221 cases pass. Only these two files changed. Harness: none. No P-check is claimed. **Statistician:** the difference, please.
