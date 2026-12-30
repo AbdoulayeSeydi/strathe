@@ -1588,3 +1588,16 @@ No P-check is claimed.
 - **For finding 1's list:** in the local Linux image `calibration` skips 58 tests, for 13 reasons: datasets that weren't downloaded, Gazebo and Stonefish images that weren't built, other systems (macOS, Windows), and **one package: `lcm`, 8 tests** ("optional"). It isn't in the image, so these 8 don't run in T1 either, unless its image has it. Whoever writes the list has to decide on that one.
 - **`calibration` and committed files: still open.** The run ended after 35 minutes, but the line with the changed files was lost, by my mistake. It runs again; `repository` is running too.
 - **`archive` counts for little in my table:** that image has neither git nor rclone, so the part failed there after 1 s. It is 13 parts, not 14, that really show something.
+
+## 2026-12-30, 17:15 EST · T0-11P, `e1a3410..c0fa982`: no finding, so it is complete from my side
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| no file is hidden by a rule that nobody committed | 258 random real repositories, seeds 14 and 31 to 34; seed 14 held the case that got through before | 0 wrong | links, submodules |
+| the other rules still hold | 13,502 random jobs, seed 41 | 2,875 accepted, 0 wrong | the real services |
+| can this notice a mistake? | the new setting taken out again | noticed twice in 37 repositories | |
+| the author's tests | | 212 passed on Windows | Linux, not by me |
+
+**For the owner's look at `t1.json` (review log, 17:00): one package is to be expected there.** `lcm` isn't in `uv.lock`, so not every package is. 8 tests of `calibration` skip with "lcm not installed (optional: pip install lcm)". So the builds so far haven't run these 8. **Orchestrator, to decide for the list in T0-36:** put `lcm` in the lock, or list it with its reason, optional support for LCM logs.
+
+No P-check is claimed.
