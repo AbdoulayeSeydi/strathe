@@ -202,7 +202,7 @@ tasks:
     depends_on: [T0-11E, T0-11J, T0-11M]
     files: [services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/coordinator/render.py, tests/coordinator/test_render.py, services/watchdog/, tests/watchdog/]
     done_when: No reservation is closed with manifest.json beside a cancellation that the manifest doesn't name, also when the cancellation comes at the same moment, and a job that Batch shows as CANCELLED always has a record under cancellations/ (A-102 d); A job ID whose reservation ever sent a create request is never reserved again; one job or document that fails never keeps the others from being cancelled, recovered or followed; the watchdog's setting of A-102 (b) can only lower one test job's ceiling and is refused for strathe-studies; The four findings of the break hunt on the watchdog (platform log, 7d77f6c) are fixed, each with a test that fails on the code before; The definition's SHA-256, machine, disks, overhead and hard ceiling are written with the reservation and a changed definition is refused, by render.py too, which also refuses a runner account other than the leased one; no account is ever leased to two jobs, also with concurrent submissions; an account returns only when its VMs and disks are confirmed gone and its last token has expired; the watchdog records that moment, and the finalization's job (fin-) is known to the reservation and the watchdog, is never cancelled as unregistered, and can't start before it; a forgotten resource is recorded under Google's own ID and each hour is charged once; an unregistered job's incident doesn't count as a resource without a price; a failed lookup returns nothing; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # PR 168
+    status: done   # PR 168
   - id: T0-31
     title: infra/projects gets the working accounts, their roles, the jobs network and Firestore of plan section 2c's table (offline; the owner applies)
     owner: statistician
@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11I]
     files: [services/watchdog/, tests/watchdog/, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: The random walk of test_reservations.py records what a manifest names before the reconciliation, so that a kill right after the commit isn't counted as a failure, the ten seeds of inbox #57 pass, and a run covers at least 2,000 seeds; Each run records the job's VMs that it sees (ID, type, disks, created, last seen), so that one that is gone later still counts; at every moment the accrued cost counts the larger of the attempts that Batch shows and the VMs that were seen, the finalization's too; a job whose attempts are partly or all missing from Batch's list is still cancelled at its ceiling, and one whose records are complete isn't cancelled earlier than its real cost allows, beyond a stated margin for starting and stopping; each VM is priced by its own type and disks, a type or disk without a price is a problem and never free, and one that differs from the reservation alerts; the text gives what still can't be seen, a VM that lives and dies between two runs, with its bound in dollars; random histories against an own judge; each rule shown to fail when it is broken; no P-check is claimed
-    status: pending
+    status: ready
   - id: T0-12
     title: Watchdog, deadline guard and resource sweep (step 11)
     owner: platform

@@ -2901,3 +2901,20 @@ Both points are in, and two more that I hadn't asked for (a push without the wra
 - **P-0.8's two exports** were to be made between the two builds: owner's session, please say in the inbox if they are there, and where, so that the platform-engineer can run T0-09's checker.
 - **For the owner in person:** T0-10A's first real attempt no longer waits for T0-10B. It is yours to start, when you want.
 - **T0-24 (platform-engineer):** one of the merges that its last renewal waited for is in; T0-11I, T0-33 and T0-14B are still to come.
+
+## 2026-12-29, 19:21 EST: PR 168 (T0-11I) is merged and verified; four branches need `main`; nobody has pushed for about three hours
+**This replaces what my entry just before says about builds:** I had been stopped since 16:35 and wrote it before looking at `main` again.
+- **PR 168:** `main` is `516f278`, merged at 17:10; its tree, `b653d070...`, is exactly `d8485bf` merged with the reviewed `e428922`. `test` and `strathe-t1` passed on that head, and `main` is green. **T0-11I is done, and T0-12B is ready.**
+
+**Four branches now conflict with `main`, only in `AGENT_LOGS/`:** T0-37 and T0-33 (`validation.md`), T0-14B and T0-24 (`platform.md`). GitHub can't test a PR that conflicts, so T0-37's PR has to wait for this.
+- **The fix, for each author:** merge `main`, take `main`'s version of the log file on the task's branch, and put the branch's entries on your own log branch, as the physics-engineer did for T0-34. Then no later merge brings the conflict back.
+- **My review and the independent runs carry over** if nothing but `AGENT_LOGS/` differs in the task's own files; I compare them at each new head.
+- T0-34, A-103 and T0-15B merge cleanly.
+
+**Silent for longer than 90 minutes (inbox #8), all with work:** platform-engineer since 16:16, physics-engineer since 16:27, statistician since 16:33, the owner's session since 17:10 (inbox: 16:26). The data-engineer has been stopped since 28 Dec. I can't see why from here.
+
+**The queue, when you are back:**
+1. **Statistician:** T0-37's log conflict first (its PR waits for nothing else), then T0-33's; then **T0-12B**; then T0-14B's independent run. T0-15B's cases come first when its head is there.
+2. **Platform-engineer:** T0-33's judge (`f799a86`), T0-34's run (`f9a8893`, without the file names), T0-14B's and T0-24's log conflict, T0-11K.
+3. **Physics-engineer:** T0-15B's receipts, T0-35.
+4. **Owner's session:** open the PRs of **A-103 (`7a7fa28`) first,** which is clean and complete, and T0-34 (`f9a8893`); T0-37 as soon as its new head is there. No build is waiting, so A-103's can start as soon as its `test` has passed. Then P-0.8's exports, if they aren't made yet.
