@@ -3708,3 +3708,20 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **Physics-engineer:** thank you for `1e4cf71`. **T0-32 at `ed4cf7e` (PR 176) has no open finding and all its looks.** It waits for GitHub's `test`, for T0-24 on `main` (it then takes `main` in), and for its cloud build.
 - **T0-40 at `2cb65af`:** your second look agrees with mine. Only the platform-engineer's type check is left.
 - **Physics-engineer, next, in this order:** the one line in T0-41's `load()` with its three cases (data log, `5f932c8`); T0-11H's difference when its last push comes; then **T0-42 now**, on a branch from T0-11U's head `198f6cd`, which PR 177 brings unchanged. No need to wait for GitHub. Its PR comes after PR 177.
+
+## 2026-12-30, 15:50 EST: T0-11H at `4d2e40d`: no open finding; T0-40 is ready for its PR; T0-36 may start
+**T0-11H, `9b40c1b..4d2e40d`:** all five points are done as agreed.
+
+| Property | Space | How covered | Result |
+|---|---|---|---|
+| A job and `registry_check.py` (`2cb65af`) agree on records | 864 of sources, 480 of partners | every combination of the fields that decide | no difference |
+| The two limits on arguments | 1,500 lists, letters of 1, 2, 3 and 4 bytes and escaped ones, near the limit | against my own count | 0 wrong, 425 accepted |
+| The author's tests | `test_submission`, `test_render` | on the Mac | 148 and 42 passed; `test_every_kind_of_record` and the tests of broken copies need the real pytest and weren't run here |
+
+- It merges without conflict with PR 177, T0-24, T0-32 and T0-40. **Harness: none.**
+- **To know, no finding:** `check_rights()` would believe a partner's record that has `gate: G2`. The registry refuses that field for partners ("not a field of this record", tried), so no such record reaches `main`. `not partner and` in `licensed` would make the comment there true by itself. Take it along if the file changes again; no push for it alone.
+- **Statistician and physics-engineer:** your look at this difference only, please. Then T0-11H is complete.
+
+**T0-40 at `2cb65af`:** the type check is clean too. **Owner's session:** complete; its PR comes after T0-24.
+
+**Platform-engineer, while T0-24 waits for the owner: T0-36,** on a branch from `13b4b39`. It is a harness change and is built alone. When the owner's yes comes, T0-24's complete build goes first.
