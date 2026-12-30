@@ -6,6 +6,7 @@ import datetime as dt
 import functools
 import http.server
 import importlib
+import importlib.util
 import itertools
 import json
 import os
@@ -19,12 +20,16 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import conftest  # noqa: E402, F401
-from conftest import FILES, RESULTS, ROOT, T0, Bucket, definition, s, sha  # noqa: E402
+_spec = importlib.util.spec_from_file_location("task_conftest", Path(__file__).resolve().parent / "conftest.py")
+assert _spec and _spec.loader                               # by its path: the type check can't tell the folders' conftest.py apart
+conftest = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(conftest)                       # it puts the repository on sys.path
 from services.coordinator import render, tokens  # noqa: E402
 from services.task import attempt  # noqa: E402
 from services.task import main as m  # noqa: E402
+
+FILES, RESULTS, ROOT, T0, Bucket = conftest.FILES, conftest.RESULTS, conftest.ROOT, conftest.T0, conftest.Bucket
+definition, s, sha = conftest.definition, conftest.s, conftest.sha
 
 COMMIT, RESERVATION, SECRET = "1" * 40, "e" * 32, "ya29.THE-SECRET"
 WORK = """
@@ -39,7 +44,7 @@ def leaves(task):
 """
 
 
-class Out:
+class Out(m.Output):
     """Stands in for Output: keeps what would be logged at most, and how the process would end."""
 
     def __init__(self):
@@ -184,7 +189,11 @@ def test_past_the_deadline_nothing_is_asked_for(world, monkeypatch, seconds, cod
 def test_a_finalization_stops_at_the_deadline_between_two_requests(world):
     assert world.go() == world.go(BATCH_TASK_INDEX="1") == 0
     facts(world)
-    world.store.hook = lambda op, name, done: name.endswith("facts.json") and done and setattr(world, "now", T0 + dt.timedelta(seconds=4500))
+
+    def hook(op, name, done):
+        if name.endswith("facts.json") and done:
+            world.now = T0 + dt.timedelta(seconds=4500)
+    world.store.hook = hook
     assert world.go([m.FINALIZE]) == 40 and not world.store.names("manifest.json")
 
 
@@ -465,7 +474,10 @@ def test_many_threads_ask_once():
         start.wait()
         got.append(box.get())
     threads = [threading.Thread(target=one) for _ in range(16)]
-    [t.start() for t in threads], [t.join() for t in threads]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
     assert got == ["t"] * 16 and asked == [1]
 
 
@@ -473,7 +485,11 @@ def test_a_long_task_goes_on_with_a_new_token(world, monkeypatch):
     seen = []
 
     def connect(token):
-        world.store.hook = lambda op, name, done: done or (seen.append(token()), setattr(world, "now", world.now + dt.timedelta(minutes=3)))
+        def hook(op, name, done):
+            if not done:
+                seen.append(token())
+                world.now += dt.timedelta(minutes=3)
+        world.store.hook = hook
         return world.store
     world.connect = connect
     assert world.go() == 0
@@ -491,7 +507,8 @@ class Servers:
     """Both, on this machine. `answers` holds what each path gives: (status, body, headers)."""
 
     def __init__(self, monkeypatch):
-        self.seen, self.answers = [], {"/identity": (200, IDENTITY.encode(), {}), "/token": (200, json.dumps(GOOD).encode(), {})}
+        self.seen: list = []
+        self.answers: dict = {"/identity": (200, IDENTITY.encode(), {}), "/token": (200, json.dumps(GOOD).encode(), {})}
         servers = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -509,7 +526,8 @@ class Servers:
                 if callable(body):
                     body = body()
                 self.send_response(status)
-                [self.send_header(*h) for h in {"Content-Length": str(len(body)), **headers}.items()]
+                for h in {"Content-Length": str(len(body)), **headers}.items():
+                    self.send_header(*h)
                 self.end_headers()
                 self.wfile.write(body)
             do_POST = do_GET
@@ -568,7 +586,11 @@ def test_no_proxy_sees_the_identity(servers):
 
 def test_an_answer_that_takes_too_long(servers, monkeypatch):
     monkeypatch.setattr(m, "TIMEOUT", 0.3)
-    servers.answers["/token"] = (200, lambda: time.sleep(1.5) or b"", {})
+
+    def slow():
+        time.sleep(1.5)
+        return b""
+    servers.answers["/token"] = (200, slow, {})
     with pytest.raises(s.Transient, match="the coordinator doesn't answer"):
         servers.ask()
 
@@ -711,7 +733,8 @@ m.run = run
 
 
 def test_only_one_thread_ends_the_process(monkeypatch):
-    out, ended = m.Output.__new__(m.Output), []
+    out = m.Output.__new__(m.Output)
+    ended: list[int] = []
     out.ending, out.reader = threading.Lock(), threading.Thread()
     monkeypatch.setattr(m, "os", type("NoOs", (), {"_exit": staticmethod(ended.append), "open": staticmethod(lambda *_: 0), "dup2": staticmethod(lambda *_: 0),
                                                  "devnull": "", "O_WRONLY": 0}))
@@ -846,8 +869,8 @@ BREAKS = [
     (M, "if not argv or not re.fullmatch(WORK, argv[0], re.ASCII):", "if not re.fullmatch(WORK, argv[0], re.ASCII):", "unknown_command"),
     (M, "argv == [FINALIZE]\n        if", "FINALIZE in argv\n        if", "unknown_command"),
     (M, 'if not ours(argv[0].split(":")[0]):', "if False:", "our_own_code"),
-    (M, "return bool(spec.origin) and Path(spec.origin).resolve().is_relative_to(ROOT)", "return bool(spec.origin)", "our_own_code"),
-    (M, "return bool(spec.origin) and Path(", "return Path(", "our_own_code"),
+    (M, "return origin is not None and Path(origin).resolve().is_relative_to(ROOT)", "return origin is not None", "our_own_code"),
+    (M, "return origin is not None and Path(", "return Path(", "our_own_code"),
     (M, "        if spec is None:\n            return False\n", "", "our_own_code"),
     (M, "PathFinder.find_spec(part, path)", "PathFinder.find_spec(part, path and path[:1])", "python_would_load"),
     (M, "PathFinder.find_spec(part, path)", "PathFinder.find_spec(part)", "any_depth"),
@@ -887,7 +910,7 @@ BREAKS = [
     (M, "if self._left() < RENEW:", "if self.token is None:", "renewed_in_time"),
     (M, "                    if self._left() < LEAST:\n                        raise\n", "                    raise\n", "renewed_in_time"),
     (M, "                    if self._left() < LEAST:\n                        raise\n", "                    if self.token is None:\n                        raise\n", "renewed_in_time"),
-    (M, "                if self._left() < LEAST:\n                    raise Stop", "                if False:\n                    raise Stop", "soon_will_isnt_used"),
+    (M, "            if self.token is None or self._left() < LEAST:\n                raise Stop", "            if False:\n                raise Stop", "soon_will_isnt_used"),
     (M, "        with self.lock:\n            if self._left() < RENEW:", "        if True:\n            if self._left() < RENEW:", "many_threads"),
     (M, "        sleep(wait)\n", "", "about_a_minute"),
     (M, "            if wait is None:\n", "            if False:\n", "about_a_minute"),
@@ -919,10 +942,10 @@ BREAKS = [
     (M, "    out.finish(run(", "    sys.exit(run(", "thread_is_left"),
     (M, "        timer.start()\n        try:", "        try:", "stream_is_held"),
     (M, "threading.Timer(DRAIN, os._exit, (code,))", "threading.Timer(DRAIN, os._exit, (0,))", "ends_at_the_deadline_while_a_stream"),
-    (M, "            self.reader.join(DRAIN)\n", "", "last_output_is_waited_for"),
+    (M, "            reader.join(DRAIN)\n", "", "last_output_is_waited_for"),
     (M, "                os.dup2(nothing, n)", "                pass", "last_output_is_waited_for"),
     (M, "        for n in (1, 2):\n            os.dup2(end, n)", "        for n in (1,):\n            os.dup2(end, n)", "all_its_output"),
-    (M, "            if self.reader is None:\n", "            if False:\n", "before_the_limit_is_known"),
+    (M, "self.reader or self.begin(limits.LOG_LEAST)", "self.reader", "before_the_limit_is_known"),
     (M, "        log.close()\n", "", "last_output_is_waited_for"),
     (M, "            threading.Event().wait() ", "            pass ", "only_one_thread_ends"),
     (M, "        except OSError:  ", "        except KeyError:  ", "goes_away"),

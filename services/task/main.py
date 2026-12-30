@@ -123,7 +123,8 @@ class Tokens:
     """get() gives a token that lives for at least LEAST, and asks for a new one from RENEW before the end on. For several threads."""
 
     def __init__(self, new, now=utcnow):
-        self.new, self.now, self.lock, self.token = new, now, threading.Lock(), None
+        self.new, self.now, self.lock = new, now, threading.Lock()
+        self.token: Token | None = None
 
     def _left(self) -> dt.timedelta:
         return self.token.expires - self.now() if self.token else dt.timedelta(0)
@@ -136,8 +137,8 @@ class Tokens:
                 except Transient:
                     if self._left() < LEAST:
                         raise
-                if self._left() < LEAST:
-                    raise Stop(REFUSED, "the coordinator's token has ended, or ends within a minute")
+            if self.token is None or self._left() < LEAST:
+                raise Stop(REFUSED, "the coordinator's token has ended, or ends within a minute")
             return self.token.value
 
 
@@ -159,7 +160,8 @@ class Output:
     goes through one CutLog to the real output. finish() ends the process, whatever else still runs."""
 
     def __init__(self):
-        self.real, self.reader, self.ending = os.dup(1), None, threading.Lock()
+        self.real, self.ending = os.dup(1), threading.Lock()
+        self.reader: threading.Thread | None = None
         self.pipe, end = os.pipe()
         for stream in (sys.stdout, sys.stderr):
             stream.flush()
@@ -167,9 +169,10 @@ class Output:
             os.dup2(end, n)
         os.close(end)
 
-    def begin(self, limit: int) -> None:
+    def begin(self, limit: int) -> threading.Thread:
         self.reader = threading.Thread(target=self._copy, args=(CutLog(self._pass, limit),), daemon=True)
         self.reader.start()
+        return self.reader
 
     def _pass(self, data: bytes) -> None:
         try:
@@ -191,14 +194,13 @@ class Output:
         timer.daemon = True
         timer.start()
         try:
-            if self.reader is None:
-                self.begin(limits.LOG_LEAST)
+            reader = self.reader or self.begin(limits.LOG_LEAST)
             for stream in (sys.stdout, sys.stderr):
                 stream.flush()
             nothing = os.open(os.devnull, os.O_WRONLY)
             for n in (1, 2):
                 os.dup2(nothing, n)         # the pipe's last ends in this process
-            self.reader.join(DRAIN)
+            reader.join(DRAIN)
         finally:
             os._exit(code)
 
@@ -248,13 +250,14 @@ def definition(store, e: dict, argv: list[str], deadline: Deadline, sleep) -> tu
 def ours(module: str) -> bool:
     """Whether the file that Python would load for the module is in this repository. Nothing is imported for it. Only this file counts: a library
     may also have a folder that is called jobs or scripts, as our packages without an __init__.py are."""
-    path = None
+    path: list[str] | None = None
+    origin: str | None = None
     for part in module.split("."):
         spec = PathFinder.find_spec(part, path)                              # not the full name: Python would then want its parents imported
         if spec is None:
             return False
-        path = list(spec.submodule_search_locations or [])
-    return bool(spec.origin) and Path(spec.origin).resolve().is_relative_to(ROOT)
+        path, origin = list(spec.submodule_search_locations or []), spec.origin
+    return origin is not None and Path(origin).resolve().is_relative_to(ROOT)
 
 
 def work(name: str, arguments: list[str]):
