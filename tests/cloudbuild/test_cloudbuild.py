@@ -245,7 +245,10 @@ def test_the_report_is_written_once_into_the_builds_own_folder(tmp_path):
 
 # ---- T1 itself ----
 
-def small_t1(tmp_path, monkeypatch, body="def test_a():\n    pass\n", command="pass", sha=SHA, extra=()):
+NOTHING: dict = {"files": {}, "skipped": {}, "xfailed": {}, "deselected": []}
+
+
+def small_t1(tmp_path, monkeypatch, body="def test_a():\n    pass\n", command="pass", sha=SHA, extra=(), paths=("test_x.py",), listed=None, t1=t1):
     code = tmp_path / "code"
     code.mkdir()
     (code / "test_x.py").write_text(body)
@@ -256,16 +259,16 @@ def small_t1(tmp_path, monkeypatch, body="def test_a():\n    pass\n", command="p
     monkeypatch.setattr(t1.tempfile, "tempdir", str(tmp_path))
     if sys.platform == "win32" and not shutil.which("chmod"):
         pytest.skip("needs chmod, as in the image")
-    exit_code = t1.main(["--sha", sha, "--out", str(tmp_path / "out")], {"unit": (".", ["test_x.py", "-p", "no:cacheprovider"])},
-                        {"tool": (".", ["-c", command])})
+    exit_code = t1.main(["--sha", sha, "--out", str(tmp_path / "out")], {"unit": (".", [*paths, "-p", "no:cacheprovider"])},
+                        {"tool": (".", ["-c", command])}, {"unit": NOTHING} if listed is None else listed)
     return exit_code, json.loads((tmp_path / "out/t1.json").read_text())
 
 
 def test_t1_passes_and_says_what_was_skipped(tmp_path, monkeypatch):
     body = "import pytest\ndef test_a():\n    pass\ndef test_b():\n    pytest.skip('no dataset')\n"
-    code, report = small_t1(tmp_path, monkeypatch, body)
+    code, report = small_t1(tmp_path, monkeypatch, body, listed={"unit": {**NOTHING, "skipped": {"test_x.py::test_b": "no dataset"}}})
     assert code == 0 and report["passed"] and report["commit"] == SHA
-    assert report["parts"]["unit"]["skipped"] == {"test_x::test_b": "no dataset"} and report["parts"]["unit"]["tests"] == 2
+    assert report["parts"]["unit"]["skipped"] == {"test_x.py::test_b": "no dataset"} and report["parts"]["unit"]["tests"] == 2
 
 
 @pytest.mark.parametrize("body, command", [
@@ -274,8 +277,11 @@ def test_t1_passes_and_says_what_was_skipped(tmp_path, monkeypatch):
     ("import os\ndef test_a():\n    os._exit(0)\n", "pass"),                                   # exit 0, and no report
     ("def test_a():\n    pass\n", "raise SystemExit(3)")])
 def test_t1_fails_on_any_part_and_still_reports(tmp_path, monkeypatch, body, command):
-    code, report = small_t1(tmp_path, monkeypatch, body, command)
+    listed = {"unit": {**NOTHING, "skipped": {"test_x.py::test_a": "x"}}}          # so that the list isn't why it fails
+    code, report = small_t1(tmp_path, monkeypatch, body, command, listed=listed)
     assert code == 1 and not report["passed"] and set(report["parts"]) == {"unit", "tool"}
+    if "def test_a" in body and "_exit" not in body:
+        assert report["parts"]["unit"]["disappeared"] == []
 
 
 def test_t1_gives_its_copy_a_git_list_of_exactly_the_images_files_and_no_commit(tmp_path, monkeypatch):
