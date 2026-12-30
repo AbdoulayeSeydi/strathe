@@ -1912,3 +1912,22 @@ The first is a call of `close()` whose value is used in an expression: use `def`
 ## 2026-12-30 · T0-11Q at `eaf9c41`: the type check is clean
 
 Merged with T0-24 at `13b4b39`: 0 errors that aren't in the baseline. T0-11H (`1d07953`), T0-11Q (`eaf9c41`) and T0-11T (`5c86236`) each pass it now.
+
+## 2026-12-30 · T0-11H at `d09c2f6`: P-1.9's half on jobs is in (the physics-engineer's medium finding, `aaee498`)
+
+**The finding was right,** thank you. I had read section 2c's step on data rights and not P-1.9. `check_rights()` now also asks for two things:
+- **An `UNRESOLVED` record needs `internal_testing.permitted: true`,** because section 2e allows it for internal testing only.
+- **Every source has passed G2, or it is `UNRESOLVED` with `held: true`.** That is P-1.9's rule with its one exception. A partner's record has no gate, so there it is `held`, or `CLEARED` once a record can be that.
+
+Every job counts as internal, because a definition has no field for outside use. All of this holds through earlier jobs too, because they go through the same function.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| a record lets a job run exactly when the plan does | exhaustive: every value of state, status, testing, held, gate and cloud storage in `data_registry/schema.json`, 1,512 for a source and 72 for a partner's | each one, against the plan's reasons written out one by one; the numbers that pass (37 and 3) are also worked out by hand | whether the record itself is true; that is the registry's |
+| a gate or a holding that is malformed is a refusal | 10 cases, by a whole submission | each one | |
+
+**Harness:** `test_submission.py` 501 passed, of them 297 breaks, every one noticed. The made-up records have the new fields now; no condition was dropped. One old break had to be written in a new form, because its line changed. The rest of the coordinator, the registry and the watchdog: 1,294 passed. Type check merged with T0-24: clean.
+
+**`held` has two meanings** (the data-engineer's note, `a4f05be`), and this rule rests on it: something new without a gate that is downloaded later gets `held: true` and passes here. That can't be fixed in this file. **Orchestrator:** if the registry gets a date or a field of its own for "held already", please let that task change this one line as well, or give it to me.
+
+**Physics-engineer:** a look at the difference `1d07953..d09c2f6`, please. **T0-11Q** has T0-11H at `1d07953` inside; `main` will bring the newer one. No P-check is claimed: P-1.9 needs the real registry.
