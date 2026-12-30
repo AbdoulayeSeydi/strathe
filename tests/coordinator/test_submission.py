@@ -694,7 +694,7 @@ def test_random_families_of_jobs():
         w = study()
         for record in ("ntnu_ariel", "ooi", A, B):
             partner = record in (A, B)
-            w.github.record(record, kind="partner_source" if partner else "source", held=True, permissions={"cloud_storage": "allowed"},
+            w.github.record(record, kind="partner_source" if partner else "source", held=True, **({} if partner else {"gate": "G1"}), permissions={"cloud_storage": "allowed"},
                             rights_status="REFUSED" if rng.random() < 0.15 else "UNRESOLVED")
         inputs: dict = {}
         truth: dict = {}
@@ -801,6 +801,7 @@ def may_use(partner, state, status, permitted, scope, held, since, gate, cloud):
     licensed = scope in {"explicit_data", "declared_on_dataset"} and gate != "G1"
     unresolved = status == "UNRESOLVED"
     return not any([state != "ACTIVE", status == "REFUSED", unresolved and not permitted, partner and not permitted, cloud == "not_allowed",
+                    not licensed and gate not in (None, "G1"),              # it says that it passed G2, and nothing covers its data
                     cloud == "unknown" and not unresolved, not licensed and not unresolved, not licensed and not (held and since and since <= "2026-12-22")])
 
 
@@ -819,7 +820,7 @@ def registry_says(r):
     if "gate" not in r:
         return not rc.partner_errors(full, DAY)
     full |= {"permissions": {**OPEN["permissions"], **r["permissions"]}, "licence": {**OPEN["licence"], "owner_confirmation": {"date": "2026-12-25", "sha256": "d" * 64}},
-             "files": [{**f, "places": ["drive", "cloud"]} for f in OPEN["files"]] if r["held"] else [], "sessions": [{**x, "uses": []} for x in OPEN["sessions"]]}
+             "files": [{**f, "places": ["drive", "cloud"]} for f in OPEN["files"]] if r["held"] else [], "sessions": [{**x, "uses": []} for x in OPEN["sessions"]] if r["held"] else []}
     return not rc.source_errors(full, DAY)
 
 
@@ -861,9 +862,9 @@ def test_every_kind_of_record():
                 if right is not None:           # It asks for the permission of any test, and allows CLEARED at G1. A job doesn't (P-1.9)
                     assert got == (right and (permitted or status == "CLEARED") and not (status == "CLEARED" and gate == "G1")), r
                     compared += 1
-    # 6 states, 3 statuses, 2, 4 scopes, 5 holdings, 7 gates, 3 clouds. Good, UNRESOLVED and permitted: 2 clouds x (2 scopes x 6 gates x 5 holdings, and the other
-    # 16 pairs of scope and gate x 2 days). CLEARED: 2 x 60. A partner's: UNRESOLVED 2 scopes x 5 and 2 x 2; CLEARED 2 x 5
-    assert tried == 6 * 3 * 2 * 4 * 5 * 7 * 3 + 6 * 3 * 2 * 4 * 5 and good == {False: 2 * (60 + 32) + 120, True: 14 + 10}
+    # 6 states, 3 statuses, 2, 4 scopes, 5 holdings, 7 gates, 3 clouds. Good, UNRESOLVED and permitted: 2 clouds x (2 scopes x 6 gates x 5 holdings, and at G1
+    # 4 scopes x 2 days). CLEARED: 2 x 60. A partner's: UNRESOLVED 2 scopes x 5 and 2 x 2; CLEARED 2 x 5
+    assert tried == 6 * 3 * 2 * 4 * 5 * 7 * 3 + 6 * 3 * 2 * 4 * 5 and good == {False: 2 * (60 + 8) + 120, True: 14 + 10}
     # Sources: 2 statuses, 2, 4 scopes, 3 clouds x (3 days x 7 gates, and not held x 2 gates). Partners': 2, 4 scopes, 4 holdings
     assert compared in (0, 2 * 2 * 4 * 3 * (21 + 2) + 2 * 4 * 4)
 
@@ -872,7 +873,7 @@ def test_a_gate_or_a_holding_that_is_malformed():
     wrong: tuple = ({"gate": None}, {"gate": "G0"}, {"gate": "G8"}, {"gate": "g2"}, {"gate": 2}, {"gate": ["G2"]}, {"gate": {}}, {"gate": "G1", "held": "yes"}, {"gate": "G1", "held": 1}, {"gate": "G1", "held": None},
                     {"licence_scope": None}, {"licence_scope": ["explicit_data"]}, {"licence_scope": {}}, {"licence_scope": "explicit"},
                     *({"gate": "G1", "held": True, "held_since": x} for x in (None, "", "unknown", "2026-12-23", "2026-12-2", "2026-12", "22-12-2026", "2026-12-22T00:00Z", " 2026-12-22", "2025-12-31\n",
-                                                                              20261222, 2025.5, ["2025-12-31"], "2025-1\u0661-22")))
+                                                                              20261222, 2025.5, ["2025-12-31"], "1\u066199-12-22")))
     for change in wrong:
         w = World(inputs=[{"uri": "gs://strathe-data-open/a.csv", "sha256": "d" * 64, "rights_record": "ntnu_ariel", "data_use_entry": "x"}])
         accepted(w)
@@ -1228,12 +1229,12 @@ BREAKS = [
     ('r.get("source_id") == record', "True", R(A)), ('_need(r.get("kind") == ("partner_source" if partner else "source"),', "_need(True,", R(A)), ('r.get("state") == "ACTIVE" and ', "", R(A)), ('r.get("state") == "ACTIVE"', 'r.get("state") != "WITHDRAWN"', R(A)),
     ('r.get("rights_status") in ("CLEARED", "UNRESOLVED")', "True", R(A)), ('("CLEARED", "UNRESOLVED")', '("CLEARED",)', CI), ('("CLEARED", "UNRESOLVED")', '("UNRESOLVED",)', R(A)),
     ("    _need(allowed,", "    _need(True,", RIGHTS), ("    _need(allowed,", "    _need(True,", R("ntnu_ariel")), ('"permitted") is True, r[', '"permitted"), r[', R(A)),
-    ("_need(testing or cleared,", "_need(True,", RIGHTS), ("_need(testing or cleared,", "_need(testing,", RIGHTS), ('allowed = testing if partner', "allowed = True if partner", RIGHTS), ("(partner or r.get(", "(r.get(", RIGHTS), ("(partner or r.get(", "(not partner or r.get(", RIGHTS),
+    ("_need(testing or cleared,", "_need(True,", RIGHTS), ("_need(testing or cleared,", "_need(testing,", RIGHTS), ('allowed = testing if partner', "allowed = True if partner", RIGHTS), ("COVERS and (partner or r.get(", "COVERS and (r.get(", RIGHTS), ("COVERS and (partner or r.get(", "COVERS and (not partner or r.get(", RIGHTS),
     ('r.get("licence_scope") in COVERS and ', "", RIGHTS), ('"explicit_data", "declared_on_dataset")  ', '"explicit_data", "declared_on_dataset", "code_only")  ', RIGHTS), ('COVERS = ("explicit_data", "declared_on_dataset")', 'COVERS = ("explicit_data",)', RIGHTS),
     ('HELD_BY = "2026-12-22"', 'HELD_BY = "2026-12-23"', RIGHTS), ('HELD_BY = "2026-12-22"', 'HELD_BY = "2026-12-21"', RIGHTS), (" and since <= HELD_BY", "", RIGHTS), ("since <= HELD_BY", "since < HELD_BY", RIGHTS),
     (' and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", since)', "", GATE), ("isinstance(since, str) and ", "", GATE), ('re.fullmatch(r"[0-9]{4}', 're.fullmatch(r"\\d{4}', GATE),
     (' or cloud == "unknown" and testing and not cleared', "", RIGHTS), ('"unknown" and testing and not cleared', '"unknown" and testing', RIGHTS), ('cloud == "unknown" and', 'cloud != "allowed" and', RIGHTS),
-    ('"gate") in PASSED', '"gate") != "G1"', GATE), ("_need(licensed or ", "_need(True or ", RIGHTS), ('r.get("held") is True and', 'r.get("held") and', GATE), ("old and not cleared,", "old,", RIGHTS), ("_need(licensed or old and not cleared,", "_need(licensed,", RIGHTS),
+    ('"gate") in PASSED', '"gate") != "G1"', GATE), ("_need(licensed or ", "_need(True or ", RIGHTS), ('r.get("held") is True and', 'r.get("held") and', GATE), ("old and not cleared and", "old and", RIGHTS), ("_need(licensed or old and not cleared and (partner or r.get(\"gate\") == \"G1\"),", "_need(licensed,", RIGHTS), (" and (partner or r.get(\"gate\") == \"G1\")", "", RIGHTS),
     ('PASSED = ("G2", ', 'PASSED = ("G1", "G2", ', RIGHTS), ('"G6", "G7")', '"G6")', RIGHTS), ('else cloud == "allowed" or', 'else cloud != "not_allowed" or', R("ntnu_ariel")),
     # the submission itself
     ("    boundary(d, project)     ", "    pass     ", TIERS), ('d["parallelism"] * d["machine"]', 'd["task_count"] * d["machine"]', [test_the_quota]), ('d["parallelism"] * d["machine"]', '1 * d["machine"]', [test_the_quota]),
