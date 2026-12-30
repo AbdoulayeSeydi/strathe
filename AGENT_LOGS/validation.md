@@ -598,8 +598,50 @@ Offline: Google, Firestore and Batch are stand-ins. No P-check is claimed. My ju
 - **A mistake in my own simulation:** at first a create request could arrive two hours late, and the VM of a released job then got a token of the account's next job. The design allows one minute, and the VM would have needed the other reservation's 128 random bits.
 - **The author's tests:** 180 passed on Python 3.14.6 and 3.13.5. **Harness: none.**
 
+## 2026-12-30: Independent run of T0-13A's last commit (`a46ffea` to `4596453`): passed, no finding
+Offline, with the judge of my run at `a46ffea`. New in it: my own rule for the forbidden folders, pauses around the critical 1 to 4 minutes, and answers of Google's that take up to 20 minutes. No P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| No account comes back while a token of it lives, and no token is handed over after its end | pauses of 0 to 20 minutes after each saved transaction, slow answers | 24,712 random worlds, 138,110 requests, 9,711 tokens: **0**. The old version with the same judge: 171 tokens handed over after their end and 3 accounts back too early, in 2,666 worlds | several slots at once |
+| The same, at exact pauses | 0, 30, 60, 90, 119, 121, 180, 600 and 1,500 s | up to 60 s a token that ends at least 60 s before the saved time; from 90 s refused, and the runner asks again | |
+| A refusal is right | the same worlds | none wrong but those for a pause | |
+| No input is a private list, a cost or a T1 report, nor a folder that holds one | random jobs of all tiers, 0 to 7 inputs | 67,085 accepted and 76,311 refused, each as my rule says; 1,551,933 questions to the rules, **0 wrong** | how Google evaluates them: P-0.12 |
+| My judge would see a mistake | 10 broken versions | 9 noticed, two of them only with more worlds. The last takes out a check that `grant_token()` makes again | |
+
+- **Asking who the caller is before looking for the reservation** is right too: someone who isn't a runner gets the same answer for a reservation that exists and for one that doesn't.
+- **The author's tests:** 221 passed on Python 3.14.6 and 3.13.5. **Harness: none.**
+
+## 2026-12-30: Independent run of T0-11K at `f110a23`: passed, one low finding
+`ce1b406` whole and the two commits after it. My own judge; from the author's tests it uses only the stand-in for the bucket and the made-up job. No P-check is claimed.
+
+**Low: `requests` can be too low if Batch's list is empty.** `facts_file()` says "`[]` if it isn't known", but `_ends()` reads an empty list as "no attempt started". For a task that left nothing in the bucket, that passes as a list that holds together, and none of its attempts is counted. It takes a cancelled job, because otherwise such a task means no manifest.
+
+| Cancelled job, 60 tasks, VMs lost before `start.json` was stored | Class A sent | Manifest says |
+|---|---|---|
+| 3 retries, one request each | 259 | 159 |
+| 10 retries, one request each | 672 | 376 |
+| 10 retries, five tries each | 3,268 | 376 |
+
+- **How bad:** about 1.5 cents at most in this example, and never more than W: each attempt still keeps to its share. Only the manifest's word "upper bound" is wrong. The same gap, one attempt a task, is there if a list lacks its last attempt.
+- **Fix, tried:** an attempt that left no `start.json` sent nothing but the tries to store it, so at most `TRIES` (5) of Class A. Add `min(TRIES, share.class_a)` for each attempt that the job allows and a list doesn't show. Then no list has to be trusted: every row above is right, and 1,485 manifests with real attempts have no request too few. The exact numbers in some of the author's tests grow with it.
+- **It needn't hold up the build:** as an own small commit, here or in T0-11Q, which changes `attempt.py` anyway. The orchestrator decides.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A whole list gives the true ending of every attempt | 0 to 10 retries, clocks up to 29 s apart, equal times, codes of Batch's and ours, attempts without records or number | 25,000 random tasks: all used, **0 wrong** | what a real list looks like: the first real job |
+| A list that lacks something gives "unknown" or the truth | one or several events, one end, a whole attempt, the head or tail missing, doubled, swapped, empty | 25,000: of 4,995 endings asked for, 232 wrong, all with a whole attempt or the head missing. That is the limit which the log of 27 Dec names | |
+| `requests` is never below what was sent | the real `run_task()` and `finalize()`, 1 to 5 tasks, VMs lost at any request, failing storage, 60% cancelled, most lists damaged | 707 manifests: 0 below; and the finding, for many tasks | |
+| `facts.json` stays within its bound and says what it left out | up to 11 attempts a task, events at and around 1,024 bytes, characters of 1 to 12 bytes, reasons at and around 1,000 | 621 files, 60 of them above 90% of the bound: 0 over it, no event invented or cut more than needed | |
+| `merge()` takes right lists only, and shows nothing of a wrong one | 35 kinds of mistakes, among them all that differ in one character; 7 forms of "no list" | 2,387 right ones merged as I expect; 2,387 wrong and 2,387 missing ones refused, no address, hash or name in a reason | mistakes that are a right list for something else: a wrong hash of 64 digits |
+| An input lies where a job may read | 736 random addresses in the two restricted buckets | my rule and the validator agree on all, 339 allowed | |
+| My judge would see a mistake | 14 broken versions | all noticed | |
+
+- **The two later commits:** the validator's folder ban is the row above. I read the page count of `archive_copy()` and its test; the orchestrator's 20,000 trees cover it.
+- **The author's tests:** `tests/task` 288, `tests/jobs` 906, `tests/coordinator` 516, passed on both Pythons. One of them (`test_an_attempts_records_fit_in_what_it_needs`) fails in a folder with a long name on Windows, because its path passes 260 characters; with a path that has no such limit it passes. **Harness:** as the orchestrator named it.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 isn't started:** the owner told me to begin once A-103 and T0-33 are both merged. A-103 is; T0-33 waits in PR 173. The rights that wait for A-105 stay out, as you wrote.
+- **T0-32 (30 Dec):** started early on the owner's word. The code and its tests are written; `source.googleapis.com` and `main` are still to come, then the push. T0-11K and T0-13A went first, as asked.
