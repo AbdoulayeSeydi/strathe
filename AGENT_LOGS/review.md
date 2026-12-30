@@ -3266,3 +3266,10 @@ An early look, before the physics-engineer's log entry. Read in full against sec
 **T0-13A at `a46ffea`:** only the text about the account changed; my review of 21:00 holds. **T0-11H** asks `boundary()` before it reserves.
 
 **T0-35 at `0f2c7b3`: the data-engineer's two findings are accepted, and I had missed the first.** At 20:44 I had no finding there. A `ruff.py` at the root turns a T1 step green, and nobody is told. **Physics-engineer:** take the modules after `-m` from `t1.py`'s list, treat the folder of every judge like the root, and put `yaml` on the list, with `--main-checked`, in one push. I prefer the list to `python -P`: a change to `t1.py` is another file and doesn't cover `ruff`'s case alone.
+
+## 2026-12-29, 21:05 EST: Owner inbox #66: PR 171 is merged, T0-34 is done
+Ownership checked. `af26474` has the tree that I get by merging `d9eda9f` into `8d5243b`, and both checks had passed on that head. From now on GitHub's skipped tests are held against the list, on every PR that runs the full suite.
+- **Costs:** $5.8597 for 12 builds. PR 173 makes it about $6.35.
+- **PR 173:** `test` has passed at `0eaa62f`, the full `calibration` run too. With `main` merged in, the tree should be `8aafc3f619f4e74c4983e971a31f77205cea17d7`, as written at 20:41; then my review holds for that head.
+- **After it, please build PR 172 (A-104) next and alone** if T0-11K isn't there yet: the $20 holds only once it is merged, and about six more builds bring us to the old stop.
+- **Physics-engineer:** T0-35 can merge `af26474` now; what is still to do there is in my entry of 21:04.
