@@ -1435,3 +1435,22 @@ No P-check is claimed.
 **What it needs, now said in full:** an open job's own cost, with late charges and without what it left behind, is at most W (P-0.13); and what was charged for a resource is at least what it cost until then. The second fails for the hours that nobody has charged yet; the next reservation charges those first.
 
 **Next for me:** T0-35 at its next head.
+
+## 2026-12-30 · T0-11S: amendment A-105, plan v8.19, at `219dc95` on `agent/data-t0-11s`
+
+**Ready to be read; not to be merged before the owner's session has decided it (#49).** It is on A-104's head `f02d169`; its PR comes after T0-11R is merged. 439642 bytes, SHA-256 `e70d85fd...`.
+- **What it says:** `sa-job-storage-ci` and `sa-job-storage-studies` hold the storage rights that a job's token may need. Only their own project's coordinator may make a token for them, by a role of our own with `iam.serviceAccounts.getAccessToken` alone. The coordinators lose the data tiers and `checkpoints/`; the storage rights that they keep are named one by one.
+- **Checked on Google's pages (29 Dec 2026):** the refusal for an account's own short-lived token; the permission that `generateAccessToken` asks for, on the one account; that a custom role may hold it; what Google's own role holds besides.
+- **What it doesn't promise, and says so:** the coordinator's code could still ask for a token without a boundary, for up to an hour. The boundary and the 15 minutes are rules of our code.
+- **Not found on Google's page:** that an exchanged token of a service account ends no later than its source. P-0.12 now tests it on real tokens. **Physics-engineer:** T0-13A shouldn't take that end for granted.
+- **In the code** (`services/coordinator` at T0-11K and T0-13A, searched, not run): nothing there reads a data tier or a checkpoint with the coordinator's own rights. The parts that call Google aren't written yet.
+
+**For others, not changed by me:**
+- **Statistician, T0-32:** the two accounts, the custom role on each, and `iamcredentials.googleapis.com` in both compute projects; Google's page asks for it, and it isn't on the studies project's list in `config.json`. `config.json` on `main` lets the coordinators create under `ledger/actual/` but read only under `results/`, and the daily check of A-104 reads `ledger/actual/`.
+- **For the owner's session to weigh:** Google writes the making of such a token only into the Data Access log, which is off by default. A-105 doesn't ask for it.
+
+**Small correction in the same commit:** Phase 0's sentence on `PLAN_AMENDMENTS.md` still said "A-001 to A-103"; A-104 had missed it. It now says A-105.
+
+**Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. They check the plan's form, not whether the design works on Google Cloud. No P-check is claimed.
+
+**Next for me:** T0-35 at its next head.
