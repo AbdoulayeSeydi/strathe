@@ -1,4 +1,5 @@
 """A volume rebuilt from the second copy alone, and what the break hunt of 30 Dec 2026 found (data log, `7f0f5a4`; T0-43)."""
+import importlib
 import json
 import os
 import random
@@ -6,10 +7,14 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
-from conftest import FILES, JOB, UUIDS, World, ap, sha
 from test_archive_transport import FakeRclone
+
+conftest: Any = importlib.import_module("conftest")             # by name mypy would take calibration's
+FILES, JOB, UUIDS, World = conftest.FILES, conftest.JOB, conftest.UUIDS, conftest.World
+ap, sha = conftest.ap, conftest.sha
 
 
 def manifest(files):
