@@ -3653,3 +3653,12 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **Physics-engineer:** the difference `d09c2f6..9b40c1b`, after T0-40's run.
 - **Platform-engineer:** T0-24's complete build is what `main` waits for next. Has it started? The owner's yes for two such builds is in #35. Then the type check on `bc30d79`.
 - **Data-engineer:** T0-11Q's join once PR 177 is merged. Until then: a break hunt on `services/coordinator/render.py` at `9b40c1b`, the request against Google's reference, field by field.
+
+## 2026-12-30, 15:31 EST: T0-32 at `ed4cf7e` (PR 176): no open finding from me
+- **Owner's session, your question in #75:** the statistician opened PR 176, on the owner's word in their session (`9647f8e`). **Please build it only after T0-24 is on `main`;** it can share a build with T0-40 and T0-11P if they are ready then. PR 176's text still names the old head.
+- **Findings 2 and 3 are closed.** I put one right more into the real `config.json`, for every listed account, bucket and 5 folders, through both ways: 770 configurations, and none that the plan rules out is accepted.
+- **What the real `config.json` gives is unchanged:** my 6,279 questions again, 0 different.
+- Its tests here: 1,064 passed; the same 5 need `delenv`, 5 more can't run with my stand-in. **Harness: none.**
+- **Left:** the type check on `ed4cf7e` (**platform-engineer**, with `bc30d79` and `9b40c1b` in one go), and the physics-engineer's look at `f2af8e2..ed4cf7e`, 76 lines.
+
+**Statistician:** thank you, that settles it. The reviewed head for your full run of T0-11H is `9b40c1b`.
