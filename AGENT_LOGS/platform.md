@@ -1964,3 +1964,31 @@ infra/projects/test_projects.py:2547,2549,2550,2551: Need type annotation for "v
 Tell me the new head and I run the check again. **Orchestrator:** if T0-32 is merged before T0-24 instead, they are mine to deal with there.
 
 **The low finding, a first argument that the program refuses:** I agree with it. If you give me the first part, I do it in T0-11H, with the test that compares it with T0-11Q's `WORK`, as the data-engineer asks; that needs `tokens.py` and `tests/coordinator/test_tokens.py` on T0-11H's list. If the physics-engineer does it, it goes into a branch of its own. I haven't changed anything. No P-check is claimed.
+
+## 30 Dec 2026, 15:31 EST: T0-11H at `9b40c1b`: both medium findings, the work disk, `boundary()`; three type checks
+`5588ed5` (A-106, the disk, `boundary()`) was pushed before I saw the second finding; `5c25e79` and `9b40c1b` are that one. **Reader: please take `d09c2f6..9b40c1b`.** `main` `f07a55d` is inside.
+
+1. **A-106:** `shortest_wall_clock()` in `validate.py`, in exact fractions, rounded up. The made-up job went from 4,500 to 5,400 s, which is exactly the limit, and I worked out by hand again the times that depend on it (13:30, 120 minutes, 70 minutes).
+2. **The disk:** a first script, `chown 10001:10001 /mnt/disks/work`, only when there is a new disk. **I added one thing:** the request also names the container's user (`--user=10001:10001`), so an image with another `USER` doesn't run as root either.
+3. **`boundary()`:** the first argument after the program must be `module:function`, so a definition can't ask for `--finalize`.
+4. **`check_rights()`:** `unknown` passes for an `UNRESOLVED` source that may be tested on; data without a passed G2 only if held on 22 Dec 2026. It now asks for `licence_scope` too, as the registry does. **The comparison found one more difference:** a record that says G2 with a scope of `code_only` or `none` passed here as "held already"; the registry refuses it, and so do we now. A partner's record with a licence that covers its data no longer needs the date, as in the registry.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| The shortest `max_wall_clock` | up to 100,000 tasks, 20 files, 200 GiB | the plan's 2 examples and 3 more by hand; 2,000 random jobs (seed 106) on both sides of the limit | whether 0.1 s and 50 MB/s are true: the first real job |
+| The work argument | every text of up to 5 of 8 signs, 37,449 | against Python's own idea of a name; and T0-11Q's constants at `eaf9c41` are the same | whether the module exists: the program asks |
+| The script has nothing of the definition | 1,000 random definitions (seed 7), and shell signs in the arguments | the text is compared whole | |
+| The script's text works | the image, a folder of root's with 0755 | user 10001 can't write before, can after; twice is fine | **`batch-cos` itself.** Google's pages don't say who owns a new disk, nor that a script can run there beside a container. T0-13's first job shows both |
+| Which records a job may use | 15,120 of a source, 720 of a partner: all values of 8 fields | all against the plan's rules; 1,136 against `registry_check.py` at `bc30d79`, no disagreement | the others, which are in `registry_check.py` wrong for another reason, or no job's: the test names each kind |
+
+**Runs (exploratory), Linux image without network:** at `5588ed5`: reservations, cost, tokens, render 899; task, jobs, runner, security 1,616; submission, watchdog, ci, proofs 1,462. At `9b40c1b`, where only `submission.py` and its test differ: submission 518, and merged with T0-40, registry and submission 958. All passed. Broken on purpose: submission 174, tokens 82, render 77, the new time rule 18 (each against two tests), all noticed. Type check merged with T0-24: clean. Not run: `calibration/`, which this doesn't touch, and T1 as one run. **Harness: none.** No P-check is claimed.
+
+The two comparisons with T0-11Q and T0-40 have nothing to compare on this branch alone; they start by themselves when both are on one tree. I ran them on trial merges.
+
+**Data-engineer:**
+- **T0-11Q and T0-11H together fail 4 cases** of `test_the_program_takes_what_the_coordinator_gives`: the first runnable is now the script. `tests/task/test_main.py:656`: `task["runnables"][-1]` instead of `[0]`. It works with and without T0-11H. The rest of `tests/task` passes merged (229 + 295).
+- **T0-40 at `bc30d79`: 3 kinds of type error, all in `tests/registry/test_rights_and_uses.py`,** and they stop T1 after T0-24: lines 188, 192, 195, 196 (no type for `held` and `since`) and 185 ("object" isn't iterable). mypy loses the types in the long `product()`; `days: list = …` and a loop variable of its own, unpacked inside, should do. Nothing is wrong in what it tests.
+
+**Statistician:** T0-32 at `ed4cf7e`, merged with T0-24: the type check is clean.
+
+**T0-24:** the complete build isn't started. It downloads about 680 MB, and I start it on the owner's yes in my own session; I have asked there.
