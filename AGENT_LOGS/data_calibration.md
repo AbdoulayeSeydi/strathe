@@ -1834,3 +1834,26 @@ Read against Google's machine-readable reference (`batch.googleapis.com/$discove
 **Platform-engineer:** the type check on `931c90e`, please. **Statistician:** a look at this difference. Its PR comes after those of T0-11T, T0-24 and T0-32. **Harness: none.** No P-check is claimed.
 
 **T0-24's second complete build** (mine, on another day): I start it only on the owner's yes in my own window, as it downloads too.
+
+
+## 30 Dec 2026, 16:03 EST: break hunt on `scripts/archive_pull.py` and `scripts/archive/archive_copy.py` (main `f07a55d`): 1 medium, 6 low; no damaged file was ever called good by `archive_pull.py`
+**Made-up files only; nothing was changed in either script.** The first 6 results below are from runs; what I only read says so.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| A job that `attempt.py` and `finalize.py` (`931c90e`) really made can be archived and comes back | one job, 2 tasks, 18 objects, its image, the open volume | export SAFE, status SAFE, check healthy, restore complete; every byte equal | the coordinator's own upload of `registry-codes`: I set `[]` by hand; restricted jobs; `NO_MANIFEST.json` |
+| No flipped bit leads to a wrong "complete", "healthy" or SAFE | an archive of one job of 2 files and its image: each byte of the drive's files and the copy's, one bit per byte; of the image's tar and the stored manifest only a sample | 1,861 flips, each with restore, check and status: 0 wrong. A first run with other bits, 1,984 flips, named 2; both only changed a letter's case in a path, which Windows ignores, with the right content | the logs under `04_cloud/archive_runs`; two faults at once (the statistician's `histories.py` has those) |
+| A bundle that can't be opened isn't archived | a full, a shallow and a blobless clone | the shallow one is refused, the other two open with all 4 commits | |
+
+**Findings**
+1. **Medium, `archive_copy.py` `cmd_restore`: a rebuild from the second copy says all is well with a damaged file in it.** It downloads the whole group but compares only what T0-01's manifest lists. A file that `archive_pull.py` added later was damaged in the copy: "2 of 2 files match", exit 0, and the damaged file is in the folder. After T0-14, this is every exported result. The newer manifests that `archive_pull.py` stores can't be chosen without the drive, because no `CLASSES` file belongs to them (read, not run: there is no rclone here). So nothing can prove the "full copy from the second copy onto a replacement drive" that `check` tells the owner to make. Proposal: a `rebuild` in `archive_pull.py` that takes a stored manifest and names every file as good, damaged or not listed; until then `cmd_restore` says how many files it did not compare, and doesn't end with 0.
+2. **Low, the same function:** if one object can't be read, it stops with rclone's error, and says nothing about the others, which are there but not compared. `sample_restore` does it right.
+3. **Low, `archive_pull.py` `_commit`: one loose file blocks its whole volume, the monthly check too.** A file at `04_cloud/ci/1.json` that the manifest doesn't list, then `weekly`: after that, export and check are refused until somebody removes it. It is loud and nothing is lost. It also happens if `MANIFEST.sha256` is missing when `weekly` runs, and stays after the manifest is put back, although the file there is the right one. Proposal: look before `commit.json` is written, as `_not_yet()` does for jobs, and accept a file that has the expected SHA-256.
+4. **Low, `check`:** with 1 of 4 volumes attached it prints "open: healthy", ends with 0, and doesn't say that three weren't checked. It should name them.
+5. **Low, `status`:** a job that is gone from the attached drive and from the second copy, with its lines, is still ONE_COPY, because its receipt exists; no message says otherwise. With its volume attached it should be ARCHIVE_PENDING. It never says SAFE.
+6. **Low, a damaged `MANIFEST.sha256`:** a byte that isn't UTF-8 gives a traceback instead of a refusal, and one bad line stops the check and the restore of every job. That is safe, but nothing tells the owner that the second copy has the manifest.
+7. **Low, `archive_copy.py` `unlisted_files()`:** it leaves out names that begin with a dot, and all below such a folder. Of 3 files that weren't copied, it counted 1.
+
+**To know, no finding in a run:** rclone's own code (`fs/operations/check.go`, master, read today) reports a file as identical when the sizes agree and the cloud has no hash for it. Both scripts take that as proof for open files. rclone's own uploads should have an MD5; I couldn't check what it does for an object without one. Its message "hashes could not be checked" could count as "differs".
+
+**Harness: none.** The files are the statistician's (`archive_pull.py`) and the admin's (`archive_copy.py`). Exploratory; no P-check is claimed.
