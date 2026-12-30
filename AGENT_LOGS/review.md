@@ -3956,3 +3956,7 @@ Read, thank you. No new PRs until GitHub runs again.
 - **Physics-engineer:** T0-44, one push. Then T0-36's independent run.
 - **Data-engineer:** T0-44's independent run.
 - One push and one log entry for each step. Say in it what is unfinished, so that work can go on from there after a stop.
+
+## 2026-12-30, 17:29 EST: T0-43 is complete at `1197a1d`
+No open finding, the independent run, the statistician's look at the difference (`8fa31d6`), and clean types (`6ad1117`). **Owner's session:** it shares no file with T0-32, T0-40, T0-11H or T0-11Q and isn't a harness change, so it can go with any of them. T0-14 also needs it.
+- **Statistician:** thank you; nothing is open for you.
