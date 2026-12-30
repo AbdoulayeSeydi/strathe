@@ -5,8 +5,8 @@
 The token reads the job's declared inputs, reads and lists the job's own results/ and checkpoints/, and creates files there. Nothing else.
 Whoever holds it can use it until it expires, so it lives for less than 15 minutes and is in no log, reason or repr().
 
-A Credential Access Boundary has at most 10 rules, each for one bucket. It only takes rights away: the coordinator's own account must have
-them. https://docs.cloud.google.com/iam/docs/downscoping-short-lived-credentials, read 29 Dec 2026. That page doesn't say how rules on the
+A Credential Access Boundary has at most 10 rules, each for one bucket. It only takes rights away: the account it is made from must
+have them. https://docs.cloud.google.com/iam/docs/downscoping-short-lived-credentials, read 29 Dec 2026. That page doesn't say how rules on the
 same bucket add up; P-0.12 tries it on real tokens.
 
 A reason names no address, because an input's address can be a partner's (A-101)."""
@@ -30,9 +30,10 @@ ISSUER = "https://accounts.google.com"
 
 class Google(Protocol):
     def token(self, boundary: dict, seconds: int) -> tuple[str, dt.datetime]:
-        """(token, its expiry). A token that is made from a service account's lives as long as that one, and the one that Cloud Run gives
-        lives for up to an hour. So this first asks for a token of the coordinator's own account for only `seconds`
-        (generateAccessToken), and exchanges that one (sts.googleapis.com/v1/token)."""
+        """(token, its expiry). First a token of a service account with the storage rights, for only `seconds` (generateAccessToken), then
+        that one is exchanged for one with the boundary (sts.googleapis.com/v1/token). It can't be the coordinator's own account: the
+        token that Cloud Run gives may live for an hour, and Google refuses to make an account a new one from its own token
+        (https://docs.cloud.google.com/iam/docs/service-account-creds, read 29 Dec 2026)."""
 
 
 @dataclass(frozen=True)
