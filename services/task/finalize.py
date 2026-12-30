@@ -20,8 +20,10 @@ Attempts that didn't commit stay in the bucket and are listed as orphaned. Their
 If two attempts of a task made different files, there is no manifest; that of a cancelled job, which is never citable, names them instead.
 
 `requests` is an upper bound on what the job sent until manifest.json was created: what each end.json reports; the whole share of an
-attempt that reported nothing, and of each that Batch lists or, without a usable list, may have started; those kept back for the coordinator; and all that is kept back for the finalization, as if Batch ran it as often as
-the definition's max_retry_count allows. A run can't know how many came before it, so it always counts the most."""
+attempt that reported nothing, and of each that Batch lists or, without a usable list, may have started; the tries to store start.json
+of every other attempt that the definition allows, because a list can lack an attempt, or all of them, without looking wrong; those kept
+back for the coordinator; and all that is kept back for the finalization, as if Batch ran it as often as the definition's max_retry_count
+allows. A run can't know how many came before it, so it always counts the most."""
 from __future__ import annotations
 
 import datetime as dt
@@ -35,7 +37,7 @@ from pathlib import Path
 from jobs.schema import limits
 from jobs.schema.limits import encode, finalize_requests
 from services.task.attempt import ATTEMPT_ID, OWN, check_reservation, read_commit, shares, stamp, task_folder, task_seed, verify_commit
-from services.task.storage import DISAGREE, LIMIT, REFUSED, Exists, Limits, Metered, Missing, Stop, hashes, utcnow
+from services.task.storage import DISAGREE, LIMIT, REFUSED, TRIES, Exists, Limits, Metered, Missing, Stop, hashes, utcnow
 
 _spec = importlib.util.spec_from_file_location("strathe_job_schema", Path(__file__).resolve().parents[2] / "jobs" / "schema" / "validate.py")
 schema = importlib.util.module_from_spec(_spec)
@@ -192,7 +194,7 @@ def finalize(job: str, *, reservation: str, store, bucket: str, seed_rules=None,
             raise Stop(REFUSED, f"{prefix}{name} isn't something that a task or the log export creates")
     outputs, tasks, cpus, starts = [], [], set(), []
     used = {"class_a_ops": 0, "class_b_ops": 0}
-    share, silent, runs, moment = shares(d), 0, d["max_retry_count"] + 1, now().replace(tzinfo=None)
+    share, silent, unshown, runs, moment = shares(d), 0, 0, d["max_retry_count"] + 1, now().replace(tzinfo=None)
 
     def keep(path, entry, kind):
         outputs.append({"path": path, **entry, "class": kind})
@@ -238,7 +240,9 @@ def finalize(job: str, *, reservation: str, store, bucket: str, seed_rules=None,
             ours.append({"attempt_id": attempt_id, **{k: start[k] for k in ("started_at", "batch_attempt")}, **end,
                          "outcome": "committed" if commit and commit["attempt_id"] == attempt_id else "orphaned"})
         matched = _ends(d, facts["batch"][i], ours, moment)
-        silent += max((matched[1] if matched else runs) - len(ours), 0)
+        counted = max(matched[1] if matched else runs, len(ours))
+        silent += counted - len(ours)
+        unshown += runs - counted
         for x in ours:
             k = x.pop("batch_attempt")
             if matched and k is not None and x["ending"] == "unknown":
@@ -247,7 +251,8 @@ def finalize(job: str, *, reservation: str, store, bucket: str, seed_rules=None,
         tasks.append({"index": i, "seed": seed, "attempts": ours, "differing": differing})
     if not starts:
         raise Stop(REFUSED, "no attempt ever started, so there is nothing to finalize")
-    requests = {"class_a_ops": used["class_a_ops"] + silent * share.class_a + runs * a + limits.WRITTEN + limits.SPARE,
+    # start.json is an attempt's first request. One that left none, and that no list shows, sent nothing but the tries to store it
+    requests = {"class_a_ops": used["class_a_ops"] + silent * share.class_a + unshown * min(TRIES, share.class_a) + runs * a + limits.WRITTEN + limits.SPARE,
                 "class_b_ops": used["class_b_ops"] + silent * share.class_b + runs * b + limits.WRITTEN + limits.SPARE}
 
     entries = [{"sha256": f["sha256"], "rights_record": x["rights_record"]} for x in d["inputs"] for f in x.get("files", [x])]
