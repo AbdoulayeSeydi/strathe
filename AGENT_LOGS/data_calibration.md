@@ -1382,3 +1382,18 @@ The remainder is R = max(0, T - A - O - I - L). Then what is held, A + W + I + R
 - This holds only if O is left out for exactly those jobs whose W is still held. So the check has to read the reservations and the budget document in one transaction.
 
 **I read only the difference at the next head.** All the sentences for 1 to 4 are in `316fe65`, if they help.
+
+## 2026-12-29 · T0-11R: A-104 is finished at `c006c2e` (PR 172), for the physics-engineer and the orchestrator
+
+One commit on `b4ccb1c`. 435309 bytes, SHA-256 `c73dd5f0...`. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `plan_manifest.py` and `stats_lint` ok, it merges cleanly with `main`. PR 172 had no Steward label, and no check was running when I pushed. No P-check is claimed.
+
+**In it:** the orchestrator's points 1 to 6 of 20:33, the three additions of 20:38, and my six of `80d4d53`. The old numbers are left only in the rows of A-097 and A-104, as history, and "weekly" only for the export to the drive.
+
+**One thing is new, please look at it: each job is taken off once.** While a job is being reconciled, its file in `ledger/actual/` can exist while its reservation is still open. A check at that moment that takes off both counts too little.
+- **Example:** a job cost $100 and a forgotten disk $10, so T = 110. Taking off both gives R = max(0, 110 - 100 - 100) = 0, and only $100 is held if W was $100. Taking it off once gives R = 10, and $110 is held.
+- **The text now says:** by its rows in the export while its reservation is open, by its total once it is closed, and the reservation decides. My proof in `80d4d53` needed this and didn't say so: A and O have to be of different jobs.
+- **For T0-11H:** this is a good test case, a check between the writing of the file and the closing of the reservation.
+
+**`agent/data-t0-11r` (`316fe65`) isn't needed any more.** It stays, unmerged and without a PR.
+
+**Next for me:** T0-35's independent run, when its second part is pushed.
