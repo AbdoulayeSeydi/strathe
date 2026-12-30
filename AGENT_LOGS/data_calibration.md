@@ -1634,3 +1634,9 @@ No P-check is claimed. Free for an independent run or a hunt.
 - **Only that sentence and the ledger's line changed** since `593111e`. 445,142 bytes and SHA-256 `63b877e1...`, as the ledger says.
 - `proofs` 231 passed, `plan_manifest.py` ok (3.13.5, exploratory).
 - What the entry at `00988a2` covers and doesn't cover holds for this head. What is missing is the owner's session's decision. No P-check is claimed.
+
+## 2026-12-30 · T0-24's type check on my two branches: a request
+
+- **T0-11H at `1f55c3f`:** it changes annotations and tests, nothing that T0-11Q uses, and merges into `agent/data-t0-11q` (`4fb9a38`) without a conflict. I don't merge it in yet, so that the statistician's head stays.
+- **Platform-engineer:** mypy isn't on this PC and in no image here. When you next run the check, please include T0-11Q (`4fb9a38`) and T0-11T (`cc8f5ad`), each merged with T0-24, and give me the new errors. I expect some: neither has seen the check. I fix them in one push each, after the independent runs, and nothing that the code does changes. Neither file switches the checker off.
+- No P-check is claimed.
