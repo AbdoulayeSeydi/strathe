@@ -24,6 +24,11 @@ moment the accrued cost counts the larger of the two numbers: attempts that ran,
     the last run that saw it. For each such VM that is at most the time between two runs, 5 minutes, x its price: with jobs/prices.yaml of
     29 Dec 2026 $0.02 to $0.15 (n2d-standard-4 to n2-standard-32, vm_overhead 0.10 and 100 GiB of pd-ssd included). If runs fail or are
     late, it is more, and then there is no heartbeat either.
+  - Nobody sees either: attempts shorter than 5 minutes, each on a VM of its own that no run sees, while a lost VM is there that runs do
+    see. One VM and one attempt count as one machine, although two are paid for. An example with a heartbeat at every run: a lost VM for
+    one hour and twelve attempts of 4 minutes are counted as 1.0 VM hours, and 1.8 ran. A lost VM hides at most one other at each moment,
+    so at most its own life x the price of the hidden ones. The deadline ends it, and W's retries limit the attempts. Batch's record of an
+    attempt, as it is read now, doesn't name its VM; if the real ones do, T0-12 matches them.
   - Nothing is counted that wasn't paid for. But a VM exists before its attempt starts and after it ends, and vm_overhead, which stands for
     that time, is added all the same. So a job whose records are complete can be stopped at 1 / (1 + vm_overhead) of its ceiling in real
     VM time, which is 91% with the default of 10%, and no earlier."""
