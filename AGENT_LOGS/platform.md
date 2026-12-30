@@ -2041,3 +2041,7 @@ Merged with T0-24 (`13b4b39`), in the Linux image without network: `ok: 2271 typ
 ## 30 Dec 2026, 17:10 EST: the types of T0-11P, T0-41, T0-42 and T0-43 are clean
 `c0fa982`, `ff5de09`, `d58c10f` and `8283872`, all four merged into T0-24 (`13b4b39`), in the Linux image without network: 2,271 errors in 417 files, 0 not in the baseline.
 **T0-36:** the five findings of the hunt (`ae21a2a`) are being built in; the runner that names what disappears was already written.
+
+## 30 Dec 2026, 17:20 EST: T0-43 at `1197a1d`: the type check is clean
+Merged with T0-24 (`13b4b39`), in the Linux image without network: `ok: 2271 type errors in 416 files, 0 not in the baseline`.
+**T0-36** is written, with the five findings and the reasons for `lcm`; all of T1 runs on it now, and I push when that has passed.
