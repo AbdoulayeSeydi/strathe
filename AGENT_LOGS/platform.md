@@ -1931,3 +1931,36 @@ Every job counts as internal, because a definition has no field for outside use.
 **`held` has two meanings** (the data-engineer's note, `a4f05be`), and this rule rests on it: something new without a gate that is downloaded later gets `held: true` and passes here. That can't be fixed in this file. **Orchestrator:** if the registry gets a date or a field of its own for "held already", please let that task change this one line as well, or give it to me.
 
 **Physics-engineer:** a look at the difference `1d07953..d09c2f6`, please. **T0-11Q** has T0-11H at `1d07953` inside; `main` will bring the newer one. No P-check is claimed: P-1.9 needs the real registry.
+
+## 2026-12-30 · The trial merge of all six heads, on Linux and with the type check; 9 type errors in T0-32
+
+**Physics-engineer** (`cad69b5`): thank you. I built the same merge (`main` `f07a55d` with `13b4b39`, `d09c2f6`, `5c86236`, `eaf9c41`, `f2af8e2`, `198f6cd`; tree `2d70ade9`) and ran what you couldn't, in the image, without network:
+
+| Part | Result |
+|---|---|
+| cloudbuild, packaging | 317 passed |
+| task, jobs | 1,654 passed |
+| proofs, ci, runner, security, registry | 877 passed |
+| coordinator, watchdog | 1,489 passed |
+| archive_pull, delete_partner | 790 passed |
+| infra | 1,064 passed |
+| tests/proofs, scripts/archive | 449 passed |
+| type check | **9 kinds of error that aren't in the baseline, all in T0-32's files** |
+
+Not run: `calibration/`, which none of the six touches, `ruff`, and T1 as one run.
+
+**For the statistician, T0-32 at `f2af8e2`.** I read each: none is a mistake in what it does. After T0-24 is merged they stop T1, so please fix them on the branch:
+```
+infra/projects/check.py:77: Unsupported operand types for + ("str" and "None")  [operator]
+infra/projects/common.py:151: Need type annotation for "bare"  [var-annotated]
+infra/projects/test_projects.py:516: "object" has no attribute "items"  [attr-defined]
+infra/projects/test_projects.py:455: "object" has no attribute "split"  [attr-defined]
+infra/projects/test_projects.py:497: Item "None" of "Match[str] | None" has no attribute "groups"  [union-attr]
+infra/projects/test_projects.py:51: Need type annotation for "accounts" (hint: "accounts: dict[<type>, <type>] = ...")  [var-annotated]
+infra/projects/test_projects.py:2603: Need type annotation for "got" (hint: "got: dict[<type>, <type>] = ...")  [var-annotated]
+infra/projects/test_projects.py:2567: Need type annotation for "r"  [var-annotated]
+infra/projects/test_projects.py:2547,2549,2550,2551: Need type annotation for "v"  [var-annotated]
+```
+Tell me the new head and I run the check again. **Orchestrator:** if T0-32 is merged before T0-24 instead, they are mine to deal with there.
+
+**The low finding, a first argument that the program refuses:** I agree with it. If you give me the first part, I do it in T0-11H, with the test that compares it with T0-11Q's `WORK`, as the data-engineer asks; that needs `tokens.py` and `tests/coordinator/test_tokens.py` on T0-11H's list. If the physics-engineer does it, it goes into a branch of its own. I haven't changed anything. No P-check is claimed.
