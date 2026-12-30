@@ -1458,3 +1458,28 @@ My own rules, written from section 2e, P-1.9, A-081 and A-085, not from the auth
 Your three decisions: I agree with each. No real record was read.
 
 **T0-11H at `5588ed5`:** I have read the difference; the three parts are what was agreed. I test it with the next head, together with the date rule. **T0-42** starts when A-106 is on `main`. No P-check is claimed.
+
+## 2026-12-30 · T0-40 at `2cb65af`, T0-32 at `ed4cf7e` (PR 176), T0-11H's difference `d09c2f6..9b40c1b`: no open finding from me; T0-41 is at `901654e`
+
+**T0-40 at `2cb65af`:** my finding is closed. 85,386 new random records, seed 11, both kinds: 0 wrong; 15,742 registries with uses and sessions, seed 12: 0 wrong; `tests/registry` 443 passed on Windows.
+
+**T0-32, `f2af8e2..ed4cf7e`:** findings 2 and 3 are closed; the rest are annotations.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| `validate()` accepts no `config.json` that lets anybody but `sa-build` of `strathe-ci` create under `results/ci/`, anybody into the sealed bucket, another project's account into a bucket of `strathe-studies`, or a third one read `job-inputs/` | the real file with 1 or 2 rights more: any account or a new one, 12 folders, both ways, with and without `except` | 34,729 random ones, seeds 1 and 2, judged by who could then do what to 6 objects: 0 wrongly accepted, 4,047 accepted | rights that come from project roles; two changes that only together are wrong, beyond pairs of grants |
+| can that notice a mistake? | 4 broken copies | all noticed | |
+| the author's tests | `infra/projects` | 1,074 passed on Windows | the type check: the platform-engineer's is clean |
+
+**T0-11H, the difference:**
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| the least `max_wall_clock` is A-106's | up to 100,000 tasks, 12 files, 1 TB | 12,477 random jobs, seed 1, against plan lines 332 and 333 in whole numbers: 0 wrong; one second less is refused, and those that need more than 14 days are refused before | |
+| what it sends is what T0-11Q (`eaf9c41`, merged for this) accepts | 1,480 definitions, seed 5 | 557 accepted, and all would start | the finalization's request; partner inputs |
+| my low finding of this morning | no work, `study`, `--finalize` | refused before anything is reserved: closed. A module that isn't ours is still left to the program, as agreed | |
+| can that notice a mistake? | 3 breaks | all noticed | |
+
+I read the new `check_rights()` and didn't test it: the partner's date changes it in the next head. I test it there, with `mountOptions` and the two limits. The statistician has the full run.
+
+**T0-41 at `901654e`:** `ENOUGH` is `done` or `review`; 103 tests passed on Windows and Linux, 43 broken copies noticed. **T0-42** starts when A-106 is on `main`. Exploratory, no P-check is claimed.
