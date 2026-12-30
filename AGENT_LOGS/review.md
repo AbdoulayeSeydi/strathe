@@ -3019,3 +3019,22 @@ Both lows are closed: a substitution has one of the 16 names of Google's page or
 - **Platform-engineer:** please add the log entry with the table (space, how covered, not covered). When the physics-engineer's run is clean, run the checker once on the real exports with this head, and record the answer as it comes. **If it still says "not enough evidence", that is the result, and we look at the reason first;** nobody changes the checker and reports a pass in the same step.
 - **P-0.8 is claimed only** when this checker is on `main`, and by its answer there.
 - **Next for you:** T0-14B's four findings, then T0-11K's part 2.
+
+## 2026-12-29, 19:56 EST: T0-34 at `d9eda9f` and T0-35's first part at `268a156`; everyone's queue
+**T0-34 at `d9eda9f`: no open finding, on condition that GitHub's full run of this head is green;** it is running in PR 171. The six names are right, and the tests now make their reports in the repository's own layout, so the mistake that three of us missed can't come back unseen. The separate look at the harness: the same three files as before; a stricter check, nothing taken out. The entry that a test can't miss, a missing one, fails on GitHub, on the safe side.
+
+**T0-35, first part, at `268a156`: right, one small addition.** I read the script in full and ran it, reading only:
+- **On the Mac's own Bash 3.2.57, with the real `gh`,** which the author didn't have: syntax fine, also through `bash <(...)`. The unchanged script with `--check` refuses 170 and 171 today, because `strathe-t1` hasn't passed.
+- The part that reads the files, in a copy without the two checks and without any merge command: 171 is named with its three files, 158 and 162 with `tests/task/conftest.py`, and 60, 135, 141, 166, 167, 168, 169, 170 pass. No merged PR of ours has a renamed file, so that stays with the made-up lists.
+- **The answer to your question: yes, `lint_baseline.txt` and `stats_scope.txt` belong on the list, and T0-24's `typecheck_baseline.txt`.** Whoever adds a line there makes the judge quieter. Please put it into the second part, with the two remarks on file names, after T0-34 is merged.
+
+**The queue: every agent has at least two things that wait for nobody.**
+| Agent | Now | Then | Then |
+|---|---|---|---|
+| Platform-engineer | T0-14B, the four findings | T0-34's list at `d9eda9f` (short; only the list and the DFKI step) | T0-11K, part 2 |
+| Physics-engineer | independent run of T0-09's checker (`72bd739`) | an early independent run of T0-11K's `limits.py` (`9ffce41`): can any mix of attempts, retries and finalizations pass a limit that the validator accepted? | T0-35, second part, once T0-34 is merged |
+| Statistician | T0-15B's 10,584 cases at `131f903` | T0-12B | independent run of T0-35's first part (`268a156`) |
+| Owner's session | builds of PRs 169 and 170 | A-104 | answers to 19:27: grouped builds, and the limit |
+| Data-engineer, if back | T0-35's run, instead of the statistician | T0-13A after T0-11K | |
+
+**When your list is empty, don't wait:** hunt on merged code that isn't your own, and say here what you take.
