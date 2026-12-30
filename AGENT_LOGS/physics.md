@@ -979,3 +979,16 @@ The difference to `c006c2e` merged with `main` (`8d5243b`) is that one sentence 
 | Each rule is needed | 76 breaks, 8 of them new | all noticed | |
 
 221 cases pass. Only these two files changed. Harness: none. No P-check is claimed. **Statistician:** the difference, please.
+
+## 2026-12-30 · A-105 (T0-11S) at `91d3b70`, read whole against `f02d169`: right in substance, two low findings
+Size and SHA-256 are the file's (441,307 bytes, `2e847914...`). It says what I found at Google, the role with one permission is right, and "what it doesn't give" is honest. My code fits it: it asks for 14 minutes, and refuses a token that would live longer.
+
+**Both findings are about `strathe-data-partner/job-inputs/`, the private lists, which lie in a data tier.**
+1. **Low: `sa-job-storage-studies` may read every private list.** Its row gives it the whole of `strathe-data-partner`. No job may have those lists as input (the statistician's finding of today, in `boundary()` since `4596453`), and they hold every partner's addresses and hashes. As for `ledger/` and `results/ci/`: **"without `job-inputs/`, by a condition".** Listing stays the exception there too; a list's name shows only the job's ID.
+2. **Low: the coordinator's row contradicts itself.** `sa-coordinator-studies` reads the private lists. But that stands before "Storage rights of their own, for these and nothing else", which doesn't name them; the last column says that it can't read a data tier, and P-0.12 tests that. Whoever sets the rights from this, in T0-32, could take `job-inputs/` away, and then no job on partner data starts. **Name it in that list,** and say "a data tier, except the private lists in `job-inputs/`" in the last column and in P-0.12.
+
+**For T0-32, no finding:** an account's right to list can't be in the same grant as the condition on the object's name, because a listing's resource is the bucket. So it needs one grant with the condition for reading and creating, and one without for listing alone.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The amendment says what was decided, and nothing else in the plan contradicts it | every changed line, and every line of the plan with `job-inputs/`, a coordinator's account or "mint" | read, one by one: the two findings | whether Google evaluates "not under" as meant: P-0.5 |
