@@ -25,8 +25,8 @@ def on_n2(*changes):
     return of(definition, ("machine", N2), *changes)
 
 
-def folder(*paths, uri="gs://strathe-data-open/dives/"):
-    return ("inputs", [{**FOLDER, "uri": uri, "files": [{"path": p, "sha256": A} for p in paths]}])
+def folder(*paths, uri="gs://strathe-data-open/dives/", **more):
+    return ("inputs", [{**FOLDER, "uri": uri, "files": [{"path": p, "sha256": A} for p in paths], **more}])
 
 
 def one(uri, **more):
@@ -39,11 +39,12 @@ def long(n):
 
 
 NULL = {"rights_record": None, "data_use_entry": None}
+PERSON = [("approval", "human")]
 FINGERPRINT, FILES, THREADS = "checkpoint.fingerprint_fields", "outputs.files", "threads.OPENBLAS_CORETYPE"
 # name: (changes to the definition on an approved machine, the field that is refused, or None if it is accepted)
 DEFINITIONS = {
     "as it is": ([], None),
-    "no checkpoint": ([("checkpoint", None), ("max_checkpoint_bytes", 0), ("provisioning", "STANDARD")], None),
+    "no checkpoint": ([("checkpoint", None), ("max_checkpoint_bytes", 0), ("resource_gate.checkpoint_bytes", 0), ("provisioning", "STANDARD")], None),
     "fingerprint: two real fields": ([(FINGERPRINT, ["inputs", "vm_overhead"])], None),
     "fingerprint: no such field": ([(FINGERPRINT, ["inputs", "input"])], f"{FINGERPRINT}[1]"),
     "own records": ([(FILES, ["a", "_attempt/x.json"])], f"{FILES}[1]"),
@@ -71,7 +72,20 @@ DEFINITIONS = {
     "own results, a folder above": ([folder("x", uri="gs://strathe-results/results/")], "inputs[0].uri"),
     "own results, restricted": ([one("strathe-results-restricted/results/pilot-1/x"), ("approval", "human")], "inputs[0].uri"),
     "own prefix in the open data": ([one("strathe-data-open/results/pilot-1/x")], None),
-    "an object named like the own folder": ([one("strathe-results/results/pilot-1", **NULL)], None),
+    "an object named like the own folder": ([one("strathe-results/results/pilot-1", **NULL)], "inputs[0].uri"),
+    "the actual costs": ([folder("a.json", uri="gs://strathe-results/ledger/actual/", **NULL)], "inputs[0].uri"),
+    "one actual cost, restricted": ([one("strathe-results-restricted/ledger/actual/a.json"), ("approval", "human")], "inputs[0].uri"),
+    "T1's reports": ([folder("build.json", uri="gs://strathe-results/results/ci/abc/", **NULL)], "inputs[0].uri"),
+    "one of T1's reports": ([one("strathe-results/results/ci/abc/build.json", **NULL)], "inputs[0].uri"),
+    "results of a job named almost ci": ([one("strathe-results/results/ci-1/x", **NULL)], None),
+    "another folder with ci in it": ([one("strathe-results/results/a/ci/x", **NULL)], None),
+    "beside the results": ([one("strathe-results/other/a/x", **NULL)], "inputs[0].uri"),
+    "one private list": ([one("strathe-data-partner/job-inputs/a.json"), *PERSON], "inputs[0].uri"),
+    "the private lists": ([folder("a.json", uri="gs://strathe-data-partner/job-inputs/"), *PERSON], "inputs[0].uri"),
+    "the whole partner bucket": ([folder("a.json", uri="gs://strathe-data-partner/"), *PERSON], "inputs[0].uri"),
+    "a private list by a longer way": ([one("strathe-data-partner//job-inputs/a.json"), *PERSON], "inputs[0].uri"),
+    "a dataset named almost like the lists": ([one("strathe-data-partner/job-inputs-2/a.json"), *PERSON], None),
+    "a dataset with such a folder in it": ([one("strathe-data-partner/a/job-inputs/a.json"), *PERSON], None),
     "another job's folder": ([folder("x", uri="gs://strathe-results/results/old/")], None),
     "another job's results": ([one("strathe-results/results/pilot-10/x.json", **NULL)], None),
     "largest seed": ([("seeds.job_seed", 2**64 - 1)], None),
@@ -111,6 +125,15 @@ def plus(path, **more):
     return ("outputs", [*manifest()["outputs"], {**manifest()["outputs"][0], "path": path, "sha256": "ab" * 32, **more}])
 
 
+def said(task, n, ending, ended_at, exit_code, preempted):
+    """What the manifest says of one attempt's end."""
+    fields = {"ending": ending, "ended_at": ended_at, "exit_code": exit_code, "preempted": preempted}
+    return [(f"tasks.{task}.attempts.{n}.{k}", x) for k, x in fields.items()]
+
+
+CANCEL = ("cancellation", {"at": "2026-12-26T12:20:00Z", "reason": "deadline", "uid": "uid-1"})
+
+
 def lasting(start, end):
     return [(f"tasks.0.attempts.1.{k}", x) for k, x in (("started_at", start), ("ended_at", end))]
 
@@ -123,17 +146,40 @@ MANIFESTS = {
     "no result of a committed attempt": ([without(f"{attempt_id(1)}/summary.json")], "outputs"),
     "committed attempts with other files": ([plus(f"{OWN}more.json")], "outputs"),
     "a result under the attempt that wasn't committed": ([("outputs.2.path", f"tasks/0/attempts/{attempt_id(0)}/summary.json")], "outputs", "outputs[2].path"),
-    "a file of an attempt that isn't listed": ([plus(f"tasks/0/attempts/{attempt_id(7)}/summary.json")], "outputs[10].path"),
-    "a file of an attempt of another task": ([plus(f"tasks/1/attempts/{attempt_id(1)}/summary.json")], "outputs[10].path"),
-    "a file outside every task": ([plus("summary.json")], "outputs[10].path"),
-    "a commit of a task that isn't there": ([plus("tasks/77/COMPLETE.json")], "outputs[10].path"),
-    "a file beside the commit": ([plus("tasks/0/other.json")], "outputs[10].path"),
-    "a file below the commit": ([plus("tasks/0/COMPLETE.json/x")], "outputs[0].path", "outputs[10].path"),
-    "a commit in another folder": ([plus("jobs/0/COMPLETE.json")], "outputs[10].path"),
-    "an attempt in another folder": ([plus(f"jobs/0/attempts/{attempt_id(1)}/summary.json")], "outputs[10].path"),
-    "cancelled before any attempt": ([("cancellation", {"at": "2026-12-26T12:00:00Z", "reason": "x"}), ("tasks.0.attempts", []), ("tasks.1.attempts", []), ("outputs", [])], None),
+    "a file of an attempt that isn't listed": ([plus(f"tasks/0/attempts/{attempt_id(7)}/summary.json")], "outputs[11].path"),
+    "a file of an attempt of another task": ([plus(f"tasks/1/attempts/{attempt_id(1)}/summary.json")], "outputs[11].path"),
+    "a file outside every task": ([plus("summary.json")], "outputs[11].path"),
+    "a commit of a task that isn't there": ([plus("tasks/77/COMPLETE.json")], "outputs[11].path"),
+    "a file beside the commit": ([plus("tasks/0/other.json")], "outputs[11].path"),
+    "a file below the commit": ([plus("tasks/0/COMPLETE.json/x")], "outputs[0].path", "outputs[11].path"),
+    "a commit in another folder": ([plus("jobs/0/COMPLETE.json")], "outputs[11].path"),
+    "an attempt in another folder": ([plus(f"jobs/0/attempts/{attempt_id(1)}/summary.json")], "outputs[11].path"),
+    "cancelled before any attempt": ([("cancellation", {"at": "2026-12-26T12:00:00Z", "reason": "x", "uid": "u"}), ("tasks.0.attempts", []), ("tasks.1.attempts", []), ("outputs", manifest()["outputs"][-2:])], None),
     "no start.json": ([without(f"{RECORD}start.json")], "outputs"),
-    "no end.json: the VM vanished": ([without(f"{RECORD}end.json")], None),
+    "no end.json: nobody knows how it ended": ([without(f"{RECORD}end.json"), *said(1, 0, "unknown", None, None, None)], None),
+    "no end.json, though the ending is its own": ([without(f"{RECORD}end.json")], "outputs"),
+    "an end.json, though the ending is Batch's": (said(1, 0, "batch", "2026-12-26T12:10:00Z", 0, False), "outputs"),
+    "unknown, but with a time": (said(0, 0, "unknown", "2026-12-26T12:10:00Z", None, None), "tasks[0].attempts[0].ending"),
+    "unknown, but with a code": (said(0, 0, "unknown", None, 1, None), "tasks[0].attempts[0].ending"),
+    "unknown, but preempted": (said(0, 0, "unknown", None, None, True), "tasks[0].attempts[0].ending"),
+    "Batch's, without a time": (said(0, 0, "batch", None, 50001, True), "tasks[0].attempts[0].ending"),
+    "Batch's, without a word on preemption": (said(0, 0, "batch", "2026-12-26T12:10:00Z", 50001, None), "tasks[0].attempts[0].ending", "tasks[0].attempts[0].preempted"),
+    "its own, without a code": ([("tasks.1.attempts.0.exit_code", None)], "tasks[1].attempts[0].ending"),
+    "its own, and preempted": ([("tasks.1.attempts.0.preempted", True)], "tasks[1].attempts[0].preempted"),
+    "Batch's 50001, not preempted": (said(0, 0, "batch", "2026-12-26T12:10:00Z", 50001, False), "tasks[0].attempts[0].preempted"),
+    "Batch's 50002, preempted": (said(0, 0, "batch", "2026-12-26T12:10:00Z", 50002, True), "tasks[0].attempts[0].preempted"),
+    "Batch's end 60 s before our start": (said(0, 0, "batch", "2026-12-26T11:59:00Z", 50001, True), None),
+    "Batch's end 61 s before our start": (said(0, 0, "batch", "2026-12-26T11:58:59Z", 50001, True), "tasks[0].attempts[0].ended_at"),
+    "its own end 1 s before its start": ([("tasks.1.attempts.0.ended_at", "2026-12-26T11:59:59Z")], "tasks[1].attempts[0].ended_at"),
+    "a difference in a job that wasn't cancelled": ([("tasks.0.differing", ["summary.json"])], "tasks[0].differing"),
+    "a difference in a cancelled job": ([CANCEL, ("tasks.0.differing", ["summary.json"])], None),
+    "a difference between one attempt and itself": ([CANCEL, ("tasks.1.differing", ["summary.json"])], "tasks[1].differing"),
+    "no definition.json": ([without("definition.json")], "outputs"),
+    "no facts.json": ([without("facts.json")], "outputs"),
+    "a third file beside them": ([plus("more.json")], "outputs[11].path"),
+    "a partner's code through another partner's result": ([("data_rights_record_ids", ["partner_a_x", "partner_b_y"]), ("inputs", [{"sha256": B, "rights_record": "partner_a_x"}])], None),
+    "a partner's code through open data": ([("data_rights_record_ids", ["ntnu_ariel", "partner_b_y"]), ("inputs", manifest()["inputs"][:1])], "data_rights_record_ids[1]"),
+    "another record through a partner's result": ([("data_rights_record_ids", ["partner_a_x", "other"]), ("inputs", [{"sha256": B, "rights_record": "partner_a_x"}])], "data_rights_record_ids[1]"),
     "a file and a folder": ([("logs.0.path", "tasks/0/attempts")], "logs[0].path"),
     "starts before its first attempt": ([("started_at", "2026-12-26T11:59:59Z")], "started_at"),
     "starts after its first attempt": ([("started_at", "2026-12-26T12:00:01Z")], "started_at"),
@@ -144,9 +190,9 @@ MANIFESTS = {
     "approved 61 s after the start": ([(APPROVED_AT, "2026-12-26T12:01:01Z")], "approval.at"),
     "a deadline at the start": ([("cost.deadline", "2026-12-26T12:00:00Z")], None),
     "a deadline before the start": ([("cost.deadline", "2026-12-26T11:59:59Z")], "cost.deadline"),
-    "cancelled before the first attempt started": ([("cancellation", {"at": "2026-12-26T11:00:00Z", "reason": "x"})], None),
-    "one request for each object": ([("requests.class_a_ops", 10)], None),
-    "one request too few": ([("requests.class_a_ops", 9)], "requests.class_a_ops"),
+    "cancelled before the first attempt started": ([("cancellation", {"at": "2026-12-26T11:00:00Z", "reason": "x", "uid": "u"})], None),
+    "one request for each object": ([("requests.class_a_ops", 11)], None),
+    "one request too few": ([("requests.class_a_ops", 10)], "requests.class_a_ops"),
     "one hash, two sizes": ([("outputs.3.sha256", C), ("outputs.3.md5", C[:32]), ("outputs.3.size_bytes", 11)], "outputs[3]"),
     "one hash, two MD5s": ([("outputs.3.sha256", C)], "outputs[3]"),
     "one hash, twice the same": ([("outputs.3.sha256", C), ("outputs.3.md5", C[:32])], None),
@@ -158,9 +204,9 @@ MANIFESTS = {
     "W_wall over W, not as text": ([("cost.w_usd", "10.00"), ("cost.w_wall_usd", "9.00")], None),
     "W below E": ([("cost.e_usd", "50.00")], None),                         # E holds a safety factor and the overhead, W doesn't
     "committed, though storage failed afterwards": ([(CODE, 45)], None),
-    "committed, how it ended isn't known": ([(CODE, None), (END, None)], None),
+    "committed, how it ended isn't known": ([without(f"{OWN}_attempt/end.json"), *said(0, 1, "unknown", None, None, None)], None),
     "committed, though it disagreed": ([(CODE, 43)], CODE.replace(".0.", "[0].").replace(".1.", "[1].")),
-    "an orphan that disagreed": ([("tasks.0.attempts.0.exit_code", 43)], None),
+    "an orphan that disagreed": ([("tasks.0.attempts.0.exit_code", 43), ("tasks.0.attempts.0.preempted", False)], None),
     "seed over 64 bits": ([("seeds.job_seed", 2**64)], "seeds.job_seed"),
 }
 ALL = {("definition", k): (on_n2, x[0], x[1:]) for k, x in DEFINITIONS.items()} | {("manifest", k): (lambda *c: of(manifest, *c), x[0], x[1:]) for k, x in MANIFESTS.items()}
@@ -244,13 +290,13 @@ def test_an_approved_list_that_leaves_something_out_is_no_way_around_it():
 def calls_for(tasks):
     """How many function calls the check of a manifest with this many tasks takes."""
     m = manifest()
-    m["tasks"], m["outputs"] = [], []
+    m["tasks"], m["outputs"] = [], m["outputs"][-2:]
     for i in range(tasks):
         name = f"20261226T120000Z-01234567-89ab-4cde-8f01-{i:012x}"
-        m["tasks"].append({"index": i, "seed": i, "attempts": [{**manifest()["tasks"][1]["attempts"][0], "attempt_id": name}]})
+        m["tasks"].append({"index": i, "seed": i, "attempts": [{**manifest()["tasks"][1]["attempts"][0], "attempt_id": name}], "differing": []})
         m["outputs"] += [{"path": f"tasks/{i}/{x}", "sha256": B, "md5": B[:32], "size_bytes": 10, "class": "B"}
-                         for x in ("COMPLETE.json", f"attempts/{name}/a", f"attempts/{name}/_attempt/start.json")]
-    m["requests"]["class_a_ops"] = 3 * tasks
+                         for x in ("COMPLETE.json", f"attempts/{name}/a", f"attempts/{name}/_attempt/start.json", f"attempts/{name}/_attempt/end.json")]
+    m["requests"]["class_a_ops"] = 4 * tasks + 2
     m["logs"][0].update(sha256=A, md5=A[:32])
     steps = [0]
 
@@ -296,9 +342,14 @@ BREAKS = [
     ("ATTEMPT_ID_LENGTH = 53", "ATTEMPT_ID_LENGTH = 52", D, "output one byte too long"),
     ("not long_part(name) and size(name) <= MAX_NAME", "not long_part(name)", D, "input one byte too long"),
     ("size(name + p) <= MAX_NAME", "size(p) <= MAX_NAME", D, "input file one byte too long"),
-    ("name.startswith(own) or folder and own.startswith(name)", "folder and own.startswith(name)", D, "own results"),
-    ("name.startswith(own) or folder and own.startswith(name)", "name.startswith(own)", D, "own results, a folder above"),
-    ("need(bucket not in OWN_RESULTS or", "need(bucket != 'strathe-results' or", D, "own results, restricted"),
+    ("not name.startswith(own)", "True", D, "own results"), ("not name.startswith(own)", "name != own", D, "own results"),
+    ("need(bucket not in OWN_RESULTS or not", "need(bucket != 'strathe-results' or not", D, "own results, restricted"),
+    ("need(bucket not in OWN_RESULTS or len", "need(bucket != 'strathe-results' or len", D, "one actual cost, restricted"),
+    ("len(parts) > 2 and parts[0]", "len(parts) > 1 and parts[0]", D, "an object named like the own folder"),
+    ("parts[0] == \"results\" and parts[1] not in NOT_JOBS", "parts[0] == \"results\"", D, "T1's reports"), ("parts[0] == \"results\" and parts[1] not in NOT_JOBS", "parts[1] not in NOT_JOBS", D, "beside the results"),
+    ("parts[1] not in NOT_JOBS, f\"{at}", "not name.startswith('results/ci'), f\"{at}", D, "results of a job named almost ci"), ("parts[1] not in NOT_JOBS, f\"{at}", "'ci' not in parts, f\"{at}", D, "another folder with ci in it"),
+    ("parts[0] != LISTS,", "True,", D, "one private list"), ("parts[0] != LISTS,", "True,", D, "the private lists"), ("parts[0] != LISTS,", "not name.startswith(LISTS),", D, "a dataset named almost like the lists"),
+    ("parts[0] != LISTS,", "LISTS not in parts,", D, "a dataset with such a folder in it"),
     ("own = f\"results/{job}/\"", "own = f\"results/{job}\"", D, "another job's results"),
     ("need(x[\"size_bytes\"] >= least,", "need(True,", D, "new pd-ssd of 9 GiB"),
     ("approved[\"min_boot_bytes\"] if x[\"kind\"] == \"boot\" else 0", "0", D, "boot disk of 29 GiB"),
@@ -327,7 +378,7 @@ BREAKS = [
     ("elif key not in done and parts[4] not in RECORDS:", "elif False:", M, "a result under the attempt that wasn't committed"),
     ("elif key not in done and parts[4] not in RECORDS:", "elif key not in done:", M, "as it is"),
     ("{(str(t[\"index\"]), x[\"attempt_id\"]): set()", "{(i, x[\"attempt_id\"]): set() for i in \"01\"", M, "a file of an attempt of another task"),
-    ("if f\"{OWN}/start.json\" not in files:", "if False:", M, "no start.json"), ("if f\"{OWN}/start.json\" not in files:", "if not RECORDS <= files:", M, "no end.json: the VM vanished"),
+    ("if f\"{OWN}/start.json\" not in files:", "if False:", M, "no start.json"), ("if f\"{OWN}/start.json\" not in files:", "if not RECORDS <= files:", M, "no end.json: nobody knows how it ended"),
     ("            if not results:", "            if False:", M, "only its records"), ("elif results != first:", "elif False:", M, "committed attempts with other files"),
     ("m[\"started_at\"] == min(starts)", "True", M, "starts after its first attempt"), ("m[\"started_at\"] == min(starts)", "m[\"started_at\"] <= min(starts)", M, "starts before its first attempt"),
     ("need(x[\"attempt_id\"][:16] ==", "need(True or", M, "an ID of another second"),
@@ -337,7 +388,27 @@ BREAKS = [
     ("need(m[\"requests\"][\"class_a_ops\"] >= len", "need(True or len", M, "one request too few"), ("[\"class_a_ops\"] >= len", "[\"class_a_ops\"] > len", M, "one request for each object"),
     ("(x[\"md5\"], x[\"size_bytes\"])) == (x[\"md5\"], x[\"size_bytes\"])", "x[\"md5\"]) == x[\"md5\"]", M, "one hash, two sizes"),
     ("(x[\"md5\"], x[\"size_bytes\"])) == (x[\"md5\"], x[\"size_bytes\"])", "x[\"size_bytes\"]) == x[\"size_bytes\"]", M, "one hash, two MD5s"),
-    ("need(x in named or None in named,", "need(True,", M, "a record that no input has"), ("need(x in named or None in named,", "need(x in named,", M, "a record that may come through an own result"),
+    ("need(x in named or inherited,", "need(True,", M, "a record that no input has"), ("need(x in named or inherited,", "need(x in named,", M, "a record that may come through an own result"),
+    ("inherited = None in named or", "inherited =", M, "a record that may come through an own result"),
+    (" or matches(CODE, x) and any(matches(CODE, y) for y in named if y)", "", M, "a partner's code through another partner's result"),
+    ("or matches(CODE, x) and any(", "or any(", M, "another record through a partner's result"),
+    ("and any(matches(CODE, y) for y in named if y)", "", M, "a partner's code through open data"),
+    ("[f\"outputs: {x} isn't there\" for x in FIXED if x not in paths]", "[]", M, "no definition.json"),
+    ('FIXED = ("definition.json", "facts.json")', 'FIXED = ("definition.json",)', M, "no facts.json"),
+    ('if x["path"] in FIXED:', 'if "/" not in x["path"]:', M, "a third file beside them"),
+    ("(f\"{OWN}/end.json\" in files) != (key in own_word)", "key in own_word and f\"{OWN}/end.json\" not in files", M, "an end.json, though the ending is Batch's"),
+    ("(f\"{OWN}/end.json\" in files) != (key in own_word)", "key not in own_word and f\"{OWN}/end.json\" in files", M, "no end.json, though the ending is its own"),
+    ("len(blank) == (3 if x[\"ending\"] == \"unknown\" else 0)", "bool(blank) == (x[\"ending\"] == \"unknown\")", M, "unknown, but with a time"),
+    ("len(blank) == (3 if x[\"ending\"] == \"unknown\" else 0)", "x[\"ending\"] != \"unknown\" or len(blank) == 3", M, "Batch's, without a time"),
+    ("(\"ended_at\", \"exit_code\", \"preempted\") if", "(\"ended_at\", \"exit_code\") if", M, "Batch's, without a word on preemption"),
+    ("need(x[\"ending\"] != \"attempt\" or", "need(True or", M, "its own, and preempted"),
+    ("need(x[\"ending\"] != \"batch\" or", "need(True or", M, "Batch's 50001, not preempted"),
+    ("(x[\"exit_code\"] == PREEMPTED)", "(x[\"exit_code\"] >= PREEMPTED)", M, "Batch's 50002, preempted"),
+    ("CLOCKS if x[\"ending\"] == \"batch\" else datetime.timedelta(0)", "datetime.timedelta(0)", M, "Batch's end 60 s before our start"),
+    ("CLOCKS if x[\"ending\"] == \"batch\" else datetime.timedelta(0)", "CLOCKS", M, "its own end 1 s before its start"),
+    ("times[start[0]] - times[end[0]] > apart:", "times[start[0]] - times[end[0]] >= apart > start[1:]:" if False else "not apart and times[start[0]] > times[end[0]]:", M, "Batch's end 61 s before our start"),
+    ("need(not t[\"differing\"] or m[\"cancellation\"] and", "need(not t[\"differing\"] or", M, "a difference in a job that wasn't cancelled"),
+    ("m[\"cancellation\"] and len(t[\"attempts\"]) > 1", "m[\"cancellation\"]", M, "a difference between one attempt and itself"),
     ("need(decimal.Decimal(m[\"cost\"][\"w_wall_usd\"]) <=", "need(True or", M, "W_wall over W"),
     ("need(decimal.Decimal(m[\"cost\"][\"w_wall_usd\"]) <= decimal.Decimal(m[\"cost\"][\"w_usd\"])", "need(m[\"cost\"][\"w_wall_usd\"] <= m[\"cost\"][\"w_usd\"]", M, "W_wall over W, not as text"),
     ("(x[\"outcome\"], x[\"exit_code\"]) != (\"committed\", DISAGREE)", "True", M, "committed, though it disagreed"),
