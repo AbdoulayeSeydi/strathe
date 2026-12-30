@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import http.client
 import http.server
+import importlib.util
 import json
 import random
 import ssl
@@ -17,9 +18,13 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conftest import FILES, RESULTS, s, study  # noqa: E402
+_spec = importlib.util.spec_from_file_location("task_conftest", Path(__file__).resolve().parent / "conftest.py")
+assert _spec and _spec.loader                               # by its path: the type check can't tell the folders' conftest.py apart
+conftest = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(conftest)                       # it puts the repository on sys.path
 from services.task import gcs as g  # noqa: E402
+
+FILES, RESULTS, s, study = conftest.FILES, conftest.RESULTS, conftest.s, conftest.study
 
 TOKEN = "ya29.THE-SECRET"
 B, N = "strathe-results", "results/pilot-1/a.bin"
@@ -33,7 +38,8 @@ class Google:
     """Buckets with objects, and what each request looked like. `answer`, if set, is given instead: raw bytes, or a function of the handler."""
 
     def __init__(self, store=None):
-        self.objects, self.seen, self.answer, self.packed, self.store, self.early = {}, [], None, set(), store, False
+        self.objects, self.answer, self.packed, self.store, self.early = {}, None, set(), store, False
+        self.seen: list = []
         google = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -431,8 +437,9 @@ def test_the_address_is_googles_over_tls(monkeypatch):
     for name in ("https_proxy", "HTTPS_PROXY", "all_proxy"):
         monkeypatch.setenv(name, "http://127.0.0.1:9")
     c = g._connection()
-    assert (c.host, c.port, c.timeout, c._tunnel_host) == ("storage.googleapis.com", 443, 60, None)
-    assert c._context.verify_mode is ssl.CERT_REQUIRED and c._context.check_hostname
+    assert (c.host, c.port, c.timeout, vars(c)["_tunnel_host"]) == ("storage.googleapis.com", 443, 60, None)
+    context = vars(c)["_context"]
+    assert context.verify_mode is ssl.CERT_REQUIRED and context.check_hostname
 
 
 # ---------------------------------------------------------------- a whole task over HTTP

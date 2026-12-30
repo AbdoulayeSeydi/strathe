@@ -121,7 +121,7 @@ class Storage:
                 c.endheaders()
             except (OSError, HTTPException) as e:
                 raise Transient(f"Cloud Storage can't be reached: {type(e).__name__}") from None
-            for block in _blocks(data, size) if size else ():
+            for block in _blocks(data, size) if data is not None and size else ():
                 try:
                     c.send(block)
                 except OSError:                                              # Google may have answered already, and closed: 412, for example
