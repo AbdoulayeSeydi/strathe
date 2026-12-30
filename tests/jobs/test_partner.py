@@ -72,7 +72,7 @@ def test_partner_data_without_a_code_is_refused_and_not_repeated():
     whole = {"uri": "gs://strathe-data-partner/secret-name.csv", "sha256": A, "rights_record": "partner_a_flights", "data_use_entry": USE}
     for x in (whole, {**whole, "uri": "gs://strathe-results-restricted/results/old/secret-name.json"},
               {**whole, "uri": "gs://strathe-data-open/secret-name.csv"}, {**whole, "rights_record": "other"},
-              {**whole, "uri": "gs://strathe-results-restricted/secret-name.json", "rights_record": "other"}):
+              {**whole, "uri": "gs://strathe-results-restricted/results/a/secret-name.json", "rights_record": "other"}):
         errors = check(submitted(x))
         assert len(errors) == 1 and "registry_code alone" in errors[0] and "secret-name" not in errors[0] and A not in errors[0]
         refused("registry_code alone", submitted(x), None)
