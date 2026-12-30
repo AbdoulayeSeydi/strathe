@@ -29,16 +29,18 @@
       ]
     },
     "image": {
-      "description": "Artifact Registry URI, by digest; a tag is refused",
+      "description": "Artifact Registry URI, by digest; a tag is refused. Each part of the name as Docker wants it: https://github.com/distribution/reference (path-component)",
       "type": "string",
-      "pattern": "^[a-z0-9-]+-docker\\.pkg\\.dev/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$"
+      "pattern": "^[a-z0-9-]+-docker\\.pkg\\.dev/[a-z0-9-]+/[a-z0-9-]+(?:/[a-z0-9]+(?:(?:\\.|__?|-+)[a-z0-9]+)*)+@sha256:[0-9a-f]{64}$"
     },
     "git_sha": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"
     },
     "command": {
-      "type": "string"
+      "description": "One word, the program. Batch overrides the image's ENTRYPOINT with it, and doesn't say how it passes it to docker run",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_./][A-Za-z0-9_./-]*$"
     },
     "args": {
       "type": "array",
@@ -88,7 +90,9 @@
           "type": "string"
         },
         "MKL_CBWR": {
-          "type": "string"
+          "description": "One name of a code branch, such as COMPATIBLE or AVX2,STRICT. It becomes an environment variable, so no line break",
+          "type": "string",
+          "pattern": "^[A-Z0-9_]+(,STRICT)?$"
         }
       },
       "required": [

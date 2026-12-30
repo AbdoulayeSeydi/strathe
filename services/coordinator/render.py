@@ -77,6 +77,9 @@ def _check(d: dict, reservation_id: str, r: dict, at: Place, prices, keep, final
     _need(d["approval"] == "none" or r.get("approval"), "approval: the definition needs a person's approval, and the reservation has none")
 
     _need(isinstance(at.project, str) and re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", at.project), "project: malformed")
+    # Section 2c: T1 runs in strathe-ci, T2 and T3 in strathe-studies, where a job exists only through an approved build (A-101)
+    _need(at.project == (validate.CI if d["tier"] == "T1" else validate.STUDIES), "definition: its tier doesn't run in this project")
+    _need(at.project != validate.STUDIES or r.get("approval"), "approval: a study needs a person's approval, and the reservation has none")
     _need(isinstance(at.runner, str) and re.fullmatch(rf"sa-runner-[0-9]{{2}}@{at.project}\.iam\.gserviceaccount\.com", at.runner),
           "runner: must be one of this project's sa-runner accounts")
     _need(at.runner == r.get("runner"), "runner: it isn't the one that is leased to this reservation")
@@ -97,6 +100,7 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
     boot, new = ([x for x in d["disks"] if x["kind"] == k] for k in ("boot", "new"))
     variables = {**{k: str(v) for k, v in d["threads"].items()},
                  "STRATHE_JOB_ID": d["labels"]["job_id"], "STRATHE_RESERVATION_ID": reservation_id,
+                 "STRATHE_COMMIT": d["git_sha"], "STRATHE_DEFINITION_SHA256": reservation["definition_sha256"],
                  "STRATHE_RESULTS_BUCKET": results_bucket(d), "STRATHE_COORDINATOR": at.coordinator,
                  # From the reservation, in whole seconds, never later. The task's own guard reads it.
                  "STRATHE_DEADLINE": deadline.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
@@ -104,7 +108,9 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
     task = {
         "runnables": [{"container": {"imageUri": d["image"], "entrypoint": program, "commands": arguments}}],
         "computeResource": {"cpuMilli": str(m["vcpu"] * 1000), "memoryMib": str(m["memory_bytes"] // MIB)},     # the whole machine
-        "maxRunDuration": f"{d['timeout_per_task']}s",      # of one attempt; Batch has no field for the job's own deadline
+        # Of one attempt; Batch has no field for the job's own deadline. The finalization reads every task's files, so one task's time could be
+        # too short, and it can't be started twice. It gets max_wall_clock, which W pays for, and its own guard ends it at the deadline.
+        "maxRunDuration": f"{d['max_wall_clock' if finalization else 'timeout_per_task']}s",
         "maxRetryCount": retries,
         "environment": {"variables": variables}}
     # Is a failure with any other exit code final? https://docs.cloud.google.com/batch/docs/automate-task-retries says yes, and so does
@@ -126,7 +132,7 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
                         "taskCountPerNode": "1"}],          # one task on each VM (A-062)
         "allocationPolicy": {
             "location": {"allowedLocations": [f"regions/{d['region']}"]},
-            "instances": [{"policy": policy}],
+            "instances": [{"policy": policy, "blockProjectSshKeys": True}],      # by default whoever writes the project's metadata may log in
             "serviceAccount": {"email": at.runner},         # if left out, Batch takes the project's default account
             "labels": dict(d["labels"]),    # on the VMs and disks: for the bill and the sweep
             "network": {"networkInterfaces": [{
