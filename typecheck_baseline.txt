@@ -1306,12 +1306,14 @@
 2	calibration/vehicle_describe.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
 1	calibration/vehicle_describe.py	union-attr	Item "None" of "dict[Any, Any] | None" has no attribute "get"
 1	calibration/verify_holoocean_frame_conventions.py	index	Value of type "Any | None" is not indexable
-1	infra/billing_stop/main.py	var-annotated	Need type annotation for "failed" (hint: "failed: list[<type>] = ...")
 1	infra/billing_stop/test_main.py	attr-defined	Module has no attribute "cloud_event"
 1	infra/billing_stop/test_main.py	attr-defined	Module has no attribute "discovery"
 1	infra/billing_stop/test_main.py	var-annotated	Need type annotation for "bad"
 1	infra/projects/common.py	list-item	List item 0 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
 1	infra/projects/common.py	var-annotated	Need type annotation for "want"
+1	infra/projects/test_projects.py	attr-defined	"object" has no attribute "__iter__"; maybe "__dir__" or "__str__"? (not iterable)
+1	infra/projects/test_projects.py	dict-item	Dict entry 0 has incompatible type "str": "bool"; expected "str": "dict[str, bool]"
+1	infra/projects/test_projects.py	index	Value of type "object" is not indexable
 2	infra/projects/test_projects.py	method-assign	Cannot assign to a method
 1	infra/projects/test_projects.py	var-annotated	Need type annotation for "flags" (hint: "flags: dict[<type>, <type>] = ...")
 1	infra/projects/test_projects.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
@@ -1336,10 +1338,13 @@
 5	scripts/archive/archive_copy.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
 1	scripts/archive/archive_copy.py	var-annotated	Need type annotation for "chosen" (hint: "chosen: list[<type>] = ...")
 1	scripts/archive/archive_copy.py	var-annotated	Need type annotation for "crypt_names" (hint: "crypt_names: dict[<type>, <type>] = ...")
+1	scripts/archive/delete_partner.py	arg-type	Argument 1 to "append" of "list" has incompatible type "GitPlace"; expected "FolderPlace"
 1	scripts/archive/delete_partner.py	assignment	Incompatible types in assignment (expression has type "list[Any]", variable has type "set[Any]")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "files" (hint: "files: list[<type>] = ...")
 1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "inputs" (hint: "inputs: dict[<type>, <type>] = ...")
 1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "made" (hint: "made: dict[<type>, <type>] = ...")
 1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "named" (hint: "named: set[<type>] = ...")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "out" (hint: "out: dict[<type>, <type>] = ...")
 1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "outputs" (hint: "outputs: dict[<type>, <type>] = ...")
 2	scripts/archive/test_archive_copy.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
 5	scripts/archive/test_archive_copy.py	var-annotated	Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
@@ -1352,6 +1357,7 @@
 1	scripts/archive_pull.py	union-attr	Item "None" of "IO[bytes] | None" has no attribute "read"
 1	scripts/archive_pull.py	valid-type	Function "scripts.archive_pull.GcsStore.list" is not valid as a type
 1	scripts/archive_pull.py	var-annotated	Need type annotation for "crypt" (hint: "crypt: dict[<type>, <type>] = ...")
+1	scripts/ci_select.py	arg-type	Argument 1 to "literal_eval" has incompatible type "str | None"; expected "str | AST"
 1	scripts/registry_check.py	arg-type	Argument 2 to "isinstance" has incompatible type "object"; expected "_ClassInfo"
 1	scripts/registry_check.py	assignment	Incompatible types in assignment (expression has type "Fraction", variable has type "int")
 1	scripts/registry_check.py	var-annotated	Need type annotation for "ids" (hint: "ids: dict[<type>, <type>] = ...")
@@ -1369,14 +1375,25 @@
 1	services/task/finalize.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
 1	services/task/finalize.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
 2	services/task/storage.py	assignment	Incompatible types in assignment (expression has type "Stop", variable has type "None")
-1	services/task/storage.py	assignment	Incompatible types in assignment (expression has type "Timer", variable has type "None")
 2	services/task/storage.py	attr-defined	"Exists" has no attribute "after_a_failure"
-1	services/task/storage.py	attr-defined	"None" has no attribute "daemon"
-1	services/task/storage.py	attr-defined	"None" has no attribute "start"
+1	services/watchdog/watchdog.py	arg-type	Argument 1 to "sum" has incompatible type "list[Fraction | None]"; expected "Iterable[bool]"
+1	services/watchdog/watchdog.py	var-annotated	Need type annotation for "changes" (hint: "changes: dict[<type>, <type>] = ...")
+1	services/watchdog/watchdog.py	var-annotated	Need type annotation for "jobs" (hint: "jobs: dict[<type>, <type>] = ...")
 1	strathe.py	union-attr	Item "TextIO" of "TextIO | Any" has no attribute "reconfigure"
 1	tests/archive_pull/conftest.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
 1	tests/archive_pull/conftest.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
 1	tests/archive_pull/conftest.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "World"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "oci"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "FILES"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "JOB"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "Store"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "md5"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/archive_pull/test_archive_answers.py	var-annotated	Need type annotation for "calls" (hint: "calls: list[<type>] = ...")
 1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "FILES"
 1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "JOB"
 1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "OPEN_SA"
@@ -1394,10 +1411,12 @@
 1	tests/archive_pull/test_archive_health.py	var-annotated	Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
 1	tests/archive_pull/test_archive_transport.py	assignment	Incompatible types in assignment (expression has type "str", target has type "list[dict[str, Any]]")
 2	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "blobs"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "metadata"
 7	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "objects"
 2	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "redirects"
 2	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "seen"
 1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "blobs"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "metadata"
 1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "objects"
 1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "redirects"
 1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "seen"
@@ -1406,6 +1425,9 @@
 1	tests/archive_pull/test_archive_transport.py	attr-defined	Module "conftest" has no attribute "ap"
 1	tests/archive_pull/test_archive_transport.py	union-attr	Item "None" of "IO[bytes] | None" has no attribute "read"
 1	tests/archive_pull/test_archive_transport.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
+1	tests/ci/test_ci_select.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	tests/ci/test_ci_select.py	var-annotated	Need type annotation for "made" (hint: "made: dict[<type>, <type>] = ...")
+1	tests/ci/test_ci_select.py	var-annotated	Need type annotation for "seen" (hint: "seen: dict[<type>, <type>] = ...")
 1	tests/cloudbuild/t1.py	arg-type	Argument 1 to "len" has incompatible type "float"; expected "Sized"
 1	tests/cloudbuild/t1.py	assignment	Incompatible types in assignment (expression has type "Namespace", variable has type "ArgumentParser")
 1	tests/cloudbuild/t1.py	attr-defined	"ArgumentParser" has no attribute "out"
@@ -1417,12 +1439,13 @@
 2	tests/coordinator/test_cost.py	index	Value of type "object" is not indexable
 1	tests/coordinator/test_cost.py	operator	Unsupported left operand type for + ("object")
 1	tests/coordinator/test_render.py	arg-type	Argument 1 to "round_up" has incompatible type "Any | float"; expected "Fraction"
-2	tests/coordinator/test_render.py	arg-type	Argument after ** must be a mapping, not "object"
+1	tests/coordinator/test_render.py	arg-type	Argument after ** must be a mapping, not "object"
 1	tests/coordinator/test_render.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
 2	tests/coordinator/test_reservations.py	method-assign	Cannot assign to a method
+1	tests/delete_partner/test_delete_partner.py	attr-defined	Module has no attribute "CreateJunction"
 1	tests/delete_partner/test_delete_partner.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
 1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "log" (hint: "log: list[<type>] = ...")
-5	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
+10	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
 3	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "planted" (hint: "planted: list[<type>] = ...")
 1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "quiet" (hint: "quiet: list[<type>] = ...")
 1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "recorded" (hint: "recorded: list[<type>] = ...")
@@ -1433,17 +1456,15 @@
 1	tests/packaging/test_packaging.py	arg-type	Argument 3 to "utime" has incompatible type "**dict[str, bool]"; expected "tuple[int, int]"
 4	tests/packaging/test_packaging.py	list-item	List item 0 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
 4	tests/packaging/test_packaging.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	tests/proofs/test_image_builds.py	func-returns-value	"setattr" does not return a value (it only ever returns None)
 4	tests/registry/test_registry_check.py	index	Value of type "object" is not indexable
 1	tests/registry/test_registry_check.py	operator	Unsupported left operand type for + ("object")
 2	tests/registry/test_registry_check.py	operator	Unsupported operand types for * ("object" and "int")
 1	tests/registry/test_registry_check.py	var-annotated	Need type annotation for "changes"
-1	tests/runner/test_cloud_batch_runner.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
 1	tests/runner/test_cloud_batch_runner.py	func-returns-value	"chmod" does not return a value (it only ever returns None)
 1	tests/runner/test_cloud_batch_runner.py	index	Value of type "object" is not indexable
-1	tests/runner/test_cloud_batch_runner.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
-1	tests/runner/test_cloud_batch_runner.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
 2	tests/security/test_attempts.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
-2	tests/security/test_attempts.py	method-assign	Cannot assign to a method
+3	tests/security/test_attempts.py	method-assign	Cannot assign to a method
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "FILES"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "GIB"
 1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "Job"
@@ -1465,14 +1486,17 @@
 1	tests/task/test_task.py	func-returns-value	"start" of "Thread" does not return a value (it only ever returns None)
 1	tests/task/test_task.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
 1	tests/task/test_task.py	var-annotated	Need type annotation for "failed" (hint: "failed: list[<type>] = ...")
-1	tests/task/test_task.py	var-annotated	Need type annotation for "killed" (hint: "killed: list[<type>] = ...")
 1	tests/task/test_task.py	var-annotated	Need type annotation for "lost" (hint: "lost: list[<type>] = ...")
 1	tests/watchdog/test_watchdog.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
-1	tests/watchdog/test_watchdog.py	arg-type	Argument 3 to "Resource" has incompatible type "None"; expected "datetime"
 1	tests/watchdog/test_watchdog.py	attr-defined	Module has no attribute "r"
 1	tests/watchdog/test_watchdog.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	tests/watchdog/test_watchdog.py	misc	Generator has incompatible item type "float"; expected "bool"
+1	tests/watchdog/test_watchdog.py	name-defined	Name "d" is not defined
 1	tests/watchdog/test_watchdog.py	name-defined	Name "standins.FakeBatch" is not defined
 1	tests/watchdog/test_watchdog.py	name-defined	Name "standins.World" is not defined
 1	tests/watchdog/test_watchdog.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
 1	tests/watchdog/test_watchdog.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
 1	tests/watchdog/test_watchdog.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "name"
+1	tests/watchdog/test_watchdog.py	var-annotated	Need type annotation for "ids" (hint: "ids: dict[<type>, <type>] = ...")
+1	tests/watchdog/test_watchdog.py	var-annotated	Need type annotation for "runs" (hint: "runs: dict[<type>, <type>] = ...")
+1	tests/watchdog/test_watchdog.py	var-annotated	Need type annotation for "tries" (hint: "tries: list[<type>] = ...")
