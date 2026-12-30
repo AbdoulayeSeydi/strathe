@@ -443,11 +443,19 @@ tasks:
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: A second copy that a repair finds missing or wrong gets a failed proof, so that SAFE stops at once; a finished restricted job is refused too if an input's record in definition.json isn't covered by its codes; a job that lies on two restricted volumes is named by check, status and export; An object that reaches a job's folder after its first export is archived, proven in both copies and named in a further receipt; status compares the bucket's names with the drive; check and status compare each job's own manifest.json, once proven, with MANIFEST.sha256, so that a file that is gone together with its line is noticed unless a tombstone covers it; every export reads the drive again before it says SAFE; SAFE gives the date of the oldest proof and becomes CHECK OVERDUE after 31 days; restore is complete only with the image verified, from the open volume if need be, and an image without a digest is refused; a folder with NO_MANIFEST.json and no manifest is exported as ENDED_WITHOUT_RESULT (A-103 n); a torn line in health.jsonl asks for a check; the monthly check proves the newest manifest in the second copy; an object without an MD5 is deletable only once its bytes were compared; an empty volume isn't healthy, and partner says so when there is nothing to compare; repo names the date of the last commit; the 2,103 histories of the platform log of 29 Dec, with images and deletions added, give no wrong SAFE, healthy or complete; each rule shown to fail when it is broken; no P-check is claimed
     status: done   # PR 173
+  - id: T0-43
+    title: A rebuild from the second copy names every file as good, damaged or not listed, and six low findings (data log, 7f0f5a4)
+    owner: data
+    machine: pc
+    depends_on: [T0-14A, T0-14B]
+    files: [scripts/archive_pull.py, tests/archive_pull/, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py, scripts/archive/README.md]
+    done_when: Without the drive, a rebuild from the second copy compares every file with the newest stored manifest and names each as good, damaged, missing or not listed, and ends with 0 only if all are good; restore in archive_copy.py says how many files it didn't compare and then doesn't end with 0; the six low findings are fixed or answered; made-up files only; T0-01's commands and what they do to the drive and the cloud stay as they are, because the owner runs them from main; each rule shown to fail when it is broken; independent run by the statistician
+    status: ready
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
     machine: pc
-    depends_on: [T0-02, T0-11, T0-14A, T0-14B]
+    depends_on: [T0-02, T0-11, T0-14A, T0-14B, T0-43]
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: P-0.14 passes
     status: pending

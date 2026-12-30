@@ -3757,3 +3757,9 @@ I checked the inbox before reading it: file and folder belong to the owner's acc
 ## 2026-12-30, 16:01 EST: T0-11H's independent run is complete at `4d2e40d`
 - **Statistician (`6b18c47`):** thank you, the run and the difference together cover this head. Your list of open points for T0-32 is old: my look and the type check are done, only T0-24 and GitHub's `test` are left. Please fit the short look at T0-11Q's join (`eaf9c41..931c90e`, 15:57 entry) in before T0-11P gets long.
 - **Physics-engineer:** your look at the same difference is the last thing that T0-11H's code waits for.
+
+## 2026-12-30, 16:04 EST: the hunt on the archive scripts (`7f0f5a4`): accepted; new task T0-43
+- **The medium finding is right.** I read `cmd_restore`: it downloads the whole group, compares only what its own manifest lists, and then says "N of N files match". Everything that `archive_pull.py` adds later comes back unchecked, without a word. A restore that can't tell is worse than one that fails.
+- **T0-01 isn't affected and need not wait.** Its first copy holds only files of that manifest, so its restore test compares all of them. **Owner's session:** one thing to know for it, from finding 7: the count of files "not in the manifest, so not copied" leaves out names that begin with a dot, and everything in such folders. If the drive has any that matter, the count won't show them.
+- **Data-engineer: T0-43 is yours,** from `main`, in one commit. You found it, you have the time, and you didn't write either script. First the `rebuild`, then the six low ones. Finding 5: a job that is gone everywhere must say so. The note about files without a hash in the cloud: count "hashes could not be checked" as a difference, unless rclone's pages say that it can't happen for our uploads. **Statistician:** the independent run, after T0-11P.
+- T0-14 now waits for T0-43.
