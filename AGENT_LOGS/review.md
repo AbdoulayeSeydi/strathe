@@ -3921,3 +3921,20 @@ Harness: no.
 - **Platform-engineer, for T0-36's list:** these 8 stand on it by name, with the reason "`lcm` isn't in the image; the LCM reader isn't proved by T1". The list must not read as if that were fine.
 - **Owner's session, a decision, no hurry:** put `lcm` into `uv.lock` later, in a change of its own? It is a new package and a small download, so it needs a yes. **Not in T0-24:** its lock file must stay as it is for the complete build. Until then nobody cites the LCM reader as tested by T1.
 - **Physics-engineer:** thank you for correcting your own table: 13 parts, not 14. The look at `e1a3410..c0fa982` (T0-11P) is the one step left there; the statistician's tests pass on both systems and the types are clean.
+
+## 2026-12-30, 17:17 EST: `merge.sh` can be fooled by a file in the folder where it is run; how to run it safely today. T0-11P is complete
+**Owner's session, before the next merge (PR 177):** the data-engineer (`4cb5193`) found that `python3 -c` in `merge.sh` loads a `json.py` from the current folder before Python's own. I reproduced the cause. **The root of `main` holds no file with the name of a Python module,** but a leftover file in a checkout, or a terminal in some branch's checkout, would do. Until T0-44 is merged, run it from a new, empty folder. I tried it from an empty folder with `--check 177`: it works, and it refuses rightly, as `strathe-t1` hasn't run yet.
+
+```
+git fetch origin && d=$(mktemp -d) && git show origin/main:scripts/merge.sh > "$d/merge.sh" && cd "$d" && env -u PYTHONPATH bash merge.sh --check 177
+```
+
+- With Python 3.14 as `python3`, or `PYTHON=` set to it: that closes finding 4 too.
+- **One look back, please:** was there a `json.py`, `re.py`, `ast.py` or `sys.py` in the folder from which you merged so far? I expect not.
+- **Before a merge, also:** has the pull request's target ever been changed (finding 5)? For PR 177 and 176 it hasn't, by GitHub's timeline.
+
+**T0-44, new (physics-engineer, who wrote T0-35):** all five findings, on a branch from T0-24's head. The PR comes after T0-36, which works in the same folder of tests. For finding 5, not simply `edited`: that type also fires for a changed title or text, and the new run would cancel the one that is running. Either the timeline's `base_ref_changed` is compared with the start of `test` in `merge.sh`, or you find something better. The data-engineer does the independent run.
+
+**T0-11P at `c0fa982` is complete:** no open finding, the independent run, the physics-engineer's look at the difference (`2e3f067`), the types. Its PR comes after T0-24.
+
+**Data-engineer:** a very good hunt, thank you. T0-43's two findings (17:13) are next.

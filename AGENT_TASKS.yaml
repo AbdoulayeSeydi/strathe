@@ -338,7 +338,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # c0fa982, no open finding from the orchestrator, type check clean; independent run passed at e1a3410, the physics-engineer looks at the difference; its PR after T0-24
+    status: review   # c0fa982, complete: no open finding, independent run, the look at its difference and the type check done; its PR after T0-24
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data
@@ -451,6 +451,14 @@ tasks:
     files: [scripts/archive_pull.py, tests/archive_pull/, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py, scripts/archive/README.md]
     done_when: Without the drive, a rebuild from the second copy compares every file with the newest stored manifest and names each as good, damaged, missing or not listed, and ends with 0 only if all are good; restore in archive_copy.py says how many files it didn't compare and then doesn't end with 0; the six low findings are fixed or answered; made-up files only; T0-01's commands and what they do to the drive and the cloud stay as they are, because the owner runs them from main; each rule shown to fail when it is broken; independent run by the statistician
     status: in_progress   # 8283872 passed the independent run (dd41b53) with two low findings, one push for both; then the statistician and the orchestrator look at the difference, and the type check; it needn't wait for T0-24
+  - id: T0-44
+    title: merge.sh runs its own Python whatever lies in the folder, and names four more ways to quieten a judge (hunt of 30 Dec)
+    owner: physics
+    machine: pc
+    depends_on: [T0-24, T0-35]
+    files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py, tests/ci/test_ci_select.py, .github/workflows/tests.yml]
+    done_when: The five findings of the hunt on merge.sh (data log, 4cb5193) are closed. No file in the current folder and no PYTHON variable changes what merge.sh loads, shown with a json.py that lets a failed T1 through before the fix; pyvenv.cfg, conda-meta/history, .gitignore and .ignore are harness files in any folder; the names of Python's modules are those of the version that T1 uses, or an older Python is refused; a test result from before the pull request's target was changed doesn't count, and a changed title or text neither starts nor cancels a run; the earlier rules hold; each rule shown to fail when it is broken; its PR comes after that of T0-36, as a harness change
+    status: ready
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
