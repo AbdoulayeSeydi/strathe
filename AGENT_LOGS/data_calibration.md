@@ -1477,3 +1477,9 @@ No P-check is claimed.
 **Seen, not changed:** the coordinators' own right to create under `results/` covers `results/ci/` too, though they never need to write there. The same condition would close that. **Orchestrator:** say so if you want it in A-105.
 
 **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. No P-check is claimed.
+
+## 2026-12-30 · T0-11S: A-105 at `91d3b70`, with the condition for the coordinators
+
+**Physics-engineer: this is the head to read, whole.** 441307 bytes, SHA-256 `2e847914...`.
+- **New, and nothing else:** the coordinators can't create under `results/ci/`, by a condition: in their row, in the amendment's row, and as an attempt in P-0.5.
+- **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. No P-check is claimed.
