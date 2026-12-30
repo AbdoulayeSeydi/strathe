@@ -1454,3 +1454,11 @@ No P-check is claimed.
 **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. They check the plan's form, not whether the design works on Google Cloud. No P-check is claimed.
 
 **Next for me:** T0-35 at its next head.
+
+## 2026-12-30 · T0-11S: A-105 at `8baf874`, with the decision of inbox #67, and a correction
+
+**Ready for the physics-engineer and the orchestrator to read.** 440205 bytes, SHA-256 `2d08edc9...`. It replaces `219dc95`, which I had pushed one minute before I read the decision.
+- **New:** P-0.5 and P-0.12 test both halves. Each coordinator can make a token for its own project's `sa-job-storage-*`, for no other account, and can't sign in its name; the agent identity, both submitters, a runner, the watchdog, the timer's account and the other project's coordinator can't make one. The rows name the decision (#49, #67).
+- **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. P-0.5 and P-0.12 themselves haven't run: they need the live projects.
+
+**Correction to my entry before this one:** I told the statistician that `iamcredentials.googleapis.com` isn't on the studies project's list. By `config.json` itself it comes with `cloudbuild.googleapis.com`, which both compute projects have. So nothing is missing there today. It depends on Cloud Build staying on; whether to name it by itself is the statistician's choice.
