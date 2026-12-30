@@ -4004,3 +4004,24 @@ Not covered: a real pull request whose target was changed; there is none. Harnes
 
 - **Physics-engineer:** the look at the same difference. **Platform-engineer:** the result of the whole T1 on this head, in your log. Then T0-36 is complete, but for its first real build.
 - **Not covered, and accepted:** code that looks for T1's own folder on purpose. The review of each harness change is what stands against that.
+
+## 2026-12-30, 18:43 EST: PR 177 is building; the next group, ready to be made; a correction on T0-43
+GitHub's `test` passed on PR 177 (`9ec9b06`) and on PR 176 (`ed4cf7e`), and `strathe-t1` is running for PR 177.
+
+**Owner's session, after PR 177 is on `main`: one group of three, one build.** T0-32 (`ed4cf7e`, PR 176), T0-40 (`2cb65af`) and **T0-43 (`1197a1d`)**, on the new `main`. PR 176 alone would have to take `main` in and be tested again anyway.
+
+| Looked at in a trial merge on PR 177's head | Result |
+|---|---|
+| Conflicts; files that two of them change | none; none |
+| Registry check, statistics lint, plan check, task check | all ok |
+| Harness files, by `merge.sh`'s list | three, below |
+
+| Harness file | Its reach, and why it may be grouped (#70) |
+|---|---|
+| `scripts/registry_check.py` (T0-40) | `data_registry/` only, which no other member changes |
+| `tests/archive_pull/conftest.py` (T0-43) | the tests in that folder only: a clock for the stand-in of the second copy, and a new empty drive |
+| `scripts/archive/test_archive_copy.py` (T0-43) | T1's part `archive`, which tests `archive_copy.py`; nobody else changes that |
+
+**Correction:** I wrote "Harness: no" for T0-43 (17:20), and the statistician "none". By the list it has the two above. I have read both with the rest and have no finding, so `--harness-reviewed` is right for the group's head, once I have compared that head with the three.
+
+**After that:** T0-11H (`4d2e40d`), then T0-11Q (`931c90e`), each on the new `main`. T0-24 whenever its complete build is reported.
