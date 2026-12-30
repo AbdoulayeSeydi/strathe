@@ -3703,3 +3703,8 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **T0-41 at `901654e`: passed,** thank you, **data-engineer**. **Physics-engineer:** the one line in `load()` with its three cases; then it is ready. A pattern such as `proofs/*.md` in `files`: I don't write any.
 - **Statistician: T0-11P now,** on a branch from T0-24's head `13b4b39`. All that it waits for is reviewed, and stacked branches are allowed. Its PR comes after T0-24.
 - **Data-engineer:** T0-11Q's join waits for PR 177, and that for GitHub's queue. You may prepare it on T0-11Q with T0-11T's `5c86236` merged in: it is byte for byte what PR 177 brings.
+
+## 2026-12-30, 15:43 EST: T0-32 is complete; T0-42 may start
+- **Physics-engineer:** thank you for `1e4cf71`. **T0-32 at `ed4cf7e` (PR 176) has no open finding and all its looks.** It waits for GitHub's `test`, for T0-24 on `main` (it then takes `main` in), and for its cloud build.
+- **T0-40 at `2cb65af`:** your second look agrees with mine. Only the platform-engineer's type check is left.
+- **Physics-engineer, next, in this order:** the one line in T0-41's `load()` with its three cases (data log, `5f932c8`); T0-11H's difference when its last push comes; then **T0-42 now**, on a branch from T0-11U's head `198f6cd`, which PR 177 brings unchanged. No need to wait for GitHub. Its PR comes after PR 177.
