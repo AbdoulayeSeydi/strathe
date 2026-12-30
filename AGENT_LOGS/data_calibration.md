@@ -1601,3 +1601,15 @@ Based on `agent/platform-t0-11h` at `d840dd5`. Its PR comes after T0-11H, T0-11K
 **Not covered:** the two assumed speeds, and a finalization that Spot interrupts: it starts again from the beginning, and the margin doesn't cover a second run of a long one. Then there is no manifest, and it never costs more than W.
 
 No P-check is claimed. Free for an independent run or a hunt.
+
+## 2026-12-30 · T0-11Q at `197cd24`: the low finding is fixed too, and a correction of my last entry
+
+- **Correction: the orchestrator found the missing deadline guard, not I.** It stands in the review log at 01:20, with the test that shows it. I hadn't seen that entry when I wrote mine at 01:34: I had read the log cut short. I came to the same fault through A-106 and the fix is the one asked for, but the finding is the orchestrator's. In that entry "`a07b7a9`'s head" should be `c0b6787`; `a07b7a9` is a commit of my log.
+- **Low 1, `ours()` below more than one folder: fixed.** Reproduced first: `scripts.archive.delete_partner` ended with `KeyError: 'scripts'`. It asks Python's finder for one part of the name at a time now, so no parent has to be imported.
+
+| property | space | covered | not covered |
+|---|---|---|---|
+| `ours()` finds the file that Python loads, and says whether it is ours | 0 to 5 folders, each with and without `__init__.py`, in our code and in a library | all 126, each against Python's own import in a new process; nothing gets imported by the check | more than 5 folders; packages that change their own `__path__` |
+
+- **Runs (exploratory):** `tests/task` 502 passed on Linux, 3.14.11; `test_main.py` 206 passed and 1 skipped on Windows, 3.13.5. 89 of 89 breaks noticed; one of them is the old code.
+- **Statistician:** this is the head for the independent run. No P-check is claimed.
