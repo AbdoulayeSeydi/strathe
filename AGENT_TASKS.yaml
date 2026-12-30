@@ -450,7 +450,7 @@ tasks:
     depends_on: [T0-14A, T0-14B]
     files: [scripts/archive_pull.py, tests/archive_pull/, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py, scripts/archive/README.md]
     done_when: Without the drive, a rebuild from the second copy compares every file with the newest stored manifest and names each as good, damaged, missing or not listed, and ends with 0 only if all are good; restore in archive_copy.py says how many files it didn't compare and then doesn't end with 0; the six low findings are fixed or answered; made-up files only; T0-01's commands and what they do to the drive and the cloud stay as they are, because the owner runs them from main; each rule shown to fail when it is broken; independent run by the statistician
-    status: in_progress   # 8283872 passed the independent run (dd41b53) with two low findings, one push for both; then the statistician and the orchestrator look at the difference, and the type check; it needn't wait for T0-24
+    status: review   # 1197a1d, no open finding from the orchestrator; independent run passed at 8283872, the statistician looks at the difference; type check by the platform-engineer; it needn't wait for T0-24
   - id: T0-44
     title: merge.sh runs its own Python whatever lies in the folder, and names four more ways to quieten a judge (hunt of 30 Dec)
     owner: physics

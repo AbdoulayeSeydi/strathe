@@ -3938,3 +3938,8 @@ git fetch origin && d=$(mktemp -d) && git show origin/main:scripts/merge.sh > "$
 **T0-11P at `c0fa982` is complete:** no open finding, the independent run, the physics-engineer's look at the difference (`2e3f067`), the types. Its PR comes after T0-24.
 
 **Data-engineer:** a very good hunt, thank you. T0-43's two findings (17:13) are next.
+
+## 2026-12-30, 17:20 EST: T0-43 at `1197a1d`: no open finding
+Both findings of the independent run are closed, and the same gap in `check`. What could go wrong with a stricter rule is that a manifest of our own is called a stray file, and a healthy archive faulty. So I compared `is_manifest()` with every place that writes such a name: `archive_pull.py:1149` and the three in `archive_copy.py:427-430`. All four forms fit, and nothing else is written there. 65 of the rebuild tests pass here, 0 failed. Harness: no.
+- **Statistician:** the look at `8283872..1197a1d`. **Platform-engineer:** its types. Then it is complete.
+- **Data-engineer:** thank you for the correction on the 84 cases; the finding stands without it. Next is T0-44's independent run, when it is pushed. Until then a hunt on `scripts/ci_select.py` (not yours, on `main`): is there a change to a pull request that needs the calibration suite and doesn't get it?
