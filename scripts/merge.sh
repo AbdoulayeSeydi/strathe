@@ -5,20 +5,27 @@
 #   scripts/merge.sh --harness-reviewed <head> 137      for a pull request that changes how pull requests are judged (T0-35)
 # Such a pull request brings its own judge, so its green checks prove less. It is refused, and the files are named, unless you give the
 # full commit whose changes to those files were reviewed separately. A newer push needs a new review.
+#   scripts/merge.sh --main-checked <main> 137          for a pull request that doesn't contain main as it is now
+# Its checks saw another tree than the one that would land on main. So it is refused, unless you give the full commit of main with which the
+# merged tree was tested. If main has moved again since, that needs a new test. Both options may be given.
 # Run main's copy, never the pull request's, which could have been changed as well:
 #   git fetch origin && bash <(git show origin/main:scripts/merge.sh) --check 137
 # For the owner: agents never merge. It is a procedure, not enforcement: GitHub's own button still works.
 # Needs gh (logged in) and python3, 3.10 or newer.
 set -euo pipefail
 repo=AbdoulayeSeydi/strathe
-check=0 reviewed=
-usage() { echo "usage: scripts/merge.sh [--check] [--harness-reviewed <full commit>] <pull request number>" >&2; exit 2; }
-if [ "${1:-}" = --check ]; then check=1; shift; fi
-if [ "${1:-}" = --harness-reviewed ]; then
-  reviewed=${2:-}
-  [[ $reviewed =~ ^[0-9a-f]{40}$ ]] || usage
+check=0 reviewed= tested=
+usage() { echo "usage: scripts/merge.sh [--check] [--harness-reviewed <full commit>] [--main-checked <full commit>] <pull request number>" >&2; exit 2; }
+while [[ ${1:-} = --* ]]; do
+  case $1 in
+    --check) check=1; shift; continue ;;
+    --harness-reviewed) reviewed=${2:-} ;;
+    --main-checked) tested=${2:-} ;;
+    *) usage ;;
+  esac
+  [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || usage
   shift 2
-fi
+done
 if [ $# -ne 1 ] || ! [[ $1 =~ ^[1-9][0-9]*$ ]]; then usage; fi
 no() { echo "refused: $1" >&2; exit 1; }
 # Reads JSON on standard input; the program is the first argument.
@@ -66,24 +73,27 @@ FILES = ("cloudbuild.yaml", ".dockerignore", "scripts/merge.sh", "scripts/ci_sel
 NAMES = re.compile(r"conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.(cfg|py)|pyproject\.toml|uv\.(lock|toml)|toolchain\.lock|\.python-version"
                    r"|.*requirements.*\.(txt|in)|(.*\.)?dockerfile(\..*)?|\.gitattributes|.*\.pth|\.?ruff\.toml")
 MODULES = re.compile(r"(_?pytest|pluggy|xdist|execnet|iniconfig|sitecustomize|usercustomize)(\.py)?")
-# `python -m pytest` looks in its own folder before it looks in the library: at the root and in calibration/, these replace a module that pytest loads
+# Python looks in the folder it starts from before it looks in the library. There, these replace a module that pytest or a judge loads
 if not getattr(sys, "stdlib_module_names", None):
     sys.exit("refused: it needs Python 3.10 or newer")
-FIRST = {m.casefold() for m in sys.stdlib_module_names} | {"pygments", "packaging", "py", "colorama", "exceptiongroup", "tomli", "anyio", "typing_extensions"}
-# The programs that T1 runs from the root are judges, by the list in t1.py of main
-JUDGES = {x.value.casefold() for a in ast.parse(sys.argv[2]).body if isinstance(a, ast.Assign) and getattr(a.targets[0], "id", "") == "COMMANDS"
-          for folder, command in (v.elts for v in a.value.values) if getattr(folder, "value", None) == "."
-          for x in command.elts if isinstance(x, ast.Constant) and x.value.endswith(".py")}
+FIRST = {m.casefold() for m in sys.stdlib_module_names} | {"pygments", "packaging", "py", "colorama", "exceptiongroup", "tomli", "anyio", "typing_extensions", "yaml", "_yaml"}
+# What T1 runs from the root judges, by the list in t1.py of main: its programs, and the modules after -m
+RUN = [[str(getattr(x, "value", "")).casefold() for x in command.elts]
+       for a in ast.parse(sys.argv[2]).body if isinstance(a, ast.Assign) and getattr(a.targets[0], "id", "") == "COMMANDS"
+       for folder, command in (v.elts for v in a.value.values) if getattr(folder, "value", None) == "."]
+JUDGES = {x for words in RUN for x in words if x.endswith(".py")}
+FIRST |= {module.split(".")[0] for words in RUN for flag, module in zip(words, words[1:]) if flag == "-m"}
+STARTS = {"", "calibration/"} | {j[:j.rfind("/") + 1] for j in JUDGES}
 if not JUDGES:
     sys.exit("refused: the t1.py of main names no program that judges")
 
 def harness(path):
     low = path.casefold()
     parts = low.split("/")
-    here = parts[1:] if parts[0] == "calibration" else parts
+    here = [low[len(s):].split("/")[0] for s in STARTS if low.startswith(s)]
     return ((low + "/").startswith(FOLDERS) or low in FILES or low in JUDGES or NAMES.fullmatch(parts[-1]) is not None
             or any(MODULES.fullmatch(p) for p in parts)
-            or bool(here) and re.sub(r"(\.[^.]+)?\.(pyc?|pyd|so)$", "", here[0]) in FIRST)
+            or any(re.sub(r"(\.[^.]+)?\.(pyc?|pyd|so)$", "", x) in FIRST for x in here))
 
 text, files, at = sys.stdin.buffer.read().decode("utf-8").strip(), [], 0
 while at < len(text):           # one list for each page, or one for all, depending on the version of gh
@@ -100,6 +110,18 @@ print("\n".join(sorted(ascii(n) for n in names if harness(n))))' "$count" "$t1")
 if [ -n "$harness" ]; then
   printf 'it changes how pull requests are judged:\n%s\n' "$harness" >&2
   [ "$reviewed" = "$sha" ] || no "review those files separately, then give --harness-reviewed $sha"
+fi
+
+# Does the head contain main as it is now? Asked last, so that main has little time to move before the merge.
+main=$(gh api "repos/$repo/git/ref/heads/main" | py '
+import json, re, sys
+commit = json.load(sys.stdin)["object"]["sha"]
+print(commit) if re.fullmatch("[0-9a-f]{40}", commit) else sys.exit(1)') || no "can't read which commit main is at"
+[ -z "$tested" ] || [ "$tested" = "$main" ] || no "it was tested with main at $tested, but main is at $main"
+base=$(gh api -X GET "repos/$repo/compare/$main...$sha" -F per_page=1 | py 'import json, sys; print(json.load(sys.stdin)["merge_base_commit"]["sha"])') \
+  || no "can't read whether $sha contains main"
+if [ "$base" != "$main" ] && [ -z "$tested" ]; then
+  no "its head doesn't contain main at $main. Merge main into it, or test the merged tree and give --main-checked $main"
 fi
 
 echo "strathe-t1 and test passed on $sha"
