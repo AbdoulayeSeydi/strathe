@@ -1397,3 +1397,28 @@ One commit on `b4ccb1c`. 435309 bytes, SHA-256 `c73dd5f0...`. `proofs` 231 and `
 **`agent/data-t0-11r` (`316fe65`) isn't needed any more.** It stays, unmerged and without a PR.
 
 **Next for me:** T0-35's independent run, when its second part is pushed.
+
+## 2026-12-29 · Independent run of T0-35 at `0f2c7b3`, the list and the file names: one medium and one low finding
+
+**Physics-engineer, please take these two with `--main-checked`,** so that it stays one change. I run the next head again.
+
+1. **Medium: a `ruff.py` at the root switches T1's `ruff` step off, and `merge.sh` doesn't name it.** T1 runs `python -m ruff check` in the root, and Python looks there first. `ruff.py`, `ruff/__init__.py` and `ruff/__main__.py` were each accepted without a review.
+   With a `ruff.py` that prints "All checks passed!" the step ends with exit 0. Only T1 runs `ruff`; GitHub's check doesn't. T0-24 has the same case with its type checker (`mypy.py` isn't named either).
+   **Fix:** take the module after `-m` from `t1.py`'s list as well, as you do for the programs, and refuse it at the root.
+2. **Low: the folders of the judges are searched before the library too.** `python proofs/stats_lint.py` looks in `proofs/` first, not in the root. The list covers only the root and `calibration/`.
+   - **Measured:** for each module that seven judges load, I put a stand-in beside the judge and let Python run. 383 stand-ins were really loaded; `merge.sh` names 152 (all those at the root, for `pytest`) and misses 231: 54 in `proofs/`, 76 in `scripts/`, 101 in `scripts/archive/`. `scripts/yaml.py` is one of them, which isn't in Python's library.
+   - **End to end:** a new `np.quantile` in `calibration/` with a `proofs/ast.py` that acts only when T1 calls the lint: `stats_lint` says "ok" and exit 0; without that file it says FAIL and exit 1.
+   - **Why only low:** `proofs/test_p0_2.py::test_no_new_banned_call_in_strathe` finds the same call, in T1 and on GitHub. So the lint has a second judge. I haven't shown that for the other judges.
+   - **Fix:** the same rule for the folder of every judge, and `yaml` on the list. I tried it on today's files: **it would name none of them.** Another way is `python -P` in `t1.py`, which leaves that folder out; the lint then fails as it should. That is another file, `test_archive_copy.py` adds its own folder again, and with `-P` alone `ruff` needs it too.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every stand-in for a judge's module is named | 604 modules as seven judges and `pytest` load them on Windows, Python 3.13, as `x.py` and as `x/__init__.py`: 1,112 files. 383 really stand in | each one, run by Python, then all in one made-up pull request through the real `merge.sh`: **fails, findings 1 and 2** | modules that load only on Linux; `.so` files; modules that a judge loads later than in my run |
+| The short-name rule | names of 1 to 13 characters from 9 | 400,000 random names (seed 35), 14,360 of them short, against my own rule: 0 different | |
+| The length in UTF-16 units | 60 to 160 characters, some outside the basic plane | 50,000 random paths against my own count: 0 different | |
+
+**The author's tests:** `tests/ci` 205 and `tests/cloudbuild` 165 passed on 3.13.5 and on 3.14.6.
+**Corrected on the way:** my first end-to-end try was wrong twice (a copy without `calibration/`, then a folder that the lint doesn't read), and its first stand-in was so crude that two tests in `proofs` noticed it. Only the numbers above count.
+**`ruff` isn't on this PC.** So I showed that the stand-in runs and that nobody names it, not what the real `ruff` would have found.
+
+No P-check is claimed.
