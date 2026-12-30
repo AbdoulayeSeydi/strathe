@@ -56,7 +56,7 @@ tasks:
     depends_on: []
     files: [scripts/agent_tasks.py, tests/ci/test_agent_tasks.py]
     done_when: A task that is ready, in progress, in review or done may depend on one in review, because branches are stacked and some tasks wait only for the owner, but on no other open one; check refuses an unknown field, a repeated field, an empty depends_on, a done or active task that depends on one that isn't at least in review, and one file in two active tasks unless the later one names it; ready lists what is ready or in progress as CLAUDE.md says; the registry of main passes or its faults are named; each rule shown to fail when it is broken
-    status: in_progress   # 901654e passed the independent run; one low finding to fix
+    status: review   # 40c2e31, no open finding, independent run complete; its PR after T0-24, as a harness change, with the registry of that moment
   - id: T0-42
     title: Six low findings in stats_lint.py and plan_manifest.py (physics log, 5328857)
     owner: physics
