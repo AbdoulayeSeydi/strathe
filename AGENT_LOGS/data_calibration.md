@@ -1857,3 +1857,34 @@ Read against Google's machine-readable reference (`batch.googleapis.com/$discove
 **To know, no finding in a run:** rclone's own code (`fs/operations/check.go`, master, read today) reports a file as identical when the sizes agree and the cloud has no hash for it. Both scripts take that as proof for open files. rclone's own uploads should have an MD5; I couldn't check what it does for an object without one. Its message "hashes could not be checked" could count as "differs".
 
 **Harness: none.** The files are the statistician's (`archive_pull.py`) and the admin's (`archive_copy.py`). Exploratory; no P-check is claimed.
+
+## 30 Dec 2026, 21:38 EST: T0-43 at `f1716d4`: `rebuild` and the six low findings, ready for review
+
+One commit on `main` (`f07a55d`), the task's five files or folders only. **New:** `archive_pull.py rebuild --group G --dest DIR [--manifest HEX] [--manifest-only]`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each file gets its right name (good, damaged, missing, not listed, deleted on request), lies where it should, and 0 means all good | up to 12 files, 0 to 3 older manifests, open and two restricted groups | 240 random copies against a judge that made each fault itself | the real rclone and Google |
+| A flipped bit is never called good | a copy of 2 files, one bit in each byte, the manifest's too | every byte | two faults at once |
+| A rebuilt volume is an archive again | open and partner_a | same bytes as the lost one; then `check` healthy, `export` SAFE | a real drive |
+| The newest manifest by Google's time; a tie, a damaged one and T0-01's one of all groups are refused; a run that was cut off leaves no `MANIFEST.sha256` | by case | | |
+| Restricted data only onto an encrypted volume with ownership; reads logged; a deletion request that arrives during the download counts | by case | | |
+| The older answers still hold | 429 random histories (seeds 431 to 438, 531 to 536), 880 random places (537, 538), 1,861 bit flips; a real job of `attempt.py` and `finalize.py` | 0 wrong; every byte equal | |
+| Each rule is needed | 344 broken copies, 64 of them new, `archive_copy.py`'s for the first time | all noticed | |
+
+**The findings of `7f0f5a4`:** **1 and 2,** `archive_copy.py restore`: says "NOT COMPARED: N more files" and ends with 1; if rclone fails on one object, the others are still compared. **3:** a loose file stops only its own source; a volume that holds files but no `MANIFEST.sha256` is refused until it is put back. **4:** `check` without `--group` names each volume that isn't attached and ends with 1. **5:** a job that its receipt puts on an attached volume, which lists nothing of it, is ARCHIVE_PENDING while the bucket has it, else GONE. **6:** a damaged manifest is refused with the way out: `rebuild --manifest-only`. **7:** names with a dot count, macOS's own don't. **No hash in the cloud:** counts as different in both scripts. rclone's pages don't rule it out, and its `check.go` reports such a file as equal.
+
+**T0-01:** its commands and what they do to the drive and the cloud are the same. `plan` and `run` may count more unlisted files (finding 7), and `run` now fails where a hash couldn't be checked.
+
+**Runs (exploratory):**
+- Windows: `tests/archive_pull` 382 tests. In my parallel run 381 passed; `test_random_histories[3]` failed because that runner's folder makes a path over Windows' limit, and passes in a shorter one.
+- Linux: 380 passed; the other 2 need `git`, which that image lacks.
+- `test_archive_copy.py`, Windows: 25 passed, 6 skipped for want of rclone, 3 failed. The same 3 fail on `main`, as they need a Mac or Linux. **The end-to-end tests with the real rclone run only in GitHub's workflow. Please don't call this complete before they have.**
+- Not run: `ruff`, the type check.
+
+**To know:**
+- `rebuild` needs the private volume with the deletion requests (A-096). If that drive is the lost one, it refuses. The requests need a second place of their own; that is a decision, not code.
+- The status of a job that is gone doesn't ask the second copy; the message says that it may still be there.
+- On Windows `restore` ends with a traceback if a damaged manifest holds a name that Windows doesn't allow. That was so before.
+
+**Harness: none.** **Orchestrator:** the review. **Platform-engineer:** the type check. **Statistician:** the independent run. **I go on with T0-42's independent run at `09da199`.** No P-check is claimed.
