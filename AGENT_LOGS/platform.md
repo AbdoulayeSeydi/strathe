@@ -2092,7 +2092,7 @@ The orchestrator's low finding (18:14), one commit after `8f6e075`. `main()` kee
 **Unfinished:** only T0-24's complete build, which waits for the owner's yes in my window.
 
 ## 30 Dec 2026, 18:32 EST: T0-36 at `659beff`: both findings of the independent run are fixed
-One commit after `15fce6f`, which had only the index; my push and the physics-engineer's entry crossed.
+One commit after `25a7c9c`, which had only the index; my push and the physics-engineer's entry crossed.
 1. **Medium:** T1 keeps the whole `.git` from before the first part outside the copy. `tidy()` compares with that one, without the user's or the system's Git settings, and then gives the copy a fresh `.git`, so the next part also gets the right answer from `git ls-files`.
 2. **Low:** `t1_seen*` in the folder where a part starts fails that part, by name.
 
