@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -341,6 +342,140 @@ def test_the_bare_word_jobs_is_excused_only_in_the_web_apps_files():
     assert _names_a_listed_path("/jobs/", "calibration/objective.py") == "jobs/"
 
 
+# ---------------------------------------------------------------- names that Windows refuses (T0-34)
+
+RESERVED = re.compile(r"(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]) *(\..*)?", re.IGNORECASE)
+LONGEST = 150                                               # Windows allows 260 with the folder that the repository is in
+
+
+def why_windows_refuses(paths):
+    """What keeps Windows from checking these files out as they are: {path: reason}. With one such file, `git checkout` stops half-way there,
+    and the calibration run, which is on Windows, can't start on main or in any pull request."""
+    out, seen = {}, {}
+    for path in paths:
+        parts = path.split("/")
+        for i, part in enumerate(parts):
+            if re.search(r'[<>:"|?*\\\x00-\x1f]', part):
+                out[path] = "a character that Windows doesn't allow"
+            elif part[-1:] in (".", " "):
+                out[path] = "a name that ends in a dot or a space"
+            elif RESERVED.fullmatch(part):
+                out[path] = "a name that Windows keeps for a device"
+            here = "/".join(parts[:i + 1])
+            other = seen.setdefault(unicodedata.normalize("NFC", here).casefold(), here)
+            if other != here:
+                out[path] = f"differs from {other!r} only in case or in how a letter is written"
+        if len(path) > LONGEST:
+            out[path] = f"longer than {LONGEST} characters"
+    return out
+
+
+def test_windows_can_check_out_every_file():
+    paths = _tracked()
+    assert len(paths) > 900 and why_windows_refuses(paths) == {}
+
+
+@pytest.mark.parametrize("name", [
+    "AGENT_LOGS/run 14:30.md", "proofs/what?.md", "a/b*", "a/<b", "a/b>", 'a/b"c', "a|b", "a\\b", "a/tab\t", "a/line\nbreak", "a:b/c.md",
+    "infra/aux", "infra/con.md", "NUL", "nul.tar.gz", "x/Com1.txt", "x/lpt9", "x/com\u00b9", "x/aux .txt", "aux/x.md", "CONIN$", "prn/a",
+    "x/end.", "x/end ", "x./end", "x /end", "a/" + "b" * 149])
+def test_a_name_that_windows_refuses_is_found(name):
+    assert list(why_windows_refuses(["ok.md", name])) == [name]
+
+
+@pytest.mark.parametrize("name", [
+    "console.md", "x/aux_1.md", "x/com10.txt", "x/com", "auxiliary/a", "x/a con.md", ".gitignore", "a/.b", "a b/c d.md", "\u00e9/\u00fc.md",
+    "x/nul-1", "a/" + "b" * 148])
+def test_an_ordinary_name_is_fine(name):
+    assert why_windows_refuses(["ok.md", name]) == {}
+
+
+@pytest.mark.parametrize("a, b", [("infra/A.md", "infra/a.md"), ("infra/a.md", "Infra/b.md"), ("x/\u00e9.md", "x/e\u0301.md"), ("x/y", "X/Y/z")])
+def test_two_names_that_differ_only_in_case_are_found(a, b):
+    assert list(why_windows_refuses([a, b])) == [b] and why_windows_refuses([a, a + "2"]) == {}
+
+
+# ---------------------------------------------------------------- a calibration test that starts to skip (T0-34)
+
+PYTEST_ROOT = {"pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "pyproject.toml", "tox.ini", "setup.cfg", "setup.py"}
+
+
+def _pytests_own(tmp_path, files, name="r.xml"):
+    """pytest's own report of these made-up files, {path: text}, run as the workflow runs the suite. How it names a module depends on its root
+    folder, so every file of the repository that decides about that is there too, in its own place."""
+    root = tmp_path / "repo"
+    shutil.rmtree(root, ignore_errors=True)
+    for f in _tracked():
+        if f.rsplit("/", 1)[-1] in PYTEST_ROOT:
+            _write(root, f, (ROOT / f).read_text(encoding="utf-8"))
+    for f, text in files.items():
+        _write(root, f, text)
+    step = next(s for s in JOBS["calibration"]["steps"] if s.get("name") == "Run regression suite")
+    command = step["run"].split()
+    assert command[:2] == ["pytest", "tests/"] and command[3:5] == ["-n", "auto"]        # xdist isn't installed for the short tests
+    r = subprocess.run([sys.executable, "-m", *command[:2], "-p", "no:cacheprovider", f"--junitxml={tmp_path / name}"], cwd=root / step["working-directory"],
+                       capture_output=True, text=True)
+    assert (tmp_path / name).exists(), r.stdout + r.stderr
+    return str(tmp_path / name)
+
+
+def _report(tmp_path, *cases, name="r.xml"):
+    return _pytests_own(tmp_path, {"calibration/tests/test_made.py": "import pytest\n" + "\n".join(cases)}, name)
+
+
+PASS = "def test_ok():\n    pass"
+
+
+@pytest.mark.parametrize("case, reason", [
+    ("def test_a():\n    pytest.skip('no time')", "no time"),
+    ("@pytest.mark.skipif(True, reason='not here')\ndef test_a():\n    pass", "not here"),
+    ("def test_a():\n    pytest.importorskip('no_such_package')", "could not import 'no_such_package'"),
+    ("pytest.importorskip('no_such_package')", "could not import 'no_such_package'"),
+    ("pytest.skip('all of it', allow_module_level=True)", "all of it"),
+    ("@pytest.mark.xfail(reason='known')\ndef test_a():\n    assert 0", "known"),
+    ("@pytest.mark.parametrize('x', [])\ndef test_a(x):\n    pass", "got empty parameter set")])
+def test_a_skip_that_isnt_on_the_list_fails(tmp_path, case, reason):
+    ok, new = _report(tmp_path, PASS, name="ok.xml"), _report(tmp_path, PASS, case)
+    assert c.skips([ok]) == ([], [])
+    problems, seen = c.skips([ok, new])
+    assert len(problems) == len(seen) == 1 and reason in problems[0] and "calibration.tests.test_made::" in problems[0]
+    r, summary = _run(tmp_path, ["skips", ok, new])
+    assert r.returncode == 1 and "Not passed" in summary and "calibration.tests.test_made::" in summary
+    assert _run(tmp_path, ["skips", ok])[0].returncode == 0
+
+
+def test_a_skip_on_the_list_passes_only_in_its_own_module(tmp_path, monkeypatch):
+    new = _report(tmp_path, PASS, "@pytest.mark.skipif(True, reason='not here')\ndef test_a():\n    pass", "pytest.importorskip('os')")
+    for listed, passes in ((("calibration.tests.test_made", "not here"), True), (("tests.test_made", "not here"), False),
+                           (("calibration.tests.test_other", "not here"), False), (("calibration.tests.test_made", "not"), False)):
+        monkeypatch.setattr(c, "MAY_SKIP", {listed})
+        problems, seen = c.skips([new])
+        assert (not problems) is passes and len(seen) == 1      # what is on the list is still named in the summary
+
+
+def test_a_report_that_says_nothing_fails(tmp_path):
+    empty, broken = tmp_path / "e.xml", tmp_path / "b.xml"
+    empty.write_text("<testsuites><testsuite tests='0'/></testsuites>", encoding="utf-8")
+    broken.write_text("<testsuites>", encoding="utf-8")
+    ok = _report(tmp_path, PASS)
+    for reports in ([], [str(empty)], [str(broken)], [str(tmp_path / "none.xml")], [ok, str(empty)]):
+        assert c.skips(reports)[0] and _run(tmp_path, ["skips", *reports])[0].returncode == 1, reports
+
+
+def test_every_entry_on_the_list_is_a_skip_that_exists(tmp_path):
+    """Each file of the suite that has one of these reasons, with a test that skips for it, in pytest's own words: all are on the list, under
+    the name that pytest gives them, and the list has no others."""
+    made = {}
+    for f in _tracked("calibration/tests"):
+        text = (ROOT / f).read_text(encoding="utf-8") if f.endswith(".py") else ""
+        for i, reason in enumerate(sorted({r for _, r in c.MAY_SKIP})):
+            if reason in text:
+                made[f] = made.get(f, "import pytest\n") + f"@pytest.mark.skipif(True, reason={reason!r})\ndef test_{i}():\n    pass\n"
+    problems, seen = c.skips([_pytests_own(tmp_path, made)])
+    assert problems == [] and len(seen) == len(c.MAY_SKIP)
+    assert not any("DFKI" in reason or "BlueROV2" in reason or "import" in reason for _, reason in c.MAY_SKIP)      # GitHub has those
+
+
 # ---------------------------------------------------------------- the workflow that uses it
 
 WORKFLOW = yaml.safe_load((ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8"))
@@ -387,10 +522,81 @@ def test_the_required_check_always_reports_and_sees_every_job():
     job = JOBS["test"]
     assert "name" not in job and job["if"] == "${{ always() }}"
     assert set(job["needs"]) == set(JOBS) - {"test"} == {"select", "short", "calibration"}
+    assert job["steps"][0]["with"] == {"fetch-depth": 2}
     step = job["steps"][-1]
-    assert step["run"] == "python3 scripts/ci_select.py verdict"
     assert step["env"] == {"SELECTED": "${{ needs.select.result }}", "SHORT": "${{ needs.short.result }}",
                            "SUITE": "${{ needs.calibration.result }}", "FULL": "${{ needs.select.outputs.full }}"}
+
+
+def _verdict_step(repo, tmp_path, event, results):
+    """Runs the workflow's last step as GitHub does, in this checkout. Gives (exit code, what it said)."""
+    step = JOBS["test"]["steps"][-1]
+    assert step["shell"] == "bash"
+    tools, temp = tmp_path / "bin", tmp_path / "temp"
+    tools.mkdir(exist_ok=True)
+    (tools / "python3").write_text(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n', encoding="utf-8", newline="\n")
+    (tools / "python3").chmod(0o755)
+    shutil.rmtree(temp, ignore_errors=True)
+    temp.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    r = subprocess.run([_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", 'export PATH="$(cd "$TOOLS" && pwd):$PATH"\n' + step["run"]], cwd=repo,
+                       capture_output=True, text=True, env={**env, "TOOLS": tools.as_posix(), "RUNNER_TEMP": temp.as_posix(), "GITHUB_EVENT_NAME": event,
+                                                            **dict(zip(("SELECTED", "SHORT", "SUITE", "FULL"), results))})
+    return r.returncode, r.stdout + r.stderr
+
+
+GOOD, BAD = ("success", "success", "success", "true"), ("success", "failure", "success", "true")
+ALWAYS_PASSES = "import sys\nsys.exit(0)\n"
+
+
+@pytest.mark.parametrize("on_main, own, results, passes", [
+    ("real", None, GOOD, True), ("real", None, BAD, False),
+    ("real", ALWAYS_PASSES, BAD, False),                    # a pull request can't bring its own judge
+    ("real", ALWAYS_PASSES, GOOD, True),
+    ("real", "", BAD, False),
+    ("none", "real", GOOD, True), ("none", "real", BAD, False),     # main has no script yet: the pull request's own
+    ("none", None, GOOD, False),                            # nobody has one
+    ("empty", "real", GOOD, False)], ids=lambda v: str(v)[:20])
+def test_the_verdict_step_judges_with_mains_copy(pr, tmp_path, on_main, own, results, passes):
+    script = (ROOT / "scripts" / "ci_select.py").read_text(encoding="utf-8")
+    main = {"real": {"scripts/ci_select.py": script}, "none": {}, "empty": {"scripts/ci_select.py": ""}}[on_main]
+    text = script if own == "real" else own
+    _, repo = pr(lambda r: text is None or _write(r, "scripts/ci_select.py", text), files=main)
+    code, said = _verdict_step(repo, tmp_path, "pull_request", results)
+    assert (code == 0) is passes, said
+
+
+def test_the_verdict_step_fails_if_mains_copy_cant_be_told(pr, tmp_path):
+    """The control passes; with one commit less, or outside a repository, nobody can say whether main has a script."""
+    script = (ROOT / "scripts" / "ci_select.py").read_text(encoding="utf-8")
+    _, repo = pr(lambda r: _write(r, "infra/b.py", "new\n"), files={"scripts/ci_select.py": script})
+    for depth, passes in ((2, True), (1, False)):
+        shallow = tmp_path / f"shallow{depth}"
+        subprocess.run(["git", "clone", "-q", "--depth", str(depth), Path(repo).as_uri(), str(shallow)], check=True)
+        code, said = _verdict_step(shallow, tmp_path, "pull_request", GOOD)
+        assert (code == 0) is passes, said
+    bare = tmp_path / "bare"
+    _write(bare, "scripts/ci_select.py", script)
+    assert _verdict_step(bare, tmp_path, "pull_request", GOOD)[0] != 0
+    assert _verdict_step(bare, tmp_path, "push", GOOD)[0] == 0      # on main itself, its own copy is main's
+    assert _verdict_step(bare, tmp_path, "push", BAD)[0] == 1
+
+
+def test_the_calibration_run_checks_every_skip_of_both_suites():
+    steps = JOBS["calibration"]["steps"]
+    suites = [s for s in steps if re.search(r"(?m)^\s*pytest\b", s.get("run", ""))]
+    reports = [re.search(r'--junitxml="([^"]+)"', s["run"]).group(1) for s in suites]
+    assert len(set(reports)) == len(suites) == 2
+    check = next(s for s in steps if "ci_select.py skips" in s.get("run", ""))
+    assert check["if"] == "${{ !cancelled() }}" and steps.index(check) > steps.index(suites[-1])
+    assert re.findall(r'"([^"]+)"', check["run"]) == reports
+    names = [s.get("name", "") for s in steps]
+    prepare = next(i for i, s in enumerate(steps) if "prepare_dfki_tether.py" in s.get("run", ""))
+    assert names.index("Fetch DFKI tether dataset") < prepare < steps.index(suites[0])
+    out = "data/raw/dfki_rov_tether/strathe_csv"            # where test_ingest_checks.py looks, inside the folder that is cached
+    clean, run = steps[prepare]["run"].splitlines()
+    assert steps[prepare]["shell"] == "bash" and clean == f"rm -rf {out}"
+    assert run.split() == ["python", "calibration/examples/dfki_tether/prepare_dfki_tether.py", "data/raw/dfki_rov_tether/rov_tether_dataset_v1.2", out]
 
 
 def test_nothing_hides_a_failure():

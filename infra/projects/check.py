@@ -6,7 +6,10 @@ Exit code 0 only if every check passes; 1 if any fails; 2 if none fails but some
 checked yet, because T0-01 hasn't created it. A setting that can't be read is a FAIL, never a pass.
 """
 import argparse
+import json
+import re
 import sys
+from urllib.parse import urlsplit
 
 import common as c
 from apply import budget_name
@@ -26,6 +29,13 @@ class Checker:
         self.holders |= {(where, *row) for row in rows}
         return rows
 
+    def listed(self, args):
+        """A list that must have been read in full: an empty answer, or a region that didn't answer, isn't an empty list."""
+        found = json.loads(self.g.run([*args, "--format=json"]))
+        if type(found) is not list or re.search(r"unreachable|not respond|partial|could not|failed", self.g.said, re.I):
+            raise ValueError(f"the list isn't complete: {self.g.said.strip()[:200]}")
+        return found
+
     def section(self, where, what, fn, *args):
         """Run one group of checks; an unreadable or unexpected answer is a failure."""
         try:
@@ -35,12 +45,163 @@ class Checker:
 
     def all(self):
         self.budgets = []
+        self.section("account", "exactly one login", self.one_login)
         self.section("account", "budgets readable", self.read_budgets)
+        self.section("billing account", "only known members", self.billing_members)
         self.section("kill switch", "works as decision #22 describes", self.kill_switch)
         self.section("account", "kill switch covers every linked project", self.coverage)
+        self.section(self.cfg["kill_switch"]["project"], "kill switch's project", self.host)
         for name, spec in self.cfg["projects"].items():
             self.section(name, "project", self.project, name, spec)
         return all(r[0] for r in self.results)
+
+    def one_login(self):
+        """`only allowed roles` accepts the active login as Owner, so a second one would be accepted too."""
+        you = [a["account"] for a in self.listed(["auth", "list", "--filter=status:ACTIVE"])]
+        self.add("account", "exactly one login", len(you) == 1, "active: " + (", ".join(sorted(you)) or "none"))
+
+    def billing_members(self):
+        """Whoever administers the billing account can link a project again after a stop. And without its role here the kill
+        switch can't list the projects, so it would stop nothing."""
+        k = self.cfg["kill_switch"]
+        you = {("roles/billing.admin", f"user:{a['account']}", None) for a in self.listed(["auth", "list", "--filter=status:ACTIVE"])}
+        needed = {(role, m, None) for role, members in k["billing_account_roles"].items() for m in members}
+        bad = c.differences(self.held("billing account", self.g.read(["billing", "accounts", "get-iam-policy", self.account])), you | needed, needed)
+        self.add("billing account", "only known members", not bad, "; ".join(bad))
+
+    def host(self):
+        """The kill switch's project: whoever can act as its account, or change its code, its topic or its function, can switch it off."""
+        k = self.cfg["kill_switch"]
+        host, number = k["project"], str(c.find_project(self.g, k["project"])["projectNumber"])
+        ours = {c.account_email(host, sa) for sa in k["accounts"]}
+        self.section(host, "only known services", self.host_runs, host)
+        self.section(host, "only known service accounts", self.known_accounts, host, ours,
+                     {f"{number}-compute@developer.gserviceaccount.com": "Compute Engine", f"{host}@appspot.gserviceaccount.com": "App Engine"})
+        for sa in k["accounts"]:
+            self.section(host, f"service account {sa}", self.service_account, host, sa, set())
+        self.section(host, "no HMAC keys", self.hmac_keys, host)
+        self.section(host, "buckets", self.host_buckets, host)
+        self.section(host, "topics", self.host_topics, host)
+        self.section(host, "messages get to the function", self.host_delivery, host)
+        self.section(host, "function", self.host_function, host)
+        self.section(host, "image registries", self.host_registries, host)
+
+    def host_runs(self, host):
+        """Whatever runs here could run as the kill switch's account. The services limit what can run at all; then no VM and no
+        Cloud Run job. The function's own service is checked with the function."""
+        k = self.cfg["kill_switch"]
+        on = {s["config"]["name"] for s in self.listed(["services", "list", "--enabled", f"--project={host}"])}
+        missing = set(k["needed_services"]) - on
+        self.add(host, "services enabled", not missing, "the kill switch can't work without: " + ", ".join(sorted(missing)))
+        extra = self.unknown_services(on, {*k["needed_services"], *k["other_services"]})
+        self.add(host, "only known services", not extra, "not in config.json: " + ", ".join(extra))
+        found = [f"VM {v['name']}" for v in self.listed(["compute", "instances", "list", f"--project={host}"])] if "compute.googleapis.com" in on else []
+        found += [f"Cloud Run job {j['metadata']['name']}" for j in self.listed(["run", "jobs", "list", f"--project={host}"])]
+        self.add(host, "nothing else runs", not found, ", ".join(sorted(found)))
+
+    def unknown_services(self, on, known):
+        """The enabled services that aren't known, on by default, or brought along by a known one."""
+        along = {s for svc in known for s in self.cfg.get("services_enabled_with", {}).get(svc, [])}
+        return sorted(on - known - set(self.cfg["default_services"]) - along)
+
+    def host_buckets(self, host):
+        """The function's code lies in one of them. Google names them, so only their rights are checked."""
+        bad = []
+        for b in self.listed(["storage", "buckets", "list", f"--project={host}", "--raw"]):
+            wrong = self.bucket_access(host, b["name"], set())
+            if not b.get("iamConfiguration", {}).get("uniformBucketLevelAccess", {}).get("enabled"):
+                wrong.append("uniform bucket-level access is off, so each file could have rights of its own")
+            bad += [f"{b['name']}: {w}" for w in wrong]
+        self.add(host, "buckets", not bad, "; ".join(bad))
+
+    def host_topics(self, host):
+        """Only Cloud Billing may publish, and nobody has a right on a subscription: whoever takes a message from it hides it."""
+        k, bad = self.cfg["kill_switch"], []
+        for kind in ("topics", "subscriptions"):
+            names = [x["name"].rsplit("/", 1)[-1] for x in self.listed(["pubsub", kind, "list", f"--project={host}"])]
+            if kind == "topics" and k["topic"] not in names:
+                bad.append(f"{k['topic']} not found")
+            for x in names:
+                needed = {(r, m, None) for r, members in k["topic_roles"].items() for m in members} if (kind, x) == ("topics", k["topic"]) else set()
+                policy = self.g.read(["pubsub", kind, "get-iam-policy", x, f"--project={host}"])
+                bad += [f"{x}: {w}" for w in c.differences(self.held(f"{host} {kind[:-1]} {x}", policy), needed, needed)]
+        self.add(host, "topics", not bad, "; ".join(bad))
+
+    def host_delivery(self, host):
+        """The function's description names its topic, but what brings it the messages is a subscription (T0-33 c). Fields:
+        https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions"""
+        k, bad = self.cfg["kill_switch"], []
+        topic, url = f"projects/{host}/topics/{k['topic']}", self.function(host)["uri"]
+        for t in self.listed(["pubsub", "topics", "list", f"--project={host}"]):
+            if t["name"] == topic and t.get("messageTransforms"):
+                bad.append("the topic changes its messages (messageTransforms)")
+        why = {s["name"].rsplit("/", 1)[-1]: self.undelivered(s, url) for s in self.listed(["pubsub", "subscriptions", "list", f"--project={host}"])
+               if s.get("topic") == topic}
+        if all(why.values()):                               # also if there is none
+            bad.append("no subscription brings the messages to the function: " + ("; ".join(f"{n} {', '.join(w)}" for n, w in sorted(why.items())) or "none"))
+        self.add(host, "messages get to the function", not bad, "; ".join(bad))
+
+    def undelivered(self, s, url):
+        """Why this subscription may not bring every message to that service, in the form that the function reads."""
+        push = s.get("pushConfig") or {}
+        to = urlsplit(push.get("pushEndpoint", ""))
+        return [text for wrong, text in (
+            (s.get("state") != "ACTIVE" or s.get("detached"), "isn't active"),
+            (s.get("filter"), "has a filter"),
+            (s.get("messageTransforms"), "changes its messages"),
+            ("expirationPolicy" not in s or s["expirationPolicy"].get("ttl"), "can expire"),
+            ((to.scheme, to.netloc) != ("https", urlsplit(url).netloc), "doesn't push to the function's service"),
+            (push.get("noWrapper"), "pushes without the wrapper that the function reads"),
+            ((push.get("oidcToken") or {}).get("serviceAccountEmail") != self.cfg["kill_switch"]["service_account"], "doesn't push as sa-billing-stop"))
+            if wrong]
+
+    def function(self, host):
+        k = self.cfg["kill_switch"]
+        return self.g.read(["functions", "describe", k["function"], f"--region={k['function_region']}", f"--project={host}"])["serviceConfig"]
+
+    def host_function(self, host):
+        """The function and the Cloud Run service under it have policies of their own. Another service could run as the same account."""
+        k, bad = self.cfg["kill_switch"], []
+        where = [f"--region={k['function_region']}", f"--project={host}"]
+        service = self.function(host)["service"].rsplit("/", 1)[-1]
+        have = sorted(s["metadata"]["name"] for s in self.listed(["run", "services", "list", f"--project={host}"]))
+        if have != [service]:
+            bad.append(f"must have exactly the Cloud Run service {service}, but has: " + ", ".join(have))
+        may = {("roles/run.invoker", c.kill_member(self.cfg), None)}
+        for what, ok, command in (("function", set(), ["functions", "get-iam-policy", k["function"]]),
+                                  ("Cloud Run service", may, ["run", "services", "get-iam-policy", service])):
+            policy = self.g.read([*command, *where])
+            bad += [f"{what}: {w}" for w in c.differences(self.held(f"{host} {what}", policy), ok, set())]
+        # `policy` is the service's now. Without this role there or on the project, every message is refused.
+        if not any(c.has_binding(p, "roles/run.invoker", c.kill_member(self.cfg)) for p in (policy, c.iam_policy(self.g, host))):
+            bad.append("sa-billing-stop may not call the service, so no message can start it")
+        self.add(host, "function", not bad, "; ".join(bad))
+
+    def host_registries(self, host):
+        """The function's image lies in one that Google makes."""
+        bad = []
+        for r in self.registries(host):
+            _, _, _, location, _, repo = r.split("/")
+            policy = self.g.read(["artifacts", "repositories", "get-iam-policy", repo, f"--project={host}", f"--location={location}"])
+            bad += [f"{location}/{repo}: {w}" for w in c.differences(self.held(f"{host} registry {repo}", policy), set(), set())]
+        self.add(host, "image registries", not bad, "; ".join(bad))
+
+    def registries(self, name):
+        """The full names of all registries, in every location. Without the service there are none."""
+        on = {s["config"]["name"] for s in self.listed(["services", "list", "--enabled", f"--project={name}"])}
+        if "artifactregistry.googleapis.com" not in on:
+            return []
+        return sorted(r["name"] for r in self.listed(["artifacts", "repositories", "list", f"--project={name}", "--location=all"]))
+
+    def known_registries(self, name, spec):
+        want = [f"projects/{name}/locations/{self.cfg['compute_region']}/repositories/{spec['registry']}"] if spec.get("registry") else []
+        extra = sorted(set(self.registries(name)) - set(want))
+        self.add(name, "only known registries", not extra, "not in config.json: " + ", ".join(extra))
+
+    def no_parent(self, name):
+        """A role on a folder or an organization holds in the project too, and no policy of the project shows it."""
+        parent = c.find_project(self.g, name).get("parent")
+        self.add(name, "nothing above it", not parent, f"has the parent {parent}")
 
     def read_budgets(self):
         self.budgets = c.list_budgets(self.g, self.cfg, self.account)
@@ -58,7 +219,11 @@ class Checker:
                 p, "kill switch can unlink it", c.has_binding(c.iam_policy(self.g, p), role, member),
                 f"needs {role} for {member}, without a condition"))
             self.section(p, "not open to the public", self.not_public, p)
-        self.section(self.cfg["kill_switch"]["project"], "only allowed roles", self.host_roles)
+            self.section(p, "nothing above it", self.no_parent, p)
+        host = self.cfg["kill_switch"]["project"]
+        # It unlinks its own project last. Whatever is linked again while that one isn't can spend, and nothing stops it.
+        self.add(host, "linked to this billing account", host in linked, "not linked, so the kill switch is off. Link it before any other project")
+        self.section(host, "only allowed roles", self.host_roles)
         for p in self.cfg["projects"]:
             self.add(p, "linked to this billing account", p in linked, "not linked")
 
@@ -89,15 +254,19 @@ class Checker:
             self.section(name, "vCPU quotas", self.quotas, name, spec["cpu_quota"])
             self.section(name, "jobs network", self.network, name)
             self.section(name, "no external addresses", self.addresses, name)
+            self.section(name, "VMs run only as runners", self.vm_accounts, name, spec)
             self.section(name, "Firestore", self.database, name)
         for bucket, s in spec["buckets"].items():
             self.section(name, bucket, self.bucket, name, number, bucket, s)
+        self.section(name, "only known registries", self.known_registries, name, spec)
         if spec.get("registry"):
             self.section(name, "image registry", self.registry, name, spec["registry"])
-        self.section(name, "only known service accounts", self.known_accounts, name, number, spec)
+        if "iam.googleapis.com" in spec["services"]:
+            self.section(name, "only known service accounts", self.known_accounts, name, {c.account_email(name, sa) for sa in c.accounts_of(spec)},
+                         {f"{number}-compute@developer.gserviceaccount.com": "Compute Engine"})
         self.section(name, "no HMAC keys", self.hmac_keys, name)
         for sa in c.accounts_of(spec):
-            self.section(name, f"service account {sa}", self.service_account, name, sa)
+            self.section(name, f"service account {sa}", self.service_account, name, sa, c.our_access(self.cfg, name)[c.account_email(name, sa)])
         for role_id in c.our_roles(self.cfg, name):
             self.section(name, f"custom role {role_id}", self.custom_role, name, role_id, {"permissions": self.cfg["roles"][role_id]})
         for role_id, r in spec.get("custom_roles", {}).items():
@@ -109,8 +278,7 @@ class Checker:
         have = c.enabled_services(self.g, name)
         missing = set(spec["services"]) - have
         self.add(name, "services enabled", not missing, "missing: " + ", ".join(sorted(missing)))
-        along = {s for svc in spec["services"] for s in self.cfg.get("services_enabled_with", {}).get(svc, [])}
-        extra = sorted(have - set(spec["services"]) - set(self.cfg["default_services"]) - along)
+        extra = self.unknown_services(have, set(spec["services"]))
         self.add(name, "only known services", not extra, "not in config.json: " + ", ".join(extra))
         if not spec["compute"]:
             banned = have & {f"{s}.googleapis.com" for s in (
@@ -129,7 +297,7 @@ class Checker:
     def allowed_roles(self, name, number, *others):
         """§2c least privilege, as an allowlist: you as Owner, the kill switch, and the agents Google
         creates for the enabled services (IAM's service agents page). A task that adds an account adds it."""
-        you = [a["account"] for a in self.g.read(["auth", "list", "--filter=status:ACTIVE"])]
+        you = [a["account"] for a in self.listed(["auth", "list", "--filter=status:ACTIVE"])]
         ok = {("roles/owner", f"user:{a}", None) for a in you}
         ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg), None))
         for roles in others:
@@ -140,23 +308,23 @@ class Checker:
         bad = c.differences(self.held(name, c.iam_policy(self.g, name)), ok | ours, ours, extra="")
         self.add(name, "only allowed roles", not bad, "; ".join(bad))
 
-    def service_account(self, name, sa):
+    def service_account(self, name, sa, ours):
         """It exists, works, has no key, and nobody was given access to it, except the coordinator to its project's
         runners. The project's Owner and Google's own agents can act as it, through their roles on the project."""
         email, bad = c.account_email(name, sa), []
-        found = [a for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"]) if a["email"] == email]
+        found = [a for a in self.listed(["iam", "service-accounts", "list", f"--project={name}"]) if a["email"] == email]
         if not found:
             self.add(name, f"service account {sa}", False, "not found")
             return
         if found[0].get("disabled"):
             bad.append("is disabled")
-        bad += self.keys_and_users(name, email, c.our_access(self.cfg, name)[email])
+        bad += self.keys_and_users(name, email, ours)
         self.add(name, f"service account {sa}", not bad, "; ".join(bad))
 
     def keys_and_users(self, name, email, ours):
         """What is wrong with who can act as this account: a key, or somebody it wasn't given to."""
         bad = []
-        if self.g.read(["iam", "service-accounts", "keys", "list", f"--iam-account={email}", "--managed-by=user",
+        if self.listed(["iam", "service-accounts", "keys", "list", f"--iam-account={email}", "--managed-by=user",
                         f"--project={name}"]):
             bad.append("has a key, which could leave Google Cloud")
         return bad + c.differences(self.held(email, self.g.read(
@@ -164,26 +332,32 @@ class Checker:
 
     def hmac_keys(self, name):
         """The other kind of key: it opens Cloud Storage with its account's rights, and isn't among the account's normal keys."""
-        found = [f"{k.get('accessId')} of {k.get('serviceAccountEmail')}" for k in self.g.read(["storage", "hmac", "list", f"--project={name}"])]
+        found = [f"{k.get('accessId')} of {k.get('serviceAccountEmail')}" for k in self.listed(["storage", "hmac", "list", f"--project={name}"])]
         self.add(name, "no HMAC keys", not found, ", ".join(sorted(found)))
 
-    def known_accounts(self, name, number, spec):
-        """An account that nobody listed could be given a role elsewhere. The default Compute Engine account may exist: Google
-        makes it, and it has no role here. But nobody may have a key for it or act as it."""
-        default = f"{number}-compute@developer.gserviceaccount.com"
-        have = {a["email"] for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"])} \
-            if "iam.googleapis.com" in spec["services"] else set()
-        extra = sorted(have - {c.account_email(name, sa) for sa in c.accounts_of(spec)} - {default})
+    def known_accounts(self, name, ours, defaults):
+        """An account that nobody listed could be given a role elsewhere. The default accounts may exist: Google makes them,
+        and they have no role here. But nobody may have a key for one or act as it."""
+        have = {a["email"] for a in self.listed(["iam", "service-accounts", "list", f"--project={name}"])}
+        extra = sorted(have - ours - set(defaults))
         self.add(name, "only known service accounts", not extra, "not in config.json: " + ", ".join(extra))
-        bad = self.keys_and_users(name, default, set()) if default in have else []
-        self.add(name, "default Compute Engine account", not bad, "; ".join(bad))
+        for email, label in defaults.items():
+            bad = self.keys_and_users(name, email, set()) if email in have else []
+            self.add(name, f"default {label} account", not bad, "; ".join(bad))
+
+    def vm_accounts(self, name, spec):
+        """A VM acts as its account, and whoever gets into the VM does too."""
+        runners = {c.account_email(name, sa) for sa in c.accounts_of(spec) if sa.startswith("sa-runner-")}
+        bad = [f"{v['name']} runs as {a['email']}" for v in self.listed(["compute", "instances", "list", f"--project={name}"])
+               for a in v.get("serviceAccounts", []) if a["email"] not in runners]
+        self.add(name, "VMs run only as runners", not bad, "; ".join(sorted(bad)))
 
     def network(self, name):
         """Plan 2c: no external addresses, Private Google Access, nothing comes in. Without a rule of its own, a VPC network lets
         nothing in, so any rule or policy fails here, whatever it says."""
         n, project, bad = self.cfg["jobs_network"], f"--project={name}", []
         region = self.cfg["compute_region"]
-        nets = {x["name"]: x for x in self.g.read(["compute", "networks", "list", project])}
+        nets = {x["name"]: x for x in self.listed(["compute", "networks", "list", project])}
         extra = sorted(set(nets) - {n["name"], "default"})
         self.add(name, "only known networks", not extra, "not in config.json: " + ", ".join(extra))
         net = nets.get(n["name"])
@@ -197,7 +371,7 @@ class Checker:
 
         def on_it(x):
             return x["network"].endswith(f"/networks/{n['name']}")
-        subnets = [s for s in self.g.read(["compute", "networks", "subnets", "list", project]) if on_it(s)]
+        subnets = [s for s in self.listed(["compute", "networks", "subnets", "list", project]) if on_it(s)]
         if [s["name"] for s in subnets] != [n["subnet"]]:
             bad.append(f"must have exactly the subnet {n['subnet']}")
         for s in subnets:
@@ -209,27 +383,27 @@ class Checker:
                                 (s.get("logConfig", {}).get("enable") or s.get("enableFlowLogs"), "writes flow logs, which cost money")):
                 if wrong:
                     bad.append(f"{s['name']} {what}")
-        rules = sorted(r["name"] for r in self.g.read(["compute", "firewall-rules", "list", project]) if on_it(r))
+        rules = sorted(r["name"] for r in self.listed(["compute", "firewall-rules", "list", project]) if on_it(r))
         if rules:
             bad.append("has firewall rules: " + ", ".join(rules))
         for scope in ("--global", f"--regions={region}"):
-            if policies := self.g.read(["compute", "network-firewall-policies", "list", project, scope]):
+            if policies := self.listed(["compute", "network-firewall-policies", "list", project, scope]):
                 bad.append("the project has firewall policies: " + ", ".join(sorted(p["name"] for p in policies)))
         self.add(name, "jobs network", not bad, "; ".join(bad))
 
     def addresses(self, name):
         """Neither a reserved external address, which also costs money, nor a VM with one of its own (the list of addresses
         has only reserved ones), nor a router, which Cloud NAT needs."""
-        found = [f"address {a['name']}" for a in self.g.read(["compute", "addresses", "list", f"--project={name}"])
+        found = [f"address {a['name']}" for a in self.listed(["compute", "addresses", "list", f"--project={name}"])
                  if a.get("addressType", "EXTERNAL") != "INTERNAL"]
-        found += [f"VM {v['name']}" for v in self.g.read(["compute", "instances", "list", f"--project={name}"])
+        found += [f"VM {v['name']}" for v in self.listed(["compute", "instances", "list", f"--project={name}"])
                   if any(i.get("accessConfigs") or i.get("ipv6AccessConfigs") for i in v["networkInterfaces"])]
-        found += [f"router {r['name']}" for r in self.g.read(["compute", "routers", "list", f"--project={name}"])]
+        found += [f"router {r['name']}" for r in self.listed(["compute", "routers", "list", f"--project={name}"])]
         self.add(name, "no external addresses", not found, ", ".join(sorted(found)))
 
     def database(self, name):
         """Exactly one database, because only one has the free tier."""
-        have, bad = self.g.read(["firestore", "databases", "list", f"--project={name}"]), []
+        have, bad = self.listed(["firestore", "databases", "list", f"--project={name}"]), []
         if [d["name"].rsplit("/", 1)[-1] for d in have] != ["(default)"]:
             self.add(name, "Firestore", False, "must have exactly the database (default), but has: " + ", ".join(d["name"] for d in have))
             return
@@ -248,18 +422,20 @@ class Checker:
         self.add(name, f"custom role {role_id}", not bad, "; ".join(bad))
 
     def known_buckets(self, name, spec):
-        have = {b["name"] for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"])}
+        have = {b["name"] for b in self.listed(["storage", "buckets", "list", f"--project={name}", "--raw"])}
         extra = sorted(have - set(spec["buckets"]) - set(spec.get("archive_buckets", {})))
         self.add(name, "only known buckets", not extra, "not in config.json: " + ", ".join(extra))
 
-    def bucket_access(self, name, bucket):
+    def bucket_access(self, name, bucket, ours):
         """The defaults Cloud Storage grants on a new bucket with uniform access (its "IAM roles" page), and exactly
-        what config.json gives our own service accounts."""
+        what config.json gives our own service accounts. A managed folder has a policy of its own that adds to the
+        bucket's (https://docs.cloud.google.com/storage/docs/managed-folders), so there may be none."""
         policy = self.g.read(["storage", "buckets", "get-iam-policy", f"gs://{bucket}"])
         ok = {(f"roles/storage.legacy{what}{level}", f"{who}:{name}", None) for what in ("Bucket", "Object")
               for who, level in (("projectOwner", "Owner"), ("projectEditor", "Owner"), ("projectViewer", "Reader"))}
-        ours = c.our_access(self.cfg, name).get(bucket, set())
-        return c.differences(self.held(f"gs://{bucket}", policy), ok | ours, ours)
+        folders = sorted(str(f.get("name", f.get("url", f))) for f in self.listed(["storage", "managed-folders", "list", f"gs://{bucket}"]))
+        return c.differences(self.held(f"gs://{bucket}", policy), ok | ours, ours) + \
+            ["has managed folders, whose rights add to the bucket's: " + ", ".join(folders)] * bool(folders)
 
     def budget(self, name, number, spec):
         b = c.only_budget(self.budgets, budget_name(name))
@@ -299,7 +475,7 @@ class Checker:
         b, bad = self.g.read(["storage", "buckets", "describe", f"gs://{bucket}", "--raw"]), []
         if str(b["projectNumber"]) != number:
             bad.append("belongs to another project")
-        bad += self.common_bucket(b, self.cfg["compute_region"]) + self.bucket_access(name, bucket)
+        bad += self.common_bucket(b, self.cfg["compute_region"]) + self.bucket_access(name, bucket, c.our_access(self.cfg, name)[bucket])
         if bool(b.get("versioning", {}).get("enabled")) != s["versioning"]:
             bad.append(f"versioning must be {'on' if s['versioning'] else 'off'}")
         if not s.get("retention_days"):
@@ -357,7 +533,7 @@ class Checker:
 
     def archive(self, name, number, spec):
         """T0-01 creates these buckets; until then they are 'not checked', never a pass (§2d)."""
-        have = {b["name"] for b in self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"])}
+        have = {b["name"] for b in self.listed(["storage", "buckets", "list", f"--project={name}", "--raw"])}
         for bucket, s in spec["archive_buckets"].items():
             if bucket in have:
                 self.section(name, f"bucket {bucket}", self.archive_bucket, name, number, bucket, s,
@@ -367,7 +543,7 @@ class Checker:
 
     def archive_bucket(self, name, number, bucket, s, region):
         b = self.g.read(["storage", "buckets", "describe", f"gs://{bucket}", "--raw"])
-        bad = self.common_bucket(b, region) + self.bucket_access(name, bucket)
+        bad = self.common_bucket(b, region) + self.bucket_access(name, bucket, set())
         if str(b["projectNumber"]) != number:
             bad.append("belongs to another project")
         if b.get("storageClass") != "ARCHIVE":

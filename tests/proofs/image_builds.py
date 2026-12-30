@@ -29,9 +29,12 @@ missing from the list and whose image never reached the registry.
 
 A trigger can hold steps of its own or name another file. So the steps that Cloud Build lists for each build must be those of the commit's
 cloudbuild.yaml, and those must be steps that a person has read, by their SHA-256 in KNOWN: they build the image once, without a cache.
-A file with other steps needs a look, and then its hash here. Of the file's other fields only the machine is compared. The form of the
-steps in a real list hasn't been seen yet: if Cloud Build writes them in another way, the answer is "not enough evidence", and a person has
-to look once.
+The hash covers options.env too, because every step gets it. A file with other ones needs a look, and then its hash here. Of a build's
+options, the machine and env are compared, and volumes, secretEnv and pool must be empty: they too would change what a step does or where.
+With the option automapSubstitutions, Cloud Build gives every step the build's substitutions as environment variables, and lists them in
+its env. That was seen in the first real list (29 Dec 2026), after this program had answered "not enough evidence" because of it. So env is
+worked out from the build's own fields and compared as a whole: a variable that is missing, extra, different or named twice is refused. The
+order isn't compared, because Google's differs from step to step. Without the option in the commit's file, a step may have no env.
 
 The answer is one of three, and the exit code says which:
   0  pass                 every digest is the same, in the registry too, and two builds with a record started on different UTC dates, at least 12 hours apart
@@ -55,8 +58,9 @@ PASS, FAIL, NOT_ENOUGH = "pass", "fail", "not enough evidence"
 PROJECT = "strathe-ci"                                  # these four as in cloudbuild.yaml; a test compares them
 REPO = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
 LIST_COMMAND = rf"gcloud builds list --project={PROJECT} --region=(global|[a-z]+-[a-z]+[0-9]+) --limit=([1-9][0-9]*) --format=json"
-# SHA-256 of the steps as JSON with sorted keys. Read on 27 Dec 2026: one build, with --no-cache, and its digest is the one that is recorded.
-KNOWN = ("1cf52539b4835729ea35a09d0ecf7eab7610d7555c08ced58d603df6c67a43c4",)
+# SHA-256 of {"env": options.env, "steps": steps} as JSON with sorted keys. The steps were read on 27 Dec 2026: one build, with --no-cache, and
+# its digest is the one that is recorded. env was read on 29 Dec 2026: MACHINE and USD_PER_MINUTE, which only the record's cost uses.
+KNOWN = ("d44ee2413b5aedfef11dedcff49d2c84a06d977836a7a664999ab0b5df241546",)
 REGISTRY_COMMAND = f"gcloud artifacts docker images list {REPO.rsplit('/', 1)[0]} --include-tags --format=json"
 LABEL = "org.opencontainers.image.revision"             # as in the Dockerfile
 ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
@@ -67,7 +71,14 @@ COMMIT = "[0-9a-f]{40}"
 # https://docs.cloud.google.com/build/docs/api/reference/rest/v1/projects.builds (read 27 Dec 2026). STATUS_UNKNOWN is refused.
 ENDED = ("SUCCESS", "FAILURE", "INTERNAL_ERROR", "TIMEOUT", "CANCELLED", "EXPIRED")
 NOT_ENDED = ("PENDING", "QUEUED", "WORKING")
-STEP_RESULTS = ("timing", "pullTiming", "status", "exitCode")      # the same page: a step's only output fields. All others say what runs
+# "The default substitutions" that a build can always be given, but may have no value for: then they are empty. The others that mapped()
+# works out are on the same page: https://docs.cloud.google.com/build/docs/configuring-builds/substitute-variable-values (read 29 Dec 2026)
+EMPTY = ("REPO_NAME", "REPO_FULL_NAME", "BRANCH_NAME", "TAG_NAME")
+# The names that a substitution may have: those of that page, and our own, which begin with _
+NAMES = (*EMPTY, "PROJECT_ID", "BUILD_ID", "PROJECT_NUMBER", "LOCATION", "TRIGGER_NAME", "COMMIT_SHA", "REVISION_ID", "SHORT_SHA", "REF_NAME",
+         "TRIGGER_BUILD_CONFIG_PATH", "SERVICE_ACCOUNT_EMAIL", "SERVICE_ACCOUNT")
+# https://docs.cloud.google.com/build/docs/api/reference/rest/v1/projects.builds (read 27 Dec 2026)
+STEP_RESULTS = ("timing", "pullTiming", "status", "exitCode")      # a step's only output fields. All others say what runs
 
 
 class Refused(Exception):
@@ -107,15 +118,28 @@ def inputs(steps, what):
     return [{k: v for k, v in x.items() if k not in STEP_RESULTS and v not in (None, "", [], {}, False)} for x in steps]
 
 
+def mapped(b, name):
+    """The environment that automapSubstitutions gives each step: the build's own substitutions, and those that follow from its other fields."""
+    given, (_, number, _, region, _, _), account = b["substitutions"], b["name"].split("/"), b["serviceAccount"]
+    need(all(isinstance(v, str) and (k in NAMES or re.fullmatch("_[A-Z0-9_]+", k)) for k, v in given.items()), f"{name} has a malformed or unknown substitution")
+    follow = {"PROJECT_ID": b["projectId"], "BUILD_ID": b["id"], "PROJECT_NUMBER": number, "LOCATION": region, "SERVICE_ACCOUNT": account,
+              "SERVICE_ACCOUNT_EMAIL": account.split("/")[-1]}
+    same = {**follow, "REVISION_ID": given["COMMIT_SHA"], "SHORT_SHA": given["COMMIT_SHA"][:7]}
+    need(all(given.get(k, v) == v for k, v in same.items()), f"{name} has a substitution that contradicts its other fields")
+    return {**dict.fromkeys(EMPTY, ""), **given, **follow}
+
+
 def known_steps(cloudbuild):
-    """The steps of the commit's own build file, if a person has read them."""
+    """(the steps of the commit's own build file, if a person has read them and options.env; its options)."""
     try:
-        steps = yaml.safe_load(cloudbuild)["steps"]
-        found = hashlib.sha256(json.dumps(steps, sort_keys=True).encode()).hexdigest()
+        file = yaml.safe_load(cloudbuild)
+        steps, options = file["steps"], file.get("options")
+        options = options if isinstance(options, dict) else {}
+        found = hashlib.sha256(json.dumps({"env": options.get("env") or [], "steps": steps}, sort_keys=True).encode()).hexdigest()
     except (yaml.YAMLError, TypeError, KeyError, ValueError, RecursionError):
         raise Refused("the commit's cloudbuild.yaml has no readable steps") from None
-    need(found in KNOWN, f"the steps of the commit's cloudbuild.yaml aren't known to this program: {found}")
-    return steps
+    need(found in KNOWN, f"the steps of the commit's cloudbuild.yaml and its options.env aren't known to this program: {found}")
+    return steps, options
 
 
 def read_list(text, commit, now):
@@ -157,14 +181,27 @@ def read_list(text, commit, now):
     return builds, nameless, listed
 
 
-def read_build(b, steps, listed):
+def read_build(b, steps, its_options, listed):
     """When this build of the list started and ended; both None if it hasn't ended."""
     name, status, options = f"the build {b['id']}", b.get("status"), b.get("options")
     need(status in ENDED + NOT_ENDED, f"{name} has the unknown status {status!r}")
     need(b.get("projectId") == PROJECT, f"{name} is of another project")
     need(b.get("serviceAccount") == f"projects/{PROJECT}/serviceAccounts/{ACCOUNT}", f"{name} ran as another service account")
     need(isinstance(options, dict) and options.get("machineType") == MACHINE, f"{name} ran on another machine")
-    need(inputs(b.get("steps"), name) == steps, f"the steps of {name} aren't those of the commit's cloudbuild.yaml")
+    for k in ("volumes", "secretEnv", "pool"):
+        need(not options.get(k), f"{name} has options.{k}, which this program doesn't know")
+    need((options.get("env") or []) == (its_options.get("env") or []), f"options.env of {name} isn't that of the commit's cloudbuild.yaml")
+    ran = inputs(b.get("steps"), name)
+    envs = [x.pop("env", None) for x in ran] if its_options.get("automapSubstitutions") is True else []
+    need(ran == steps, f"the steps of {name} aren't those of the commit's cloudbuild.yaml")
+    for i, env in enumerate(envs):
+        its = f"the environment of the step {i} of {name}"
+        need(isinstance(env, list) and all(isinstance(x, str) and "=" in x for x in env), f"{its} is missing or malformed")
+        assert isinstance(env, list)                    # for the type check: need() has refused anything else
+        found = dict(x.split("=", 1) for x in env)
+        need(len(found) == len(env), f"{its} names a variable twice")
+        want = mapped(b, name)
+        need(found == want, f"{its} isn't what its fields give: {sorted(k for k in {*found, *want} if found.get(k) != want.get(k))}")
     if status in NOT_ENDED:
         return None, None
     end = time(b.get("finishTime"), f"the end of {name}")
@@ -236,7 +273,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
     refused, failed, missing, digests, starts, ends = [], [], [], {}, [], []
     try:
         need(re.fullmatch(COMMIT, commit), "the commit isn't a full commit ID")
-        steps = known_steps(cloudbuild)
+        steps, its_options = known_steps(cloudbuild)
         builds, nameless, listed = read_list(listing, commit, now)
         why = read(explained, "the explanations")
     except Refused as e:
@@ -247,7 +284,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
             refused.append(f"the explanation of {i} is for no build without a record")
     for i, b in sorted(builds.items()):
         try:
-            start, end = read_build(b, steps, listed)
+            start, end = read_build(b, steps, its_options, listed)
             ends += [end] if end else []
             if end is None:
                 missing.append(f"the build {i} hadn't ended when the list was made")

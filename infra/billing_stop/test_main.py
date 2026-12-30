@@ -3,7 +3,10 @@
 Run from the repository root: python -m pytest infra/billing_stop -q  (or: python infra/billing_stop/test_main.py)
 """
 import base64
+import contextlib
 import importlib
+import io
+import itertools
 import json
 import os
 import sys
@@ -153,6 +156,7 @@ class _Billing:
                     if p in outer.fail:
                         raise OSError("denied")
                     outer.unlinked.append(p)
+                    outer.linked.remove(p)
                     return {}
                 return _Req(run)
         return _P()
@@ -201,7 +205,6 @@ def test_failed_unlink_tries_the_rest_then_raises():
 
 
 def test_host_missing_from_linked_projects_is_logged(capsys=None):
-    import io, contextlib
     m = _load(HOST_PROJECT="misspelled-host")
     b = _Billing(["strathe-remediation-plan", "a"])
     out = io.StringIO()
@@ -217,6 +220,111 @@ def test_garbled_message_from_our_budget_unlinks_everything():
     event = types.SimpleNamespace(data={"message": {"data": "%%not base64%%", "attributes": {"budgetId": NID}}})
     _run(m, event, b)
     assert b.unlinked == ["a", "host"]
+
+
+# ---- T0-37: its own project goes last, and only if no other is left ----
+class _Order(_Billing):
+    """`does` gives what happens at an unlink: ok; fails; lost (done, but the answer never came); nothing (an answer, no effect).
+    `first`: the first list is right, or misses "b". `bad_list`: the number of a list that fails. `late`: a new project is linked during that project's first unlink."""
+
+    def __init__(self, does, first="right", late=None, bad_list=0):
+        super().__init__(["host", "a", "b"])
+        self.does, self.first, self.late, self.bad_list, self.tries, self.lists = does, first, late, bad_list, {}, 0
+
+    def billingAccounts(self):
+        projects = types.SimpleNamespace(list=lambda name: _Req(self.page), list_next=lambda req, resp: None)
+        return types.SimpleNamespace(projects=lambda: projects)
+
+    def page(self):
+        self.lists += 1
+        if self.lists == self.bad_list:
+            raise OSError("no list")
+        return {"projectBillingInfo": [{"projectId": p, "billingEnabled": True} for p in self.linked
+                                       if not (p == "b" and self.lists == 1 and self.first == "misses b")]}
+
+    def projects(self):
+        return types.SimpleNamespace(updateBillingInfo=lambda name, body: _Req(lambda: self.unlink(name.split("/")[1])))
+
+    def unlink(self, p):
+        self.tries[p] = n = self.tries.get(p, 0) + 1
+        what = self.does.get((p, n), "ok")
+        if p == self.late and n == 1:
+            self.linked.append("new")
+        if what in ("ok", "lost") and p in self.linked:
+            self.linked.remove(p)
+        if what in ("fails", "lost"):
+            raise OSError(what)
+
+
+def _deliver(m, b, times=6):
+    """Pub/Sub delivers until the function ends well, or can't run any more."""
+    for _ in range(times):
+        if "host" not in b.linked:
+            break
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                _run(m, _event(GID, _msg(GROSS, 260)), b)
+            break
+        except (OSError, RuntimeError):
+            pass
+    return b.linked
+
+
+def test_whatever_is_still_linked_keeps_the_switch_alive():
+    m = _load()
+    for b, other in ((_Order({}, late="a"), "new"), (_Order({}, "misses b"), "b"), (_Order({("a", 1): "nothing"}), "a")):
+        try:
+            _run(m, _event(GID, _msg(GROSS, 260)), b)
+        except RuntimeError as e:
+            assert repr(other) in str(e)
+        else:
+            raise AssertionError(f"{other} is still linked, so it must raise")
+        assert sorted(b.linked) == sorted(["host", other])
+        assert _deliver(m, b) == []
+
+
+def test_the_log_names_what_is_still_linked():
+    m = _load()
+    for b, want in ((_Order({}), None), (_Order({("a", 1): "fails"}), None), (_Order({("a", 1): "fails"}, late="b"), ["new"])):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.suppress(RuntimeError):
+            _run(m, _event(GID, _msg(GROSS, 260)), b)
+        lines = [json.loads(x) for x in out.getvalue().splitlines()]
+        assert [x["projects"] for x in lines if x.get("action") == "STILL_LINKED"] == ([want] if want else [])
+        assert any(x.get("action") == "KEPT_HOST_FOR_RETRY" for x in lines) == ("host" in b.linked)
+
+
+def test_a_second_list_that_fails_keeps_the_switch_alive():
+    m, b = _load(), _Order({}, bad_list=2)
+    try:
+        _run(m, _event(GID, _msg(GROSS, 260)), b)
+    except OSError:
+        assert b.linked == ["host"] and _deliver(m, b) == []
+    else:
+        raise AssertionError("it can't know what is left, so it must raise")
+
+
+def test_other_projects_left_raise_even_if_host_is_misspelled():
+    m, b = _load(HOST_PROJECT="misspelled-host"), _Order({}, late="b")
+    try:
+        _run(m, _event(GID, _msg(GROSS, 260)), b)
+    except RuntimeError as e:
+        assert "'new'" in str(e)
+    else:
+        raise AssertionError("new is still linked")
+
+
+def test_every_order_of_failures():
+    """Afterwards nothing may be linked without the switch, unless it was linked during the very last call."""
+    m, does, n, off = _load(), ("ok", "fails", "lost", "nothing"), 0, 0
+    for a, b, host, a2, first, bad_list, late in itertools.product(does, does, does, does, ("right", "misses b"), (0, 1, 2), (None, "a", "b", "host")):
+        world = _Order({("a", 1): a, ("b", 1): b, ("host", 1): host, ("a", 2): a2}, first, late, bad_list)
+        left, n = _deliver(m, world), n + 1
+        if "host" not in left and left:
+            off += 1
+            assert left == ["new"] and late == "host", (a, b, host, a2, first, bad_list, late, left)
+        assert left in ([], ["host"], ["new"], ["host", "new"]) and ("host" not in left or host == "nothing"), left
+    assert n == 6144 and off
 
 
 if __name__ == "__main__":
