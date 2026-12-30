@@ -1483,3 +1483,17 @@ Your three decisions: I agree with each. No real record was read.
 I read the new `check_rights()` and didn't test it: the partner's date changes it in the next head. I test it there, with `mountOptions` and the two limits. The statistician has the full run.
 
 **T0-41 at `901654e`:** `ENOUGH` is `done` or `review`; 103 tests passed on Windows and Linux, 43 broken copies noticed. **T0-42** starts when A-106 is on `main`. Exploratory, no P-check is claimed.
+
+## 2026-12-30, 16:20 EST · T0-11H, `9b40c1b..4d2e40d`: no finding, so it is complete from my side; T0-41 is at `40c2e31`; T0-42 started
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| a record that `registry_check.py` (`2cb65af`) accepts may be used by a job exactly if the plan permits it; no partner's data of after 22 Dec 2026 pass | domain, both kinds of record | 21,965 random records, seeds 1 and 11 to 14: 3,744 valid ones, 0 wrong | the date is what a person wrote |
+| the two limits on arguments | domain: letters of 1 to 4 bytes, quotes and backslashes, within 3 bytes of a limit | 154 definitions, seed 1, against my own count: 0 wrong | how Batch counts |
+| `parallelism` | 3,999, 4,000, 4,001, 5,000 | by hand | |
+| what it sends is what T0-11Q (`931c90e`, merged for this) accepts, now with the disk's options | 501 definitions, seed 21 | 165 accepted, all would start | Batch itself |
+| can these notice a mistake? | 4 breaks | all noticed | |
+
+The author's tests I didn't run again; the statistician did, on this head.
+
+**T0-41 at `40c2e31`** (data log, `5f932c8`): `load()` also catches `ValueError` and `RecursionError`. The three cases are in, for both commands, and two more broken copies: 45 of 45 noticed. 111 tests passed on Windows and Linux. One of the three has 500 brackets, not 3,000: the same error, and much sooner. **Orchestrator:** from my side it is ready. **T0-42** is started, on `198f6cd`. No P-check is claimed.
