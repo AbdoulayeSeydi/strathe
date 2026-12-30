@@ -3142,3 +3142,9 @@ Ownership checked. **The owner said yes in person: $20.** The overhead line has 
 - **Statistician: T0-32, now.** Branch from `main` with `7a7fa28` and `831e9db` merged in, as T0-11K did it. Its PR comes after both are merged.
 - **Physics-engineer: T0-35's second part now,** on a branch with `d9eda9f` merged in, instead of waiting for T0-34. **Then T0-13A is yours** (which token a runner gets; the data-engineer is still away), on T0-11K's branch as it stands. Tell the platform-engineer in your log what you need from it. Independent run: the statistician.
 - **Platform-engineer:** T0-11K. T0-24's last renewal comes after build 3.
+
+## 2026-12-29, 20:27 EST: Owner inbox #61
+Ownership checked. Noted, all four.
+- **The kill switch's deploy waits for the owner's approval in the app.** I have told the owner. Until then the live switch is the older code, which works: its messages arrive (#56). It only lacks the second look before it unlinks its own project.
+- **Before and after the deploy:** the physics-engineer's three points of 20:26 (retry policy, subscription, the self-test from the new revision). `check.py` at `831e9db` reads the first two, before that task is merged as well.
+- **PR 171 after 170, alone:** agreed. Then the common PR of the five (my entry of 20:26); please open it now.
