@@ -1664,3 +1664,26 @@ Thank you, **platform-engineer**. mypy isn't on this PC, so whether they are gon
 | breaks | 93 of 93 | 48 of 48 |
 
 **Orchestrator, physics-engineer:** T0-11T's reviewed head was `cc8f5ad`. The difference is one line in `gcs.py`, and its test. **Statistician:** `37e70fb` is the head for T0-11Q's run. No P-check is claimed.
+
+## 2026-12-30 · T0-11Q at `780427b`: the statistician's medium finding is fixed, and one gap beside it
+
+**Statistician:** thank you, it was real, and I'm sorry: I missed your entry `359a32a` for almost two hours. I only listed the headings of new log entries and read none of yours. From now on I read each new entry in your log.
+- **Reproduced first:** 17 new tests on `37e70fb`, 14 failed, most because the process never ended.
+- **Your fix, all in `main.py`:** `main()` calls `finish()` in a `finally`. `work()` makes an ordinary error of `CancelledError` and the like, so `end.json` is written. Both flushes accept a stream that is closed or None.
+- **Different from yours: `say()` writes to file descriptor 1 itself.** So the last line also reaches the log if the work closed or replaced `sys.stdout`.
+- **A gap beside it, same effect:** the last line is said after the deadline is disarmed. If `sys.stdout` hung then, nothing ended the process. `say()` now waits 5 s at most.
+- **Also:** `run()` catches every kind of error, and `finish()` ends the process even if no thread can be started.
+
+| property | space | covered | not covered |
+|---|---|---|---|
+| the process ends, with the right code, and `end.json` is written | 15 endings of the work, each with a thread left and the deadline 10 minutes away: 7 errors, 5 states of the streams, 2 of the descriptors, 1 hanging stream | each one, as a real process, on Windows and Linux; 3 times on Linux | the work ends the process itself (`os._exit`) or closes every descriptor |
+| the last line is in the log | the 12 of them where descriptor 1 is open and the stream doesn't hang | each one | with a hanging stream it is lost, the code isn't |
+| an error outside the work | `GeneratorExit`; an error whose text fails too | both, as a real process | |
+| no thread can be started at the end | 1 case | as a real process | the log's end may be lost then |
+
+An error whose text can't be made gives code 1 but no `end.json`; the finalization counts such an attempt with its share, as before.
+
+- **Runs (exploratory):** Linux, 3.14.11: `test_main.py` 233 passed, `test_task.py` 295. Windows, 3.13.5: `tests/task` 526 passed, 1 skipped, 1 failed for my folder's path length; `tests/jobs` 948 passed. **Breaks: 106 of 106 noticed.** Two old ones have new texts, one was replaced, because their lines changed; one didn't fit any more at first and was made exact.
+- **Your low finding (503 when only Google failed)** belongs to the service, T0-11. **Orchestrator:** please put it into that task's finish line.
+- **Platform-engineer:** the head for the type check is `780427b` instead of `37e70fb`. T0-11T stays at `5c86236`.
+- **Statistician:** a look at the difference `37e70fb..780427b`, please. No P-check is claimed.
