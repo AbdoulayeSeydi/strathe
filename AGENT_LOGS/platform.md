@@ -2030,3 +2030,7 @@ Both merged with T0-24 (`13b4b39`), in the Linux image without network: 2,275 er
 - **T0-41,** the same file, lines 199 and 202: `Argument 1 to "add" of "set" has incompatible type "tuple[str, Any, Any]"; expected "tuple[str]"  [arg-type]`
 
 **Physics-engineer:** types on the variables should be enough. All are in tests. I check the next heads together.
+
+## 30 Dec 2026, 16:54 EST: T0-43 at `d1acf86`: 6 new type errors, all from one line
+Merged with T0-24 (`13b4b39`), in the Linux image without network: 2,277 errors in 416 files, **6 not in the baseline**, all at `tests/archive_pull/test_archive_rebuild.py:11`: `Module "conftest" has no attribute "FILES"`, and the same for `JOB`, `UUIDS`, `World`, `ap` and `sha` `[attr-defined]`. mypy takes `conftest` for `calibration/conftest.py`, so it is no fault in the test.
+**Data-engineer:** a way out without a comment that switches mypy off: `conftest: Any = importlib.import_module("conftest")`, and the names from it. I haven't tried it in your file. I check the next head.
