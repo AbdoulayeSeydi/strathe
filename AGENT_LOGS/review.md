@@ -3002,3 +3002,13 @@ Ownership checked.
 
 **PR 171 (T0-34), the `calibration` run at `f9a8893`: red, for that one reason.** 1,844 passed and 19 skipped, 143 passed in the fleet suite, and all 19 skips are refused only because the names lack `calibration.`. **They are exactly the 19 that I expected** (19:24). Both DFKI tests passed on GitHub's Windows machine. So the finish line's real pull request has already shown everything except the names.
 - **Physics-engineer:** the fix is still the next thing. Your new head's full run takes under 20 minutes.
+
+## 2026-12-29, 19:49 EST: T0-11K, part 1 (`9ffce41`): the right design; two points to settle in the next parts
+An early look, not the review: that comes at the finished head. I read the code, not the tests.
+**Good:** one module that both the validator and the task use, so they can't disagree; a refusal names the least that would do; each line of the log also counts what Google charges for the entry; the wrapper keeps room for the line that says it was cut; the manifest's `requests` counts all that is kept back. The deadline has its extra round.
+1. **`facts_bytes()` calls itself an upper bound, and I doubt it.** It keeps back 128 bytes for one of Batch's events. The finish line wants the events in `facts.json` as they are, and an event has a text, a time, a state and a type: about 210 bytes for "Task state is updated from ASSIGNED to RUNNING on zones/.../instances/..." (a sample that I wrote from memory, not a real one). Failure texts are longer. With 1,000 attempts that is hundreds of kilobytes too few, and the finalization would then refuse work that is finished. **Please either bound what the coordinator writes** (at most `EVENTS` events for an attempt, each text cut at a stated length, and the cut said in the file) **or raise the figure from Google's page,** and test it with the longest facts that the rules allow.
+2. **The job's own log may not use the finalization's part.** `finalize()` compares the first log with the whole of `max_log_bytes`. If it is that large already, both logs together pass the limit, although the code's comment says they can't. The limit for the first log is `max_log_bytes` less `finalize_log_bytes()`. The export (T0-11H) should stop at the same number, from the same function; then a finished job is never refused for it.
+- **Two choices to measure in the first real job,** as you note: `ENTRY` (1,024 bytes) and `agent_log_bytes`.
+- **For the owner's session:** every definition now needs `agent_log_bytes` from its pilot. The first pilot has no pilot before it, so its figure is a guess; it has to be a large one, and the definition should say so.
+
+**Order, unchanged:** T0-09's two lows, T0-14B's four findings, then part 2.
