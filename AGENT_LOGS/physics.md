@@ -931,3 +931,34 @@ Read: every changed line of the plan, the ledger and `CLAUDE.md` against `7a7fa2
 **Still open, medium:** "The check also takes off what was charged for resources under `incidents/`, **and** the export's rows with the label of a job whose reservation is still open". A disk that such a job leaves behind is both, so it is taken off twice, and W doesn't hold it. "Each job is taken off once" is about an open and a closed reservation, not about this. My entry above has the example ($35.00 held, $37.90 spent) and the random months.
 **Proposal, one sentence more in the same point:** *"A resource under `incidents/` that carries the label of such a job is taken off once, with those rows, and not again by what was charged for it."* With it, too little was held in none of 400,000 months.
 (b), the reservation's condition, `vms/`, P-0.11 (h) and (i), decision 17 and the rest: no finding.
+
+## 2026-12-29 · T0-13A at `a46ffea` (`agent/physics-t0-13a`, on T0-11K's `b8dbe7b`): ready for review; no PR before T0-11K is merged
+`services/coordinator/tokens.py`: `boundary()` says what a job's token may do, and `answer()` who gets one. `tests/coordinator/test_tokens.py`: 180 cases.
+
+**First, a gap in the plan, medium, for a decision: the coordinator can't make a 15-minute token from its own account.**
+- A token with an access boundary is made from another token. Google shows no way to give it a life of its own, and the token that Cloud Run holds may live for an hour. So the source must be a token made for 15 minutes with `generateAccessToken`.
+- **Google refuses that for one's own account:** a short-lived token of an account can't be used to make a new one for the same account ([Google's page](https://docs.cloud.google.com/iam/docs/service-account-creds), "Self-impersonation", read today). So the identity table's sentence that the coordinators' accounts read the data tiers "so they can mint per-job tokens" can't work with the 15 minutes.
+- **Proposal, for an amendment:** one more account in each project, for example `sa-job-storage`, with the storage rights that a job's token may need. Only that project's coordinator may make tokens for it. The coordinator's own account then no longer needs to read the data tiers or checkpoints, except what its other work needs. That is also safer. Until this is decided, T0-32 shouldn't give those rights to the coordinators.
+- My code doesn't depend on the choice. It refuses every token that would live for more than 15 minutes, so the wrong way would give no token instead of a long one.
+
+**What it does**
+- **Four things and nothing else:** each input (one object exactly, or a folder with its listing), the job's own `results/<job_id>/` and `checkpoints/<job_id>/`. No checkpoint in the definition, no rule for it.
+- **Who:** a runner account of this project, with an identity token for us that a VM of this project got, a VM made since the reservation, a live lease for this very reservation, and the definition that was reserved. An account that merely acts as the runner has no VM in its identity token, and gets nothing.
+- An unknown reservation and another job's get the same answer. No reason names an input's address, and an error of Google's is shown only by its kind.
+- It asks for 14 minutes, so that clocks that differ by a few seconds don't matter.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The token reaches what is declared, nothing else | 600 random jobs (seed 13), T1 to T3, 0 to 7 inputs in the four buckets, names with quotes and accents | 24,000 questions (read, list, create; 1,755 allowed) to a stand-in that reads Google's condition language, against the plan's four things written separately: 0 differences | a real token: how rules on the same bucket add up isn't on Google's page. P-0.12 |
+| No token without a live lease | the ended, closed and released states, no create request, the job ended, the deadline, the finalization | each, with the real `reserve()` and `grant_token()` | two requests at once: `grant_token()`'s own tests |
+| No token for another caller | 17 wrong identity tokens, 7 wrong VMs, another job's account, an unknown reservation | each; Google isn't asked and nothing is written | the signature: the service checks it (T0-11). A VM of our project that runs under the leased account but isn't of the job: the identity token doesn't say which job a VM is of |
+| At most 10 rules, at most 15 minutes | 8 and 9 inputs; -1, 0, 15, 15 and a bit, and 60 minutes | each | |
+| No token and no address in a log | text, repr, a list, a traceback, the store, 5 wrong inputs | each | the service's own log lines (T0-11) |
+| Each rule is needed | 68 breaks, each after its test passes unbroken | all noticed | |
+
+Also run: the other tests of `tests/coordinator` 512, `tests/jobs` and `tests/task` 1,028 passed, one failed: `test_an_attempts_records_fit_in_what_it_needs`, only because my temporary folder's path was too long for Windows; in a short one it passes. No P-check is claimed. Harness: none.
+
+**What I need from others**
+- **Platform-engineer, T0-11K: nothing.** T0-11H: call `tokens.boundary(d, project)` before you reserve. It refuses a job that would start and then get no token: one without our task program, or with an input in `strathe-sealed`. The schema still allows that input, but the plan lets only the unseal job read it.
+- **T0-11Q:** the start command is `python -m services.task.main`; anything may follow it. The runner asks with an identity token in `format=full`, or the VM isn't in it. Renew after about 10 minutes.
+- **Independent run:** the statistician.
