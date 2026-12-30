@@ -617,7 +617,7 @@ def target(tmp_path, what, pages=1, **more):
 def test_a_test_from_before_the_target_was_changed_doesnt_count(tmp_path, what, pages):
     ok = TARGETS[what][2]
     code, error, calls, merged = target(tmp_path, what, pages)
-    assert (code, merged) == (0 if ok else 1, ok) and (ok or "got another target" in error)
+    assert (code, merged) == (0 if ok else 1, ok) and (ok or "got another target" in error and "Only a new commit helps" in error)
     assert any("check-suites" in c for c in calls) is any("base" in e["event"] and "failed" not in e["event"] for e in TARGETS[what][0])
 
 

@@ -82,7 +82,7 @@ for suite in ${changed:+$suites}; do
 import json, re, sys
 made = json.load(sys.stdin)["created_at"]
 print(made) if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", made) else sys.exit(1)') || no "can't read when test was started"
-  [[ $made > $changed ]] || no "the pull request got another target at $changed, and test is from $made. A re-run doesn't help: push a commit, or close and reopen it"
+  [[ $made > $changed ]] || no "the pull request got another target at $changed, and test is from $made. Only a new commit helps: a re-run keeps its time, and after closing and reopening GitHub still lists the old one"
 done
 
 # Does it change its own judge? GitHub lists at most 3,000 files, in pages; the pull request itself says how many there are.
