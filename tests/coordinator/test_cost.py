@@ -3,6 +3,7 @@ a comment. BREAKS, at the end, breaks each rule on purpose and checks that its t
 import copy
 import datetime as dt
 import json
+import random
 import sys
 import types
 from decimal import Decimal as D
@@ -114,8 +115,8 @@ def test_worst_case_of_the_plans_example():
         "archive_egress": D("1.200383"),        # 10,740,839,680 / 2^30 x $0.12
         "archive_retrieval": D("0.500160"),     # the same x $0.05
         "archive_storage": D("0.144042"),       # 10,740,519,680 / 2^30 x 12 months x $0.0012
-        "archive_requests": D("1.907900")}      # 6 + 4 x 1,000 folders; 22.118 x $0.05 + 20.05 x $0.04
-    assert w.total == D("42.94")                # 42.930237
+        "archive_requests": D("1.910150")}      # 6 + 4 x 1,000 folders; 22.163 x $0.05 + 20.05 x $0.04
+    assert w.total == D("42.94")                # 42.932487
     assert sum(v for k, v in w.terms.items() if "archive" not in k and k != "export_reads") == D("39.173754")       # the plan prints $39.17
 
 
@@ -149,6 +150,25 @@ def test_the_archives_copy_is_never_less_than_what_was_measured():
         assert t["archive_retrieval"] >= read * unit["archive_retrieval"] and t["archive_egress"] >= read * unit["archive_egress"]
 
 
+def test_a_folder_with_many_entries_takes_more_than_one_page():
+    """The physics-engineer's finding of 30 Dec 2026. Each tree is a list of its folders' parents and files, and its pages are counted folder by
+    folder, 1,000 entries each: listed three times, with everything else that archive_copy() names."""
+    def least(parents, files):
+        inside = [n + sum(p == i for p in parents[1:]) for i, n in enumerate(files)]
+        return sum(files) + 3 * sum(max(1, -(-k // 1000)) for k in inside) + 5 * -(-sum(files) // 1000) + 50
+
+    table, rng, over, trees = prices(), random.Random(1230), 0, [([None], [0]), ([None], [1000]), ([None], [1001]), ([None, 0], [1000, 0]), ([None] + [0] * 200, [0] + [1001] * 200)]
+    for _ in range(3000):
+        k = rng.randint(1, 30)
+        trees.append(([None] + [rng.randrange(i) for i in range(1, k)], [rng.choice((0, 1, 3, 998, 999, 1000, 1001, 2500)) for _ in range(k)]))
+    for parents, files in trees:
+        n, a = sum(files), least(parents, files)
+        told = c.archive_copy(0, n, len(files), table)["archive_requests"]
+        assert told >= c.Fraction(a * 5 + (2 * n + 50) * 4, 10**5), (parents, files)
+        over += a > n + 3 * len(files) + 5 * -(-n // 1000) + 50                  # where one page for each folder isn't enough
+    assert over > 2000
+
+
 def test_the_folders_are_at_least_those_of_a_full_job():
     """Written out as the tasks create them, with every attempt used."""
     for tasks, retries, files in ((1, 0, ["a"]), (3, 2, ["a/b/c", "a/b/d", "a/e", "f", "g/h"]), (2, 1, ["x/y"])):
@@ -163,7 +183,7 @@ def test_checkpoints_and_objects():
     w = c.worst_case_cost(job(max_checkpoint_bytes=20 * GIB, max_objects=50_000), prices(), c.Storage(365, 10), L)
     assert w.terms["checkpoints"] == D("0.526028")          # 20 GiB x (30 + 10) x 24 / 730 months x $0.02 = 0.5260274
     assert w.terms["export_reads"] == D("0.02")             # 50 x $0.0004
-    assert w.terms["archive_requests"] == D("7.1179")       # 50,000 + 3 x 4,006 + 5 x 50 + 50 = 62,318 x $0.05; 100,050 x $0.04
+    assert w.terms["archive_requests"] == D("7.12615")      # 50,000 + 3 x (4,006 + 55) + 5 x 50 + 50 = 62,483 x $0.05; 100,050 x $0.04
 
 
 def test_a_new_disk_is_added_to_the_boot_disk():
@@ -412,6 +432,7 @@ def test_the_real_price_table():
 # ---------------------------------------------------------------- every rule, broken on purpose
 
 COPY, MEASURE = test_worst_case_of_the_plans_example, test_the_archives_copy_is_never_less_than_what_was_measured
+PAGES = test_a_folder_with_many_entries_takes_more_than_one_page
 BREAKS = [
     ("(_whole(job, \"task_count\", 1) + 1) * seconds", "_whole(job, 'task_count', 1) * seconds", test_expected_cost),
     ("read * prices.of(\"egress\")", "0 * read", COPY), ("read * prices.of(\"archive_retrieval\")", "0 * read", COPY),
@@ -420,7 +441,9 @@ BREAKS = [
     ("Fraction(class_b, 1000) * prices.of(\"archive_class_b\")", "0", COPY),
     ("prices.of(\"archive_class_b\")}", "prices.of('archive_class_a')}", COPY),
     ("n * (CRYPT_HEADER + CRYPT_TAG)", "0", MEASURE), ("math.ceil(Fraction(size * CRYPT_TAG, CRYPT_BLOCK))", "0", MEASURE),
-    ("stored + n * CRYPT_HEADER", "stored", MEASURE), ("n + 3 * _whole", "3 * _whole", MEASURE), ("n + 3 * _whole", "n + _whole", MEASURE),
+    ("stored + n * CRYPT_HEADER", "stored", MEASURE), ("class_a = n + 3 * (f", "class_a = 3 * (f", MEASURE), ("class_a = n + 3 * (f", "class_a = n + (f", MEASURE),
+    ("f + math.ceil(Fraction(n + f, limits.PAGE))", "f", PAGES), ("f + math.ceil(Fraction(n + f, limits.PAGE))", "f + (n + f) // limits.PAGE // 2", PAGES),
+    ("3 * (f + math.ceil(Fraction(n + f, limits.PAGE)))", "3 * f + math.ceil(Fraction(n + f, limits.PAGE))", PAGES),
     ("+ 5 * math.ceil(Fraction(n, limits.PAGE))", "", COPY), ("class_b = 2 * n", "class_b = n", MEASURE),
     ("+ ARCHIVE_FIXED\n    class_b", "\n    class_b", test_the_archives_copy_is_the_plans_illustration),
     (", **archive_copy(_whole(job, \"max_output_bytes\"), objects, _from(limits.folders, job), prices)})", "})", COPY),

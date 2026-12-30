@@ -226,11 +226,13 @@ def archive_copy(size_bytes: int, objects: int, folders: int, prices: Prices) ->
 
     The requests are those of scripts/archive_pull.py with rclone v1.74.3, counted against a stand-in for Cloud Storage's API on 29 Dec 2026
     (platform log). Class A: an object is written once, a folder is listed at most three times, and there are five listings with 1,000 objects
-    a page. Class B: an object is read once whole and once in part. A listing's pages for other jobs' objects, and tries that fail, aren't here."""
+    a page. A folder's own listing has 1,000 entries a page too, so with k entries it takes at most 1 + k/1,000 pages, and all entries
+    together are the objects and the folders. Class B: an object is read once whole and once in part. A listing's pages for other jobs' objects, and tries that fail, aren't here."""
     n, size = (_whole({"n": x}, "n") for x in (objects, size_bytes))
     stored = size + n * (CRYPT_HEADER + CRYPT_TAG) + math.ceil(Fraction(size * CRYPT_TAG, CRYPT_BLOCK))     # of n files, each with a last block
     read = Fraction(stored + n * CRYPT_HEADER, GIB)                                                         # the comparison reads each header again
-    class_a = n + 3 * _whole({"folders": folders}, "folders") + 5 * math.ceil(Fraction(n, limits.PAGE)) + ARCHIVE_FIXED
+    f = _whole({"folders": folders}, "folders")
+    class_a = n + 3 * (f + math.ceil(Fraction(n + f, limits.PAGE))) + 5 * math.ceil(Fraction(n, limits.PAGE)) + ARCHIVE_FIXED
     class_b = 2 * n + ARCHIVE_FIXED
     return {"archive_egress": read * prices.of("egress"), "archive_retrieval": read * prices.of("archive_retrieval"),
             "archive_storage": _gib_months(stored, ARCHIVE_DAYS) * prices.of("archive_storage"),
