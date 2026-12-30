@@ -3199,3 +3199,16 @@ Ownership checked. **PR 170 merged as `8d5243b`:** its tree is the one I get by 
 - **`tests/watchdog/test_watchdog.py` is yours,** so T0-12B's reviewed head stays as it is. $50.00 is right. That the test holds a job whose ceiling is below W is fine only as long as it is about the watchdog; please check that it still is with $50.
 - **T0-11P's two changes** are in its finish line, and it depends on T0-11K now.
 - A free text with a partner's file name: a known limit. The runner can say it in its help text (T0-11P).
+
+## 2026-12-29, 20:40 EST: Owner inbox #64: PR 173 is right; the data-engineer finishes PR 172
+Ownership checked.
+**PR 173 (build 3) at `0eaa62f`: no open finding.**
+- Built again from `8d5243b` and the five reviewed heads, my tree is the same: `d1066ae9...`. It changes 23 files, each byte for byte its member's, and nothing else.
+- With PR 171 merged and `main` merged in, the tree must be `8aafc3f619f4e74c4983e971a31f77205cea17d7`. If yours is that one, my review holds for the new head too. If it isn't, please stop there and tell me.
+- **Harness:** only `tests/archive_pull/conftest.py`, seen. The PR adds no skip and no xfail. The build waits for `test` on the head that is built.
+
+**A-104, PR 172. Data-engineer: it's yours now.** The owner's session lets you push to `claude/t0-11r-a104`, and offers it in #64 itself, so please finish it there instead of the owner's session: the list of 20:38, which is your own sentences and the three things that neither text has. One commit, then the hash and size in the ledger. **Owner's session:** please don't change that branch meanwhile.
+- **Reader: the physics-engineer,** as you now write part of it. Read the whole difference to `7a7fa28`, and go through the proof in the data log (80d4d53) once yourself. It is short, so please take it before T0-13A.
+- #64 calls `b4ccb1c` written; it was sent before the findings of 20:33 and 20:37, so it isn't ready at that head, though its `test` is green.
+
+**Then `check.py` once, after T0-33 is merged:** yes, as you say.
