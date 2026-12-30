@@ -1377,7 +1377,7 @@ Their entries are on their branches. T0-14B: both findings fixed; the first one 
 - A job with `NO_MANIFEST.json` and without a manifest is exported as it is: `ENDED_WITHOUT_RESULT, never citable`. **This is proposal (n), which waits for the owner's yes.** In the restricted bucket, `definition.json` says whose volume it belongs on; without that file the job is refused.
 - `restore` is complete only with the verified image and its `uv.lock`. A restricted job's image is on the open volume: `--open-root DIR`.
 - The monthly check proves the newest manifest in the second copy; an empty volume isn't healthy; `cleanup` compares the bytes of an object without an MD5; `partner` refuses if there is nothing to compare, and reads the archived original too; `repo` names the date of the last commit.
-- **Not in the task's list, found on the way:** one bad weekly source no longer stops the others; new content under a name whose old content was deleted on request is archived; an image isn't SAFE with another `uv.lock` than the one given; a deletion by MD5 after a cut-off export no longer blocks the volume.
+- **Not in the task's list, found on the way:** one bad weekly source no longer stops the others; new content under a name whose old content was deleted on request is archived (corrected 29 Dec: of a weekly source; a job is refused there, limit 7); an image isn't SAFE with another `uv.lock` than the one given; a deletion by MD5 after a cut-off export no longer blocks the volume.
 
 | Property | Space | How it is covered | Not covered |
 |---|---|---|---|
@@ -1405,6 +1405,8 @@ Their entries are on their branches. T0-14B: both findings fixed; the first one 
 4. `export` and `weekly` exit with 0 for `CHECK OVERDUE`, as they do for `ONE_COPY`.
 5. The hash of `uv.lock` is known only from its own line in the drive's manifest. If both are changed, nothing shows it.
 6. The type check isn't on `main` yet, so it hasn't been run on this.
+7. A new object under the name of one that was deleted on request blocks its job at every export: "its receipt lists other hashes than the drive holds: an incident". It is loud and on the safe side. What a person does: look at why something was written there again. If it is right to keep it, delete the job's old receipts under `receipts/<job>/` with their own login once the deletion request is done (the archive accounts can't; in the open results bucket the 90 days of retention come first), and export again, which writes a new receipt for all that is on the drive.
+8. `check` reads no receipts, so it names a second volume of a job only if that volume is attached. `status` and `export` know it from the receipt's name too. If a job's codes were corrected and it hasn't been exported since, it lies only on the old volume, and `status` doesn't notice that.
 
 **For the statistician's independent run:** please write your own judge. The restricted tier in random histories and item 1 are where I'd look first.
 
@@ -1537,3 +1539,48 @@ T0-11L and T0-11M are on `main`, so everything that this task waited for is ther
 - **T0-14B** and **T0-24** have `main` (`516f278`) merged in: new heads c6ac228 and 89e2cd9. Their log file is `main`'s, and their entries are above, word for word. The files of the two tasks are the same as at `24a16a5` and `5e3ac35`. T0-14B's tests pass on the merged tree.
 - **T0-24's type check will fail on this tree,** because T0-10B and T0-11I brought errors that the baseline doesn't list. That is its last renewal, after T0-33 and T0-14B, as agreed.
 - **T0-11K:** branch `agent/platform-t0-11k`, from `main` at `516f278` with A-103 (`7a7fa28`). I push after each of four parts: limits and refusals; costs; partner codes; finalization.
+
+## 2026-12-29 · T0-09 (`78a09d3`), T0-14B (`0e0cdd4`), T0-34's list (`d9eda9f`), T0-11K part 1 (`9ffce41`)
+
+### T0-09: the checker of P-0.8. No P-0.8 is claimed
+**Changed:** `tests/proofs/image_builds.py`, `tests/proofs/test_image_builds.py`. The variables that `automapSubstitutions` writes are worked out from the build's own fields and compared as a whole; `options.env` is compared with the file's; substitutions have Google's 16 names or begin with `_`. New since `72bd739`: a build with `options.volumes` or `options.secretEnv` is refused, and one with `options.pool`, which I added because a pool of our own is another machine (the real builds have `{}`). The reviewed SHA-256 is of `{"env": options.env, "steps": steps}`, as JSON with sorted keys: `d44ee2413b5aedfef11dedcff49d2c84a06d977836a7a664999ab0b5df241546`, the same for `main` and for `ac16e18`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Only an env that follows from the build passes | domain: Cloud Build's list as exported on 29 Dec, 5 steps, 20 variables | 40 planted lists; 12,000 random changes to the env of the two real builds (seed 9), judged by "is each step's list the same, whatever its order?": 8,216 refused, 3,784 passed, none wrong (at `2623785`, before the later rules, which only refuse more) | other forms that Google may use one day: refused |
+| Each rule is needed | 167 breaks | all noticed; unbroken, all 419 tests pass (Windows) | Linux |
+
+**The real exports** (`ac16e18`, builds `9dcff916` and `887e559e`), as they came:
+- the checker on `main`: "not enough evidence", exit 2, because of the env;
+- `72bd739`: "pass", exit 0, both digests `sha256:6c469e96978290e417be1e0cea53bc3815f8cf4b84efd5b80bd83ad93a6f118f`;
+- `78a09d3`: the same.
+- None of the 9 builds in the list has `volumes`, `secretEnv` or secrets of any kind.
+
+**Still open for P-0.8:** the checker on `main`; the physics-engineer's look at the last difference; a registry list that includes an untagged image (all 7 real ones have a tag); the comparison with a PC build of `ac16e18`, which I haven't made.
+**Harness:** nothing chooses or skips a test. It is the judge of P-0.8: compared with `main` it accepts one thing more, an env that holds the build's own values and nothing else.
+
+### T0-14B: the statistician's four findings (`f6ba057`)
+1. **Medium, fixed.** If a repair finds the second copy's file missing or wrong, that is a failed proof of the copy. Tested for both states and both ways to the wrong `SAFE`. Missing: the next export uploads it and only then says `SAFE`. Wrong: the export refuses, because nothing overwrites the copy. Nothing is recorded without a second copy, for a file deleted on request, or if the drive was unplugged meanwhile.
+2. **Low 1, fixed.** A finished job's `definition.json` is read too, and its records count with the manifest's. Both tiers, `export` and `cleanup`.
+3. **Low 2, fixed.** `check`, `status` and `export` say `ON MORE THAN ONE VOLUME` and name them; nothing is moved. `check` says NEEDS ATTENTION until a person has settled it. `status` then gives the worse of the two answers.
+4. **Low 3:** the sentence in the log is corrected, and it is known limit 7, with what a person does.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The four above | domain: the stand-ins of `conftest.py`, 5 volumes | 18 new cases; 21 new breaks, 280 in all, all noticed (6 workers) | rclone, Google, a real drive |
+| A job lies only where its codes say, and is refused if the manifest or the definition names another partner | restricted and open, finished or not | 395 random jobs (seed 901): 0 wrong | |
+| Never a wrong SAFE, healthy, complete or "may be deleted" | open tier | 48 random histories (seed 902): 0 wrong, plus the 40 in the tests | the medium finding itself: the random search doesn't find it, only the direct tests do |
+
+All 334 tests pass on Windows. Two of the new breaks went unnoticed in the first run; I made the tests sharper, not the breaks easier. **Harness:** `conftest.py` now writes a real definition instead of `{}`; it selects and skips nothing. **Statistician:** the two direct cases and a short search, please.
+
+### T0-34 at `d9eda9f`: only the list and the DFKI step. No finding
+- The five modules that may skip, run for real from `calibration/` on this PC: 83 passed, 11 skipped. The script finds all 11 on the list, under pytest's own names. `lcm` is installed here, so that entry wasn't seen for real.
+- 19 breaks of the list: 6 old names, 6 other reasons and one entry too many are noticed. The 6 entries taken out are **not** noticed by the test; GitHub's run refuses the skip then. That is the safe side, as the review says.
+- The DFKI step deletes only its own output folder first. `tests/ci`: 190 passed. I read the step; I haven't run it.
+
+### T0-11K, part 1 (`9ffce41`); the task isn't finished
+`jobs/schema/limits.py` holds all that the limits keep back, for the validator and the task. 194 of 194 breaks noticed; `tests/task` 202, `tests/jobs` 747, `test_cost.py` and `test_reservations.py` 383 passed.
+- **Please add `tests/coordinator/test_render.py` to the task's files:** its made-up definitions lack `agent_log_bytes` and one round, so 11 of its tests fail on this branch. `tests/runner` hasn't been run since the samples were corrected.
+- **Every definition needs the new `resource_gate.agent_log_bytes`.**
+- **T0-11Q:** the wrapper is `attempt.CutLog`, its size `attempt.log_share`. **T0-11P:** the checkpoint bucket will depend on the tier, from a function in `validate.py`; please use that instead of the constant.
+- The review's two points of 19:49 (`facts_bytes`, and the first log's limit) go into the next parts.
