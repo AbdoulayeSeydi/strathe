@@ -3,6 +3,7 @@ at the end, breaks each rule on purpose and checks that its test notices."""
 import copy
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import random
 import re
@@ -40,8 +41,13 @@ s = module(SOURCE)
 
 
 def definition(**changes):
-    d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}}
+    d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"},
+         "tier": "T1", "labels": {**example()["labels"], "tier": "t1"}, "checkpoint": {**example()["checkpoint"], "uri_prefix": "gs://strathe-checkpoints-ci/checkpoints/pilot-1/"}}
     return {**d, **changes}
+
+
+def study(**changes):
+    return definition(**{**{k: example()[k] for k in ("tier", "labels", "checkpoint")}, **changes})
 
 
 def small(**changes):
@@ -72,7 +78,7 @@ def test_the_whole_request():
     """Written by hand from Google's reference. 4 vCPUs are 4,000 milliCPU, and 16 GiB are 16,384 MiB."""
     d = definition()
     before = copy.deepcopy(d)
-    labels = {"job_id": "pilot-1", "tier": "t2", "ledger_claim": "p-2_12"}
+    labels = {"job_id": "pilot-1", "tier": "t1", "ledger_claim": "p-2_12"}
     assert render(d) == {
         "parent": "projects/strathe-ci/locations/us-central1", "jobId": f"rsv-{RID}",
         "job": {
@@ -87,6 +93,7 @@ def test_the_whole_request():
                     "environment": {"variables": {
                         "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "OPENBLAS_CORETYPE": "Haswell",
                         "STRATHE_JOB_ID": "pilot-1", "STRATHE_RESERVATION_ID": RID, "STRATHE_WORK_DIR": "/mnt/disks/work",
+                        "STRATHE_COMMIT": "1" * 40, "STRATHE_DEFINITION_SHA256": hashlib.sha256(json.dumps(d, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
                         "STRATHE_RESULTS_BUCKET": "strathe-results", "STRATHE_COORDINATOR": "https://strathe-coordinator-abc123-uc.a.run.app",
                         "STRATHE_DEADLINE": "2027-01-10T13:15:00Z"}},           # 4,500 s = 1 h 15 min later, without the 0.999999 s
                     "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work"}]},
@@ -96,13 +103,30 @@ def test_the_whole_request():
                 "instances": [{"policy": {
                     "machineType": "n2-standard-4", "minCpuPlatform": "Intel Ice Lake", "provisioningModel": "SPOT",
                     "bootDisk": {"type": "pd-balanced", "sizeGb": "50", "image": "batch-cos"}, "reservation": "NO_RESERVATION",
-                    "disks": [{"deviceName": "work", "newDisk": {"type": "pd-ssd", "sizeGb": "100"}}]}}],
+                    "disks": [{"deviceName": "work", "newDisk": {"type": "pd-ssd", "sizeGb": "100"}}]}, "blockProjectSshKeys": True}],
                 "serviceAccount": {"email": "sa-runner-03@strathe-ci.iam.gserviceaccount.com"}, "labels": labels,
                 "network": {"networkInterfaces": [{
                     "network": "projects/strathe-ci/global/networks/jobs",
                     "subnetwork": "projects/strathe-ci/regions/us-central1/subnetworks/jobs-1", "noExternalIpAddress": True}]}},
             "labels": labels, "logsPolicy": {"destination": "CLOUD_LOGGING"}}}
     assert d == before
+
+
+def test_the_tier_decides_the_project_and_a_study_has_an_approval():
+    """The physics-engineer's finding of 30 Dec 2026: all eight were rendered. For a finalization too."""
+    for fin in (False, True):
+        more = {"state": "SUBMITTED", "job_gone_at": START.isoformat(), "no_finalization": False} if fin else {}
+        for d, home in ((definition(), "strathe-ci"), (study(), "strathe-studies"), (study(tier="T3", labels={**example()["labels"], "tier": "t3"}), "strathe-studies")):
+            for project in ("strathe-ci", "strathe-studies"):
+                for approval in (None, {"approver": "a", "time": "t", "build_id": "b"}):
+                    at = {"project": project, "runner": f"sa-runner-03@{project}.iam.gserviceaccount.com"}
+                    r = reservation(d, approval=approval, runner=at["runner"], **more)
+                    if project != home:
+                        refused("tier doesn't run in this project", d, r=r, finalization=fin, **at)
+                    elif project == "strathe-studies" and approval is None:
+                        refused("a study needs a person's approval", d, r=r, finalization=fin, **at)
+                    else:
+                        assert render(d, r=r, finalization=fin, **at)["parent"].startswith(f"projects/{home}/")
 
 
 def test_the_finalization_is_one_task_of_our_program_on_the_same_machine():
@@ -130,7 +154,7 @@ def test_the_job_is_told_its_results_bucket():
     open_one = {"uri": "gs://strathe-data-open/a.csv", "sha256": "1" * 64, "rights_record": "ooi", "data_use_entry": "x"}
     ours = {"uri": "gs://strathe-results-restricted/results/a/b.csv", "sha256": "2" * 64, "rights_record": "partner_a_pool", "data_use_entry": "y"}
     for inputs, expected in (([], "strathe-results"), ([open_one], "strathe-results"), ([open_one, ours], "strathe-results-restricted")):
-        d = small(inputs=inputs, approval="human")
+        d = small(inputs=inputs, approval="human", tier="T2", labels=example()["labels"])
         r = reservation(d, runner=runner, approval={"approver": "a", "time": "t", "build_id": "b"})
         got = render(d, r=r, project="strathe-studies", runner=runner)
         assert got["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]["STRATHE_RESULTS_BUCKET"] == expected
@@ -168,7 +192,7 @@ job.taskGroups[].taskCountPerNode""".split()) | {"job.taskGroups[].taskSpec." + 
 runnables[].container.entrypoint runnables[].container.commands[] computeResource.cpuMilli computeResource.memoryMib maxRunDuration maxRetryCount
 lifecyclePolicies[].action lifecyclePolicies[].actionCondition.exitCodes[] environment.variables.* volumes[].deviceName
 volumes[].mountPath""".split()} | {"job.allocationPolicy." + f for f in """location.allowedLocations[] serviceAccount.email labels.*
-network.networkInterfaces[].network network.networkInterfaces[].subnetwork network.networkInterfaces[].noExternalIpAddress
+instances[].blockProjectSshKeys network.networkInterfaces[].network network.networkInterfaces[].subnetwork network.networkInterfaces[].noExternalIpAddress
 instances[].policy.machineType instances[].policy.minCpuPlatform instances[].policy.provisioningModel instances[].policy.reservation
 instances[].policy.bootDisk.type instances[].policy.bootDisk.sizeGb instances[].policy.bootDisk.image instances[].policy.disks[].deviceName
 instances[].policy.disks[].newDisk.type instances[].policy.disks[].newDisk.sizeGb""".split()}
@@ -342,7 +366,7 @@ def test_the_place_is_checked():
     "-----BEGIN RSA PRIVATE" + " KEY-----", "ghp_" + "d" * 36, "github_pat_" + "e" * 20, "AKIA" + "F" * 16, "GOOG1" + "G" * 20])
 def test_a_credential_is_refused_wherever_it_is(secret):
     refused("looks like a credential", small(args=["--token", f"x={secret}"]))
-    refused("looks like a credential", small(command=secret))
+    refused("looks like a credential|definition: command: ", small(command=secret))      # a key has spaces, so it isn't one word
 
 
 def test_ordinary_arguments_are_passed_as_they_are():
@@ -392,12 +416,16 @@ W = test_the_whole_request
 MORE = test_a_request_never_asks_for_more_than_w_prices
 OURS = test_the_reservation_must_be_this_jobs_and_unused
 FIN = test_the_finalization_is_one_task_of_our_program_on_the_same_machine
+TIER = test_the_tier_decides_the_project_and_a_study_has_an_approval
 BREAKS = [
     ("if finalization else (d[\"command\"], *d[\"args\"])", "if False else (d['command'], *d['args'])", FIN), ('FINALIZE = "--finalize"', 'FINALIZE = "--finalise"', FIN),
     ('"taskCount": "1" if finalization else', '"taskCount": "1" if False else', FIN), ('"parallelism": "1" if finalization else', '"parallelism": "1" if False else', FIN),
     ("(finalization_name if finalization else job_name)", "job_name", FIN), ("state = RESERVED if first else SUBMITTED", "state = r.get('state')", FIN),
     ('or r.get("job_gone_at") and not r.get("no_finalization")', 'or r.get("job_gone_at")', FIN), ('or r.get("job_gone_at") and not r.get("no_finalization")', 'or not r.get("no_finalization")', FIN),
     ("    if first:\n        w = cost", "    if True:\n        w = cost", FIN), ("if first or not isinstance(r, dict) or", "if first or", FIN),
+    ('at.project == (validate.CI if d["tier"] == "T1" else validate.STUDIES)', "True", TIER), ('(validate.CI if d["tier"] == "T1" else validate.STUDIES)', '(validate.STUDIES if d["tier"] == "T2" else validate.CI)', TIER),
+    ('at.project != validate.STUDIES or r.get("approval")', "True", TIER), (', "blockProjectSshKeys": True}', "}", W), (', "blockProjectSshKeys": True}', ', "blockProjectSshKeys": False}', W),
+    ('"STRATHE_COMMIT": d["git_sha"], ', "", W), ('"STRATHE_DEFINITION_SHA256": reservation["definition_sha256"],', "", W),
     ('"STRATHE_RESULTS_BUCKET": results_bucket(d)', '"STRATHE_RESULTS_BUCKET": "strathe-results"', test_the_job_is_told_its_results_bucket),
     ('"STRATHE_COORDINATOR": at.coordinator', '"STRATHE_COORDINATOR": ""', test_the_whole_request), ('    _need(isinstance(at.coordinator, str) and', "    _need(True or", test_the_place_is_checked),
     ('r"https://[a-z0-9-]+', 'r"https?://[a-z0-9-]+', test_the_place_is_checked),
