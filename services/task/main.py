@@ -14,7 +14,7 @@ In this order, and each refusal comes before anything is computed:
 Then the process ends with the exit code of the task or the finalization, also if a thread is left, or a child process that still writes.
 All that the process and its children write goes through one CutLog. No token is in a message, a repr() or a file.
 
-Not here: the client for Cloud Storage. main() takes it as `connect`."""
+The client for Cloud Storage is gcs.py's (T0-11T)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -38,6 +38,7 @@ from pathlib import Path
 from jobs.schema import limits
 from services.task.attempt import CutLog, log_share, run_task
 from services.task.finalize import finalize
+from services.task.gcs import Storage
 from services.task.storage import FAILED, LIMIT, OK, REFUSED, STORAGE, Deadline, Limits, Metered, Missing, Stop, Transient, utcnow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -339,11 +340,7 @@ def run(argv: list[str], environ, out: Output, connect, new, sleep=time.sleep) -
     return code
 
 
-def no_store(token):
-    raise Stop(REFUSED, "this version has no client for Cloud Storage yet")
-
-
-def main(argv=None, environ=os.environ, connect=no_store, new=ask, sleep=time.sleep) -> None:
+def main(argv=None, environ=os.environ, connect=Storage, new=ask, sleep=time.sleep) -> None:
     out = Output()
     code = FAILED
     try:

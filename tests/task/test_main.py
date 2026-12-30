@@ -394,9 +394,60 @@ def test_no_failure_ends_with_0(world, error, code):
     assert world.go() == world.go([m.FINALIZE]) == code
 
 
-def test_without_a_client_for_storage_the_program_refuses(world):
-    world.connect = m.no_store
-    assert world.go() == 44
+ALONE = """
+import datetime as dt, functools, http.client, sys
+port, root, tmp = int(sys.argv.pop(1)), sys.argv.pop(1), sys.argv.pop(1)
+sys.path[:0] = [root, root + "/tests/task", tmp]
+from pathlib import Path
+from services.task import attempt, gcs, main as m, storage as s
+gcs._connection = lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+m.ROOT, m.run_task = Path(tmp).resolve(), functools.partial(attempt.run_task, cpu=lambda: "Test CPU @ 2 GHz")
+m.main(new=lambda *_: m.Token("ya29.THE-SECRET", s.utcnow() + dt.timedelta(minutes=14)))
+"""
+
+
+def test_a_whole_job_with_the_real_client(world):
+    """The program as Batch starts it, once for each task and once for the finalization: its own process, arguments and variables, and gcs.py's
+    client, which main() takes by itself. Only the server's address, the token, the CPU's name and the folder of our own code are made up.
+    Every eleventh request is answered with an error, a create only after it was carried out."""
+    spec = importlib.util.spec_from_file_location("task_test_gcs", Path(__file__).resolve().parent / "test_gcs.py")
+    assert spec and spec.loader
+    gcs_tests = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gcs_tests)
+    assert gcs_tests.TOKEN == SECRET
+    (world.tmp / "alone.py").write_text(ALONE, encoding="utf-8")
+    world.env["STRATHE_DEADLINE"] = f"{s.utcnow() + dt.timedelta(minutes=10):%Y-%m-%dT%H:%M:%SZ}"
+    n, google = [0], gcs_tests.Google(world.store)
+
+    def hook(op, name, done):
+        n[0] += not done                                                     # one request; `done` can come for each piece of an answer
+        if done and n[0] % 11 == 0:
+            raise s.Transient("503")
+
+    def start(*argv, **env):
+        r = subprocess.run([sys.executable, str(world.tmp / "alone.py"), str(google.port), str(ROOT), str(world.tmp), *argv], capture_output=True, text=True,
+                           timeout=60, env={**os.environ, **world.env, **env, "PYTHONDONTWRITEBYTECODE": "1"})
+        assert SECRET not in r.stdout + r.stderr
+        return r.returncode, r.stdout + r.stderr
+    world.store.hook = hook
+    try:
+        for index in ("0", "1"):
+            code, said = start(*world.argv, BATCH_TASK_INDEX=index)
+            assert code == 0 and f"task {index}: exit 0: committed" in said and "the work got ('--rows', '7')" in said, said
+        facts(world)
+        code, said = start(m.FINALIZE)
+        assert code == 0 and "finalization: exit 0: manifest.json names" in said, said
+        google.answer = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+        code, said = start(m.FINALIZE)
+        assert code == s.STORAGE and "Refused: Cloud Storage: 403" in said, said
+    finally:
+        google.close()
+    manifest = json.loads(world.store.objects[RESULTS, "results/pilot-1/manifest.json"])
+    assert manifest["job_id"] == "pilot-1" and n[0] > 3 * 11                 # so at least three of them failed
+    results = [x["path"] for x in manifest["outputs"] if x["path"].endswith(tuple(FILES))]
+    assert sorted(p.split("/")[1] + p.split("/", 4)[4] for p in results) == sorted(i + f for i in "01" for f in FILES)
+    for x in manifest["outputs"]:
+        assert sha(world.store.objects[RESULTS, "results/pilot-1/" + x["path"]]) == x["sha256"]
 
 
 # ---------------------------------------------------------------- the token
@@ -653,7 +704,7 @@ def test_the_program_takes_what_the_coordinator_gives(which, final):
                            **({"runner": more["runner"], "approval": {"approver": "a", "time": "t", "build_id": "b"}} if more else {}))
     args = (d, r.RID, record, render.Place(**{**r.AT, **more}), r.PRICES, r.KEEP, final)
     task = render.batch_request(*args)["job"]["taskGroups"][0]["taskSpec"]
-    box = task["runnables"][0]["container"]
+    box = task["runnables"][-1]["container"]                                 # a script may come before it, for the disk (T0-11H)
     given = task["environment"]["variables"]
     assert (box["entrypoint"], *box["commands"]) == ("python", *m.PROGRAM, *([m.FINALIZE] if final else ["made_up_work:study", "--rows", "7"]))
     e = m.settings({**given, "STRATHE_GIT_SHA": d["git_sha"]})               # the image gives this one, and Batch the task's index
@@ -940,8 +991,13 @@ def work(task):
 
 
 def test_what_is_said_before_the_limit_is_known_isnt_lost(tmp_path):
-    code, out, _ = process(tmp_path, "world.connect = lambda token: print('early') or m.no_store(token)")
-    assert code == 44 and out.splitlines()[0] == "early" and "exit 44: this version has no client" in out
+    code, out, _ = process(tmp_path, """
+def connect(token):
+    print("early")
+    raise s.Stop(44, "no storage")
+world.connect = connect
+""")
+    assert code == 44 and out.splitlines()[0] == "early" and "exit 44: no storage" in out
 
 
 def test_a_reader_of_the_output_that_goes_away_doesnt_stop_the_task(tmp_path):
@@ -1084,6 +1140,9 @@ BREAKS = [
     (R, 'reservation["definition_sha256"],\n', 'reservation["l_watch_s"],\n', "coordinator_gives"),
     (R, "(*PROGRAM, FINALIZE) if", "(*PROGRAM, 'finalize') if", "coordinator_gives"),
     (R, '"%Y-%m-%dT%H:%M:%SZ")', '"%Y-%m-%dT%H:%M:%S+00:00")', "coordinator_gives"),
+    # the client for Cloud Storage
+    (M, "connect=Storage,", "connect=lambda token: Storage(token()),", "whole_job_with_the_real_client"),
+    (M, "connect=Storage,", "connect=None,", "whole_job_with_the_real_client"),
     # the count in the other two files
     (A, '        io.used["class_b"] = before\n', "", "read_again_if_storage_fails"),
     ("finalize.py", "unshown * min(TRIES, share.class_b)", "0", "ended_at_their_definition"),
