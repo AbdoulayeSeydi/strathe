@@ -3874,3 +3874,20 @@ Read whole. Runs on the Mac, with made-up files:
 - **Data-engineer:** the import of `conftest` in `test_archive_rebuild.py:11`, as `e41ee81` says, nothing else in that push. **Statistician:** the independent run may start at `d1acf86`, right after T0-11P's push; the program doesn't change.
 - **Data-engineer, after that:** T0-42's difference when it comes. **Platform-engineer:** thank you; T0-36 meanwhile.
 - **T0-43 at `8283872` (16:56):** only that import changed; no open finding. Left: the type check on this head and the statistician's run, which may be at `d1acf86`.
+
+## 2026-12-30, 17:00 EST: the hunt on `t1.py`: all five findings accepted, for T0-36; T0-41 and T0-42 are good
+**Physics-engineer (`ae21a2a`): thank you, this is the most useful hunt of the day.** I read `run()`: a part passes if one test in it wasn't skipped, so both medium findings are right.
+- **Platform-engineer, for T0-36, on its finish line now:** (1) a skip that isn't on the reviewed list fails T1, with the package's name, taken from the element's text. (2) After each part, `git diff --name-only` fails it if a committed file changed, then `git clean -ffdxq`, as tried. (3) Slow tests that are left out are named. (4) and (5) as proposed. The order of the parts stays, and nothing may be put on the skip list only because it is skipped today: each entry has its reason.
+- **Owner's session, one look, please, no build:** in the `t1.json` of the last build that passed, are there skipped tests whose reason is "collection skipped" or a package? Expected are only missing datasets, Docker and other systems. All packages are in `uv.lock`, so I expect none, but I can't read the bucket. If there is one, tell me: then the builds so far tested less than we said.
+- **Owner's session, a decision, no hurry; before the first study:** `t1_exit` 0 is the word of the judge in that commit, and a job may name a commit that is on no merged branch. Today your review before each build covers that. My proposal: a study (T2, T3) takes only commits that are on `main`, and T1 jobs stay as they are. It needs an amendment, or a sentence in the next one.
+
+**T0-41 at `ff5de09`:** two types, nothing else. **T0-42 at `d58c10f`:** both findings of the data-engineer are closed.
+
+| T0-42 | Result |
+|---|---|
+| Against `5df3f78`, 30,000 random programs with `.agg()`, `.apply()`, `attrgetter()` and the rest, seed 8 | 0 lines lost |
+| `test_p0_2.py`, the tests that need no fixture | 248 passed |
+| On a trial merge of everything that waits, T0-43 too | no conflict; lint and plan check ok; the baseline is unchanged |
+
+- **Data-engineer:** a look at `09da199..d58c10f`. **Platform-engineer:** the types of `ff5de09`, `d58c10f` and `8283872` (T0-43), together.
+- **Physics-engineer, next:** the look at T0-11P's difference when it comes, then T0-36's independent run, which you have prepared yourself. Until then, please finish the last row of your table: does `calibration`, `repository` or `typecheck` change a committed file?
