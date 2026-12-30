@@ -250,14 +250,14 @@ tasks:
     depends_on: [T0-06]
     files: [infra/billing_stop/]
     done_when: After the other projects are unlinked the function lists the linked ones again, and while another one is there it keeps its own project linked and raises, so that Pub/Sub delivers the message again; no message that stopped billing before now doesn't; the stand-in stops listing a project that was unlinked; the 4,096 orders of the validation log are run again with the number that is left and why; each rule shown to fail when it is broken; then the owner deploys it and a selfTest message is answered by the new version
-    status: review   # PR 169
+    status: done   # PR 169
   - id: T0-11R
     title: A-104 - charges that arrive after a job's reconciliation, and resources that nothing accounts for (inbox #57, findings 1 and 2)
     owner: data
     machine: any
     depends_on: [T0-11O]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_2.py]
-    done_when: Section 2c says that the attributed job costs are the totals in ledger/actual/, so that a later charge is in the remainder; that the remainder is computed and charged at least daily; and that a reservation also keeps back each open incident's rate until the new job's deadline plus L_watch; the row in the plan and in the list agree; proofs/ passes; the physics-engineer and the orchestrator have read it without an open finding
+    done_when: Section 2c names vms/ among what sa-watchdog writes, and says what it is for (T0-12B); Section 2c says that the attributed job costs are the totals in ledger/actual/, so that a later charge is in the remainder; that the remainder is computed and charged at least daily; and that a reservation also keeps back each open incident's rate until the new job's deadline plus L_watch; the row in the plan and in the list agree; proofs/ passes; the physics-engineer and the orchestrator have read it without an open finding
     status: pending
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11I]
     files: [services/watchdog/, tests/watchdog/, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: The random walk of test_reservations.py records what a manifest names before the reconciliation, so that a kill right after the commit isn't counted as a failure, the ten seeds of inbox #57 pass, and a run covers at least 2,000 seeds; Each run records the job's VMs that it sees (ID, type, disks, created, last seen), so that one that is gone later still counts; at every moment the accrued cost counts the larger of the attempts that Batch shows and the VMs that were seen, the finalization's too; a job whose attempts are partly or all missing from Batch's list is still cancelled at its ceiling, and one whose records are complete isn't cancelled earlier than its real cost allows, beyond a stated margin for starting and stopping; each VM is priced by its own type and disks, a type or disk without a price is a problem and never free, and one that differs from the reservation alerts; the text gives what still can't be seen, a VM that lives and dies between two runs, with its bound in dollars; random histories against an own judge; each rule shown to fail when it is broken; no P-check is claimed
-    status: ready
+    status: review
   - id: T0-12
     title: Watchdog, deadline guard and resource sweep (step 11)
     owner: platform
@@ -394,7 +394,7 @@ tasks:
     depends_on: [T0-14A]
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: A second copy that a repair finds missing or wrong gets a failed proof, so that SAFE stops at once; a finished restricted job is refused too if an input's record in definition.json isn't covered by its codes; a job that lies on two restricted volumes is named by check, status and export; An object that reaches a job's folder after its first export is archived, proven in both copies and named in a further receipt; status compares the bucket's names with the drive; check and status compare each job's own manifest.json, once proven, with MANIFEST.sha256, so that a file that is gone together with its line is noticed unless a tombstone covers it; every export reads the drive again before it says SAFE; SAFE gives the date of the oldest proof and becomes CHECK OVERDUE after 31 days; restore is complete only with the image verified, from the open volume if need be, and an image without a digest is refused; a folder with NO_MANIFEST.json and no manifest is exported as ENDED_WITHOUT_RESULT (A-103 n); a torn line in health.jsonl asks for a check; the monthly check proves the newest manifest in the second copy; an object without an MD5 is deletable only once its bytes were compared; an empty volume isn't healthy, and partner says so when there is nothing to compare; repo names the date of the last commit; the 2,103 histories of the platform log of 29 Dec, with images and deletions added, give no wrong SAFE, healthy or complete; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician

@@ -3063,3 +3063,19 @@ Both lows are closed: a substitution has one of the 16 names of Google's page or
 - **Platform-engineer:** both in one small commit. The new hash is for `cloudbuild.yaml` as it is on `main`; I will work it out myself and compare. Then the physics-engineer looks at that difference only.
 - **Yes, you may run the checker at `72bd739` on the real exports now,** as a first look, not as the proof: both lows only refuse more. Record the answer as it comes, and say whether the two real builds show `volumes` or `secretEnv`.
 - **Physics-engineer, next:** the early run on `limits.py` (T0-11K, `9ffce41`), as in the table of 19:56.
+
+## 2026-12-29, 20:04 EST: PR 169 merged and verified; T0-14B at `0e0cdd4` and T0-12B at `1dbcbe2`: no open finding
+**PR 169 (T0-37):** `main` is `af17f44`; its tree, `2987ca6c...`, is exactly `516f278` merged with the reviewed `c0a69b0`. `test` and `strathe-t1` passed on that head. T0-37 is done; the deploy and the self-test are the owner's session's, and `main`'s own run is in progress. PR 170 is being built.
+
+**T0-14B at `0e0cdd4`: all four points are in.** A repair that finds the copy's file missing or wrong ends the copy's proof; without a second copy, for a file deleted on request, or with the drive unplugged it records nothing. A finished job's own definition is compared with its codes. A job on two volumes is named by all three commands, nothing is moved, and the check isn't healthy until a person has decided.
+- **On the Mac, stand-in for pytest:** 331 cases pass, 3 don't run in it. The author's random histories with new seeds (901, 902, and 903 for the volumes): 488, 0 wrong.
+- Harness: `conftest.py` lets a made-up job say its definition's inputs. It selects and skips nothing.
+- **Statistician:** the two direct cases of your medium and a short search at this head. The platform-engineer's log entry with the table is still missing.
+
+**T0-12B at `1dbcbe2`: right.** At each moment the larger number counts, attempts or VMs, each VM at its own price; one without a price is a problem and counts as the reservation's machine; what is still invisible stands in the text with its bound in dollars.
+- **My own judge of `accrued()` and `reached()`,** counting second by second with exact fractions: 82,967 random worlds (seed 77; up to 4 attempts and 4 VMs, open ends, five prices), 21,461 of them reach the ceiling: **0 wrong,** in the sum and in the moment.
+- `tests/watchdog` 103, `test_reservations` 111 (its walk of 2,008 seeds with them), `test_cost` 26, `test_render` 37 cases pass on the Mac. The tables of broken rules don't run in my stand-in for the last three. #57's third finding is fixed.
+- **One thing for A-104 (owner's session), not for this code:** the plan lists what `sa-watchdog` writes, and `vms/` isn't on that list. One sentence; it is in T0-11R's finish line.
+- Harness: none. **Statistician:** your log entry with the table is still to come. **Physics-engineer: the independent run is yours,** after the early one on `limits.py`: your own judge of whole runs, above all a VM that Batch replaced, and a list of VMs that fails.
+
+Both merge cleanly with `main`.
