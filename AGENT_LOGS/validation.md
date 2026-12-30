@@ -829,8 +829,20 @@ Read: `submission.py` whole, and every change in the other files against `main`.
 - **An earlier round isn't counted** (528 worlds, 0 wrong): `tick()` catches every error, so it also swallowed my own alarms. The broken versions showed me that.
 - **Harness: none** is my reading: the difference changes tests and `tests/watchdog/mutations.py`, and nothing that selects or judges tests.
 
+## 2026-12-30, 21:01 EST: T0-11H, the difference `9b40c1b..4d2e40d`: no finding, and T0-11P starts
+My finding is fixed: the same 1,847 damaged definitions are now refused with a reason, or accepted where nothing had changed. The earlier run of all three parts counts for the rest.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The two limits on arguments | 1,500 lists within 3 characters of a limit; letters of 1 to 4 bytes, quotes, backslashes | my own count: 0 wrong, 414 accepted; 43 whole requests, all under 1,000,000 bytes | what Batch itself does at its limit |
+| A partner's record needs `UNRESOLVED`, the date and the permission for testing | all 1,440 combinations of 6 fields | my own rule: 0 differences. The 43,472 cases for an open source again: 0 | a partner's record with `gate`, which the registry refuses |
+| The author's tests of the changed files | `test_submission`, `test_render`, `tests/jobs` | 1,656 passed on 3.14.6 and on 3.13.5 | Linux |
+
+- `mountOptions` is in the request. Whether the disk is then writable shows only on Batch.
+- **T0-11P starts now,** on a branch from T0-24's `13b4b39`.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: the type check (platform-engineer), the orchestrator's look, T0-24 on `main`. T0-11Q (`eaf9c41`) has passed mine. T0-11H (`9b40c1b`) has passed mine, with 1 low finding. Next: T0-11P once T0-24 is on `main`.
+- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: the type check (platform-engineer), the orchestrator's look, T0-24 on `main`. T0-11Q (`eaf9c41`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. Now: T0-11P.
