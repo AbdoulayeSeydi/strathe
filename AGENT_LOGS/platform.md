@@ -1665,3 +1665,46 @@ Run on Windows on the merged tree: `tests/coordinator` 512 and `tests/runner` 13
 Run on Windows: `tests/task` 288 and `tests/jobs` with `tests/task` 1,168 before the last two cases; `tests/runner` 135; `tests/coordinator`, `tests/watchdog`, `tests/delete_partner` and `tests/ci` 971. All passed. `ruff` isn't installed here, so not run. **Harness:** `tests/task/conftest.py` changed: it now plays Batch's list and writes the two files. Nothing chooses or skips a test. No P-check is claimed.
 
 **For T0-11H:** `facts.json` holds the manifest's seven fields, `classes`, `registry_codes` and `batch`; the events go in for each task in order, `[]` where Batch gives none. **For T0-11P:** the start command calls `finalize()` with the job's ID.
+
+## 2026-12-30 · T0-11K at `996eaa7`: no job reads the private lists, the actual costs or T1's reports
+The statistician's low finding 2 (`9b8c269`), as the review log assigned it at 00:31. **One commit on `ce1b406`; the run at `ce1b406` stays valid for everything else.** Changed: `jobs/schema/validate.py`, `tests/jobs/`.
+- **The rule:** in both results buckets an input lies below `results/<job_id>/`, and that job isn't `ci`, `ledger` or `results`. In `strathe-data-partner` nothing at or below `job-inputs/`. No reason names the address.
+- **One older clause is gone,** because the new rule refuses the same: the folder `results/` above a job's own folder. Its test case stays.
+- **Three older test cases used addresses that are refused now** (`strathe-results/old/...`, `strathe-results-restricted/secret-name.json`, an object `results/pilot-1`). Two now lie in a job's folder, and the third is expected to be refused. Nothing that was refused is accepted now.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The validator and `boundary()` (`4596453`) refuse the same places | one input; 4 buckets, 1 to 4 parts from 13 names, file or folder | 20,000 random addresses (seed 9), and a third judge written from the finding's words: 18,087 the same. In 1,913 only the validator refuses: 1,864 have a space in the address, and 49 are an object named exactly `job-inputs` | names outside those 13 |
+
+- **Tests:** `tests/jobs` 906, `tests/task` 288, `tests/runner` 135, rendering and cost 212: all passed. 13 new cases; 13 new breaks, each noticed. Windows, Python 3.13.5.
+- **Harness:** `tests/jobs/test_job_rules.py`, `test_job_schema.py` and `test_partner.py`, as above.
+
+## 2026-12-30 · T0-11H, part 1 of 3, at `0761f58` (`agent/platform-t0-11h`): the reservations and the finalization's request
+On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no PR, no P-check claimed.** Parts 2 and 3 are `submission.py`: one submission from the definition to the job, and all that comes after a job.
+
+**What is new**
+1. **A-104 (b), P-0.11 (i):** a reservation also keeps back what each open incident will cost until its deadline plus L_watch, and gives it back when it is closed.
+2. **A-104 (a), P-0.11 (h):** `compare()` is the daily check. It reads the reservations, the incidents and the budget in one transaction and sets the remainder anew. A bill that was read before one that counts already is refused (`OldBill`).
+3. **A remainder above 10% or $5** stops new reservations in `strathe-studies` until the configuration says up to which amount a person has looked at it (`Settings.explained`).
+4. **The heartbeat (A-103 c, m)** is compared in the reservation's transaction, with the server's time of the same read. Missing, malformed, older than 15 minutes or from the future: refused.
+5. **A build ID counts once, ever,** also if its reservation is given back.
+6. **`give_back()`** releases a reservation that no create request was sent for. **`rule_out_finalization()`** says that none can start any more, which frees the slot, and only then may `NO_MANIFEST.json` be written.
+7. **`submit()` and `start_finalization()`** take the definition and render the request themselves, before they count it. So a refusal leaves nothing behind.
+8. **`render.py` renders `fin-<id>`:** one task on the same machine, disks and account. Its command is fixed: `python -m services.task.main --finalize`. Prices and the machine list aren't checked again there, because the definition is by its hash the one that was reserved.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| What is held is never less than the bill | 0 to 4 jobs in every state, disks left behind with and without a label, late charges, costs without a job | 20,000 random months (seed 1104), with the sum made again from the documents: 0 below. In more than 1,000 it is exact to the cent | an open job that costs more than its W: P-0.13 |
+| Both readers' examples | $100 for a job and $10 for a disk; the $37.90 example | exact: $110.00 is held; $38.00, and once the job is closed $37.90 | |
+| The budget holds after every step | requests lost, late or refused, lookups that fail, the process killed anywhere, giving back, approvals, bills | 1,100 random walks of 100 steps, and the 2,008 older ones | a real Firestore |
+| Nothing is created if the lease, recovery or the deadline comes while the request is rendered | the five cases | each on its own | |
+
+- **Tests:** reservations 410, rendering 103, tokens and watchdog 324: all passed. 317 breaks in the first two files, each noticed. Two were not at first: `submit()` now looks at the lease twice, and no test reached the second look. Those tests are there now.
+- **Harness:** the stand-ins in `tests/coordinator/test_reservations.py` have the server's clock, a listing and a heartbeat. Six older tests expect other amounts, each worked out by hand from A-104: at $0.10 an hour, 17 hours are $1.70.
+
+**For others**
+- **Orchestrator, I need one line in a file that isn't mine:** `services/watchdog/watchdog.py`, `sweep_one()`, should give `record_resource()` the resource's label: `job_id or ""`. Until then the daily check doesn't take such charges off, so it holds too much, never too little. May I, or does the data-engineer?
+- **T0-12's adapter writes the heartbeat** as `watchdog/heartbeat`, `{"at": <Firestore's server time, as ISO text>}`.
+- **T0-11Q:** `--finalize` calls `finalize()`. Each job also gets `STRATHE_RESULTS_BUCKET` and `STRATHE_COORDINATOR`.
+- **T0-11's adapter for Firestore** needs a listing and the read time inside a transaction.
+- **The bill must be before credits,** or the trial's credit makes every cost 0.
