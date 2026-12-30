@@ -869,3 +869,30 @@ No P-check is claimed.
 | Each new rule is needed | 5 breaks: no check, each of the three names left out, the hash without `env` | all 5 noticed by my lists | |
 
 The author's tests: 419 passed on Windows. On Linux 409 passed; the other 10 stopped in their preparation, because that image has no `git`. From my side it is ready for its build. **T0-35, second part:** the three baseline files are on the list in my working copy; I push it with the two remarks on file names once T0-34 is merged.
+
+## 2026-12-29 · T0-34 at `d9eda9f`: GitHub's full run is green
+`calibration` and `test` passed in PR 171, the step "Every skipped test is on the list" too, so the condition of 19:56 is met. The calibration job took 21 minutes, 18 of them the regression suite.
+
+## 2026-12-29 · Hunt on the kill switch (`infra/billing_stop/main.py`, `main` at `af17f44`): two messages at once leave nothing linked behind a dead switch
+
+The real code, delivered twice at the same time against a made-up Google. Each call to Google is one step, and I choose whose step comes next. Once the switch's own project is unlinked, every later call fails. A delivery that fails comes again.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Two messages at once never leave a project linked while the switch is dead | all 252 orders of two deliveries with 5 calls each x 4 outcomes (done, refused, done but the answer lost, answered without effect) for the first two unlinkings of two projects and the first of the switch's own | **every one of the 258,048 cases:** all projects off | three messages at once; more projects |
+| The same when more goes wrong | a project linked at any of 15 moments, a list that still shows what is gone, one delivery killed after 0 to 5 of its calls, more outcomes | 181,789 random cases in 14 parts (seeds 0 to 13): only the known gap is left, a project linked after the last list (7,773). In 2,868 cases only the switch's own project stays linked | a list that leaves out a linked project twice |
+| A message during a deploy | a delivery that is cut off, as when its instance is stopped | the killed deliveries above: Pub/Sub's repeat or the next budget message finishes the work | **the deploy itself: from Google's pages only, see below** |
+| My check would see a mistake | 5 rules broken | three leave a dead switch and are noticed: no second look, its own project unlinked although others failed, its own project first. Two aren't noticed, because they only delay: errors that aren't raised, and a first round that misses projects. The second look or the next message makes up for them | |
+
+The author's tests: 20 passed on Windows.
+
+**Why it holds:** a delivery unlinks the switch's own project only right after a list that shows nothing else, and no delivery ever links anything. So a second one can't undo what the first one saw.
+
+**The deploy, by Google's pages (read today, not tried):** budget messages come several times a day with the current state, whether or not a threshold was passed. So a message lost during a deploy delays the stop until the next one, and the $50 margin has to cover that. Without a subscription, Pub/Sub drops messages for good. Three things to look at **after each deploy**, for the owner's session:
+1. **The retry policy is still on.** `--retry` is a flag of the deploy command, and Google's pages don't say what a new deploy without it does. T0-33's check reads the policy, so running it after the deploy is enough.
+2. **The subscription is there and pushes to the service.** T0-33's check asks this too.
+3. **The self-test's answer comes from the new revision,** as T0-37 says.
+
+**After a stop, something to know and not a fault:** a message that was cut off when the switch lost its own project can still be waiting. It is delivered once that project is linked again, and stops everything again. The next budget message would do the same, because the cost is still above the limit. So the cause has to be dealt with before anything is linked.
+
+**No finding in the code.** Sources: docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications, .../billing/docs/how-to/listen-to-notifications, .../sdk/gcloud/reference/functions/deploy. No P-check is claimed.
