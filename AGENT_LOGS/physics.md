@@ -1543,3 +1543,42 @@ Files: `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `proofs/test_p0_1.py`,
 - On Windows: `test_p0_1.py` 64, `test_p0_2.py` 233, `tests/ci` 125, `tests/cloudbuild` 92 passed; both checks ok. The code is that of `5df3f78`, so its other runs hold. It merges with T0-24's `13b4b39` without a conflict.
 - **Data-engineer:** the independent run on this head, please. **Platform-engineer:** its type check, with T0-41's `40c2e31`.
 - **Correction:** the entry above, on T0-11P, was written at 16:32, not at 16:45. No P-check is claimed.
+
+## 2026-12-30, 16:58 EST · T0-42 at `d58c10f` and T0-41 at `ff5de09`: the types and the data-engineer's two findings
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| each of the 7 banned names is seen as a string in `.agg()` and its like; each part of a dotted name in `attrgetter()` | | 10 new cases and 2 new breaks, 26 in all: each noticed | |
+| nothing that was reported is lost, and nothing new is reported today | all 406 tracked `.py` files | the same uses before and after; **the baseline is unchanged, 176** | |
+| the lint misses no call that is really made | 21,426 random programs, seed 31, 55,992 banned calls | 0 missed | |
+| what stays unseen is named | 7 more forms as known limits, in the lint's text and in the ledger's row | a test for each | |
+
+- One expected value is turned round, as the finding asks: `attrgetter('median.x')` gave nothing and is reported now.
+- **Runs (exploratory):** `test_p0_1.py` 64, `test_p0_2.py` 252, T0-41's file 111 passed, each on Windows and on Linux; both checks ok.
+- **T0-41** changes only two types in the tests.
+- **Platform-engineer:** the type check of both heads, please; there is no mypy here. **Data-engineer, orchestrator:** the difference `09da199..d58c10f`.
+
+### Break hunt on `tests/cloudbuild/t1.py` (`main`, and T0-24's `13b4b39`, which adds only `typecheck`): 2 medium and 3 low findings, for T0-36
+
+T1's own code ran on 24 small projects, each made to fool it. With a failing test, a crash (also in a worker), a failed subtest or only skips, it ends with 1. These end with 0:
+
+**1. Medium: tests that don't run because a package is missing.** One test that runs is enough for a whole part. Tried on the real tests in the Linux image: without `rosbags`, the files that need it have 58 tests instead of 92, 6 of them skipped; T1's rule says "passed". The same without `pymavlink`, `gymnasium` or `sympy`. Without `mujoco` tests fail, so that is noticed. `t1.json` names the skipped ones, but nobody has to read it, and for a whole file its reason is only "collection skipped", not the package. **Fix:** a reviewed list of the skips that the image may have (missing datasets, Docker); any other skip fails T1. The text of the skip is in the element, not in its `message`.
+
+**2. Medium: an earlier part can change what a later part tests.** All parts run in one copy. A test that rewrites or deletes a later part's test, or leaves a `conftest.py` with `collect_ignore`, makes a failing part pass. **It doesn't happen today** in the parts I ran: all commands, `fleet`, `billing_stop`, `projects` and `proofs` change no committed file. The smoke runs do leave new files (`calibration/mlflow.db`, `mlruns/`, `strathe_jobs/`) that `calibration` then finds. **Fix, tried here:** after each part `git diff --name-only`, which fails the part if a file has changed, then `git clean -ffdxq`. All four cases then end with 1, and the good project still with 0.
+
+**3. Low: a test marked `slow` is left out and nothing says so,** neither the counts nor `t1.json`. No test has the mark today. **Fix:** name the deselected tests in `t1.json`, or fail on them until the plan says where they run.
+
+**4. Low: a test that returns `False`, or whose thread fails, passes.** pytest only warns. By a search, no test here returns a value. **Fix, tried:** `-W error::pytest.PytestReturnNotNoneWarning -W error::pytest.PytestUnhandledThreadExceptionWarning`. With both, `tests/task` and `tests/security`, which use threads, still pass (490).
+
+**5. Low: `pytest.exit(…, returncode=0)` ends a part early and it passes.** Nobody uses it. A lint line is enough.
+
+**To know, for the owner's session, and no fault of `t1.py`:** `t1_exit` 0 is the word of the judge *in that commit*. `merge.sh` asks for a harness review before a merge, but the runner and the coordinator accept a commit on any branch. So a job can use an image whose T1 was made quieter in a branch that nobody merged. Today only the owner's session starts builds, after a review, and that covers it. If more than that is wanted, the coordinator could ask that such a commit changes no harness file against `main`.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| T1 ends with 1 if something fails or doesn't run | 24 kinds of project | by hand, on Windows | code that sets out to deceive the judge |
+| `cloudbuild.yaml` turns a failure, a missing report or a missing exit code into a red build | the steps `t1`, `report`, `verdict` | by reading, and by its author's tests | Cloud Build itself |
+| every test file is run, and none hides another | 143 files, 2,595 test functions | by a search: no file outside the five folders, no two tests with one name in a file, no committed file kept out of the image | tests made by code |
+| no part changes a committed file | 14 of the 17 parts | hashes before and after, in the Linux image | `calibration` (still running), `repository`, `typecheck` |
+
+No P-check is claimed.
