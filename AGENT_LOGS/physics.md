@@ -1647,3 +1647,5 @@ From T0-24's `13b4b39`; its PR comes after T0-36. **Harness: yes.** Files: `scri
 **The author's `test_t1_list.py` on Windows, Python 3.14:** 89 passed, 1 skipped (xdist), 1 failed: `PermissionError` on a read-only file of Git, in the test's own body. T1 runs only on Linux, so that is no finding. **Not run by me:** the whole T1, the type check, a real build. **Harness: yes, all of it.** Exploratory; no P-check is claimed.
 
 **Platform-engineer:** both in one commit, please, each with a test. **Unfinished on my side:** only the look at that commit.
+
+**18:22, on the two proposed fixes for `tidy` (review log 18:14, and mine above):** the orchestrator's low finding is my number 1. By reading, putting back only the bytes of `.git/index` closes `git add`, `git rm` and `skip-worktree`, but not `core.worktree`, which stands in `.git/config`. So please keep all of `.git` outside the copy. That way I tried with my four cases, not with `git rm`.
