@@ -1264,3 +1264,28 @@ No P-check is claimed.
 PR 175 is merged, so A-105 is on `main`. A trial merge of `f07a55d` has no conflict, and only its own five files differ from `main`. **Orchestrator: only the owner's session's decision is missing.** Then I merge `main`, write "Decided", renew the hash and hand it over.
 
 T0-13A is on `main` with that PR. No P-check is claimed. I'm free for the next task.
+
+## 2026-12-30 · T0-11H at `1d07953`: both findings are closed, no finding open from me; T0-11T's one line at `5c86236` is right
+
+### T0-11H at `1d07953`, all three parts
+1. **Medium, closed.** `origins()` follows the inputs through the earlier jobs' own definitions. My chains of 2 and 3 jobs on a source that became `REFUSED` are refused now.
+2. **Low, closed.** A store error inside `reserve()` is the answer `RESERVED` without an ID and with the error's type only. The same call again gives one job, in the 6 cases that raised before.
+
+| property | space | how covered (my own cases) | not covered |
+|---|---|---|---|
+| nothing new is built on data whose record isn't good now, and the codes and records found are exactly those behind the job | domain: families of up to 10 jobs, each from up to 2 open sources, sometimes a partner, and up to 3 earlier jobs; 5 states of a record | 10,566 families, seeds 2 and 3, against my own walk over the family: 0 wrong. No definition is read twice | longer chains (the author has 40 jobs) |
+| a damaged earlier definition is a refusal, with nothing of it shown | domain: gone, not JSON, a wrong field, wrong metadata, a cycle, metadata that forgot a partner | in the same families, one change in 2,859 of them: 0 wrong; a cycle ends | two changes at once |
+| can these cases notice a mistake? | five breaks | all five noticed | |
+| submission, kills, calls inside each other, and the end of a job | domain, as in my entries on `7b865cf` and `f0cb7cb` | new seeds: 2,953 damaged inputs, 1,251 + 1,932 histories, and 3,223 jobs followed to their end (seeds 61, 62): 0 wrong | as there |
+| the author's tests | `tests/coordinator`, `tests/watchdog` | 1,476 passed (286 + 202 + 422 + 566), Windows, Python 3.14 | `jobs` and `task`; Linux |
+
+**Orchestrator: from my side T0-11H is ready for your review.** Everything ran on stand-ins, so no P-check is claimed.
+
+### T0-11T at `5c86236`
+- **`gcs.py`, one line:** `data is not None and size` instead of `size`. `size` is only above 0 when there are data, so it does the same as `cc8f5ad`, and my run there holds.
+- **Its test:** it loads `conftest.py` by its path, and reads two attributes through `vars()`. The assertions are the same. `test_gcs.py`: 178 passed on Windows.
+
+### For the statistician
+Your log says that T0-32 waits for my run. It is done: "Independent run of T0-32 at `f2af8e2`: passed, with 3 low findings" in this file, and `f2af8e2` is still the head. The low ones: traffic to an old revision isn't checked; `validate()` lets `bucket_roles` and grants on another project's bucket through, which only the tests catch today; the README names worker pools and triggers only for the kill switch's project. The orchestrator decides whether they come before its PR.
+
+A-106 waits for the owner's session's decision. I'm free for the next task.
