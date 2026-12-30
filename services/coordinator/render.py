@@ -20,7 +20,9 @@ from services.coordinator.reservations import RESERVED, SUBMITTED, definition_sh
 from services.coordinator.tokens import PROGRAM, results_bucket
 
 GIB, MIB = 2**30, 2**20
-IMAGE = "batch-cos"                         # Batch's Container-Optimized OS, its default for jobs that only run containers
+IMAGE = "batch-cos"                         # Batch's Container-Optimized OS, its default for jobs that only run containers. Our first script needs
+                                            # only sh and chown. No page says that it can't run there; the first real job shows it (T0-13)
+USER = "10001:10001"                        # the image's own user (Dockerfile). Named here too, so that no image runs as root
 WORK = "work"                               # the device name of the new disk
 FINALIZE = "--finalize"                     # tells our task program (T0-11Q) to call finalize() instead of a task
 NAME = r"[a-z](?:[-a-z0-9]{0,61}[a-z0-9])?"                  # RFC 1035, as Compute Engine wants for networks
@@ -106,7 +108,7 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
                  "STRATHE_DEADLINE": deadline.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     program, *arguments = (*PROGRAM, FINALIZE) if finalization else (d["command"], *d["args"])
     task = {
-        "runnables": [{"container": {"imageUri": d["image"], "entrypoint": program, "commands": arguments}}],
+        "runnables": [{"container": {"imageUri": d["image"], "entrypoint": program, "commands": arguments, "options": f"--user={USER}"}}],
         "computeResource": {"cpuMilli": str(m["vcpu"] * 1000), "memoryMib": str(m["memory_bytes"] // MIB)},     # the whole machine
         # Of one attempt; Batch has no field for the job's own deadline. The finalization reads every task's files, so one task's time could be
         # too short, and it can't be started twice. It gets max_wall_clock, which W pays for, and its own guard ends it at the deadline.
@@ -126,6 +128,9 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
         policy["disks"] = [{"deviceName": WORK, "newDisk": _disk(new[0])}]
         task["volumes"] = [{"deviceName": WORK, "mountPath": f"/mnt/disks/{WORK}"}]
         variables["STRATHE_WORK_DIR"] = f"/mnt/disks/{WORK}"
+        # A new ext4 disk belongs to root, so USER couldn't write there. Batch runs a script as root, in this order, and nothing after one
+        # that fails (the reference under runAsNonRoot, runnables and alwaysRun, read 30 Dec 2026). A fixed text: a definition has no say in it.
+        task["runnables"].insert(0, {"script": {"text": f"chown {USER} /mnt/disks/{WORK}"}})
     job = {
         "taskGroups": [{"taskSpec": task, "taskCount": "1" if finalization else str(d["task_count"]),
                         "parallelism": "1" if finalization else str(d["parallelism"]),

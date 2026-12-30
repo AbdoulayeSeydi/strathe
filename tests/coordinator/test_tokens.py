@@ -1,7 +1,9 @@
 """T0-13A: which storage token a runner gets (plan section 2c; the offline part of P-0.12). Google is a stand-in here, so this shows what we
 ask for and whom we refuse, not what a real token can do: no P-check is claimed. BREAKS, at the end, breaks each rule on purpose."""
+import ast
 import copy
 import datetime as dt
+import itertools
 import json
 import logging
 import random
@@ -44,7 +46,7 @@ def an_input(uri, **changes):
 
 def definition(tier="T2", uris=("gs://strathe-data-open/ntnu/run1.csv",), job="pilot-1", **changes):
     d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"},
-         "args": ["-m", "services.task.main"], "tier": tier, "inputs": [an_input(u) for u in uris], "approval": "human"}
+         "args": ["-m", "services.task.main", "calibration.fit:run"], "tier": tier, "inputs": [an_input(u) for u in uris], "approval": "human"}
     d["labels"] = {**d["labels"], "job_id": job, "tier": tier.lower()}
     d["outputs"] = {**d["outputs"], "prefix": f"results/{job}/"}
     bucket = "strathe-checkpoints-ci" if tier == "T1" else "strathe-checkpoints"
@@ -235,7 +237,52 @@ def test_a_job_id_that_isnt_one_folder_is_refused(job):
 def test_a_job_without_our_task_program_gets_none(command, args):
     with pytest.raises(cost.Refused, match="task program"):
         s.boundary(definition(command=command, args=args), "strathe-studies")
-    s.boundary(definition(args=["-m", "services.task.main", "--anything"]), "strathe-studies")
+    s.boundary(definition(args=["-m", "services.task.main", "a:b", "--anything"]), "strathe-studies")
+
+
+def starts(*arguments):
+    """Whether a definition with these arguments of our program gets a boundary."""
+    try:
+        return bool(s.boundary(definition(args=["-m", "services.task.main", *arguments]), "strathe-studies"))
+    except cost.Refused as e:
+        assert "module:function" in str(e)
+        return False
+
+
+def test_the_first_argument_is_the_work():
+    """Every text of up to 5 of these 8 signs, 37,449 in all, against Python's own idea of a name. So a definition can't ask for --finalize."""
+    def is_work(t):
+        module, *function = t.split(":")
+        return t.isascii() and len(function) == 1 and all(x.isidentifier() for x in (*module.split("."), *function))
+
+    texts = ["".join(t) for n in range(6) for t in itertools.product("aZ_1.:-\u00e9", repeat=n)]
+    found = [t for t in texts if starts(t)]
+    assert len(texts) == sum(8**n for n in range(6)) == 37449 and found == [t for t in texts if is_work(t)] and len(found) > 100
+    for t in ("--finalize", "a:b\n", "\na:b", "a :b", "a:b c", "a:b.c", "a/b:c", "a:\u0661", "a\u0661:b"):
+        assert not starts(t) and not starts(t, "a:b"), t
+    assert not starts() and starts("calibration.fit:run", "--finalize")      # as a later argument it is the work's own
+
+
+def test_the_program_wants_the_same():
+    """Whichever of T0-11H and T0-11Q comes to main second is compared here with the first. Until then there is no program."""
+    path = ROOT / "services" / "task" / "main.py"
+    if path.exists():
+        same_as(path.read_text(encoding="utf-8"))
+
+
+def same_as(program):
+    said = {n.targets[0].id: ast.literal_eval(n.value) for n in ast.parse(program).body
+            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("WORK", "PROGRAM", "FINALIZE")}
+    assert said == {"WORK": s.WORK, "PROGRAM": s.PROGRAM[1:], "FINALIZE": "--finalize"}
+    assert "re.fullmatch(WORK, argv[0], re.ASCII)" in program
+
+
+def test_the_comparison_notices_a_difference():
+    program = f'PROGRAM = {s.PROGRAM[1:]!r}\nFINALIZE = "--finalize"\nWORK = {s.WORK!r}\nre.fullmatch(WORK, argv[0], re.ASCII)\n'
+    same_as(program)
+    for old, new in (("a-z_", "a-z"), ("task.main", "task.run"), ("--finalize", "--final"), (", re.ASCII", ""), ("WORK =", "FORM =")):
+        with pytest.raises(AssertionError):
+            same_as(program.replace(old, new))
 
 
 # ---------------------------------------------------------------- who gets it
@@ -545,6 +592,9 @@ BREAKS = [
     ("MAX_RULES = 10", "MAX_RULES = 11", test_seven_inputs_fit_and_nine_dont), ("MAX_RULES = 10", "MAX_RULES = 9", test_seven_inputs_fit_and_nine_dont),
     ('[:len(PROGRAM)] == PROGRAM', '[1:3] == PROGRAM[1:]', PROGRAM), ('[:len(PROGRAM)] == PROGRAM', '[:2] == PROGRAM[:2]', PROGRAM),
     ('(d["command"], *d["args"])[:len(PROGRAM)] == PROGRAM', "True", PROGRAM), ('(d["command"], *d["args"])[:len(PROGRAM)] ==', '(d["command"], *d["args"]) ==', PROGRAM),
+    ('re.fullmatch(WORK, work[0], re.ASCII)', 'True', test_the_first_argument_is_the_work), ('work[0], re.ASCII)', 'work[0])', test_the_first_argument_is_the_work),
+    ('re.fullmatch(WORK,', 're.match(WORK,', test_the_first_argument_is_the_work), ('_need(work and ', '_need(not work or ', test_the_first_argument_is_the_work),
+    ('[len(PROGRAM) - 1:][:1]', '[-1:]', test_the_first_argument_is_the_work), ('*)*:[A-Za-z_]', '*)*:[A-Za-z_.]', test_the_first_argument_is_the_work),
     ('project == (validate.CI if d["tier"] == "T1" else validate.STUDIES)', "True", cases(test_a_tier_belongs_to_one_project)),
     ('re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", job)', "job", JOB), (" and job not in validate.NOT_JOBS", "", JOB),
     ('validate.plain(m[2].removesuffix("/"))', "True", PLAIN), ('m[2].removesuffix("/")', 'm[2].rstrip("/")', PLAIN), ("_need(m and ", "_need(not m or ", PLAIN),

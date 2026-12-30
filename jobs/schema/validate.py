@@ -38,6 +38,7 @@ import json
 import math
 import re
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import yaml
@@ -274,6 +275,16 @@ def check_definition(d, approved=None):
     return field_errors(d, load_schema("job.schema.json")) or _definition_rules(d, {**load_approved(), **(approved or {})})
 
 
+def shortest_wall_clock(d):
+    """Seconds, exactly: plan section 2c, "The deadline" (A-106). 0.1 s for a read and 50 MB a second are the plan's assumptions until the
+    first real job has measured them. The 900 s are three timers of 5 minutes, which pass before the finalization starts."""
+    runtime, boot = d["resource_gate"]["runtime_per_task"], d["boot_allowance"]
+    reads = 2 + d["task_count"] * (len(d["outputs"]["files"]) + 3)
+    finalization = max(runtime, Fraction(reads, 10) + Fraction(d["max_output_bytes"], 50_000_000))
+    rounds = -(-d["task_count"] // d["parallelism"])
+    return Fraction(3, 2) * (rounds * (runtime + boot) + finalization + boot) + 900
+
+
 def _definition_rules(d, approved):
     out = []
 
@@ -311,9 +322,8 @@ def _definition_rules(d, approved):
     need(d["parallelism"] <= d["task_count"], "parallelism: more than task_count")
     need(d["resource_gate"]["runtime_per_task"] <= d["timeout_per_task"], "timeout_per_task: shorter than the pilot's runtime per task")
     need(d["timeout_per_task"] <= d["max_wall_clock"], "timeout_per_task: longer than max_wall_clock")
-    rounds = -(-d["task_count"] // d["parallelism"]) + 1                 # one more for the finalization (A-101)
-    planned = rounds * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
-    need(2 * d["max_wall_clock"] >= 3 * planned, f"max_wall_clock: must be at least 1.5 times the planned {planned} s")
+    least_wall = math.ceil(shortest_wall_clock(d))
+    need(d["max_wall_clock"] >= least_wall, f"max_wall_clock: must be at least {least_wall} s, so that the finalization can end too (A-106)")
 
     need(bool(d["retry_exit_codes"]) == (retries > 0),
          "retry_exit_codes: needed if and only if max_retry_count is above 0; Batch retries every failure when none are given")

@@ -44,7 +44,7 @@ def definition():
         "outputs": {"prefix": "results/pilot-1/", "files": ["summary.json", "tables/cost.csv"]},
         "resource_gate": {"runtime_per_task": 640, "memory_bytes": 8 * GIB, "failure_rate": 0.02, "agent_log_bytes": 2**14,
                           "output_bytes": 2**20, "checkpoint_bytes": 2**20},
-        "max_estimated_cost_usd": "2.50", "max_cost_usd_hard": "9.00", "max_wall_clock": 4500, "boot_allowance": 110, "vm_overhead": "0.10",
+        "max_estimated_cost_usd": "2.50", "max_cost_usd_hard": "9.00", "max_wall_clock": 5400, "boot_allowance": 110, "vm_overhead": "0.10",
         "tasks_per_vm": 1,
         "disks": [{"kind": "boot", "type": "pd-balanced", "size_bytes": 50 * GIB}, {"kind": "new", "type": "pd-ssd", "size_bytes": 100 * GIB}],
         "resources": ["cpu_vm", "boot_disk", "new_disk"],
@@ -393,8 +393,8 @@ REFUSED = [
     ("threads.OMP_NUM_THREADS", 0, "threads.OMP_NUM_THREADS"),
     ("region", "europe-west1", "region"), ("provisioning", "PREEMPTIBLE", "provisioning"),
     ("task_count", 0, "task_count"), ("task_count", 100001, "task_count"), ("parallelism", 0, "parallelism"), ("parallelism", 5001, "parallelism"),
-    ("parallelism", 11, "parallelism"), ("timeout_per_task", 639, "timeout_per_task"), ("timeout_per_task", 4501, "timeout_per_task"),
-    ("max_wall_clock", 4499, "max_wall_clock"), ("max_wall_clock", 14 * DAY + 1, "max_wall_clock"), ("boot_allowance", 111, "max_wall_clock"),
+    ("parallelism", 11, "parallelism"), ("timeout_per_task", 639, "timeout_per_task"), ("timeout_per_task", 5401, "timeout_per_task"),
+    ("max_wall_clock", 5399, "max_wall_clock"), ("max_wall_clock", 14 * DAY + 1, "max_wall_clock"), ("boot_allowance", 111, "max_wall_clock"),
     ("boot_allowance", -1, "boot_allowance"), ("vm_overhead", "-0.1", "vm_overhead"), ("vm_overhead", "10%", "vm_overhead"), ("vm_overhead", 0.1, "vm_overhead"),
     ("resource_gate.failure_rate", float("nan"), "resource_gate.failure_rate"), ("resource_gate.failure_rate", float("inf"), "resource_gate.failure_rate"),
     ("max_retry_count", 11, "max_retry_count"), ("max_retry_count", -1, "max_retry_count"), ("max_retry_count", 0, "retry_exit_codes"),
@@ -449,7 +449,7 @@ NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0, "resource_gate__
 
 @pytest.mark.parametrize("changes", [
     {"provisioning": "STANDARD", **NO_CHECKPOINT}, {"provisioning": "STANDARD", "max_retry_count": 0, "retry_exit_codes": []},
-    {"retry_exit_codes": [50001, 50002, 50003, 50006], "max_retry_count": 10, "max_class_a_ops": 1500, "max_objects": 1000}, {"max_wall_clock": 14 * DAY}, {"timeout_per_task": 640}, {"timeout_per_task": 4500},
+    {"retry_exit_codes": [50001, 50002, 50003, 50006], "max_retry_count": 10, "max_class_a_ops": 1500, "max_objects": 1000}, {"max_wall_clock": 14 * DAY}, {"timeout_per_task": 640}, {"timeout_per_task": 5400},
     {"parallelism": 10}, {"vm_overhead": "0"}, {"resource_gate__failure_rate": 1}, {"resource_gate__memory_bytes": 16 * GIB}, {"inputs": []},
     {"inputs": [{**INPUT, "uri": f"gs://strathe-data-open/f{i}"} for i in range(7)]},
     {"inputs__0": {"uri": "gs://strathe-results/results/old/summary.json", "sha256": A, "rights_record": None, "data_use_entry": None}},

@@ -220,7 +220,7 @@ class World:
     def define(self, name="pilot-1", **changes):
         """jobs/NAME.yaml of the commit, without what is filled in, and self.sent as the runner sends it."""
         ci = self.project == "strathe-ci"
-        d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}, "args": ["-m", "services.task.main"],
+        d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}, "args": ["-m", "services.task.main", "calibration.fit:run"],
              "tier": "T1" if ci else "T2", "approval": "none", "max_estimated_cost_usd": "9.00", "max_cost_usd_hard": "20.00",
              "labels": {"tier": "t1" if ci else "t2", "ledger_claim": "p-2_12"}, "outputs": {"files": example()["outputs"]["files"]},
              "checkpoint": {"interval": 300, "fingerprint_fields": ["inputs"]}}
@@ -289,11 +289,11 @@ def test_a_job_in_ci():
     assert w.order == [MERGED, "batch", "ledger/spend/pilot-1.json"]
     assert w.bucket.all["strathe-results", MERGED] == limits.encode(w.sent) and w.bucket.meta["strathe-results", MERGED] == {"registry-codes": "[]"}
     assert json.loads(w.bucket.all["strathe-results", "ledger/spend/pilot-1.json"]) == {
-        "job_id": "pilot-1", "reservation_id": rid, "e": r["e"], "w": r["w"], "deadline": "2027-01-10T13:15:00+00:00", "l_watch_s": 1800, "approval": None, "batch_job_uid": "uid-0"}
+        "job_id": "pilot-1", "reservation_id": rid, "e": r["e"], "w": r["w"], "deadline": "2027-01-10T13:30:00+00:00", "l_watch_s": 1800, "approval": None, "batch_job_uid": "uid-0"}
     assert r["state"] == "SUBMITTED" and r["definition_sha256"] == rs.definition_sha256(w.sent) and w.budget() == (r["w"], [rid], {r["runner"]: rid})
     (spec,) = w.batch.specs
     assert spec["jobId"] == f"rsv-{rid}" and spec["parent"] == "projects/strathe-ci/locations/us-central1"
-    assert spec["job"]["taskGroups"][0]["taskSpec"]["runnables"][0]["container"]["imageUri"] == IMAGE
+    assert spec["job"]["taskGroups"][0]["taskSpec"]["runnables"][-1]["container"]["imageUri"] == IMAGE
 
 
 def test_a_study():
@@ -444,6 +444,7 @@ def test_the_file_leaves_out_what_is_filled_in(project):
 @pytest.mark.parametrize("project", ["strathe-ci", "strathe-studies"])
 @pytest.mark.parametrize("changes,why", [
     ({"task_count": 0}, "task_count"), ({"provisioning": "FLEX"}, "provisioning"), ({"args": ["-m", "study"]}, "isn't our task program"),
+    ({"args": ["-m", "services.task.main", "--finalize"]}, "module:function"),
     ({"max_estimated_cost_usd": "0.01"}, "max_estimated_cost_usd"), ({"max_cost_usd_hard": "0.01"}, "max_cost_usd_hard"), ({"labels": {"tier": "t3", "ledger_claim": "p-2_12"}}, "tier")])
 def test_every_rule_of_the_definition_is_asked(project, changes, why):
     refused(World(project, **changes), why)
@@ -1418,12 +1419,12 @@ def test_the_whole_way(project="strathe-ci", partner=False):
     assert m["project"] == project and m["job_definition_sha256"] == w.r["definition_sha256"] and m["uv_lock_sha256"] == task.sha(b"the lock")
     assert m["approval"] == (None if project == "strathe-ci" else {"account": OWNER, "at": "2027-01-10T11:58:00Z", "build_id": "b-1"}) and m["cancellation"] is None
     assert [x["path"] for x in m["logs"]] == ["logs/batch.jsonl"] and {x["class"] for x in m["outputs"]} == {"B"}
-    # 1 h 15 min + 30 min for 2 VMs at the price table's rate; the accrued cost: VM 77 from 12:01 to 12:15, then one attempt until 12:20, and before it
+    # 1 h 30 min + 30 min for 2 VMs at the price table's rate; the accrued cost: VM 77 from 12:01 to 12:15, then one attempt until 12:20, and before it
     # the second of the two attempts from 12:02 to 12:12
     hour = cost.machine_per_hour("n2-standard-4", PRICES) + cost.disks_per_hour(w.d["disks"], PRICES)
-    assert m["cost"]["w_wall_usd"] == str(cost.round_up(2 * hour * cost.Fraction(105, 60))) and (m["cost"]["e_usd"], m["cost"]["w_usd"]) == (w.r["e"], w.r["w"])
+    assert m["cost"]["w_wall_usd"] == str(cost.round_up(2 * hour * cost.Fraction(120, 60))) and (m["cost"]["e_usd"], m["cost"]["w_usd"]) == (w.r["e"], w.r["w"])
     assert m["cost"]["accrued_usd"] == str(cost.round_up(cost.Fraction(11, 10) * (cost.Fraction(14 * 2, 600) + hour * cost.Fraction(10 + 5, 60))))
-    assert m["cost"]["deadline"] == "2027-01-10T13:15:00Z" and m["cost"]["actual_usd"] is None
+    assert m["cost"]["deadline"] == "2027-01-10T13:30:00Z" and m["cost"]["actual_usd"] is None
     assert m["data_rights_record_ids"] == sorted([A, "ntnu_ariel"] if partner else ["ntnu_ariel"]) and w.json(FACTS)["registry_codes"] == ([A] if partner else [])
     w.over(first=False, minutes=5)
     actual = w.closed("manifest.json")
@@ -1498,7 +1499,7 @@ def record_of(w, outcome, reason):
     x = w.json(RECORD)
     assert (x["outcome"], x["job_id"], x["definition_sha256"], x["e_usd"], x["w_usd"], x["actual_cost"], x["batch_job_uid"]) == (
         outcome, "pilot-1", w.r["definition_sha256"], w.r["e"], w.r["w"], ACTUAL, "uid-0")
-    assert reason in x["reason"] and x["times"]["reserved"] == "2027-01-10T12:00:00Z" and x["times"]["deadline"] == "2027-01-10T13:15:00Z" and x["times"]["ended"] == "2027-01-10T12:20:00Z" == x["times"]["gone"]
+    assert reason in x["reason"] and x["times"]["reserved"] == "2027-01-10T12:00:00Z" and x["times"]["deadline"] == "2027-01-10T13:30:00Z" and x["times"]["ended"] == "2027-01-10T12:20:00Z" == x["times"]["gone"]
     return x
 
 
@@ -1573,7 +1574,7 @@ def test_the_finalization_failed():
 def test_the_finalization_was_too_late():
     w = ended()
     w.tick()
-    w.over("FAILED", first=False, minutes=55)           # 13:15, the deadline
+    w.over("FAILED", first=False, minutes=70)           # 13:30, the deadline
     w.tick("waits for the bill")
     record_of(w, "out of time", "no finalization was over before the deadline")
 
@@ -1583,7 +1584,7 @@ def test_no_finalization_in_time():
     w = ended()
     w.batch.fault = "never"
     w.tick("finalization: UNKNOWN")
-    w.now = START + 75 * MIN
+    w.now = START + 90 * MIN
     made = len(w.batch.made)
     w.tick("too late for a finalization")
     assert len(w.batch.made) == made == 1
@@ -2159,7 +2160,7 @@ END_BREAKS = [
     ('"cancellation": stop and', '"cancellation": None and'), ('{f: "B" for f', '{f: "C" for f'), ('"registry_codes": codes,', '"registry_codes": [],'), ('"e_usd": r["e"], "w_usd": r["w"], "w_wall_usd"', '"e_usd": r["w"], "w_usd": r["w"], "w_wall_usd"'),
     ('"accrued_usd": str(cost.round_up(spent))', '"accrued_usd": "0.00"'), ('"project": c.settings.project, "job_definition', '"project": "strathe-ci", "job_definition'),
     # the finalization
-    ('    if rs._time(c.clock) >= rs._when(r["deadline"]):\n        return "too late', '    if False:\n        return "too late'), ('    if rs._time(c.clock) >= rs._when(r["deadline"]):\n        return "too late', '    if rs._time(c.clock) >= rs._when(r["deadline"]) - dt.timedelta(minutes=56):\n        return "too late'),
+    ('    if rs._time(c.clock) >= rs._when(r["deadline"]):\n        return "too late', '    if False:\n        return "too late'), ('    if rs._time(c.clock) >= rs._when(r["deadline"]):\n        return "too late', '    if rs._time(c.clock) >= rs._when(r["deadline"]) - dt.timedelta(minutes=71):\n        return "too late'),
     ('    if not r["fin_requests"]:   ', "    if True:   "), ('        _need(spend_record(c, rid), "ledger/spend/ holds another record of this job_id")\n        there', "        there"),
     ('if len(_committed(d, there)) < d["task_count"]:', "if False:"), ("return None if rs.rule_out_finalization(c.store, rid) else \"waits\"", 'return "waits"'), ('        if "facts.json" not in there:', "        if True:"),
     ('return f"finalization: {rs.start_finalization(c.store, c.batch, rid, d, c.settings, c.prices, c.keep, c.clock)}"', 'return "finalization: STARTED"'),
