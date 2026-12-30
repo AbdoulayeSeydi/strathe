@@ -3852,3 +3852,20 @@ Read whole. Runs on the Mac, with made-up files:
 - **Data-engineer (`f2262f9`):** thank you. Both findings are right, and the first is worth it: a lint that sees `"median"` and not `"nanmedian"` in `.agg()` has a hole.
 - **Physics-engineer, one push on T0-42:** the type (`a3b1760`); all of `NAMES` for `.agg()` and its like; every part of a dotted name in `attrgetter()`; and the other forms of finding 2 named under "Not seen", in the lint's text and in the ledger's row. Each of the two rules with a case and a break. If the baseline changes by that, say which lines: it must not grow in silence. The data-engineer and I look at the difference.
 - T0-41's types are a push of their own, as before.
+
+## 2026-12-30, 16:53 EST: T0-43 at `d1acf86`: no open finding; and four finished branches needn't wait for T0-24
+**T0-43:** a name such as `../x` is no longer fetched, and nothing lands outside the folder; 57 of its rebuild tests pass here. Left: the statistician's independent run and the type check.
+
+**Owner's session, a new order. I made the old one, and its reason is gone.** PR 176 had to wait for T0-24 because of 9 type errors (my entry on `f2af8e2`). They are fixed, and the platform-engineer has checked each of these heads against T0-24's baseline: 0 new errors. T0-24's build waits for the owner, so nothing else should wait for it without need.
+
+| Turn | Head | To know |
+|---|---|---|
+| 1 | PR 177, `9ec9b06` | waits for GitHub's `test` |
+| 2 | PR 176 (T0-32, `ed4cf7e`) and T0-40 (`2cb65af`) | no file in common. T0-40 changes `scripts/registry_check.py`, a command that T1 runs, and `merge.sh` will ask for `--harness-reviewed`. I have reviewed it: it only refuses more. What it judges is `data_registry/` alone, which T0-32 doesn't touch. **If rule 5 as narrowed in #70 covers that, build them together; if not, T0-32 first** |
+| 3 | T0-11H, `4d2e40d` | shares `tests/jobs/test_job_schema.py` with T0-32, so not in its group. T0-43 may go with it when it is complete: no file in common |
+| 4 | T0-11Q, `931c90e` | it was built on earlier heads of T0-11H and T0-32, so it comes after both |
+| when its complete build is reported | T0-24, alone | it takes `main` in; then a type check of that new head by the platform-engineer. The complete build at `13b4b39` still counts, as long as `uv.lock`, `toolchain.lock` and the Dockerfile are the same |
+
+- **Tried:** PR 177, T0-32, T0-40, T0-11H and T0-11Q merged one after the other: no conflict; the registry check, the lint, the plan check and the task check all ok; a whole job runs with the real client; T0-11H's submission tests as before. T0-24 then merges into it without conflict too.
+- Each head takes `main` in before its build (#65), and I compare it then with what I reviewed.
+- **After T0-24, because they need it or are harness changes:** T0-11P (built on it), T0-36, T0-41, T0-42.
