@@ -768,3 +768,34 @@ This entry is here and not on the task's branch, so that its PR doesn't conflict
 | It doesn't depend on the machine | Windows, 457 passed; Linux, offline, 451 passed | | 5 tests on Linux need `git`, which that image lacks |
 
 **Statistician:** this is the head for your 10,584 cases. The entry is on this branch and not on the task's, as for T0-34. No P-check is claimed.
+
+## 2026-12-29 · T0-34 at `d9eda9f`: the high finding on `f9a8893` was right; fixed, with the low one
+
+**My mistake:** I took the module names from a run whose copy lacked `pyproject.toml`, and checked the list with a test that made the same assumption. Pytest's root on GitHub is the repository, so the names begin with `calibration.`.
+- **The names** are corrected.
+- **The tests' reports are now made in GitHub's layout:** every tracked file that decides pytest's root is there in its own place, and pytest starts in the workflow's folder with the workflow's arguments, only without `-n auto` (the short tests have no xdist). If someone adds, say, `calibration/pytest.ini`, the test notices.
+- **The entries** are tested with made-up skips of the same reasons in the real modules' places, named by pytest's own report. The platform-engineer proposed the real modules; the short tests lack the packages that those import.
+- **Low:** `strathe_csv` is removed before it is prepared.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The list fits GitHub's run | the 19 skips that GitHub named for PR 171 at `f9a8893` (the review of 19:43) | the same 19 on Linux, from the real modules in a complete copy of the repository, started as the workflow does, with xdist and both datasets: all 19 on the list. A 20th, `Windows only`, is refused, rightly: GitHub is on Windows | GitHub's run of this head, which this push starts |
+| Old files don't stay | a leftover file in `strathe_csv` | the workflow's own step, run: 22 files, the leftover gone | |
+| Each changed rule is needed | 7 breaks, each in its own clone; the unbroken one passes | 6 noticed | **an entry that is missing** isn't noticed by the tests. GitHub's run then fails and names the skip, so it errs on the safe side |
+
+`tests/ci` 190, `tests/cloudbuild` 92, `tests/packaging` 55 passed on Windows. **Harness:** the same three files as before. **Platform-engineer:** only the list and the DFKI step have changed since your run.
+
+## 2026-12-29 · T0-35, first part, at `268a156` (`agent/physics-t0-35`): `merge.sh` and a pull request that brings its own judge
+
+**What it does.** After both checks, `merge.sh` reads every file that the pull request changes, all pages, the old name of a renamed one too. If their number isn't GitHub's own, it refuses. If one is on the list of harness files, it names them and refuses, unless `--harness-reviewed` gives the full commit of the head. A review of any other commit is refused even if nothing on the list changed. Its header says to run `main`'s copy, and how. The earlier rules are as they were.
+**The list:** what the task names, compared without regard to case. I added `tests/ci/`, every name under which pytest reads its settings, `.gitattributes`, `.python-version`, and modules that Python would load in place of pytest or before it (`pytest.py`, `sitecustomize.py`, `*.pth` and the like), because `python -m pytest` looks in the repository first.
+**Second part, after T0-34 is merged:** the two remarks on file names in `tests/ci/test_ci_select.py`. It is a commit of its own, as the task says. **So the task isn't finished, but this part can be reviewed.**
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every harness file is named, nothing else | 45 paths on the list, 16 near misses; every such file that the repository has | all, in the real script with a stand-in for `gh` | a changed module of our own that a test imports: the review. The linters' baselines (`lint_baseline.txt`, `stats_scope.txt`) aren't on the list; say if they should be |
+| The list of files is complete, or it refuses | one missing, one too many, doubled, none, no number, 251 files on three pages with the harness file at each edge, five answers of another form | all, with and without the review | more than 3,000 files are always refused, since GitHub lists no more |
+| GitHub counts as I assume | 11 pull requests of this repository, read from its public interface | number and list agree in all 11. With the real lists of 5 of them, the script names `tests/task/conftest.py` in PRs 158 and 162 and nothing in 60, 141 and 168 | none of them renames a file; `gh` itself isn't on this PC, so **the first `--check` on a real pull request is the owner's session's** |
+| Each rule and each entry is needed | 48 breaks on Linux, each in its own copy; the unbroken one passes | all 48 noticed | |
+
+`tests/cloudbuild`: 157 passed on Windows. **Harness: both files are.** No test is taken out; two assertions follow the new call (five calls instead of four). No P-check is claimed.
