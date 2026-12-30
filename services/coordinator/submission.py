@@ -308,13 +308,17 @@ def origins(bucket: Bucket, d: dict) -> tuple[list, list]:
 
 
 PASSED = ("G2", "G3", "G4", "G5", "G6", "G7")            # data_registry/schema.json: `gate` is the last gate passed. A test compares them
+COVERS = ("explicit_data", "declared_on_dataset")        # its licence_scope: the ones that cover the data (gate G2, section 2e)
+HELD_BY = "2026-12-22"                                   # A-085's day. scripts/registry_check.py has the same one (T0-40)
 
 
 def check_rights(github: GitHub, records: list) -> None:
-    """Every record permits storage and processing in the cloud (plan section 2c, "Submission", 4). A source's record says so itself. A
-    partner's has no such field: there it rests on the permission for internal testing (A-085). The registry has no field for the region.
-    An UNRESOLVED one may be used for internal testing only, so it needs that permission (section 2e). And it has passed G2, unless it is
-    UNRESOLVED and we held it already (P-1.9); a partner's record has no gate, so there the way past `held` is CLEARED."""
+    """Every record permits storage and processing in the cloud (plan section 2c, "Submission", 4). A source's record says so itself. If it
+    is UNRESOLVED, nobody knows yet, and the permission for internal testing covers the cloud too (A-085); so it does for a partner's record,
+    which has no such field. The registry has no field for the region.
+    An UNRESOLVED one may be used for internal testing only, so it needs that permission (section 2e). And it has a licence that covers the
+    data and passed G2, unless it is UNRESOLVED and we held it already on HELD_BY (P-1.9); a partner's record has no gate.
+    scripts/registry_check.py decides the same (T0-40), and a test puts every combination through both."""
     for record in records:
         what = f"the data-rights record {record}"
         try:
@@ -328,11 +332,14 @@ def check_rights(github: GitHub, records: list) -> None:
         _need(r.get("kind") == ("partner_source" if partner else "source"), f"{what}: it is of another kind")
         _need(r.get("state") == "ACTIVE" and r.get("rights_status") in ("CLEARED", "UNRESOLVED"), f"{what}: it is {validate.show(r.get('state'))}, {validate.show(r.get('rights_status'))}")
         testing, cleared = _in(r, "internal_testing", "permitted") is True, r["rights_status"] == "CLEARED"
-        allowed = testing if partner else _in(r, "permissions", "cloud_storage") == "allowed"
+        cloud = _in(r, "permissions", "cloud_storage")
+        allowed = testing if partner else cloud == "allowed" or cloud == "unknown" and testing and not cleared
         _need(allowed, f"{what}: it doesn't permit storage and processing in the cloud")
         _need(testing or cleared, f"{what}: it doesn't permit internal testing")
-        passed = cleared if partner else r.get("gate") in PASSED
-        _need(passed or r.get("held") is True and not cleared, f"{what}: it hasn't passed G2, and isn't one that we held already as UNRESOLVED")
+        licensed = r.get("licence_scope") in COVERS and (partner or r.get("gate") in PASSED)
+        since = r.get("held_since")
+        old = r.get("held") is True and isinstance(since, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", since) and since <= HELD_BY
+        _need(licensed or old and not cleared, f"{what}: it hasn't passed G2, and isn't one that we held already on {HELD_BY} as UNRESOLVED")
 
 
 def _create(bucket: Bucket, where: str, name: str, data: bytes, metadata: Mapping[str, str]) -> bool:
