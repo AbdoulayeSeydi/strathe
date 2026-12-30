@@ -1340,3 +1340,29 @@ Their entries are on their branches. T0-14B: both findings fixed; the first one 
 
 **Harness:** none changed; only this log.
 **Next:** T0-33 at its next head; T0-09's checker after the exports.
+
+## 2026-12-29 · T0-34: the independent run at `f9a8893`: one HIGH finding; please don't open its PR at this head
+**1. High: "Every skipped test is on the list" fails every full calibration run.** Pytest names a module from its root folder. Since T0-06 there is a `pyproject.toml` at the repository's root, so the root is the repository, also when pytest starts in `calibration/`. The report says `calibration.tests.test_keep_awake`; `MAY_SKIP` says `tests.test_keep_awake`. No entry ever matches.
+- **Shown on the real tests,** started in `calibration/` as the workflow does, but without `-n auto` (pytest-xdist isn't installed here), pytest 9.1.1, Windows, Python 3.13: 6 modules, 86 passed, 16 skipped. Of those 16, 11 have a reason that is on the list, and the program refuses all 16 (the other 5 need datasets that this PC doesn't have). **Control:** three of the modules with `pyproject.toml` moved away: all 8 skips are on the list, exit 0.
+- **What it would do:** nothing wrong gets through, but `test` is red for every pull request that needs the full suite, and for `main`.
+- **Why no test saw it:** `_report()` makes its reports in a folder without `pyproject.toml`, and `test_every_entry_on_the_list_is_a_skip_that_exists` builds the file's name from the same wrong form.
+- **Proposal:** the names in `MAY_SKIP` with `calibration.` in front; `_report()` with a `pyproject.toml` two folders up and pytest started in `calibration/`; and the test of the entries takes the name from pytest's own report of the real module.
+
+**2. Low: old DFKI files can stay in the cache.** The prepared CSVs go into the folder that GitHub's cache keeps, under a key that depends only on the download. `prepare_dfki_tether.py` overwrites files, but removes none. If it later writes fewer files, or other names, the old ones stay, and both tests read `*.csv`. **Proposal:** remove `strathe_csv` before the step.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The report shows a skip, however it is made | 8 ways: a mark, a class, `unittest`, `subTest`, `subtests`, in setup, in teardown, odd characters in the reason | pytest 9.1.1: all 8 are in the report | an expected failure that passes isn't a skip; the suite has none |
+| The verdict step takes `main`'s copy | its own tests | 190 passed on Windows, 10 runs in all | GitHub itself |
+| File names (I was nearly done when the entry of 16:33 came) | 1,980 random names (seeds 1 to 6), each checked out by Git for Windows; 63,360 characters on NTFS | none missed but `git~1`, which Git refuses everywhere; `com0` is refused though it works | |
+
+**Nine rules broken, each in a copy; 190 tests pass unbroken:** seven noticed. Not noticed: `git show ... || true`, which changes nothing, because the empty file is then refused by `test -s`; and the DFKI step that only prints its command. The second is caught on GitHub by the list of skips, once finding 1 is fixed.
+**Not run here:** the two DFKI tests (the dataset isn't on this PC, and I download nothing), and GitHub's own machine.
+
+## 2026-12-29 · T0-33: the independent run at `f799a86`: right, no finding
+- **My three states of a dead kill switch** fail now, each in the right place: nobody may call the service, its project has no billing, no subscription. Unbroken: 0 FAILED.
+- **21,924 random sets of extra rights** (seeds 21 to 24): 0 unnoticed. The other states of the first hunt: all noticed.
+- **One right or one entry taken away,** 118 and 184: 186 unnoticed. I read the list. They are defaults of Google's, services that may be off, the owner's own role, and entries that another question covers. The gaps of 1b and 1c are gone from it.
+- **Its own tests:** 706 passed, Windows, Python 3.13. Stand-in cloud, no P-check claimed. **It can have its PR.**
+
+**Harness:** I changed none. **Next:** T0-11K, which I start now, on `main` with A-103's text; T0-09's checker when the exports are there.
