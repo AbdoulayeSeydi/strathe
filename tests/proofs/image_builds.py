@@ -29,7 +29,8 @@ missing from the list and whose image never reached the registry.
 
 A trigger can hold steps of its own or name another file. So the steps that Cloud Build lists for each build must be those of the commit's
 cloudbuild.yaml, and those must be steps that a person has read, by their SHA-256 in KNOWN: they build the image once, without a cache.
-A file with other steps needs a look, and then its hash here. Of the file's other fields only the machine and options.env are compared.
+The hash covers options.env too, because every step gets it. A file with other ones needs a look, and then its hash here. Of a build's
+options, the machine and env are compared, and volumes, secretEnv and pool must be empty: they too would change what a step does or where.
 With the option automapSubstitutions, Cloud Build gives every step the build's substitutions as environment variables, and lists them in
 its env. That was seen in the first real list (29 Dec 2026), after this program had answered "not enough evidence" because of it. So env is
 worked out from the build's own fields and compared as a whole: a variable that is missing, extra, different or named twice is refused. The
@@ -57,8 +58,9 @@ PASS, FAIL, NOT_ENOUGH = "pass", "fail", "not enough evidence"
 PROJECT = "strathe-ci"                                  # these four as in cloudbuild.yaml; a test compares them
 REPO = "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe"
 LIST_COMMAND = rf"gcloud builds list --project={PROJECT} --region=(global|[a-z]+-[a-z]+[0-9]+) --limit=([1-9][0-9]*) --format=json"
-# SHA-256 of the steps as JSON with sorted keys. Read on 27 Dec 2026: one build, with --no-cache, and its digest is the one that is recorded.
-KNOWN = ("1cf52539b4835729ea35a09d0ecf7eab7610d7555c08ced58d603df6c67a43c4",)
+# SHA-256 of {"env": options.env, "steps": steps} as JSON with sorted keys. The steps were read on 27 Dec 2026: one build, with --no-cache, and
+# its digest is the one that is recorded. env was read on 29 Dec 2026: MACHINE and USD_PER_MINUTE, which only the record's cost uses.
+KNOWN = ("d44ee2413b5aedfef11dedcff49d2c84a06d977836a7a664999ab0b5df241546",)
 REGISTRY_COMMAND = f"gcloud artifacts docker images list {REPO.rsplit('/', 1)[0]} --include-tags --format=json"
 LABEL = "org.opencontainers.image.revision"             # as in the Dockerfile
 ACCOUNT = "sa-build@strathe-ci.iam.gserviceaccount.com"
@@ -128,15 +130,16 @@ def mapped(b, name):
 
 
 def known_steps(cloudbuild):
-    """(the steps of the commit's own build file, if a person has read them; its options)."""
+    """(the steps of the commit's own build file, if a person has read them and options.env; its options)."""
     try:
         file = yaml.safe_load(cloudbuild)
         steps, options = file["steps"], file.get("options")
-        found = hashlib.sha256(json.dumps(steps, sort_keys=True).encode()).hexdigest()
+        options = options if isinstance(options, dict) else {}
+        found = hashlib.sha256(json.dumps({"env": options.get("env") or [], "steps": steps}, sort_keys=True).encode()).hexdigest()
     except (yaml.YAMLError, TypeError, KeyError, ValueError, RecursionError):
         raise Refused("the commit's cloudbuild.yaml has no readable steps") from None
-    need(found in KNOWN, f"the steps of the commit's cloudbuild.yaml aren't known to this program: {found}")
-    return steps, options if isinstance(options, dict) else {}
+    need(found in KNOWN, f"the steps of the commit's cloudbuild.yaml and its options.env aren't known to this program: {found}")
+    return steps, options
 
 
 def read_list(text, commit, now):
@@ -185,6 +188,8 @@ def read_build(b, steps, its_options, listed):
     need(b.get("projectId") == PROJECT, f"{name} is of another project")
     need(b.get("serviceAccount") == f"projects/{PROJECT}/serviceAccounts/{ACCOUNT}", f"{name} ran as another service account")
     need(isinstance(options, dict) and options.get("machineType") == MACHINE, f"{name} ran on another machine")
+    for k in ("volumes", "secretEnv", "pool"):
+        need(not options.get(k), f"{name} has options.{k}, which this program doesn't know")
     need((options.get("env") or []) == (its_options.get("env") or []), f"options.env of {name} isn't that of the commit's cloudbuild.yaml")
     ran = inputs(b.get("steps"), name)
     envs = [x.pop("env", None) for x in ran] if its_options.get("automapSubstitutions") is True else []

@@ -237,6 +237,17 @@ def no_option(value):
     return change
 
 
+def global_env(more):
+    """The commit's file names one variable more, and both builds had it."""
+    def change(w):
+        file = yaml.safe_load(w.cloudbuild)
+        file["options"]["env"] += yaml.safe_load(more)
+        w.cloudbuild = json.dumps(file)
+        for b in w.list["builds"]:
+            b["options"]["env"] = file["options"]["env"]
+    return change
+
+
 def no_global_env(w):
     for b in w.list["builds"]:
         del b["options"]["env"]
@@ -442,11 +453,16 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "an environment with the option off": (no_option(False), OPEN, "steps of the build b1 aren't those"),
     "the option as a text": (no_option("true"), OPEN, "steps of the build b1 aren't those"),
     "neither the option nor an environment": (lambda w: (no_option(GONE)(w), without_env(w)), OK, "2 builds"),
-    "options that are no object": (lambda w: (setattr(w, "cloudbuild", json.dumps({"steps": STEPS, "options": [1]})), without_env(w), no_global_env(w)), OK, "2 builds"),
+    "options that are no object": (lambda w: (setattr(w, "cloudbuild", json.dumps({"steps": STEPS, "options": [1]})), without_env(w), no_global_env(w)), OPEN, "options.env aren't known"),
+    "a volume for every step": (put("list builds 0 options volumes", [{"name": "x", "path": "/root/.docker"}]), OPEN, "the build b1 has options.volumes"),
+    "a secret for every step": (put("list builds 1 options secretEnv", ["DOCKER_HOST"]), OPEN, "the build b2 has options.secretEnv"),
+    "a pool of our own": (put("list builds 0 options pool", {"name": "projects/x/locations/y/workerPools/z"}), OPEN, "the build b1 has options.pool"),
+    "no volume, secret or pool": (lambda w: w.list["builds"][0]["options"].update(volumes=[], secretEnv=None, pool={}), OK, "2 builds"),
+    "a variable in the file that nobody has read": (global_env("      - DOCKER_HOST=x\n"), OPEN, "options.env aren't known"),
     "a variable more for the whole build": (put("list builds 0 options env", ["MACHINE=E2_HIGHCPU_8", "USD_PER_MINUTE=0.0156", "DOCKER_HOST=x"]), OPEN, "options.env of the build b1"),
     "a variable less for the whole build": (put("list builds 1 options env", ["MACHINE=E2_HIGHCPU_8"]), OPEN, "options.env of the build b2"),
     "no variable for the whole build": (put("list builds 0 options env", GONE), OPEN, "options.env of the build b1"),
-    "a variable for the whole build that the file lacks": (lambda w: setattr(w, "cloudbuild", w.cloudbuild.replace("    - MACHINE=E2_HIGHCPU_8\n", "")), OPEN, "options.env of the build b1"),
+    "a variable for the whole build that the file lacks": (lambda w: setattr(w, "cloudbuild", w.cloudbuild.replace("    - MACHINE=E2_HIGHCPU_8\n", "")), OPEN, "options.env aren't known"),
     "Docker's own variable as a substitution": (consistent("DOCKER_HOST", "x"), OPEN, "unknown substitution"),
     "the builder as a substitution": (consistent("BUILDX_BUILDER", "x"), OPEN, "unknown substitution"),
     "a substitution in small letters": (consistent("_docker", "x"), OPEN, "unknown substitution"),
@@ -847,6 +863,12 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("our own names in any form", '"_[A-Z0-9_]+"', '"_.+"', "a substitution in small letters"),
     ("options.env isn't compared", 'need((options.get("env") or []) ==', 'need(True or (options.get("env") or []) ==', "a variable more for the whole build"),
     ("options.env may be missing", 'need((options.get("env") or []) ==', 'need(not options.get("env") or (options.get("env") or []) ==', "no variable for the whole build"),
+    ("nobody has read options.env", '{"env": options.get("env") or [], "steps": steps}', "steps", "two good builds"),
+    ("options.env isn't in the hash", '{"env": options.get("env") or [], "steps"', '{"env": ["MACHINE=E2_HIGHCPU_8", "USD_PER_MINUTE=0.0156"], "steps"', "a variable in the file that nobody has read"),
+    ("options.volumes", '("volumes", "secretEnv", "pool")', '("secretEnv", "pool")', "a volume for every step"),
+    ("options.secretEnv", '("volumes", "secretEnv", "pool")', '("volumes", "pool")', "a secret for every step"),
+    ("options.pool", '("volumes", "secretEnv", "pool")', '("volumes", "secretEnv")', "a pool of our own"),
+    ("empty options are refused", "need(not options.get(k), f", "need(k not in options, f", "no volume, secret or pool"),
     ("a variable twice", "need(len(found) == len(env)", "need(True", "a variable twice, the wrong value first"),
     ("no environment is fine", "need(isinstance(env, list) and all(", "env = env or [f'{k}={v}' for k, v in mapped(b, name).items()]; need(all(", "no environment"),
     ("the option isn't read", 'its_options.get("automapSubstitutions") is True', "True", "an environment without the option"),
@@ -895,7 +917,7 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("any steps", "need(found in KNOWN", "need(True", "no build if there was one before"),
     ("any steps, with a second build", "need(found in KNOWN", "need(True", "a second build"),
     ("any steps, with a cache", "need(found in KNOWN", "need(True", "a cache in quotes"),
-    ("one more step is fine", "json.dumps(steps, sort_keys=True)", 'json.dumps([x for x in steps if x.get("id") != "more"], sort_keys=True)', "a second build as args"),
+    ("one more step is fine", '"steps": steps}', '"steps": [x for x in steps if x.get("id") != "more"]}', "a second build as args"),
     ("a build may have no steps", "need(isinstance(steps, list) and steps and all(", "steps = steps or []; need(all(", "a build without steps"),
     ("odd YAML stops the program", "yaml.YAMLError, TypeError,", "TypeError,", "a build file that isn't YAML"),
     ("a date stops the program", "yaml.YAMLError, TypeError,", "yaml.YAMLError,", "a step that is a date"),
