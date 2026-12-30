@@ -640,8 +640,36 @@ Offline, with the judge of my run at `a46ffea`. New in it: my own rule for the f
 - **The two later commits:** the validator's folder ban is the row above. I read the page count of `archive_copy()` and its test; the orchestrator's 20,000 trees cover it.
 - **The author's tests:** `tests/task` 288, `tests/jobs` 906, `tests/coordinator` 516, passed on both Pythons. One of them (`test_an_attempts_records_fit_in_what_it_needs`) fails in a folder with a long name on Windows, because its path passes 260 characters; with a path that has no such limit it passes. **Harness:** as the orchestrator named it.
 
+## 2026-12-30: T0-32 at `82c08b5`: ready for review, no PR yet
+On `main` (`0d1740e`); only `infra/projects/` changed. Offline, against the fake cloud. Nothing here has run live, and no P-check is claimed.
+
+**One line outside my files is needed with it, please decide:** `test_the_buckets_are_the_projects_buckets` in `tests/jobs/test_job_schema.py:165` says that `strathe-ci` has exactly the two open buckets, so it **fails on this branch** because of `strathe-checkpoints-ci`. The line becomes `== v.OPEN_BUCKETS | {"strathe-checkpoints-ci"}`, and it can only change together with `config.json`. T0-11H may change that file too. I didn't touch it.
+
+**What to know**
+- **Tests of mine that now expect something else,** each because the plan or the finish line changed, not to get a pass: the table of rights (written by hand from A-103 and A-105: the coordinators lost the data tiers and checkpoints), the runners' rights, 11 buckets instead of 10, the short list's messages, exit codes (two more NOT CHECKED until the coordinators are deployed), one beta command, and `apply.py` after a stop: it used to link everything again and now refuses.
+- **The checkpoint bucket:** the finish line says "only its coordinator has access". A-105 is newer and gives it to `sa-job-storage-ci` alone, so I followed A-105.
+- **Who makes a token is logged without us:** Google's page says that `GenerateAccessToken` is always logged and can't be turned off in the project's settings (https://docs.cloud.google.com/iam/docs/audit-logging/audit-logging-iamcreds, read 30 Dec 2026). So `apply.py` sets nothing; `check.py` fails if the log's own way into its bucket leaves something out. Cost: nothing below 50 GiB a month and project.
+- **`source.googleapis.com`:** none of Google's pages that I read says what brings it; only a company's blog saw it come with Cloud Functions. So `check.py` names it as one that the owner can turn off, and the README says how, without `--force`: Google refuses if another service needs it.
+- **Costs:** the search for rights is free. The three alerts are free until 1 Sept 2027 at the earliest, then about $1.05 a month. Timers: $0.10 a month for the fourth.
+
+**For other tasks**
+- **T0-11, T0-11H:** I assume the service `strathe-coordinator` in `us-central1`, its address `/finalize` without an input, and POST. Another name is one line in `config.json`.
+- **Whoever lets the submitters and the runners call the service** adds those rights here; until then `check.py` refuses them. The same goes for the watchdog's own timer (T0-12) and the coordinators' reading of the billing export (T0-10A).
+- **After the first deployment `apply.py --apply` runs once more,** because only then can it make the timers.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each account has exactly the plan's rights | every place and account | a table written by hand, compared row by row; the conditions tried on 12 kinds of addresses in the results and 7 in the partner bucket | how Google evaluates them: P-0.5 and P-0.12 |
+| `check.py` fails on anything else, in one line that names it | about 120 single changes to timer, service, view, log, alerts, tokens, folders, registry; 30 rights that only the search finds | each passes unbroken and fails broken, with no other line failing | kinds of resource that Google's search doesn't know; changes of the last hours |
+| `config.json` is refused if it would allow more | about 90 changes | each | |
+| `apply.py` can be repeated, and goes on after a failure | a failure at 10 of the new steps | each; a second run changes nothing | |
+| The tests notice a broken program | 396 automatic breaks, at each changed line but those for `source.googleapis.com`, which came later | 388; two of the other eight now have a test, and six change only a heading or nothing | |
+
+**Not confirmed, and only the live projects can show it:** how Cloud Scheduler logs a successful call (`check.py` wants to see one, so a wrong filter can't pass), that the alerts fire, and which services Cloud Run, Scheduler and Asset Inventory bring along: `check.py` will name them.
+- **Tests:** 1,044 passed on Python 3.14.6 and 3.13.5, `proofs` 231. Of the 1,055 other tests that read `config.json`, one fails, the one above. **Harness: none.**
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** started early on the owner's word. The code and its tests are written; `source.googleapis.com` and `main` are still to come, then the push. T0-11K and T0-13A went first, as asked.
+- **T0-32 (30 Dec):** pushed, waits for the review and for one line in `tests/jobs/test_job_schema.py`. T0-11K and T0-13A have passed their independent run. Next: T0-11P, once T0-24 and T0-11K are merged.
