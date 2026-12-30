@@ -26,7 +26,31 @@ WITHOUT = "test_a_job_that_ended_without_a_manifest_is_exported_as_it_is"
 PLACED = "test_an_ended_job_that_cant_be_placed_is_refused"
 PARTNER_EMPTY = "test_partner_says_when_there_is_nothing_to_compare_or_the_original_is_gone"
 IMAGE = "test_a_restore_needs_the_whole_image"
+REPAIR, TWICE = "test_a_repair_that_the_second_copy_cant_make_ends_its_proof", "test_a_job_on_two_volumes_is_named_by_every_command"
 BREAKS = [
+    # the statistician's findings of 29 Dec 2026
+    ('            self._events(vol, "copy", {rel: sha}, {rel})        # or', '            pass        # or', N, REPAIR + " and missing"),
+    ('                self._events(vol, "copy", {rel: sha}, {rel})\n', '', N, REPAIR + " and wrong"),
+    ('        if self.copy is None or sha in dead:\n', '        if self.copy is None:\n', N, "test_a_repair_records_nothing_about_a_file_deleted_on_request"),
+    ('                self.check_drive(vol)                           # unplugged: then', '                pass  # unplugged: then', N,
+     "test_an_unplugged_drive_isnt_a_failed_proof_of_the_copy"),
+    ('            if DEFINITION in names:                             # its', '            if False:  # its', N, "test_a_finished_jobs_definition_must_agree"),
+    ('sorted({*job.records, *parse_definition(', 'sorted({*parse_definition(', N, "test_a_definition_doesnt_hide_the_manifests_records"),
+    ('            self.out(f"{job_id}: {self._on_two([vol.group, *others])}")', '            pass', N, TWICE),
+    ('                self.out(f"{j}: {self._on_two([volume.group, *others])}")', '                pass', N, TWICE),
+    ('                        rep.elsewhere.append(', '                        str(', N, TWICE),
+    (' or self.elsewhere)', ')', N, TWICE),
+    ('if v.tier != RESTRICTED or v.group == vol.group:', 'if v.group == vol.group:', N, TWICE),
+    ('if v.tier != RESTRICTED or v.group == vol.group:', 'if v.tier != RESTRICTED:', N, TWICE),
+    ('        if vol.tier == RESTRICTED and (others', '        if (others', N, TWICE),
+    ('there = v.uuid.upper() in named', 'there = False', N, "test_a_volume_that_isnt_attached_is_named"),
+    ('there = v.uuid.upper() in named', 'there = True', N, "test_a_job_on_two_volumes_is_named_by_every_command or test_a_volume_that_isnt_attached_is_named"),
+    ('bool(self._under(self.manifest(v), base)) or any(', 'any(', N, "test_a_line_on_the_other_volume_counts_without_its_file"),
+    ('p.is_file() and not OS_FILES.fullmatch(p.name) for p', 'False for p', N, "test_files_without_a_line_on_the_other_volume"),
+    ('p.is_file() and not OS_FILES.fullmatch(p.name) for p', 'p.is_file() for p', N, "test_files_without_a_line_on_the_other_volume"),
+    ('p.is_file() and not OS_FILES.fullmatch(p.name) for p', 'not OS_FILES.fullmatch(p.name) for p', N, "test_files_without_a_line_on_the_other_volume"),
+    ('next((s for s in states if s not in (SAFE, ENDED, "DELETED")), states[0])', 'states[0]', N, "test_a_job_on_two_volumes_is_as_good_as_the_worse"),
+    ('for r in [*manifest, *rep.unlisted] if', 'for r in manifest if', N, "test_the_check_names_a_job_whose_lines_are_gone_here"),
     # P-0.14 a
     ('if disk_hash(partial) != want:', 'if False:', E, "test_an_object_that_doesnt_match_the_job_manifest_is_refused"),
     ('if disk_hash(partial) != want:', 'if False:', E, "test_the_comparison_reads_the_disk_not_what_was_sent"),
@@ -282,7 +306,7 @@ BREAKS = [
     ('if new := {r: s for r, s in files.items() if r not in named}:', 'if new := {} if named else files:', N, LATE),
     ('        if RECORD in objs:\n', '        if False:\n', N, LATE),
     (' for o in objs if (r := f"', ' for o in () if (r := f"', N, LATE),
-    ('objs.values(), dead) if volume', '(), dead) if volume', N, LATE),
+    ('objs.values(), dead) for v in holders', '(), dead) for v in holders', N, LATE),
     ('receipts and max(receipts) >= newest',
      'receipts',
      N, "test_without_the_drive_a_receipt_counts_only_for_what_was_there_before_it"),
@@ -303,7 +327,7 @@ BREAKS = [
     ('else read, obj.md5 or md5)', 'else read, obj.md5)', N, "test_a_deletion_by_md5_after_a_crash_doesnt_block_the_volume"),
     # gone together with its line
     ('rep.gone += self._own(', 'self._own(', N, "test_a_file_gone_with_its_line_is_noticed_and_fetched_again"),
-    ('or self.sample_bad or self.gone)',
+    ('or self.sample_bad or self.gone or self.elsewhere)',
      'or self.sample_bad)',
      N, "test_a_file_gone_with_its_line_is_noticed_and_fetched_again"),
     ('        gone = self._own(vol, job_id, entries, dead)\n', '        gone = []\n', N,

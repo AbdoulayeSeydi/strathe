@@ -623,6 +623,173 @@ def test_a_job_whose_image_has_no_digest_isnt_restored_as_complete(job):
     assert restored(job, "clean") == 2
 
 
+# ---------------------------------------------------------------- the statistician's findings of 29 Dec 2026
+
+def failed_copies(w, group="open"):
+    return [e["rel"] for e in ap.read_lines(w.roots[group] / ap.RUNS / "health.jsonl") if e["where"] == "copy" and not e["ok"]]
+
+
+@pytest.mark.parametrize("copy", ["missing", "wrong"])
+@pytest.mark.parametrize("way", ["the help", "by hand"])
+def test_a_repair_that_the_second_copy_cant_make_ends_its_proof(job, copy, way):
+    job.damage(A)
+    del job.copy.files["open", A]
+    if copy == "wrong":
+        job.copy.files["open", A] = b"rot too"
+    assert job.archive.check(job.vol()).unrepaired == [A] and failed_copies(job) == [A]
+    if way == "the help":
+        job.lose(A, line=True)
+    else:
+        job.damage(A, FILES["out/a.csv"])
+    if copy == "wrong":                                                     # nothing overwrites it: loud, and never SAFE
+        with pytest.raises(ap.Refused, match="second copy don't have"):
+            job.archive.export_job("open", "job1")
+        assert job.archive.status("open") == {"job1": "ONE_COPY"}
+    else:
+        assert job.archive.export_job("open", "job1") == "SAFE"
+        assert job.copy.files["open", A] == FILES["out/a.csv"] and job.archive.check(job.vol()).healthy()
+
+
+def test_without_a_second_copy_a_repair_records_nothing_about_it(job):
+    job.damage(A)
+    assert job.new(copy=False).check(job.vol()).unrepaired == [A] and failed_copies(job) == []
+
+
+@pytest.mark.parametrize("by", ["sha256", "md5"])
+def test_a_repair_records_nothing_about_a_file_deleted_on_request(job, monkeypatch, by):
+    """The request arrives after the check has read the requests, or names the file only by its MD5."""
+    job.damage(A)
+    if by == "md5":
+        job.tombstone(by_place=[FILES["out/a.csv"]])
+    else:
+        real, calls = job.archive.tombstones, []
+
+        def tombstones():
+            if calls:
+                job.tombstone(FILES["out/a.csv"])
+                job.copy.files.pop(("open", A), None)
+            calls.append(1)
+            return real()
+        monkeypatch.setattr(job.archive, "tombstones", tombstones)
+    rep = job.archive.check(job.vol())
+    assert rep.unrepaired == [] and A in rep.still_present and failed_copies(job) == []
+
+
+def test_an_unplugged_drive_isnt_a_failed_proof_of_the_copy(job, monkeypatch):
+    job.damage(A)
+    real = job.copy.fetch
+    monkeypatch.setattr(job.copy, "fetch", lambda g, r, d: job.info["open"].update(volume_uuid="other"))
+    with pytest.raises(ap.DriveGone):
+        job.archive.check(job.vol())
+    monkeypatch.setattr(job.copy, "fetch", real)
+    assert failed_copies(job) == []
+
+
+@pytest.mark.parametrize("defined, why", [(["partner_a_pool"], "names partner_a_pool, but"), ([7], "bad rights_record"), ([None], None)])
+def test_a_finished_jobs_definition_must_agree_with_its_codes(w, defined, why):
+    w.allow("partner_a_pool")
+    w.cloud.add_job("restricted", "job1", {"r.csv": b"x"}, codes=[], defined=defined)
+    if why is None:
+        assert w.archive.export_job("restricted", "job1") == "SAFE" and w.on_drive("owner_private")
+        return
+    with pytest.raises(ap.Refused, match=why):
+        w.archive.export_job("restricted", "job1")
+    with pytest.raises(ap.Refused, match=why):
+        w.archive.cleanup("restricted", "job1", 1)
+    assert not any(w.on_drive(g) for g in w.roots)
+
+
+def corrected(w):
+    """A job exported with codes that named nobody, which then get the partner."""
+    w.allow("partner_a_pool")
+    w.cloud.add_job("restricted", "job1", {"r.csv": b"x"}, codes=[])
+    assert w.archive.export_job("restricted", "job1") == "SAFE" and "MORE THAN ONE" not in w.text()
+    w.cloud.mark(ap.RESULTS["restricted"], "job1", ["partner_a_pool"])
+
+
+TWO = "job1: ON MORE THAN ONE VOLUME: owner_private, partner_a."
+
+
+def test_a_job_on_two_volumes_is_named_by_every_command(w):
+    corrected(w)
+    before = {g: sorted(w.on_drive(g)) for g in w.roots}
+    assert w.archive.export_job("restricted", "job1") == "SAFE" and w.text().count(TWO) == 1
+    assert sorted(w.on_drive("owner_private")) == before["owner_private"] and w.on_drive("partner_a")   # nothing is moved
+    w.lines.clear()
+    assert w.archive.status("restricted") == {"job1": "SAFE"} and w.text().count(TWO) == 1
+    for g in ("owner_private", "partner_a"):
+        rep = w.archive.check(w.vol(g))
+        assert len(rep.elsewhere) == 1 and rep.elsewhere[0].startswith(TWO) and not rep.healthy()
+        rep.elsewhere = []
+        assert rep.healthy()
+    w.lines.clear()
+    w.cloud.add_job("open", "job1", FILES)                                  # the open volume isn't one of them
+    assert w.archive.export_job("open", "job1") == "SAFE" and w.archive.check(w.vol()).healthy() and w.text() == ""
+    w.archive.status("restricted")
+    assert w.text().count(TWO) == 1                                         # a job of that name in the open tier is another job
+
+
+def test_a_job_on_two_volumes_is_as_good_as_the_worse_one(w):
+    corrected(w)
+    w.archive.export_job("restricted", "job1")
+    for g in ("owner_private", "partner_a"):
+        w.lose(f"{JOB}/r.csv", g)
+        assert w.archive.status("restricted") == {"job1": "ONE_COPY"}
+        (w.roots[g] / JOB / "r.csv").write_bytes(b"x")
+
+
+def test_a_volume_that_isnt_attached_is_named_from_the_receipt(w):
+    w.allow("partner_a_pool")
+    w.cloud.add_job("restricted", "job1", {"r.csv": b"x"}, codes=["partner_a_pool"])
+    assert w.archive.export_job("restricted", "job1") == "SAFE"
+    w.cloud.mark(ap.RESULTS["restricted"], "job1", [])
+    os.rename(w.roots["partner_a"], w.tmp / "unplugged")
+    w.info["partner_a"]["volume_uuid"] = "none"
+    assert w.archive.export_job("restricted", "job1") == "SAFE" and w.text().count(TWO) == 1
+    w.lines.clear()
+    assert w.archive.status("restricted") == {"job1": "SAFE"} and w.text().count(TWO) == 1
+    assert w.archive.check(w.vol("owner_private")).elsewhere == []          # the check reads no receipts: a known limit
+
+
+def test_a_definition_doesnt_hide_the_manifests_records(w):
+    w.allow("partner_a_pool")
+    w.cloud.add_job("restricted", "job1", {"r.csv": b"x"}, records=["partner_a_pool"], codes=[], defined=[])
+    with pytest.raises(ap.Refused, match="names partner_a_pool, but"):
+        w.archive.export_job("restricted", "job1")
+
+
+def test_a_line_on_the_other_volume_counts_without_its_file(w):
+    corrected(w)
+    for r in w.on_drive("owner_private"):
+        if r.startswith(JOB):
+            w.lose(r, "owner_private")
+    w.archive.export_job("restricted", "job1")
+    assert TWO in w.text()
+
+
+def test_the_check_names_a_job_whose_lines_are_gone_here(w):
+    corrected(w)
+    w.archive.export_job("restricted", "job1")
+    (w.roots["owner_private"] / "MANIFEST.sha256").write_text("")
+    assert len(w.archive.check(w.vol("owner_private")).elsewhere) == 1
+
+
+def test_files_without_a_line_on_the_other_volume_count_too(w):
+    corrected(w)
+    (w.roots["owner_private"] / "MANIFEST.sha256").write_text("")
+    w.archive.export_job("restricted", "job1")
+    assert TWO in w.text()
+    for r, p in w.on_drive("owner_private").items():
+        if r.startswith(JOB):
+            os.chmod(p, 0o600)
+            p.unlink()
+    (w.roots["owner_private"] / JOB / ".DS_Store").write_bytes(b"")
+    (w.roots["owner_private"] / JOB / "out").mkdir()
+    w.lines.clear()
+    w.archive.export_job("restricted", "job1")                              # a person took it away: only folders are left
+    assert "MORE THAN ONE" not in w.text() and w.archive.check(w.vol("partner_a")).elsewhere == []
+
+
 # ---------------------------------------------------------------- random histories
 
 @pytest.mark.parametrize("seed", range(8))

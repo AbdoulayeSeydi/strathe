@@ -36,6 +36,8 @@ can't be undone.
 
 Whose volume a restricted job goes to (A-072): its definition.json carries the partners' registry codes in its metadata
 (A-101), as CODES says. Without them the job is refused, because inputs of our own have no record that names a partner.
+If the codes are corrected after an export, the next one brings the job to the right volume too. check, status and export
+then say ON MORE THAN ONE VOLUME; check sees only attached volumes, the other two also the names of the job's receipts.
 
 If every command refuses a volume because a file "doesn't have its SHA-256; run the check", and the check says so too, the
 file was damaged between an export that was cut off and its recovery. The cloud still has it. On that volume:
@@ -704,7 +706,7 @@ def parse_job_manifest(data: bytes, job_id: str) -> Job:
 
 
 def parse_definition(data: bytes, job_id: str) -> Job:
-    """The same for a job that ended without a manifest: all that is known is which rights records its inputs have."""
+    """Which rights records the inputs of a job's definition have: for a job without a manifest, that is all we know."""
     try:
         d = json.loads(data)
         if d["labels"]["job_id"] != job_id:
@@ -785,6 +787,7 @@ class Report:
     unlisted: list[str] = field(default_factory=list)
     deleted: int = 0                                    # gone on request, as they should be
     still_present: list[str] = field(default_factory=list)        # deleted on request, yet still here
+    elsewhere: list[str] = field(default_factory=list)            # jobs that lie on another restricted volume too
     copy_same: int = 0
     copy_uploaded: list[str] = field(default_factory=list)
     copy_differs: list[str] = field(default_factory=list)
@@ -797,7 +800,7 @@ class Report:
         """A volume on which nothing is listed isn't healthy: more likely, its MANIFEST.sha256 is gone."""
         return bool(self.ok or self.repaired or self.deleted) and not (
             self.unrepaired or self.read_errors or self.unlisted or self.still_present or self.copy_differs
-            or self.copy_unlisted or self.sample_bad or self.gone)
+            or self.copy_unlisted or self.sample_bad or self.gone or self.elsewhere)
 
 
 class State(str):
@@ -1158,6 +1161,29 @@ class Archive:
                           "destroying one partner's volume must not touch another's")
         return self.cfg.volumes[partners[0] if partners else self.cfg.private_group]
 
+    def _others(self, vol: Volume, job_id: str, receipts=()) -> list[str]:
+        """The other restricted volumes that hold something of this job, for example because its codes were corrected after
+        its first export. A volume that isn't attached is known only from the names of the job's receipts."""
+        base, out = f"04_cloud/results/{job_id}", []
+        named = {o.name.rpartition("/")[2].split(".")[0] for o in receipts}
+        for v in self.cfg.volumes.values():
+            if v.tier != RESTRICTED or v.group == vol.group:
+                continue
+            try:
+                self.check_drive(v)
+                there = bool(self._under(self.manifest(v), base)) or any(
+                    p.is_file() and not OS_FILES.fullmatch(p.name) for p in (v.root / base).rglob("*"))
+            except DriveGone:
+                there = v.uuid.upper() in named
+            if there:
+                out.append(v.group)
+        return out
+
+    @staticmethod
+    def _on_two(groups: list[str]) -> str:
+        return (f"ON MORE THAN ONE VOLUME: {', '.join(sorted(groups))}. One of them may be another partner's. Nothing is "
+                "moved or deleted here: a person decides")
+
     def _cloud_item(self, reader: Reader, bucket: str, obj: Obj, rel: str, sha: str | None, md5: str | None = None) -> Item:
         """Without a hash from a manifest, the object is read twice, separately, and the two must agree; and what was read
         must have the MD5 that the bucket lists (A-103 n). `md5` is the manifest's, in case the listing has none."""
@@ -1220,6 +1246,8 @@ class Archive:
         if unlisted := sorted(set(objs) - set(want)) if job.files else []:
             self.out(f"{job_id}: {len(unlisted)} objects aren't in its manifest; they are archived too, read twice")
         self.check_drive(vol)
+        if vol.tier == RESTRICTED and (others := self._others(vol, job_id, reader.list(bucket, f"{RECEIPTS}/{job_id}/"))):
+            self.out(f"{job_id}: {self._on_two([vol.group, *others])}")
         with self.lock(vol):
             self._recover(vol)
             entries = self._under(self.manifest(vol), base)
@@ -1243,6 +1271,8 @@ class Archive:
         if "manifest.json" in names:
             raw = reader.bytes(bucket, f"{folder}manifest.json")
             job = parse_job_manifest(raw, job_id)
+            if DEFINITION in names:                             # its inputs must agree with its codes too
+                job.records = sorted({*job.records, *parse_definition(reader.bytes(bucket, folder + DEFINITION), job_id).records})
             return job, {**job.files, "manifest.json": hashlib.sha256(raw).hexdigest()}
         if DEFINITION in names:
             return parse_definition(reader.bytes(bucket, folder + DEFINITION), job_id), {}
@@ -1513,11 +1543,15 @@ class Archive:
             if made is None:
                 unfinished += 1
                 continue
-            volume = next((v for v in attached if self._under(self.manifest(v), f"04_cloud/results/{j}")), None)
-            receipts = [when(o.created) for o in store.list(bucket, f"{RECEIPTS}/{j}/")]
+            holders = [v for v in attached if self._under(self.manifest(v), f"04_cloud/results/{j}")]
+            volume, listed = holders[0] if holders else None, store.list(bucket, f"{RECEIPTS}/{j}/")
+            receipts = [when(o.created) for o in listed]
             newest = max(when(o.created) for o in objs.values())
-            out[j] = self.job_state(volume, j, objs.values(), dead) if volume else \
-                State(ONE_COPY if receipts and max(receipts) >= newest else PENDING)
+            states = [self.job_state(v, j, objs.values(), dead) for v in holders] or \
+                [State(ONE_COPY if receipts and max(receipts) >= newest else PENDING)]
+            out[j] = next((s for s in states if s not in (SAFE, ENDED, "DELETED")), states[0])      # the least good one
+            if volume and tier == RESTRICTED and (others := self._others(volume, j, listed)):
+                self.out(f"{j}: {self._on_two([volume.group, *others])}")
             since = newest if volume or receipts else when(made.created)
             if out[j] == PENDING and (today - since).days >= REMIND_DAYS:
                 late += 1
@@ -1585,6 +1619,10 @@ class Archive:
                     rep.unrepaired.append(rel)
             for j in sorted({r.split("/")[2] for r in manifest if re.match(r"04_cloud/results/[^/]+/", r)}):
                 rep.gone += self._own(vol, j, self._under(manifest, f"04_cloud/results/{j}"), dead) or []
+            if vol.tier == RESTRICTED:
+                for j in sorted({r.split("/")[2] for r in [*manifest, *rep.unlisted] if re.match(r"04_cloud/results/[^/]+/", r)}):
+                    if others := self._others(vol, j):
+                        rep.elsewhere.append(f"{j}: {self._on_two([vol.group, *others])}")
             if rep.gone:
                 self.out("Files are gone together with their lines. Export their jobs again while the bucket has them")
             if not manifest:
@@ -1611,16 +1649,22 @@ class Archive:
 
     def _repair(self, vol: Volume, rel: str, sha: str, dead: Deleted) -> bool:
         """Puts the second copy's file in place, if it has the manifest's SHA-256. The damaged one is set aside. A file
-        that was deleted on request stays away, and its SHA-256 is added to `dead`."""
+        that was deleted on request stays away, and its SHA-256 is added to `dead`. If the copy's file is missing or
+        wrong, that is recorded as a failed proof of the copy."""
         now_dead = self.tombstones()
         if sha in now_dead:
             dead[sha] = now_dead[sha]
-        if self.copy is None or sha in dead or rel not in self.copy.listing(vol.group):
+        if self.copy is None or sha in dead:
+            return False
+        if rel not in self.copy.listing(vol.group):
+            self._events(vol, "copy", {rel: sha}, {rel})        # or its last good proof would go on counting
             return False
         with self._scratch(vol) as d:
             with self._reading_copy(vol, [rel]):
                 self.copy.fetch(vol.group, [rel], d)
             if not (d / rel).is_file() or disk_hash(d / rel) != sha:
+                self.check_drive(vol)                           # unplugged: then nothing is known about the copy
+                self._events(vol, "copy", {rel: sha}, {rel})
                 return False
             if now_dead.holds(sha, d / rel):
                 dead[sha] = now_dead[sha]

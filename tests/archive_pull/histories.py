@@ -322,7 +322,10 @@ def place(tmp, seed):
     tier, final, silent = r.choice(["restricted"] * 4 + ["open"]), r.random() < .5, r.random() < .1
     bucket = ap.RESULTS[tier]
     if final:
-        w.cloud.add_job(tier, "job1", {"r": r.randbytes(9)}, records=records, codes=codes)
+        q = random.Random(f"{seed}/definition")                                 # the definition's own inputs may say more
+        defined = [*records, *[q.choice(pool)] * (q.random() < .15)]
+        w.cloud.add_job(tier, "job1", {"r": r.randbytes(9)}, records=records, codes=codes, defined=defined)
+        records = [*records, *defined] if tier == "restricted" or codes is not None else records
     else:
         w.cloud.add(bucket, "results/job1/NO_MANIFEST.json", b"{}")
         w.cloud.add(bucket, "results/job1/definition.json", json.dumps(

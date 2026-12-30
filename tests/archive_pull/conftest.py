@@ -61,11 +61,13 @@ class Cloud:
         self.objects[bucket, name] = (data, created, md5)
 
     def add_job(self, tier, job_id, files, records=(), image=None, unlisted=None, created="2026-12-20T00:00:00Z",
-                listed_md5=True, manifest_md5=False, codes=None):
-        """`codes`: the registry codes on its definition, which each restricted job has. By default, those of `records`."""
+                listed_md5=True, manifest_md5=False, codes=None, defined=None):
+        """`codes`: the registry codes on its definition, which each restricted job has. By default, those of `records`.
+        `defined`: the records of the definition's own inputs, by default `records` too."""
         bucket = ap.RESULTS[tier]
         if tier == "restricted" or codes is not None:
-            self.add(bucket, f"results/{job_id}/definition.json", b"{}", created)
+            self.add(bucket, f"results/{job_id}/definition.json", json.dumps({"labels": {"job_id": job_id}, "inputs": [
+                {"rights_record": r} for r in (records if defined is None else defined)]}).encode(), created)
             self.mark(bucket, job_id, [r for r in records if r.startswith("partner_")] if codes is None else codes)
         man = {"job_id": job_id, "image": image or IMAGE, "data_rights_record_ids": list(records),
                "inputs": [{"sha256": sha(r.encode()), "rights_record": r} for r in records],
