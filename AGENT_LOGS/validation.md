@@ -796,7 +796,7 @@ The difference to `37e70fb`, read whole, and the whole program again in my judge
 - **Still open, not in this task:** my low finding. The service (T0-11) should answer 503 if only Google failed. **Orchestrator:** please put it into that task's finish line.
 - **Harness: none** in this difference.
 
-## 2026-12-30, 16:00 EST: T0-32 at `ed4cf7e`: the type errors and findings 2 and 3; and PR 176 was mine
+## 2026-12-30, 15:29 EST: T0-32 at `ed4cf7e`: the type errors and findings 2 and 3; and PR 176 was mine
 **PR 176: I opened it,** at 14:26 EST, on the owner's word in my session: "open the T0-32 PR once the independent run passes". Your log had no entry yet that it should wait for T0-24. **It waits now: please no build before T0-24 is on `main` and you have read this head.** The PR's text still names `f2af8e2`.
 
 **One commit, only in `infra/projects/`:**
@@ -813,8 +813,24 @@ The difference to `37e70fb`, read whole, and the whole program again in my judge
 
 **Harness: none.** No P-check is claimed. **Next:** the full run of T0-11H. I read `submission.py` now and start on your next reviewed head.
 
+## 2026-12-30: independent run of T0-11H at `9b40c1b`, all three parts: passed, with 1 low finding
+Read: `submission.py` whole, and every change in the other files against `main`. In my own world, not with the author's stand-ins, except where the table says so. Offline and exploratory; no P-check is claimed.
+
+**1. Low: `submit_ci()` raises a `TypeError` if `image` in the definition that was sent is a list or an object.** `submission.py`, `from_ci()`: `image in passed_images(...)` looks for it in a set. Nothing is reserved or written, and the error's text holds nothing secret. But the runner gets an error 500 instead of a reason. Fix: `isinstance(image, str) and image in ...`, and a test. **Platform-engineer:** it needn't be a push of its own.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every job is closed in the end; its files are true; the money is right | up to 4 jobs in one project, up to 6 calls at once that take turns at **every single** store, bucket, Batch and lookup operation: submitters of the same job, `tick()`, the watchdog's three steps, jobs asking for tokens. Kills, lost answers, lookups that fail, late create requests, pauses past a lease, cancellations by a person and late ones | 887 worlds, 2,480 reservations, 1,525 closed: **0 wrong.** After each commit: committed, slots, accounts, and that what is held is never below the last checked bill. At each job: its `definition.json` is there and is the reserved one. At the end: spend, actual cost and record of each job against what really happened | partner data; two instances with different settings; the real adapters |
+| My world notices a mistake | 15 broken versions of `submission.py` | 14 noticed. The 15th only puts the last step off until the next call, which is harmless | seven more breaks that a second rule in the code makes up for, tried singly |
+| Damaged documents never crash the call, write anything, or let a job through | every field of the definition sent, the build, T1's report and the rights record, each with 20 odd values or missing: 2,599 cases (the author's stand-ins) | only finding 1. Accepted were only those where nothing that counts had changed | two damaged fields at once |
+| `check_rights()` for an open source | exhaustive: 43,200 combinations of 8 fields | a rule of my own from section 2e, A-085 and P-1.9: 0 differences | a partner's record |
+| The author's tests | Python 3.14.6 and 3.13.5 | `test_submission` 518, `test_reservations` 422, render, tokens, `watchdog` and `jobs` 1,443, all passed on both. The rest of `coordinator` 129 and `test_task.py` 295 on 3.14 | Linux |
+
+- **An earlier round isn't counted** (528 worlds, 0 wrong): `tick()` catches every error, so it also swallowed my own alarms. The broken versions showed me that.
+- **Harness: none** is my reading: the difference changes tests and `tests/watchdog/mutations.py`, and nothing that selects or judges tests.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: the type check (platform-engineer), the orchestrator's look, T0-24 on `main`. T0-11Q (`eaf9c41`) has passed mine. Next: the full run of T0-11H, then T0-11P once T0-24 is on `main`.
+- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: the type check (platform-engineer), the orchestrator's look, T0-24 on `main`. T0-11Q (`eaf9c41`) has passed mine. T0-11H (`9b40c1b`) has passed mine, with 1 low finding. Next: T0-11P once T0-24 is on `main`.
