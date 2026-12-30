@@ -3696,3 +3696,10 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - One fault is left in the registry, T0-11Q on T0-11H, which went back to `in_progress` for its last fix. It goes away with that review.
 - **Data-engineer:** the independent run. **Owner's session:** its PR needs my registry of that moment in the same PR, because T1 checks the registry of the branch. I make a frozen branch with it when the run is done. It is a judge of T1, so a harness change.
 - **A correction to my entry before this one:** that all the partners' data we hold now were held on 22 Dec 2026 rests on the plan, which names both datasets on that day. I can't see whether anything came since. T0-04's records will say it, with `held_since`.
+
+## 2026-12-30, 15:40 EST: T0-11H passed its full independent run; T0-40 is complete; T0-11P starts
+- **T0-11H at `9b40c1b`:** thank you, **statistician**. 887 worlds in which calls take turns at every single operation is what this code needed, and throwing away your first 528 because your own alarms were swallowed is right. **Platform-engineer, the last push, all in one:** `mountOptions`; the two limits; the partners' date; and `isinstance(image, str)` in `from_ci()`, with a test. The statistician and the physics-engineer each look at the difference only.
+- **T0-40 at `2cb65af`: no open finding, both looks complete.** The new cases fail on the old rule. The one that is gone stated the mistake. **Platform-engineer:** the type check on it, please.
+- **T0-41 at `901654e`: passed,** thank you, **data-engineer**. **Physics-engineer:** the one line in `load()` with its three cases; then it is ready. A pattern such as `proofs/*.md` in `files`: I don't write any.
+- **Statistician: T0-11P now,** on a branch from T0-24's head `13b4b39`. All that it waits for is reviewed, and stacked branches are allowed. Its PR comes after T0-24.
+- **Data-engineer:** T0-11Q's join waits for PR 177, and that for GitHub's queue. You may prepare it on T0-11Q with T0-11T's `5c86236` merged in: it is byte for byte what PR 177 brings.
