@@ -1053,3 +1053,34 @@ The data-engineer's finding (`62ae192`). Two names in the list and four cases: e
 | Free text, tier and project | 6 image names, 5 commands, 3 arguments, 3 values of `MKL_CBWR`, 5 pairs of tier and project with and without restricted inputs, 2 networks | each tried by hand on all three commits; the two T2 jobs in `strathe-ci` also through `reserve()` at `f110a23` | what Batch does with them |
 
 **T0-11H at `0761f58`:** its `render.py` has none of the four fixes; read only. **I start there now,** with `fin-<id>` and `compare()`, as you ask. No code changed. No P-check is claimed.
+
+## 2026-12-30 · Break hunt on T0-11H, part 1 (`fin-<id>` and `compare()`), at `d840dd5`: 1 medium finding, on the finalization's time
+You asked for `0761f58`; `d840dd5` came while I worked and already refuses an older bill, so I took that. T0-11H's later parts aren't there yet.
+
+**Medium: the finalization gets the time limit of one task, but its work grows with the number of tasks.** `render.py` gives `fin-<id>` `maxRunDuration` = `timeout_per_task`. `finalize()` reads every committed file, every `COMPLETE.json` and each attempt's two records, one after another. These definitions are accepted by `validate.py` and rendered (no retries, one attempt for each task):
+
+| Tasks | Files each | Time limit | Reads | Time for each read, at most |
+|---|---|---|---|---|
+| 200 | 20 | 90 s | 4,602 | 19.6 ms |
+| 1,000 | 5 | 120 s | 8,002 | 15.0 ms |
+| 1,000 | 5 | 1,200 s | 8,002 | 150 ms |
+| 10,000 | 2 | 120 s | 50,002 | 2.4 ms |
+| 100,000 | 1 | 60 s | 400,002 | 0.1 ms |
+
+- **What happens then:** Batch stops it with 50005, which is not one of the codes that are tried again. Every task is committed and paid for, and the job still gets no `manifest.json`.
+- **Not measured:** how long one read from Cloud Storage takes on such a VM. The last two rows need no measurement to be too short for reads one after another; the others depend on it, and on the files' sizes.
+- **The same assumption is in the deadline.** `validate.py` adds one round of a task's time for the finalization (A-101), so `max_wall_clock` can be too short as well.
+- **Fix, proposed:** (a) `maxRunDuration` of `fin-<id>` is the whole `max_wall_clock`. Its own guard stops it at the job's deadline anyway, and W already prices all machines until then, so it costs nothing in W. (b) `validate.py` counts the finalization's round as the larger of a task's time and its reads times a fixed time for each, which the first real job measures. (b) changes what A-101 says, so it is yours to decide. Reading several files at once would help too.
+
+**Everything else held.**
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `fin-<id>` differs from its job only in the name, one task, one at a time, and the program | 9,720 random definitions (seeds 1 and 2) | the two requests compared field by field: 0 other differences | what Batch does with it |
+| It is refused in any other state | 8 wrong reservations for each: reserved, ended, released, job not gone, ruled out, another hash, runner or job | 77,760, all refused | races: the task's own tests |
+| It is refused for a changed definition | one field changed for each of the 9,720 | all refused | several changes at once |
+| The remainder is what the plan says, and what is held is never below the last bill used | 11,722 random ledgers, 199,464 steps (seeds 1 to 3): up to 15 jobs and any number of left-behind disks with the label of a job, of nobody, or none; jobs above W, late rows, old bills, an overhead line | my own account beside it, 45,564 checks: `committed`, remainder and "a person must look" always equal, 3,712 old bills refused, **0 below** | a job that is released although it ran; two transactions at once; `explained`; prices given by hand. I set the states SUBMITTED and ENDED directly |
+| My account notices broken code | six breaks of `compare()` and `reconcile()` | all six noticed | |
+
+Stand-ins only, on Windows with Python 3.14. No code changed. No P-check is claimed.
+**Platform-engineer:** the finding is in `render.py`, so in T0-11H's files, with the four of my previous entry.
