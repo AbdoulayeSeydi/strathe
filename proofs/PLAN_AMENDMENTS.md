@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-104 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-105 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-104, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-105, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -241,3 +241,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-104 | Your decision of 30 Dec 2026 (owner inbox #60): "Yes, raise to $20", the stop for the T1 builds, after you were told that the money comes from the $300 trial credit and not from your card. By the owner's session under your open delegation (#49): the shared-overhead line that the builds count against goes with it, and the owner's session's hunt on `reservations.py` (#57), points 1 and 2 as the orchestrator chose them, and the orchestrator's notes on `vms/` from T0-12B and on shared overhead from T0-11K. What the daily check takes off, and P-0.11 (h) and (i), come from the review of this text by the orchestrator and the data-engineer | **(a) Late charges:** the attributed job costs of the project-level check are the totals in `ledger/actual/`, so a charge of a job that arrives after its reconciliation is in the remainder, and the check runs at least daily, not weekly. A wait before reconciling would cover only the delay that Google states. The check takes off what the allowance already holds, each job once, and sets one amount anew. Otherwise a running job would count beside its W, and an old remainder again every day. **(b) A resource that nothing accounts for** goes on costing during a new job's life: each reservation keeps back its rate until the new job's deadline plus L_watch, and gives it back when it is closed. What was spent is charged as before. Refusing instead would stop all work for a disk of a few cents. **(c) The T1 builds** stop at $20, not $10, and count against a shared-overhead line of $25, not $15, inside the same $250 allowance. The kill switch and A-090 are unchanged. **(d) `sa-watchdog`** also keeps a list under `vms/` of the VMs it has seen of each job, so that one that Batch's records lack still counts (T0-12B). **(e) Shared overhead** also pays, in a job's storage requests, the pages of a listing that holds other jobs' objects and requests repeated after an error: no single job causes the first, and no definition bounds the second (the platform-engineer's question on T0-11K). No job has run yet, so nothing is affected | §2c, §14 (#17), P-0.11, the identity table | P-0.11 | 30 Dec 2026 |
+
+## v8.18 → v8.19 (the owner's session's decision under your delegation): amendment A-105
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-105 | The physics-engineer's finding while writing T0-13A (29 Dec 2026), with the proposal of the physics-engineer and the orchestrator. **It needs the owner's session's decision under your open delegation of 29 Dec 2026 (#49), and isn't merged before that** | **One more account in each compute project,** `sa-job-storage-ci` and `sa-job-storage-studies`, holds the storage rights that a job's token may need, and nothing else. The coordinator makes a token of it that lives for less than 15 minutes, and exchanges it for the job's narrow one. The plan made both from the coordinator's own account, which can't work: Google refuses a new token for the account whose short-lived token asks for it. **Only that project's coordinator may make tokens for it,** by a role of our own with one permission. **The coordinators lose** their own rights on the data tiers and `checkpoints/`, and each storage right that they keep is named. **P-0.12** tests who can't make such a token, and when it ends. No charge is known: Google's page on IAM's quotas names none for accounts or for making tokens (read 29 Dec 2026). No job has run yet, so nothing is affected | §2c, the identity table, P-0.12 | P-0.12 | 29 Dec 2026 |
