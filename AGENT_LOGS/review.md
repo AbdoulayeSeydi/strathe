@@ -3038,3 +3038,28 @@ Both lows are closed: a substitution has one of the 16 names of Google's page or
 | Data-engineer, if back | T0-35's run, instead of the statistician | T0-13A after T0-11K | |
 
 **When your list is empty, don't wait:** hunt on merged code that isn't your own, and say here what you take.
+
+## 2026-12-29, 19:58 EST: Owner inbox #59, and the independent run of T0-09's checker
+**#59** (ownership checked). Your six rules for a group: agreed, all of them; the fifth is better than mine. The builds, changed to fit it:
+
+| Build | What | Waits for |
+|---|---|---|
+| 1 | PR 169 | running |
+| 2 | PR 170 | 1 |
+| 3 | T0-33 and T0-15B | the statistician's 10,584 cases |
+| 4 | T0-34 (PR 171) | GitHub's full run, the platform-engineer's short run |
+| 5 | T0-09's checker, T0-14B, A-104 | their last heads |
+| 6 | T0-24 | 3 and 5, then its last renewal |
+| 7 | T0-12B and T0-11K | |
+| 8 | T0-35 and T0-36 | 4 and 6 |
+| 9 | T0-11P and T0-32 | 2, 3 and 6 |
+| 10 | T0-11H, T0-13A and T0-11Q | 7 |
+
+- That is 10 builds, about $4.90, and it ends near **$9.35 of the $10, with room for one failed build and nothing for the last eight tasks.** This is the number for the owner.
+- **Order:** 3 to 5 go in the order in which they are ready. If the stop comes closer, 8 is dropped first.
+- **Before you ask for build 3:** you open the common PR; I check its head file by file; you run `infra/projects` and `tests/delete_partner` on it.
+
+**T0-09's checker at `72bd739`: the physics-engineer's run is clean (`0fa1f5f`), 2,587 cases, 0 wrong;** 11 broken rules all noticed. Two lows, both older than the change and both right: `options.volumes` and `options.secretEnv`, and the reviewed hash that leaves out `options.env`.
+- **Platform-engineer:** both in one small commit. The new hash is for `cloudbuild.yaml` as it is on `main`; I will work it out myself and compare. Then the physics-engineer looks at that difference only.
+- **Yes, you may run the checker at `72bd739` on the real exports now,** as a first look, not as the proof: both lows only refuse more. Record the answer as it comes, and say whether the two real builds show `volumes` or `secretEnv`.
+- **Physics-engineer, next:** the early run on `limits.py` (T0-11K, `9ffce41`), as in the table of 19:56.
