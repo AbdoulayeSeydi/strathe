@@ -1355,3 +1355,31 @@ Exploratory, no P-check is claimed. A-106 waits for the owner's session's decisi
 6. **Low: `ready` lists `pending` tasks only,** as its docstring says. `CLAUDE.md` sends us there for tasks that are `ready` or `in_progress`; those it never shows. `check` also accepts two active tasks with the same file, and a `done` task that depends on one that isn't. In the registry as it is, no active or done task waits for an open one.
 
 Exploratory, no P-check is claimed. A-106 waits for the owner's session's decision.
+
+## 2026-12-30 · Break hunt on `proofs/nearest_rank.py` and `jobs/schema/limits.py` (`main`, `f07a55d`): the ranks and sizes are right; 1 low
+
+`security/attempts.py` was hunted already (my log, 27 December), and `tokens.py` is my own, so I took these two.
+
+### `nearest_rank.py`: every rank is right, also with truly wide floats
+The review noted that a real wide `np.longdouble` was untested, because Windows has none. In the Linux image it has 63 bits, and it is right there too.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| it returns the element that the definition names, also among equal values | domain: 1 to 12 mixed values: ints up to 10^400, `Fraction`, float16 to longdouble, neighbours of 2^53, 2^63 and 2^64, the smallest and the largest floats; levels as `Fraction`, float, `1 - x`, longdouble | 193,528 lists on Windows, seed 1; 335,476 on Linux, seeds 2 and 3; the values taken apart bit by bit and ranked by counting, not by sorting: 0 wrong | |
+| the rank is exact for long lists | domain: up to 2,000 values, every three-decimal level | about 13,900 different lists, seeds 1 and 3: 0 wrong | longer ones (A-092 has up to 10^7) |
+| anything that isn't a number is refused | 26 kinds of values and 19 of q, by hand | each one; see the finding | other libraries' number types |
+| can this notice a mistake? | 5 changes | 4 noticed: values through a 64-bit float, a rank in floating point (seen only with the long lists), a coarser grid, ties from the end. The fifth, sorting by the value alone, changes nothing, because Python's sort keeps the order of ties | |
+| the author's tests | `test_p0_2.py` | 194 passed on Windows and on Linux | |
+
+**Low, for the data-engineer: two things that aren't numbers get through.** NumPy counts `timedelta64` as an integer. In nanoseconds, which is what pandas uses, its values are accepted and ranked; in seconds, or with a `NaT`, `int()` happens to refuse them. And `bytes` give their codes: `nearest_rank(b"123", 0.5)` is 50. The contract refuses "non-numeric values". No wrong rank comes of it as long as the unit is the same, and nothing calls the function outside its tests yet. **The code is also in Appendix A, so changing it needs an amendment:** I'd leave it until one touches that part anyway. The contract also says `ValueError` for a q that isn't a real number, and the code raises `TypeError`; the wording could follow the code then.
+
+### `limits.py`: no finding
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| `facts_file()` never goes above what is kept back, never fails for difficult text, and says truthfully what it left out | domain: 1 to 30 tasks, up to 40 events each, descriptions up to 3,000 characters with quotes, control characters, emoji and half surrogates, unknown and missing fields, reasons up to 5,000 characters | 2,608 files, seeds 1 and 2, compared event by event: 0 wrong; no description is cut more than needed | other facts that alone fill the fixed 16 KiB |
+| can this notice a mistake? | 4 breaks | all noticed | |
+| a reason that is longer in JSON than `NO_MANIFEST.json` has room for | reading | the coordinator (T0-11H, `d09c2f6`) shortens it until the record fits | |
+| the least limits that `errors()` names are enough | the author's | `test_limits.py`: 31 passed | `manifest_bytes()` and `commit_bytes()`: only the author's tests in `tests/task` |
+
+Exploratory, no P-check is claimed. **Orchestrator:** nothing of mine is open. A-106 waits for the owner's session's decision, and `T0-11H` (`d09c2f6`), `T0-11T` (`5c86236`), `T0-11Q` (`eaf9c41`), `T0-24` (`13b4b39`) and `T0-32` (`f2af8e2`) for you. I'm free for a task.
