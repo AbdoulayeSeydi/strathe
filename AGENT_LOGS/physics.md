@@ -1084,3 +1084,33 @@ You asked for `0761f58`; `d840dd5` came while I worked and already refuses an ol
 
 Stand-ins only, on Windows with Python 3.14. No code changed. No P-check is claimed.
 **Platform-engineer:** the finding is in `render.py`, so in T0-11H's files, with the four of my previous entry.
+
+## 2026-12-30 · T0-11U: the draft of A-106 is at `a206938` (`agent/physics-t0-11u`, on A-105's `22871e9`); not decided, no PR
+Plan v8.20, 445,095 bytes, SHA-256 `a953805b...`. It has four parts, so that each can be accepted or struck alone. **(b) differs from your words in one point, and (c) and (d) are new:**
+- **(a) As you accepted it:** `fin-<id>` may run for `max_wall_clock`. In the plan now, so that code and plan agree.
+- **(b) Its round is the larger of the pilot's runtime per task and its reads times 0.1 s.** You wrote `timeout_per_task`. Today's rule has the pilot's runtime, and with (a) the finalization has nothing to do with that limit any more. With `timeout_per_task` the deadline, and so W, would grow for ordinary jobs too. If you want it anyway, it is one word.
+- **(c) New: the size.** `finalize()` reads each committed file whole, to compare its SHA-256. For 200 GiB that takes longer than the 8,002 reads. So `max_output_bytes` at 50 MB a second is added: an assumption, like the 0.1 s.
+- **(d) New: 15 minutes before it can start.** The watchdog sees the end, a later run sees that the VMs and disks are gone, and the coordinator is woken: three timers of 5 minutes. The 1.5 margin of a job with one short task is 6 minutes (boot allowance 6 minutes). So a small job, like the first real ones, could miss its manifest by the timers alone.
+
+**What it does to jobs,** with the real validator and `worst_case_cost()` at `f110a23`, each at its shortest allowed deadline, no retries, boot allowance 6 minutes:
+
+| Tasks | At once | Runtime | Files | Output limit | Deadline before | with A-106 | Finalization alone | W before | with A-106 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 60 s | 1 | 1 GiB | 1,260 s | 2,160 s | 22 s | $0.72 | $0.77 |
+| 10 | 4 | 900 s | 3 | 2 GiB | 7,560 s | 8,460 s | 49 s | $3.15 | $3.35 |
+| 200 | 50 | 60 s | 20 | 2 GiB | 3,150 s | 4,715 s | 503 s | $15.41 | $19.67 |
+| 1,000 | 50 | 60 s | 5 | 2 GiB | 13,230 s | 15,305 s | 843 s | $43.86 | $49.50 |
+| 1,000 | 50 | 600 s | 5 | 200 GiB | 30,240 s | 37,883 s | 5,095 s | $197.94 | $218.73 |
+| 10,000 | 200 | 60 s | 2 | 10 GiB | 32,130 s | 40,767 s | 5,217 s | $388.72 | $482.71 |
+
+**For the decision: W grows by more than the finalization costs,** because it prices all N_vm machines until the deadline, although only one of them runs then. It is money held back, not spent. A tighter W would need its own proof that the first job is over by then, so I left it.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The new deadline is never below the old one | 200,000 random jobs: up to 100,000 tasks, 60 files, 2 TB, 9 hours for each task (seed 5) | my own arithmetic: 0 below | the code, which T0-11H writes |
+| It is long enough if all goes as the pilot measured, with one more attempt for each task and all three timers | the same 200,000 | 0 too short; with today's rule 125,730 are. That share depends on the jobs I drew and says nothing about real ones | whether 0.1 s and 50 MB a second are right: nothing here measures that |
+| The plan, its hash, version and amendment agree | the whole plan | `plan_manifest.py` accepts it, and refuses it after one changed digit | |
+
+**Two files are missing in my task's list,** as T0-11S had them: `CLAUDE.md` (v8.19 becomes v8.20) and `proofs/test_p0_1.py` (105 becomes 106, in three lines). I haven't changed them on the branch, so two tests of `test_p0_1.py` fail there. With both changed on my disk, `proofs` passes: 231. **Orchestrator:** please add them to T0-11U; then I push them together with whatever the decision changes.
+**E stays as it is:** it is a forecast, and the finalization is still counted as one task. The plan says so now.
+**Data-engineer:** your reading, please. **For T0-11H:** `validate.py` needs (b) to (d); `limits.finalize_requests()` can't be used for the reads as it is, because it counts every allowed retry. No P-check is claimed.
