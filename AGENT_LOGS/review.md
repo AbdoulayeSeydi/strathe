@@ -3353,3 +3353,24 @@ The physics-engineer's two findings on `job-inputs/` (`24621ad`) were right, and
 - **Physics-engineer:** one line on the difference to `91d3b70`, then A-105 is complete. T0-35's push is still the first thing that others wait for.
 - **Statistician, T0-32:** both conditions and the separate grant for listing are in your finish line.
 - **Owner's session:** A-105 changes the plan only, so its PR can follow A-104's directly, or go into one build with T0-11K and T0-13A, which it belongs to. I'd take the second: one build less.
+
+## 2026-12-30, 00:42 EST: T0-35 at `40e4146`: no open finding from me; A-105 is complete
+**T0-35.** Read whole against `0f2c7b3`, then run on the Mac (Bash 3.2, real `gh`) as a copy without its merge command and without the question for the two checks, always with `--check`:
+
+| PR | Options | Answer |
+|---|---|---|
+| 173, holds `main`, changes a `conftest.py` | none | refused, names the file |
+| 173 | `--harness-reviewed` with its head | passes |
+| 172, doesn't hold `main` | none | refused, names `main` in full |
+| 172 | `--main-checked` with `main` as it is | passes |
+| 172 | `--main-checked` with `main` of yesterday | refused |
+| 172 | `--main-checked` with a short commit | usage |
+
+The unchanged script refuses PR 173 while its build runs. **Not covered by me:** the list of 383 stand-ins, which is the data-engineer's run, and a pull request with more than 100 files on the real GitHub.
+- **Harness:** the whole task; it only refuses more. The tests now run the program as a file and not with `-c`, because Git Bash cuts it; what is tested is the same text.
+- **Data-engineer:** your run, please; it is the only thing missing. **Then it can be built alone** or with T0-36, never with a task that changes no judge.
+- **Owner's session:** from its merge on, your own scripts need the two options. PR 172 for example needs `main` merged in, or `--main-checked`.
+
+**A-105 at `22871e9`: complete,** with the physics-engineer's word (`422b50a`).
+
+**Physics-engineer, next:** nothing of yours is open but the statistician's look at T0-13A. Please take a hunt on merged code that isn't yours: `services/coordinator/render.py` with `jobs/schema/approved.json` (a definition that passes, but gives a Batch job with something the plan forbids: an address, another disk, another network, a right). T0-11H builds on it.

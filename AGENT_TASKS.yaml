@@ -234,7 +234,7 @@ tasks:
     depends_on: [T0-08]   # tests/ci/test_ci_select.py only after T0-34 is merged
     files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py, tests/ci/test_ci_select.py]
     done_when: A module that T1 starts with -m is named at the root, taken from t1.py's list as the programs are, and the folder of every judge is treated like the root, with yaml on the list; merge.sh refuses a pull request whose head doesn't contain main as it is now, unless --main-checked names that very commit of main in full (inbox #65); At the root and in calibration/, a file or folder with the name of a module of Python's own library or one that pytest loads is a harness file, so are ruff.toml and .ruff.toml anywhere, and every program that T1 runs as a judge, taken from the list in t1.py; The lists of accepted findings that T1 reads (lint_baseline.txt, stats_scope.txt, typecheck_baseline.txt) are harness files too; The file-name test of T0-34 counts a path's length in UTF-16 units and refuses a name that could be another file's short name in Windows (LONGFI~1.TXT); merge.sh reads every file that the pull request changes, all pages, the old name of a renamed file too, and refuses if their number isn't the one that GitHub gives for the pull request; if one is on the list of harness files (the workflows, cloudbuild.yaml, the Dockerfile and .dockerignore, tests/cloudbuild/, merge.sh and ci_select.py, every conftest.py, every file that sets pytest up, the lock files and requirements) it names them and refuses, unless --harness-reviewed gives the exact head; the script says that it is to be run from main's copy; its earlier rules hold; each rule and each entry of the list shown to fail when it is broken
-    status: in_progress
+    status: review   # 40e4146; independent run by the data-engineer
   - id: T0-36
     title: T1 notices tests that disappear - new skips, xfails, deselections and fewer tests (inbox #54, finding 2)
     owner: platform
@@ -266,7 +266,7 @@ tasks:
     depends_on: [T0-11R]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: P-0.5 and P-0.12 test both halves - the coordinator can make a token for this account, and nobody else can, nor the coordinator for any other account; Section 2c and the identity table name one more account in each compute project, which holds the storage rights that a job's token may need and nothing else; only that project's coordinator may make an access token for it, by a role that allows only that; the coordinators' accounts keep only the storage rights that their other work needs, each one named; P-0.12 tests that the agent identity, the submitters, the runners and the other project's coordinator can't make a token for it; decided by the owner's session under inbox #49 (#67); the row in the plan and in the list agree; proofs/ passes; the physics-engineer and the orchestrator have read it without an open finding
-    status: review   # 22871e9; the physics-engineer looks at the difference; its PR only after T0-11R is merged
+    status: review   # 22871e9, no open finding; its PR after T0-11R is merged, or with T0-11K and T0-13A
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
