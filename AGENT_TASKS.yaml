@@ -104,9 +104,9 @@ tasks:
     owner: platform
     machine: pc
     depends_on: [T0-08, T0-09A]
-    files: [tests/proofs/test_p0_8.py]
-    done_when: The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
-    status: ready   # waits for the two exports by the owner's session
+    files: [tests/proofs/test_p0_8.py, tests/proofs/image_builds.py, tests/proofs/test_image_builds.py]
+    done_when: The checker accepts the env that automapSubstitutions writes into each listed step only if cloudbuild.yaml sets that option, and env is the same in every step, names each variable once, and is exactly the build's own substitutions plus the built-ins cited from Google's page, each with the value of the build's own fields - one that is missing, extra or different is refused, each shown to fail; another agent has run the changed checker independently before its answer counts; The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
+    status: in_progress   # the exports are on the PC (inbox #58)
   - id: T0-10A
     title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10
     owner: statistician
@@ -250,7 +250,7 @@ tasks:
     depends_on: [T0-06]
     files: [infra/billing_stop/]
     done_when: After the other projects are unlinked the function lists the linked ones again, and while another one is there it keeps its own project linked and raises, so that Pub/Sub delivers the message again; no message that stopped billing before now doesn't; the stand-in stops listing a project that was unlinked; the 4,096 orders of the validation log are run again with the number that is left and why; each rule shown to fail when it is broken; then the owner deploys it and a selfTest message is answered by the new version
-    status: review
+    status: review   # PR 169
   - id: T0-11R
     title: A-104 - charges that arrive after a job's reconciliation, and resources that nothing accounts for (inbox #57, findings 1 and 2)
     owner: data
@@ -298,7 +298,7 @@ tasks:
     depends_on: [T0-11N]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/LEDGER.md, proofs/PLAN_AMENDMENTS.md, proofs/test_p0_1.py]
     done_when: A-103 says points (a) to (e) as the owner approved them in inbox #44, and (f) to (m) with the limits of inbox #45, and nothing else but what follows from them; P-0.3 names the image check of (d); the plan's hash is in the ledger and the proofs pass
-    status: review
+    status: review   # PR 170
   - id: T0-11P
     title: The runner accepts only an image that T1 passed (A-103 d), and its two low findings - offline
     owner: statistician
@@ -418,7 +418,7 @@ tasks:
     depends_on: [T0-15A]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: An archive receipt (ledger/archive/<job>/) counts as part of its job's folder, so the partner's goes, one of another known job stays without blocking, and one of an unknown job blocks; In the encrypted copy a file is judged by its decrypted name too, so one in the partner's or an unknown job's folder never stays behind a CLOSED; the same holds for a job's folder at the root of a restricted bucket; what the program can't find is listed, a file known only by MD5 on one side and SHA-256 on the other among them; An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress
+    status: review
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics

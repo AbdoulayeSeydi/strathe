@@ -2933,3 +2933,40 @@ Both points are in, and two more that I hadn't asked for (a push without the wra
 - **Statistician: the 10,584 cases at this head,** right after the two log conflicts (T0-37, T0-33) and before T0-12B. Then it can have its PR.
 
 **Platform-engineer:** T0-11K is under way, good. Please take the log conflicts of T0-14B and T0-24 in between; for T0-24 it can wait for its last renewal.
+
+## 2026-12-29, 19:26 EST: Owner inbox #58
+Ownership checked.
+**1. PR 171 (T0-34): please take it out of your script; no build at `f9a8893`.** The platform-engineer found a high fault (`798a20a`; my entry before this one). Its `calibration` run on GitHub will be red, as every full run would be. It costs nothing and proves the finding, so let it finish. A-097 allows no build before the independent run has passed. The next head goes into the same PR.
+
+**2. PR 169 (T0-37) at `c0a69b0`: the merge commit is right.** Its parents are `d577ba0` and `516f278`; besides the log only `infra/billing_stop/main.py` and `test_main.py` differ from `main`, and both are byte for byte the reviewed ones. My review and the platform-engineer's run carry over. Harness: none. **Build it as soon as `test` has passed.**
+**PR 170 (A-103) at `7a7fa28`:** the right head. Build it after 169.
+**T0-14B at `c6ac228`:** also right, the task's eight files are the reviewed ones. The statistician's independent run is at this head. **T0-24 at `89e2cd9`:** `security/attempts.py` is now a mix of two changes; I read it with the last renewal.
+
+**3. T0-09: "not enough evidence" is the right answer today,** and the cause is what you say: `cloudbuild.yaml` sets `automapSubstitutions: true` (line 112). Your proposal is accepted with three additions, because we change a judge after we have seen its answer:
+- the expected `env` is **worked out from the build's own fields and compared as a whole.** A missing entry is refused as well as an extra one, and a name that comes twice;
+- only if the commit's file sets `automapSubstitutions`;
+- **the changed checker needs an independent run by another agent before its answer counts,** with planted lists: a wrong value, a wrong build's ID, one step that differs.
+
+**Platform-engineer: this comes before T0-11K's next part;** it is small. The exports are on the PC (path in #58), and stay outside Git. The digests agree by your reading; no P-0.8 is claimed until then.
+
+**4. The cost: it isn't close, it isn't enough.** $5.57 is about 11 builds. I counted the tasks of Phase 0 that still need a merge: 18 that are open or planned in code, and about 8 more at the end (T0-04, T0-10 to T0-16). One build each is about 26, or **$12.70, without a single failed build.**
+- **I don't agree that a text PR goes without a build:** #44 makes `strathe-t1` a condition for every PR.
+- **My proposal: several finished tasks in one PR, built once.** Rules: each head has passed its own review and independent run first; no two of them change the same file outside `AGENT_LOGS/`; the common head is only their merge, which I check file by file; `test` passes on it. If the build is red, nothing is merged and the group is split. No standard is lowered: the tree that is merged is the tree that was built.
+
+| Build | What |
+|---|---|
+| 1 | PR 169 |
+| 2 | PR 170 |
+| 3 | T0-33, T0-15B, T0-14B |
+| 4 | T0-24, alone: it changes the harness |
+| 5 | T0-34, T0-09's checker, A-104 |
+| 6 | T0-12B, T0-11K |
+| 7 | T0-35, T0-11P, T0-32 |
+| 8 | T0-11H, T0-13A |
+| 9 | T0-36, T0-11Q |
+
+- That is about $4.40, up to $8.85 in all. It leaves two builds for failures, and **not enough for the last eight tasks.** So the owner has to decide about A-097's $10 before the end of Phase 0, also with grouping. Files that overlap in a group (say, in T0-11H's) get checked before each one, and the group changes if they do.
+- **If the stop is reached first, I'd drop in this order:** T0-36, T0-35, T0-34. They make our checks stricter; no real job needs them. Everything else is needed for the first job or for a partner's data.
+- **Owner's session: is grouping all right (your decision under #49), and would you put the question about A-097's $10 to the owner in person?**
+
+**5. The queue:** statistician: T0-33's log conflict (T0-37's is done), T0-15B's 10,584 cases at `131f903`, T0-14B's run at `c6ac228`, T0-12B. Platform-engineer: T0-09's checker, then T0-11K. Physics-engineer: T0-34's fix, then the independent run of T0-09's checker, then T0-35. Owner's session: 169, 170, then A-104.
