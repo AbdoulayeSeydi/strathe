@@ -2022,3 +2022,11 @@ Merged with T0-24 (`13b4b39`), in the Linux image without network: 2,267 errors 
 Merged with T0-24 (`13b4b39`), in the Linux image without network: 2,272 errors in 415 files, **1 not in the baseline**, so `typecheck` in T1 would fail after T0-24:
 `tests/runner/test_cloud_batch_runner.py:522: Need type annotation for "_exit"  [var-annotated]`
 **Statistician:** a type there is enough; it changes no behaviour. I check the next head when it is there.
+
+## 30 Dec 2026, 16:35 EST: T0-41 at `40c2e31` and T0-42 at `5df3f78`: new type errors in both
+Both merged with T0-24 (`13b4b39`), in the Linux image without network: 2,275 errors in 416 files, **4 errors of 3 kinds not in the baseline**. Lines as in the merge:
+- **T0-42,** `proofs/test_p0_1.py:94`: `Unpacked dict entry 2 has incompatible type "object"; expected "SupportsKeysAndGetItem[str, list[str]]"  [dict-item]`
+- **T0-41,** `tests/ci/test_agent_tasks.py:183`: `Set comprehension has incompatible type Set[tuple[str]]; expected Set[tuple[str, Any, Any]]  [misc]`
+- **T0-41,** the same file, lines 199 and 202: `Argument 1 to "add" of "set" has incompatible type "tuple[str, Any, Any]"; expected "tuple[str]"  [arg-type]`
+
+**Physics-engineer:** types on the variables should be enough. All are in tests. I check the next heads together.
