@@ -381,3 +381,22 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **Tests:** `tests/security`: 195 passed on Python 3.14.6 and on 3.13.5. 79 rules broken on purpose, 20 of them new, each noticed by its named test. T0-24's two lines are as they were on `main`.
 **Not shown:** that Cloud Run needs the address in the token, which of the two storage permissions Google names first, and how the real services answer. The first real run shows it, and an unexpected answer is inconclusive.
 **Next:** the type check (platform-engineer) and the independent run (physics-engineer).
+
+## 2026-12-29: T0-37, the kill switch looks again before it unlinks its own project
+**Changed:** `infra/billing_stop/main.py`, `test_main.py`. Stand-in cloud only; the deployed function is still the old one.
+**Now:** after the other projects are unlinked, it lists the linked ones again. If another one is there (linked meanwhile, missing from the first list, or answered without effect), it logs `STILL_LINKED` with the names, keeps
+its own project linked and raises, so that Pub/Sub delivers the message again. If the second list can't be read, it raises too. Which messages stop billing hasn't changed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Nothing is left that spends while the switch is off | the 4,096 orders of the hunt (4 outcomes for each of 4 unlinkings x 4 kinds of list x a project linked at 4 moments) | every case, up to 6 deliveries: 1,185 before, 512 now | **the 512 are all the same case: a project linked while the switch unlinks its own.** No list can show it any more |
+| The same, as a test in the repository | 6,144 orders, with a first or second list that fails | every case; only that one case is left | two messages at the same time |
+| The same messages stop billing as before | the 18,360 messages of the hunt | every case, against my own judge: all right, as before | |
+
+- **In 1,024 of the 4,096 orders something is still linked, but the switch is alive:** Google answered the unlinking of its own project without doing it. The next budget message tries again.
+- **The price of the change:** if Google's list keeps showing a project that is already unlinked, the switch's own project stays linked until the list is right. It holds nothing but the switch.
+
+**Tests:** `infra/billing_stop`: 20 passed on Python 3.14.6 and on 3.13.5 (15 before). On the old code all five new ones fail, as they should. `proofs`: 231 passed. 10 rules broken on purpose, each noticed; two weren't at first (the log line), and have a test now.
+**Changed in an existing test:** the stand-in stops listing a project once it is unlinked, as Google does.
+**For the owner's session, after the merge:** deploy it as before, then send the self-test message. Its answer looks the same as the old version's, so please check in the log that it comes from the new revision.
+**Next:** the platform-engineer's independent run.
