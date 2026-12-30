@@ -24,7 +24,9 @@ NEVER = re.compile(r"setIamPolicy|getAccessToken|getOpenIdToken|implicitDelegati
 TOKEN_MAKER, MAKES_TOKENS = "stratheTokenMaker", ["iam.serviceAccounts.getAccessToken"]
 RUNNER, RUNNER_MAY = "stratheRunner", ["batch.states.report", "logging.logEntries.create"]
 PRIVATE_LISTS = "job-inputs/"           # in strathe-data-partner: the partners' addresses and hashes, which no job may read (A-105)
-CI_RECORDS = "results/ci/"              # build.json lies here and decides whether an image may run: only sa-build creates it
+CI_RECORDS = "results/ci/"              # build.json lies here and decides whether an image may run: only this account creates it
+CI_RECORDS_BY = ("strathe-ci", "sa-build")
+STUDIES = "strathe-studies"             # no other project's account gets a grant on its buckets (plan 2c)
 # Google's roles that our accounts may have, and where. Any other is refused.
 GOOGLE_ROLES = {"project_roles": {"roles/logging.logWriter"}, "registry_roles": {"roles/artifactregistry.writer"},
                 "bucket_roles": {"roles/storage.objectCreator"}}
@@ -148,7 +150,7 @@ def logs_and_coordinator_problems(cfg):
             or co["schedule"] != "*/5 * * * *":
         bad.append("coordinator needs service, path, timer, timer_account and a schedule of every 5 minutes")
     else:
-        bare = {"project_roles": [], "registry_roles": [], "bucket_roles": {}}
+        bare: dict[str, list | dict] = {"project_roles": [], "registry_roles": [], "bucket_roles": {}}
         bad += [f"{p}: {co['timer_account']} must be there, without any role in config.json" for p, spec in cfg["projects"].items()
                 if spec["compute"] and spec.get("service_accounts", {}).get(co["timer_account"]) != bare]
     if "cloudasset.googleapis.com" not in cfg["projects"].get(str(cfg["asset_search_project"]), {}).get("services", []):
@@ -186,7 +188,7 @@ def account_problems(sa, access, spec, cfg):
     ours = [r for r in listed[0] if type(r) is str and r in cfg["roles"]]
     bad += [f"may not have {r} on the whole project: it would reach every bucket" for r in ours if any(p.startswith("storage.") for p in cfg["roles"][r])]
     bad += [f"may not have {r} on the whole project: it would act as every account" for r in ours if "iam.serviceAccounts.actAs" in cfg["roles"][r]]
-    bad += grant_problems(access.get("grants", []), cfg, access.get("acts_as_runners"))
+    bad += grant_problems(access.get("grants", []), spec, cfg, access.get("acts_as_runners"))
     bad += token_problems(access, spec)
     bad += [f"may not have {r} on the whole project: it would make tokens for every account" for r in ours if r == TOKEN_MAKER]
     for where, roles in (("project_roles", [r for r in listed[0] if r not in ours]), ("registry_roles", listed[1]),
@@ -196,8 +198,12 @@ def account_problems(sa, access, spec, cfg):
     for bucket, b in access["bucket_roles"].items():
         if bucket not in spec["buckets"]:
             bad.append(f"names {bucket}, which isn't a bucket of this project")
+        if bucket == SEALED:
+            bad.append(f"may not have {b['role']} on {SEALED}: nobody gets a right there from here")
         if type(b["under"]) is not str or not re.fullmatch(r"([a-z0-9][a-z0-9_-]*/)+", b["under"]):
             bad.append(f"needs a folder that ends with / in {bucket}")
+        elif reaches({"under": [b["under"]]}, CI_RECORDS) and not (sa == CI_RECORDS_BY[1] and spec is cfg["projects"][CI_RECORDS_BY[0]]):
+            bad.append(f"may not create under {b['under']} in {bucket}: only {' '.join(CI_RECORDS_BY)} may create under {CI_RECORDS}")
     if access["registry_roles"] and not spec.get("registry"):
         bad.append("has a registry role, but the project has no registry")
     return bad
@@ -222,7 +228,7 @@ def reaches(g, folder):
     return folder not in g.get("except", []) and (not g["under"] or any(folder.startswith(u) or u.startswith(folder) for u in g["under"]))
 
 
-def grant_problems(grants, cfg, coordinator):
+def grant_problems(grants, spec, cfg, coordinator):
     """What is wrong with an account's roles on buckets, which may be another project's. `under` is a list of folders. None means the
     whole bucket: never for creating, and always for listing, which Google can't limit to a folder this way (README). `except` is a
     list of folders below those of `under` that stay closed."""
@@ -236,6 +242,8 @@ def grant_problems(grants, cfg, coordinator):
         where, permissions = f"{g['role']} on {g['bucket']}", cfg["roles"].get(g["role"], [])
         if g["bucket"] not in buckets:
             bad.append(f"names {g['bucket']}, which isn't a bucket that a job may use")
+        if spec is not cfg["projects"][STUDIES] and g["bucket"] in cfg["projects"][STUDIES]["buckets"]:
+            bad.append(f"{where}: only an account of {STUDIES} may use its buckets")
         if not permissions or not all(str(p).startswith("storage.objects.") for p in permissions):
             bad.append(f"may not have {where}: it isn't one of our roles for objects")
         closed = g.get("except", [])

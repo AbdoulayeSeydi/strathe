@@ -74,7 +74,7 @@ class Checker:
         """Google's search may give a project by its number, and an account by its own."""
         numbers = {str(p["projectNumber"]): p["projectId"] for p in (
             c.find_project(self.g, n) for n in (self.cfg["kill_switch"]["project"], *self.cfg["projects"])) if p}
-        name = re.sub(r"/projects/(\d+)(?=/|$)", lambda m: "/projects/" + numbers.get(m[1], m[1]), resource.removeprefix("//"))
+        name = re.sub(r"/projects/(\d+)(?=/|$)", lambda m: f"/projects/{numbers.get(m[1], m[1])}", resource.removeprefix("//"))
         return re.sub(r"(?<=/serviceAccounts/)\d+$", lambda m: self.ids.get(m[0], m[0]), name)
 
     def one_login(self):

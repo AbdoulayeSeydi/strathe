@@ -207,6 +207,7 @@ It also wants exactly one active login in `gcloud`, and VMs that run only as `sa
 | SSH keys in the metadata of a project or a VM | not a policy, but a way into a VM. The jobs network lets nothing in |
 | Whether an alert is muted for a while (a snooze) | only you could do that |
 | Cloud Run worker pools and instances, and Cloud Build triggers, in the kill switch's project | they could run as an account there. Only someone with a role on the project could make one, and those roles are read |
+| Cloud Run worker pools and instances, and Cloud Build triggers, in `strathe-ci` and `strathe-studies` | `nothing else runs on Cloud Run or a timer` covers only services, jobs and the timers of one region. A trigger for each project's builds is meant to be there (A-098). To run as an account, something needs the right to act as it, and those rights are read. To see them: `gcloud builds triggers list` and `gcloud beta run worker-pools list`, with `--project` |
 | Workload and workforce identity pools | we use none. A role for someone from outside would show in the policies that are read |
 
 **An answer that can't be read, is empty, or lacks a region is a FAIL,** never "nothing there".

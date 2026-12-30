@@ -2,6 +2,7 @@
 import copy
 import json
 import re
+from typing import Any
 
 import pytest
 
@@ -48,7 +49,8 @@ class FakeCloud:
         self.projects = {host: self.new_project(host, 1)}
         self.projects[host]["policy"].append({"role": KILL["role"], "members": [MEMBER]})
         self.bucket_policy, self.repo_policy = {}, {}
-        self.accounts, self.keys, self.account_policy = {}, {}, {}
+        self.accounts: dict[str, dict] = {}
+        self.keys, self.account_policy = {}, {}
         self.linked = {host}
         self.buckets, self.repos = {}, {}
         self.networks, self.subnets, self.rules, self.policies, self.addresses, self.routers, self.databases = [], [], [], [], [], [], []
@@ -58,7 +60,7 @@ class FakeCloud:
         self.log_buckets, self.sinks = {}, {}                            # what someone changed; otherwise as Google makes them
         self.unlisted_channel = False                                    # a new email channel that no list shows yet
         self.elsewhere, self.search_misses = [], set()                   # policies that only the search finds, and projects that it misses
-        self.entries = [{"resource.type": "cloud_run_revision", "resource.labels.service_name": "billing-stop", "httpRequest.status": 204,
+        self.entries: list[dict] = [{"resource.type": "cloud_run_revision", "resource.labels.service_name": "billing-stop", "httpRequest.status": 204,
                          "logName": f"projects/{host}/logs/run.googleapis.com%2Frequests"}]
         self.said, self.logins, self.managed = "", [OWNER], []
         # The kill switch's project as Google's pages describe one with a function. Only the owner can see the real one.
@@ -71,7 +73,7 @@ class FakeCloud:
             self.bucket_policy[b] = default_bucket_policy(host)
         self.repos["gcf-artifacts"] = {"name": f"projects/{host}/locations/us-central1/repositories/gcf-artifacts", "project": host}
         self.host_repo_policy, self.function_policy, self.service_policy = {}, {}, {}
-        self.pubsub = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
+        self.pubsub: dict[str, dict] = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
             "serviceAccount:billing-budget-alert@system.gserviceaccount.com"]}]}, "subscriptions": {"eventarc-us-central1-billing-stop-1-sub-2": []}}
         # The live one as the owner described it on 29 Dec 2026 (inbox #56)
         self.subs = {"eventarc-us-central1-billing-stop-1-sub-2": {
@@ -494,7 +496,9 @@ class FakeCloud:
     def matches(entry, text):
         """Cloud Logging's filter, as far as we use it: comparisons joined by AND."""
         for part in text.split(" AND "):
-            key, op, value = re.fullmatch(r'([\w.]+)(>=|<|=)("[^"]*"|\d+)', part).groups()
+            found = re.fullmatch(r'([\w.]+)(>=|<|=)("[^"]*"|\d+)', part)
+            assert found, part
+            key, op, value = found.groups()
             value, have = json.loads(value), entry.get(key)
             if have is None or not {">=": lambda: have >= value, "<": lambda: have < value, "=": lambda: have == value}[op]():
                 return False
@@ -2517,8 +2521,20 @@ def test_the_search_may_be_behind_for_what_was_read_directly(deployed):
     assert failures(deployed) == []
 
 
+def _each(*values: Any) -> tuple[Any, ...]:
+    """Values of different types, for one test each."""
+    return values
+
+
 def _account_of(cfg, sa, p=CI):
     return cfg["projects"][p]["service_accounts"][sa]
+
+
+BARE: dict[str, Any] = {"project_roles": [], "registry_roles": [], "bucket_roles": {}}
+
+
+def _creates(bucket, under):
+    return {bucket: {"role": "roles/storage.objectCreator", "under": under}}
 
 
 def _partner(cfg, sa):
@@ -2544,11 +2560,11 @@ def _partner(cfg, sa):
     (lambda cfg: _partner(cfg, "sa-coordinator-studies").update(under=[]), "only the coordinator may read job-inputs/, and nothing else"),
     (lambda cfg: _partner(cfg, "sa-coordinator-studies").update(under=["job-inputs/", "x/"]), "only the coordinator may read job-inputs/, and nothing else"),
     (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][0].update({"except": ["x/"]}), "a listing can't be limited to a folder"),
-    *[(lambda cfg, v=v: _account_of(cfg, "sa-job-storage-ci").update(grants=v), "grants needs a list") for v in (
+    *[(lambda cfg, v=v: _account_of(cfg, "sa-job-storage-ci").update(grants=v), "grants needs a list") for v in _each(
         None, "x", {}, ["x"], [None], [{"bucket": "strathe-results", "role": ["x"], "under": []}])],
-    *[(lambda cfg, v=v: cfg["projects"][CI]["service_accounts"].update({"sa-watchdog": v}), "needs exactly project_roles") for v in (None, [], "x")],
-    *[(lambda cfg, v=v: cfg.update(logs=v), "logs needs") for v in (None, [], {}, {**CFG["logs"], "extra": 1})],
-    *[(lambda cfg, v=v: cfg.update(coordinator=v), "coordinator needs service") for v in (None, [], "x")],
+    *[(lambda cfg, v=v: cfg["projects"][CI]["service_accounts"].update({"sa-watchdog": v}), "needs exactly project_roles") for v in _each(None, [], "x")],
+    *[(lambda cfg, v=v: cfg.update(logs=v), "logs needs") for v in _each(None, [], {}, {**CFG["logs"], "extra": 1})],
+    *[(lambda cfg, v=v: cfg.update(coordinator=v), "coordinator needs service") for v in _each(None, [], "x")],
     (lambda cfg: cfg["projects"]["strathe-store"].setdefault("service_accounts", {}).update({"sa-extra": {"project_roles": [], "registry_roles": [], "bucket_roles": {}, "reads_batch_logs": True}}),
      "are true or left out"),
     (lambda cfg: _account_of(cfg, "sa-coordinator-ci").pop("makes_tokens_for"), "makes no token for them"),
@@ -2564,7 +2580,7 @@ def _partner(cfg, sa):
     (lambda cfg: cfg["roles"].pop("stratheTokenMaker"), "stratheTokenMaker needs exactly"),
     (lambda cfg: cfg["roles"]["stratheRunner"].append("storage.objects.get"), "stratheRunner needs exactly"),
     (lambda cfg: cfg["roles"]["stratheRunner"].pop(), "stratheRunner needs exactly"),
-    *[(lambda cfg, r=r: _account_of(cfg, "sa-build").update(registry_roles=[r]), "in registry_roles: it isn't on the short list") for r in (["x"], {}, None, 5)],
+    *[(lambda cfg, r=r: _account_of(cfg, "sa-build").update(registry_roles=[r]), "in registry_roles: it isn't on the short list") for r in _each(["x"], {}, None, 5)],
     (lambda cfg: _account_of(cfg, "sa-build")["registry_roles"].append("roles/artifactregistry.repoAdmin"), "in registry_roles: it isn't on the short list"),
     (lambda cfg: _account_of(cfg, "sa-build")["registry_roles"].append("roles/artifactregistry.reader"), "in registry_roles: it isn't on the short list"),
     *[(lambda cfg, r=r: cfg["sources"].pop(f"role {r}"), f"role {r} has no entry in sources") for r in (
@@ -2576,13 +2592,32 @@ def _partner(cfg, sa):
     (lambda cfg: cfg["coordinator"].update(timer_account="sa-watchdog"), "sa-watchdog must be there, without any role"),
     (lambda cfg: _account_of(cfg, "sa-coordinator-timer")["project_roles"].append("stratheTaskReader"), "sa-coordinator-timer must be there, without any role"),
     (lambda cfg: _account_of(cfg, "sa-coordinator-timer").update(reads_batch_logs=True), "sa-coordinator-timer must be there, without any role"),
-    *[(lambda cfg, v=v: cfg.update(asset_search_project=v), "asset_search_project needs") for v in (STUDIES, "x", None)]])
+    *[(lambda cfg, v=v: cfg.update(asset_search_project=v), "asset_search_project needs") for v in (STUDIES, "x", None)],
+    # who may create under results/ci/ through bucket_roles, the sealed bucket, and strathe-ci on the studies' buckets (physics log, adbf5d8)
+    *[(lambda cfg, sa=sa, u=u: _account_of(cfg, sa).update(bucket_roles=_creates("strathe-results", u)), "only strathe-ci sa-build may create under results/ci/")
+      for sa in ("sa-ci-submit", "sa-watchdog", "sa-coordinator-ci") for u in ("results/", "results/ci/", "results/ci/x/")],
+    *[(lambda cfg, sa=sa: cfg["projects"][STUDIES]["service_accounts"].setdefault(sa, copy.deepcopy(BARE)).update(
+        bucket_roles=_creates("strathe-results-restricted", "results/ci/")), "only strathe-ci sa-build may create under results/ci/") for sa in ("sa-build", "sa-watchdog")],
+    *[(lambda cfg, sa=sa: _account_of(cfg, sa, STUDIES).update(bucket_roles=_creates("strathe-sealed", "x/")), "on strathe-sealed: nobody gets a right there")
+      for sa in ("sa-studies-submit", "sa-watchdog")],
+    *[(lambda cfg, b=b, r=r, p=p: cfg["projects"][p].setdefault("service_accounts", {}).setdefault("sa-extra", copy.deepcopy(BARE)).update(
+        grants=[{"bucket": b, "role": r, "under": ["x/"]}]), f"{r} on {b}: only an account of strathe-studies may use its buckets")
+      for b in CFG["projects"][STUDIES]["buckets"] for r in ("stratheObjectGetter", "stratheObjectCreator") for p in (CI, "strathe-store")]])
 def test_config_refuses_what_t0_32_rules_out(change, message):
     cfg = copy.deepcopy(CFG)
     change(cfg)
     with pytest.raises(SystemExit) as e:
         c.validate(cfg)
     assert message in str(e.value)
+
+
+def test_config_accepts_what_t0_32_leaves_open():
+    """Creating beside results/ci/ through bucket_roles, and a studies account on both projects' buckets."""
+    cfg = copy.deepcopy(CFG)
+    _account_of(cfg, "sa-ci-submit").update(bucket_roles=_creates("strathe-results", "results/cinema/"))
+    _account_of(cfg, "sa-watchdog", STUDIES).update(bucket_roles=_creates("strathe-results-restricted", "results/x/"), grants=[
+        {"bucket": b, "role": "stratheObjectGetter", "under": ["x/"]} for b in ("strathe-results", "strathe-checkpoints")])
+    assert c.validate(cfg) is cfg
 
 
 def _may(condition, bucket, name):
@@ -2600,7 +2635,7 @@ def test_who_may_create_where(deployed):
     first = {"results/j1/a", "results/cinema/a"}
     want = {BUILD: {"results/ci/x/build.json", "results/ci/"}, **{m: first for m in STORE.values()},
             **{m: first | {"ledger/actual/j1.json", "ledger/spend/j1.json"} for m in COORD.values()}}
-    got = {}
+    got: dict[str, set[str]] = {}
     for b in deployed.bucket_policy["strathe-results"]:
         if b["role"] == "roles/storage.objectCreator" or deployed.roles.get(b["role"], {}).get("includedPermissions") == [CREATE]:
             got.setdefault(b["members"][0], set()).update(n for n in names if _may(b["condition"]["expression"], "strathe-results", n))
