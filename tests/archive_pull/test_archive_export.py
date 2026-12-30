@@ -169,12 +169,15 @@ def test_partner_data_in_the_open_bucket_is_an_incident(w):
 
 def test_partner_originals_are_compared_not_copied(w):
     w.allow("partner_a_pool")
+    original = w.roots["partner_a"] / "01_raw_logs/dive.bin"
+    original.parent.mkdir()
+    original.write_bytes(b"dive")
     (w.roots["partner_a"] / "MANIFEST.sha256").write_text(f"{sha(b'dive')}  ./01_raw_logs/dive.bin\n")
     w.cloud.add("strathe-data-partner", "partner_a_pool/renamed.bin", b"dive")
     assert w.archive.confirm_partner("partner_a_pool") == []
     w.cloud.add("strathe-data-partner", "partner_a_pool/changed.bin", b"divf")
     assert w.archive.confirm_partner("partner_a_pool") == ["partner_a_pool/changed.bin"]
-    assert list(w.on_drive("partner_a")) == ["MANIFEST.sha256"]
+    assert set(w.on_drive("partner_a")) == {"MANIFEST.sha256", "01_raw_logs/dive.bin"}
 
 
 # ---------------------------------------------------------------- (b) interruptions
@@ -263,7 +266,7 @@ def test_one_bad_job_doesnt_stop_the_others_but_a_missing_drive_does(w, monkeypa
     w.cloud.add_job("open", "good", FILES)
     w.cloud.add("strathe-results", "results/ci/abc/report.json", b"{}")
     assert w.archive.export_all("open") == 1
-    assert "good: SAFE" in w.lines and "bad: ARCHIVE_PENDING" in w.text()
+    assert "good: SAFE, proven 2026-12-26" in w.lines and "bad: ARCHIVE_PENDING" in w.text()
     tried = []
 
     def gone(self, tier, j, reader):                    # the drive goes while the first job is copied
@@ -283,7 +286,7 @@ def test_the_plans_layout_end_to_end(job):
     job.cloud.add("strathe-results", "ledger/spend/job1.json", b"{}")
     assert job.archive.export_all("open") == 0 and job.archive.weekly() == 0
     assert job.archive.status("open") == {"job1": "SAFE"} and "NOT ARCHIVED" not in job.text()
-    assert {"04_cloud/ci: SAFE", "04_cloud/ledger: SAFE"} <= set(job.lines)
+    assert {"04_cloud/ci: SAFE, proven 2026-12-26", "04_cloud/ledger: SAFE, proven 2026-12-26"} <= set(job.lines)
     assert set(job.on_drive()) == {"MANIFEST.sha256", "04_cloud/ci/abc/build1/junit.xml", "04_cloud/ledger/spend/job1.json",
                                    "04_cloud/ledger/archive/job1/AAAA-1.json", "04_cloud/results/job1/manifest.json",
                                    *(f"04_cloud/results/job1/{r}" for r in FILES)}
@@ -320,12 +323,12 @@ def test_an_empty_weekly_source_is_never_safe(w):
     assert "SAFE" not in w.text() and "04_cloud/ci: EMPTY. Nothing is at gs://strathe-results/results/ci/" in w.lines
     w.cloud.add("strathe-results", "results/ci/", b"")                          # a folder's placeholder isn't a report
     w.cloud.add("strathe-results", "ledger/spend/job1.json", b"{}")
-    assert w.archive.weekly() == 1 and "04_cloud/ledger: SAFE" in w.lines
+    assert w.archive.weekly() == 1 and "04_cloud/ledger: SAFE, proven 2026-12-26" in w.lines
     w.cloud.add("strathe-results", "results/ci/a.xml", b"1")
     assert w.archive.weekly() == 0
     del w.cloud.objects["strathe-results", "results/ci/a.xml"]
     w.lines.clear()
-    assert w.archive.weekly() == 1 and "04_cloud/ci: SAFE" not in w.lines       # even with last week's on the drive
+    assert w.archive.weekly() == 1 and "ci: SAFE" not in w.text()       # even with last week's on the drive
     assert w.archive.export_folder("restricted", ap.SEALED_BUCKET, "", "owner_private", "07_sealed") == "EMPTY"
 
 
@@ -339,7 +342,7 @@ def test_the_config_can_add_a_weekly_source_but_not_drop_one(w):
     assert w.cfg.weekly == [*default, billing]                                  # and one given twice is exported once
     w.lines.clear()
     assert w.new().weekly() == 0
-    assert w.lines == ["04_cloud/ci: SAFE", "04_cloud/ledger: SAFE", "04_cloud/billing: SAFE"]
+    assert w.lines == [f"04_cloud/{x}: SAFE, proven 2026-12-26" for x in ("ci", "ledger", "billing")]
     w.cloud.add("strathe-results", "exports/other/x", b"1")                     # beside it, and read by nothing
     w.cloud.add("strathe-results", "exports/loose", b"1")
     w.lines.clear()

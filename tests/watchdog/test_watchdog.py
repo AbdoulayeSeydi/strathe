@@ -28,6 +28,7 @@ standins.r = rs                                         # the stand-ins raise th
 
 START, MIN, HOUR = standins.START, dt.timedelta(minutes=1), dt.timedelta(hours=1)
 JOB, PRICES = standins.JOB, standins.PRICES
+PRICES = dataclasses.replace(PRICES, machines={**PRICES.machines, "t-8": ("t", 8, 32)})       # twice as dear
 LIFE = dt.timedelta(seconds=JOB["max_wall_clock"])
 HALF = dt.timedelta(seconds=standins.L)                 # L_watch, 30 minutes
 
@@ -241,6 +242,257 @@ def test_a_cost_that_cant_be_worked_out_cancels_nothing_and_stops_the_heartbeat(
     assert world.batch.cancelled == [other]             # the other job is still judged
     assert len(report.problems) == 1 and world.raised(f"checking {name}") and not report.heartbeat and world.beats == []
     assert world.run(LIFE).cancelled.keys() == {name}   # the deadline doesn't need the cost
+
+
+# ---------------------------------------------------------------- the VMs that were seen, beside Batch's records (T0-12B)
+
+def vm(world, job_id, created, type=JOB["machine"]["type"], disks=tuple((d["type"], d["size_bytes"]) for d in JOB["disks"])):
+    """A VM of the job, since `created`. Returns it."""
+    world.add("vm", "vm", world.now - created, {"job_id": job_id}, None, type, 0)
+    world.compute.all[-1] = dataclasses.replace(world.compute.all[-1], disks=disks)
+    return world.compute.all[-1]
+
+
+def saved(world, name):
+    return world.store.docs.get(f"vms/{name[4:]}", {})
+
+
+def every_5(world, until):
+    """Runs every 5 minutes, as Cloud Scheduler does. Returns when the job was cancelled, or None."""
+    while world.now < until:
+        world.run(5 * MIN)
+        if world.batch.cancelled:
+            return world.now
+    return None
+
+
+def poor(world, dollars, **changes):
+    name = world.start("a", **changes)
+    world.facts(name)["max_cost_usd_hard"] = dollars
+    return name
+
+
+def test_a_job_without_attempts_in_batchs_records_is_cancelled_at_its_ceiling(world):
+    name = poor(world, "0.50")
+    world.tries[name] = []
+    vm(world, "a", START)
+    at = START + dt.timedelta(seconds=float(Fraction("0.50") / rate(world.facts(name)) * 3600))
+    assert at <= every_5(world, START + LIFE) <= at + 5 * MIN
+    assert abs(dt.datetime.fromisoformat(world.record(name)["crossed"]) - at) < dt.timedelta(milliseconds=1)
+
+
+def test_a_vm_that_is_gone_still_counts(world):
+    """Batch lost the first attempt with its VM, and shows only the second."""
+    name = poor(world, "0.50")
+    hour = rate(world.facts(name))
+    lost = vm(world, "a", START)
+    world.run(HOUR)
+    world.compute.all.remove(lost)
+    vm(world, "a", START + HOUR)
+    world.tries[name] = [w.Attempt(START + HOUR, None)]
+    at = START + dt.timedelta(seconds=float(Fraction("0.50") / hour * 3600))
+    assert at <= every_5(world, START + LIFE) <= at + 5 * MIN
+
+
+def test_what_is_kept_of_a_vm(world):
+    name = world.start("a")
+    x = vm(world, "a", START - 2 * MIN)
+    for kind in ("disk", "snapshot"):                   # they have IDs too, and are no machines
+        world.add(kind, kind, dt.timedelta(0), {"job_id": "a"})
+    for _ in range(2):
+        assert quiet(world.run(5 * MIN))
+    last = world.now
+    world.compute.all.clear()
+    world.run(5 * MIN)
+    d = JOB["disks"]
+    (vm_id, kept), = saved(world, name).items()
+    assert vm_id == x.id and kept == {"type": x.type, "disks": [{"type": y["type"], "size_bytes": y["size_bytes"]} for y in d], "created": (START - 2 * MIN).isoformat(),
+                    "seen": last.isoformat(), "usd_per_hour": kept["usd_per_hour"]}
+    assert 0 <= Fraction(kept["usd_per_hour"]) - rate(world.facts(name)) / (1 + Fraction(JOB["vm_overhead"])) < Fraction(1, 10**9)
+
+
+def test_at_each_moment_the_larger_number_counts():
+    """Not the larger of the two sums, and no machine twice."""
+    j, t = simple(), START
+    usual = rate(j) / Fraction("1.10")
+
+    def kept(a, b, price=usual):
+        return {"created": (t + a * HOUR).isoformat(), "seen": (t + b * HOUR).isoformat(), "usd_per_hour": price if price is None else str(cost.round_up(price, 9))}
+
+    def hours(tries, vms):
+        found = w.accrued(j, [w.Attempt(t + a * HOUR, t + b * HOUR) for a, b in tries], PRICES, t + 9 * HOUR, vms) / rate(j)
+        return round(float(found), 6)
+    assert hours([(0, 2)], [kept(0, 2)]) == 2                       # one machine
+    assert hours([(0, 2)], [kept(1, 3)]) == 3                       # one after the other, though each sum is 2
+    assert hours([(0, 2), (0, 2)], [kept(0, 3)]) == 5
+    assert hours([(0, 2)], [kept(0, 2), kept(0, 2)]) == 4
+    assert hours([], [kept(8, 12)]) == hours([(8, 12)], []) == 1 and hours([(10, 12)], [kept(10, 12)]) == 0        # up to now, and not before
+    assert hours([(0, 1)], [kept(0, 1, 3 * usual)]) == 3 and hours([(0, 1)], [kept(0, 1, usual / 4)]) == .25       # at its own price
+    assert hours([(0, 1), (0, 1)], [kept(0, 1, 3 * usual)]) == 4
+    assert hours([], [kept(0, 1, None)]) == 1
+
+
+def test_a_job_whose_records_are_complete_isnt_stopped_early(world):
+    """Its VM is there 6 minutes before the attempt and 4 minutes after it. The next attempt has a new one."""
+    name = poor(world, "1.00")
+    hour, tries, real = rate(world.facts(name)), [], Fraction(0)
+    world.tries[name] = []
+    while not world.batch.cancelled:
+        x, start = vm(world, "a", world.now), world.now
+        world.tries[name] = [*tries, w.Attempt(start + 6 * MIN, None)]
+        every_5(world, start + 60 * MIN)
+        tries = [*tries, w.Attempt(start + 6 * MIN, start + 56 * MIN)]
+        world.compute.all.remove(x)
+        real += Fraction((world.now - start) // MIN, 60) * hour
+    assert real >= Fraction("1.00") > real - Fraction(1, 6) * hour      # `real` holds the overhead: 1.00 / 1.10 of real VM time
+
+
+def test_the_finalization_counts_the_first_jobs_vms(world):
+    name, fin = world.finalizing("a")
+    world.facts(name)["max_cost_usd_hard"] = "0.50"
+    world.tries[name] = world.tries[fin] = []
+    vm(world, "a", world.now)
+    at = world.now + dt.timedelta(seconds=float(Fraction("0.50") / rate(world.facts(name)) * 3600))
+    world.compute.all[-1] = dataclasses.replace(world.compute.all[-1], created=world.now - HOUR)        # half an hour of it was the first job's
+    assert at - HOUR <= every_5(world, START + LIFE) <= at - HOUR + 5 * MIN and world.batch.cancelled == [fin]
+
+
+@pytest.mark.parametrize("type_, disks", [("z9-huge-1", (("pd-ssd", cost.GIB),)), (JOB["machine"]["type"], (("pd-new", cost.GIB),)),
+                                          (JOB["machine"]["type"], None), (JOB["machine"]["type"], ()), (JOB["machine"]["type"], (("pd-ssd", 0),)), ("", None)])
+def test_a_vm_without_a_price_is_a_problem_and_never_free(world, type_, disks):
+    name = poor(world, "0.50")
+    world.tries[name] = []
+    x = vm(world, "a", START, type_, disks)
+    report = world.run(5 * MIN)
+    assert not report.heartbeat and len(report.problems) == 1 and world.raised(f"pricing VM {x.id}") and not report.cancelled
+    assert saved(world, name)[x.id]["usd_per_hour"] is None
+    at = START + dt.timedelta(seconds=float(Fraction("0.50") / rate(world.facts(name)) * 3600))
+    assert at <= every_5(world, START + LIFE) <= at + 5 * MIN
+
+
+@pytest.mark.parametrize("type_, disks, other", [
+    (None, None, False), ("t-8", None, True), (None, (("pd-ssd", 10 * cost.GIB),), True), (None, "twice", True)])
+def test_a_vm_that_isnt_the_reservations_raises_an_alert(world, type_, disks, other):
+    own = [*JOB["disks"], {"kind": "new", "type": "pd-ssd", "size_bytes": 100 * cost.GIB}]
+    planned = tuple((d["type"], d["size_bytes"]) for d in own)
+    world.start("a", disks=own, max_cost_usd_hard="60.00", max_estimated_cost_usd="95.00")
+    x = vm(world, "a", START, type_ or JOB["machine"]["type"], planned * 2 if disks == "twice" else disks or planned)
+    assert quiet(world.run(5 * MIN)) and len(world.raised(f"another machine: vm {x.id}")) == other
+
+
+def test_a_dearer_machine_costs_more(world):
+    name = poor(world, "0.50")
+    x = vm(world, "a", START, "t-8")          # Batch shows an attempt, but not on which machine
+    dear = (rate(world.facts(name)) + ONE_VM * Fraction("1.10"))
+    at = START + dt.timedelta(seconds=float(Fraction("0.50") / dear * 3600))
+    assert at <= every_5(world, START + LIFE) <= at + 5 * MIN and world.batch.cancelled == [name] and x.id in saved(world, name)
+
+
+def test_if_the_list_fails_the_jobs_are_judged_by_what_was_seen_before(world):
+    name = poor(world, "0.50")
+    world.tries[name] = []
+    vm(world, "a", START)
+    world.run(2 * HOUR)
+    world.compute.down = True
+    report = world.run(HOUR)
+    assert not report.heartbeat and world.raised("keeping the VMs") and not report.cancelled        # nobody saw it in this hour
+    world.facts(name)["max_cost_usd_hard"] = "0.30"
+    assert world.run(MIN).cancelled.keys() == {name}
+
+
+def test_vms_that_cant_be_saved_still_count_in_this_run(world):
+    name, other = poor(world, "0.10"), world.start("b")
+    world.tries[name] = []
+    vm(world, "a", START)
+    vm(world, "b", START)
+    real = world.store.run
+
+    def run(change):
+        if "record_vms" in change.__qualname__ and "a" in [x.labels["job_id"] for x in world.compute.all][:1]:
+            world.compute.all.append(world.compute.all.pop(0))          # the first one fails, the next one doesn't
+            raise rs.Contention
+        return real(change)
+    world.store.run = run
+    report = world.run(HOUR)
+    assert report.cancelled.keys() == {name} and not report.heartbeat and world.raised("keeping the VMs of a") and saved(world, other)
+
+
+def test_a_vm_that_no_reservation_accounts_for_isnt_kept(world):
+    rid = world.reserve("lost").reservation_id
+    world.run(rs.LEASE)
+    world.run(5 * MIN)
+    assert world.state(rid) == "RELEASED"
+    vm(world, "lost", world.now)
+    vm(world, "nobody", world.now)
+    world.add("nameless", "vm", dt.timedelta(0), {}, None, "t-4", 0)
+    world.add("disk", "disk", dt.timedelta(0), {"job_id": "lost"})
+    assert quiet(world.run(5 * MIN)) and not [p for p in world.store.docs if p.startswith("vms/")]
+
+
+def random_vms(seeds):
+    """Jobs whose VMs start, overlap, are lost by Batch, and are of other types; runs at irregular times, some without the list. The judge
+    knows every VM, and counts minute by minute. What is stopped has reached its ceiling, counted from what was seen; what has reached
+    it by more than what nobody can see is stopped; and nothing is stopped that wasn't paid for."""
+    prices = {"t-4": ONE_VM, "t-8": 2 * ONE_VM}
+    stopped = lost = hidden = 0
+    for n in seeds:
+        r, world = random.Random(n), World()
+        name = poor(world, f"{r.uniform(.2, 1.5):.2f}")
+        job, x110 = world.facts(name), Fraction("1.10")
+        ceiling, usual = Fraction(job["max_cost_usd_hard"]), rate(job) / 60
+        disks, usual = usual / x110 - ONE_VM / 60, float(usual)
+        real, runs, minute = [], {}, 0                  # real: [created, gone, start and end of its attempt or None, dollars a minute, type]
+        for _ in range(r.randrange(1, 7)):
+            a, long = r.randrange(300), r.randrange(1, 200)
+            type_ = r.choice(["t-4"] * 4 + ["t-8"])
+            boot, stop = r.randrange(5), r.randrange(4)
+            tried = (a + boot, a + boot + long) if r.random() < .6 else None
+            lost += tried is None
+            real.append((a, a + boot + long + stop, tried, float((prices[type_] / 60 + disks) * x110), type_))
+        ids = {}
+        while minute < 600 and not world.batch.cancelled:
+            minute += r.choice([1, 5, 5, 5, 5, 17])
+            world.now = START + minute * MIN
+            world.compute.all.clear()
+            for i, (a, z, _, _, type_) in enumerate(real):
+                if a <= minute < z:
+                    x = vm(world, "a", START + a * MIN, type_)
+                    ids.setdefault(i, x.id)
+                    world.compute.all[-1] = dataclasses.replace(x, id=ids[i])
+            world.tries[name] = [w.Attempt(START + t[0] * MIN, START + t[1] * MIN if t[1] <= minute else None)
+                                 for _, _, t, _, _ in real if t and t[0] <= minute]
+            world.compute.down = r.random() < .1
+            if not world.compute.down:
+                runs |= {i: minute for i, (a, z, *_) in enumerate(real) if a <= minute < z}
+            report = world.run()
+            counted = paid = unseen = 0.0
+            crossed = None
+            if not report.cancelled and r.random() < .8:
+                continue                                # counting takes long; every cancellation is counted, and a fifth of the other runs
+            for m in range(minute):
+                seen = [price for i, (a, _, _, price, _) in enumerate(real) if a <= m < runs.get(i, 0)]
+                trying = sum(t is not None and t[0] <= m < t[1] for _, _, t, _, _ in real)
+                counted += sum(seen) + max(0, trying - len(seen)) * usual
+                paid += sum(price for a, z, _, price, _ in real if a <= m < z)
+                unseen += sum(price for i, (a, z, t, price, _) in enumerate(real) if a <= m < z and m >= runs.get(i, 0)
+                               and (not t or price > usual or not t[0] <= m < t[1] or seen))
+                if crossed is None and counted >= ceiling:
+                    crossed = m
+            slack = 1e-6                                # prices are kept to 9 places
+            hidden += paid - counted > slack
+            assert counted <= paid + slack and paid <= counted + unseen + slack
+            assert abs(counted - ceiling) < slack or bool(report.cancelled) == (counted >= ceiling), (n, minute)
+            if report.cancelled:
+                stopped += 1
+                at = (dt.datetime.fromisoformat(world.record(name)["crossed"]) - START) / MIN
+                assert crossed is None or crossed - .01 <= at <= crossed + 1.01, (n, at, crossed)
+            assert bool(report.problems) == world.compute.down
+    return stopped, lost, hidden
+
+
+def test_random_vms_against_a_count_by_the_minute():
+    stopped, lost, hidden = random_vms(range(100))
+    assert stopped > 40 and lost > 80 and hidden > 40, (stopped, lost, hidden)
 
 
 # ---------------------------------------------------------------- 3. jobs without a reservation
@@ -821,15 +1073,18 @@ def test_a_failed_lookup_deletes_nothing(world, how):
 
 def test_the_reservations_are_read_after_the_resources(world):
     """Otherwise a job that is reserved in between looks forgotten."""
-    real = world.compute.list
+    real, lists = world.compute.list, []
 
     def list_then_reserve():
         found = real()
-        world.start("new")
+        lists.append(1)
+        if len(lists) < 3:                              # the first list is for the VMs of the jobs, and the second for the sweep
+            world.start(f"new{len(lists)}")
         return found
-    world.add("d", labels={"job_id": "new"})
+    for i in (1, 2):
+        world.add("d", labels={"job_id": f"new{i}"})
     world.compute.list = list_then_reserve
-    assert not world.run().deleted
+    assert not world.run().deleted and len(lists) == 2
 
 
 def test_a_resource_that_cant_be_judged_doesnt_hide_the_others(world):
