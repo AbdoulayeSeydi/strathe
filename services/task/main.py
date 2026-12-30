@@ -6,8 +6,8 @@
 In this order, and each refusal comes before anything is computed:
   1. the variables that the coordinator and the image give are there and well formed, the image is of the job's commit, and the work is in our own
      code, not in a library;
-  2. a task isn't past the job's deadline, and from here on the process ends at it. The finalization may come later, after a cancellation
-     for example: Batch's maxRunDuration ends it;
+  2. it isn't past the job's deadline, and from here on the process ends at it, the finalization too: W prices the machines only until then
+     (A-101, A-106);
   3. the coordinator gives a storage token for this job, to the VM's own identity. It is renewed before it ends, at the next request to storage;
   4. a task's definition.json is the one that was reserved, by its SHA-256, and names this very command.
 
@@ -279,14 +279,15 @@ def run(argv: list[str], environ, out: Output, connect, new, sleep=time.sleep) -
                 raise Stop(REFUSED, f"the first argument must be {FINALIZE} alone, or the work as module:function")
             if not ours(argv[0].split(":")[0]):
                 raise Stop(REFUSED, "the work isn't in our own code")
-            guard = Deadline(e["STRATHE_DEADLINE"], kill=out.finish)
-            guard.check()
-            guard.arm()
+        guard = Deadline(e["STRATHE_DEADLINE"], kill=out.finish)
+        guard.check()
+        guard.arm()
         tokens = Tokens(lambda: new(e["STRATHE_COORDINATOR"], e["STRATHE_RESERVATION_ID"]))
         _first(tokens, sleep)
         store, job = connect(tokens.get), {"reservation": e["STRATHE_RESERVATION_ID"], "bucket": e["STRATHE_RESULTS_BUCKET"]}
         if final:
-            m = finalize(e["STRATHE_JOB_ID"], store=store, sleep=sleep, **job)
+            m = finalize(e["STRATHE_JOB_ID"], store=store, deadline=guard, sleep=sleep, **job)
+            guard.disarm()
             say(f"finalization: exit {OK}: manifest.json names {len(m['outputs'])} files")
             return OK
         d, before = definition(store, e, argv, guard, sleep)

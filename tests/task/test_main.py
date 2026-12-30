@@ -172,10 +172,19 @@ def test_an_unknown_command_is_refused(world, argv):
 
 
 @pytest.mark.parametrize("seconds, code", [(-1, 0), (0, 40), (1, 40), (10**6, 40)])
-def test_a_task_past_its_deadline_asks_for_nothing(world, seconds, code):
+def test_past_the_deadline_nothing_is_asked_for(world, monkeypatch, seconds, code):
+    monkeypatch.setattr(m, "finalize", lambda *_, **__: {"outputs": []})
     world.now = T0 + dt.timedelta(seconds=4500 + seconds)
-    assert world.go() == code
-    assert code == 0 or world.untouched() and not world.asked
+    for argv in (None, [m.FINALIZE]):
+        assert world.go(argv) == code
+        assert code == 0 or world.untouched() and not world.asked
+
+
+def test_a_finalization_stops_at_the_deadline_between_two_requests(world):
+    assert world.go() == world.go(BATCH_TASK_INDEX="1") == 0
+    facts(world)
+    world.store.hook = lambda op, name, done: name.endswith("facts.json") and done and setattr(world, "now", T0 + dt.timedelta(seconds=4500))
+    assert world.go([m.FINALIZE]) == 40 and not world.store.names("manifest.json")
 
 
 def test_the_deadline_is_armed_while_the_token_is_asked_for_and_disarmed_before_the_task(world, monkeypatch):
@@ -200,6 +209,8 @@ def test_the_deadline_is_armed_while_the_token_is_asked_for_and_disarmed_before_
     assert first.steps == [("arm", 0), ("disarm", 1)] and second.steps[0] == ("arm", 1)
     assert first.kill == second.kill == world.out.finish and first.at == second.at == T0 + dt.timedelta(seconds=4500)
     assert world.go(STRATHE_DEFINITION_SHA256="0" * 64) == 44 and made[2].steps == [("arm", 1), ("disarm", 2)]
+    monkeypatch.setattr(m, "finalize", lambda *_, deadline, **__: deadline.steps.append("finalize") or {"outputs": []})
+    assert world.go([m.FINALIZE]) == 0 and made[3].steps == [("arm", 2), "finalize", ("disarm", 3)] and made[3].kill == world.out.finish
 
 
 # ---------------------------------------------------------------- the definition
@@ -256,7 +267,7 @@ def test_other_failures_of_storage_keep_their_code(world):
 def test_every_valid_definition_leaves_room_for_the_tries():
     d = definition()
     d["outputs"]["files"], d["inputs"], d["checkpoint"] = ["a"], [], None    # the least there is
-    assert attempt.limits.needed(d)["class_b"] == m.READS
+    assert attempt.limits.needed(d)["class_b"] == m.READS <= s.TRIES           # finalize.py counts TRIES for an attempt that nothing shows
 
 
 @pytest.mark.parametrize("name, good", [("services.task.attempt", True), ("scripts.ci_select", True), ("jobs.schema.limits", True), ("jobs", False), ("jobs.schema.not_there", False), ("json", False), ("os", False), ("sys", False),
@@ -299,17 +310,35 @@ def facts(world, **more):
     world.store.objects[RESULTS, "results/pilot-1/facts.json"] = attempt.encode(x)
 
 
-def test_the_same_program_finalizes_the_job_also_after_its_deadline(world, monkeypatch, capfd):
-    monkeypatch.setattr(m, "finalize", functools.partial(m.finalize, now=lambda: T0 + dt.timedelta(days=2)))
+def test_the_same_program_finalizes_the_job(world, monkeypatch, capfd):
+    monkeypatch.setattr(m, "finalize", functools.partial(m.finalize, now=lambda: T0 + dt.timedelta(minutes=70)))
     assert world.go() == world.go(BATCH_TASK_INDEX="1") == 0
     facts(world)
-    world.now, world.out.limits = T0 + dt.timedelta(days=2), []
+    world.now, world.out.limits = T0 + dt.timedelta(seconds=4499), []
     assert world.go([m.FINALIZE]) == 0, capfd.readouterr().out
     assert json.loads(world.store.objects[RESULTS, "results/pilot-1/manifest.json"])["job_id"] == "pilot-1"
     assert world.out.limits == [attempt.limits.FINALIZE_LOG] and "manifest.json names" in capfd.readouterr().out
     assert world.go([m.FINALIZE]) == 0                                       # it is there already
     world.store.objects[RESULTS, "results/pilot-1/NO_MANIFEST.json"] = b"{}"
     assert world.go([m.FINALIZE]) == 44
+
+
+def test_the_manifest_counts_the_attempts_that_ended_at_their_definition(world, monkeypatch, capfd):
+    """Three attempts of each task try three times and leave nothing, and Batch's list has only the last one, which commits."""
+    monkeypatch.setattr(m, "finalize", functools.partial(m.finalize, now=lambda: T0 + dt.timedelta(minutes=70)))
+    for index in ("0", "1"):
+        for _ in range(3):
+            world.store.hook = lambda op, name, done: (_ for _ in ()).throw(s.Transient("503"))
+            assert world.go(BATCH_TASK_INDEX=index) == 45
+        world.store.hook = lambda *_: None
+        assert world.go(BATCH_TASK_INDEX=index) == 0
+    sent = world.store.count("get")
+    events = [{"type": "STATUS_CHANGED", "description": f"Task state is {x}", "eventTime": f"{T0:%Y-%m-%dT%H:%M:%SZ}", "taskState": x} for x in ("ASSIGNED", "RUNNING", "SUCCEEDED")]
+    facts(world, batch=[attempt.limits.batch_events(world.d, events)] * 2)
+    assert world.go([m.FINALIZE]) == 0, capfd.readouterr().out
+    counted = json.loads(world.store.objects[RESULTS, "results/pilot-1/manifest.json"])["requests"]["class_b_ops"]
+    kept = 4 * attempt.limits.finalize_requests(world.d)[1] + 14              # four runs of the finalization, and the coordinator's
+    assert counted - kept == sent + 6 * (s.TRIES - m.READS)
 
 
 def test_a_finalization_that_cant_be_made_has_an_exit_code(world, monkeypatch, capfd):
@@ -595,7 +624,7 @@ world.d["args"] = [*m.PROGRAM, *world.argv]
 deadline = world.env["STRATHE_DEADLINE"]
 world.define()
 world.env["STRATHE_DEADLINE"] = deadline
-m.main(world.argv, world.env, world.connect, world.new, world.slept.append)
+m.main(globals().get("start", world.argv), world.env, world.connect, world.new, world.slept.append)
 print("never reached")
 """
 
@@ -685,6 +714,14 @@ def work(task):
     assert code == 40 and seconds < 30 and "it works on" in out
 
 
+def test_a_finalization_that_hangs_ends_at_the_deadline(tmp_path):
+    code, _, seconds = process(tmp_path, """
+start, m.finalize = [m.FINALIZE], lambda *_, **__: time.sleep(300)
+world.env["STRATHE_DEADLINE"] = in_(5)
+""")
+    assert code == 40 and seconds < 30
+
+
 def test_the_process_ends_at_the_deadline_while_a_stream_is_held(tmp_path):
     code, _, seconds = process(tmp_path, """
 world.env["STRATHE_DEADLINE"] = in_(5)
@@ -769,8 +806,10 @@ BREAKS = [
     (M, "        if spec is None:\n            return False\n", "", "our_own_code"),
     (M, "PathFinder.find_spec(name, path)", "PathFinder.find_spec(name, path and path[:1])", "python_would_load"),
     (M, "function)(task, *arguments)", "function)(task)", "runs_a_task_with_its_arguments"),
-    (M, "            guard.check()\n", "", "past_its_deadline"),
-    (M, "            guard.arm()\n", "", "deadline_is_armed|also_before_the_task"),
+    (M, "        guard.check()\n", "", "past_the_deadline"),
+    (M, "        guard.arm()\n", "", "deadline_is_armed|also_before_the_task|finalization_that_hangs"),
+    (M, "        guard.arm()\n", "        if not final:\n            guard.arm()\n", "finalization_that_hangs"),
+    (M, "deadline=guard, ", "", "between_two_requests"),
     (M, "        guard.disarm()                              ", "        pass                              ", "deadline_is_armed"),
     (M, "    if guard:\n        guard.disarm()\n", "", "deadline_is_armed"),
     (M, 'deadline=Deadline(e["STRATHE_DEADLINE"], kill=out.finish), folder', 'deadline=Deadline(e["STRATHE_DEADLINE"], kill=lambda code: None), folder', "ends_at_the_deadline"),
@@ -838,6 +877,8 @@ BREAKS = [
     (M, "        except OSError:  ", "        except KeyError:  ", "goes_away"),
     # the count in the other two files
     (A, '        io.used["class_b"] = before\n', "", "read_again_if_storage_fails"),
+    ("finalize.py", "unshown * min(TRIES, share.class_b)", "0", "ended_at_their_definition"),
+    (M, "before=before, ", "", "ended_at_their_definition"),
     (L, '"class_b": 1 + max(1', '"class_b": max(1', "leaves_room_for_the_tries"),
 ]
 
