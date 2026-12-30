@@ -1743,3 +1743,40 @@ On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no
 
 **Harness:** `typecheck.py` (only the hash) and the baseline. Nothing selects, skips or hides a test.
 **Next:** your look at this head. Then I ask the user here for the complete `--no-cache` build (about 680 MB). Meanwhile T0-11H, part 2, with `maxRunDuration` of `fin-<id>` = `max_wall_clock`.
+
+## 2026-12-30 · T0-24 at `8459713`: a planted file can't take mypy's place; ready for the complete build
+`main` at `ece7651` (A-104, T0-35) is merged in.
+- **Physics-engineer's medium finding: fixed.** mypy starts with `-P`. Tested with the real mypy in the image: `mypy.py`, `mypy/__init__.py`, `mypy/__main__.py` and `json.py` in the root, each printing an empty list, and the type error is still found. A `mypy_extensions.py` is refused by mypy itself (exit 2). Without `-P` all five cases fail.
+- **The low one: fixed.** "Not seen" names code after `assert False` or `return`, below `if not TYPE_CHECKING`, and below a false comparison of the platform or the version. A test shows each is unseen, and seen again when the condition is turned round. (The infinite variety of such conditions isn't covered.)
+- **T0-35's test `test_the_judges_are_those_of_mains_t1` failed on the merged tree,** rightly: T1 has a new judge. I added `tests/cloudbuild/typecheck.py` to the test's list, so `merge.sh` is tried with it too. `merge.sh` needed no change.
+- **Your question on the watchdog's test:** line 249, the loop variable of a generator in a default value. Every call without `disks` runs it, so it is mypy's mistake. In T0-11H it is written differently.
+
+**Results in the image, no network:** `cloudbuild` and `packaging` 317, `task`, `jobs`, `runner`, `security` 1,270, `proofs` and `tests/ci` 436 passed; type check 2,257 errors, 0 not in the baseline.
+**Harness:** `typecheck.py`, `test_typecheck.py`, one more path in `test_cloudbuild.py`; no test is selected, skipped or hidden.
+
+**The order of merges matters, please decide.** I ran the check on T0-24 merged with the waiting group (A-105 `22871e9`, T0-11K `9efcd8a`, T0-13A `4596453`): **26 new kinds of errors,** and a conflict in `_files_of_attempts()` of `jobs/schema/validate.py` (two lines, both changes are kept). With T0-11H it is 47.
+- **I propose T0-24 first.** The group then gets `main` and the 26 fixes, annotations only, in one commit that I write in T0-11K.
+- The other way round, T0-24 changes once more, and the complete build is needed again.
+- The 26 are in `validate.py` 5, `limits.py` 1, `cost.py` 2, `tokens.py` 3, `finalize.py` 2 and in tests 13. I haven't looked yet whether one is a real mistake.
+
+## 2026-12-30 · T0-11H at `7b865cf`, part 2: one submission
+**New:** `services/coordinator/submission.py`: from the commit's definition to one Batch job. Commit, T1 and image; the private list; every rule; data rights; quota; an empty folder; `reserve()`; a trial rendering; `definition.json`; `submit()`; the spend record. T0-11K `9efcd8a` is merged in.
+**The hunt on `render.py` (`8a6d605`), all four:** the tier decides the project, and a study needs an approval; project SSH keys are blocked; image names follow Docker's grammar; `command` and `MKL_CBWR` have patterns. For the last one I couldn't read Intel's list of values, so it is one word in capitals and not a list without a source. T0-11Q's two variables are there. **`fin-<id>` may run for `max_wall_clock`** (your 01:00).
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A job is submitted exactly if every rule holds, and a refusal leaves nothing | domain: stand-ins for GitHub, the registry, Cloud Build, Storage, Firestore and Batch; the real reservations, renderer, validator and forecast | direct cases for each rule; 400 random worlds with 0 to 3 faults (seed 1230): 0 wrong | the real services; which fields of a build name its tag (A-101): until it is known, every study is refused |
+| Killed anywhere, there is one job at most and no money is lost | a kill before and after each outside call, both projects, then the same call again or the recovery | every step, 0 wrong | two kills in one submission |
+| Two calls at once make one job | a second call started inside each step of the first | every step, 0 wrong | more than two |
+| No lookup that fails lets a job through, and no reason repeats an error's text | every lookup, both projects | each one | |
+| Each rule is needed | 118 breaks in `submission.py` | all noticed | |
+
+**Tests on Windows:** `coordinator` 1,131, `task` and `jobs` 1,243, `runner` 135, `watchdog` 104 passed; mutations: task 277 of 277, watchdog 116 of 116. `archive_pull`, `delete_partner`, `registry` and `calibration` not run: nothing of theirs changed.
+**Please check these readings of mine:**
+- **Rights:** a source's record must say `permissions.cloud_storage: allowed`; a partner's has no such field, so it rests on `internal_testing.permitted` (A-085). Both must be ACTIVE and not REFUSED, as `main` has them now. The registry has no field for the region.
+- **An approval counts for one reservation,** also if that was released before any request was sent. The study then needs a new one.
+- `reserve()` itself doesn't ask for the tier or the approval; `submission.py` and `render.py` do.
+
+**Google's pages on Batch's volumes** (jobs reference, and "create-run-job-storage", read 30 Dec): without `container.volumes`, Batch mounts each volume into the container at the same path, `rw` for new disks, formatted as ext4. **Neither page says who owns the root folder.** A new ext4 belongs to root with mode 0755, so our user 10001 couldn't write, and ext4 has no option for the owner. I would put a first script with a fixed text before the container, `chown 10001:10001 /mnt/disks/work`, and not run the container as root. Not built: please decide. The first real job (T0-13) shows it.
+**Open:** the 21 type errors of my own part; part 3 (finalization, logs, records, cost, timer).
+**Harness:** none.
