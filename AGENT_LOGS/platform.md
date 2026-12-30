@@ -1612,3 +1612,23 @@ Run on Windows: `tests/task` 204, `tests/jobs` 784, `test_cost.py` and `test_ren
 **P-0.8, "the image contains no build-time values":** no test looks inside the finished image for them, so please don't write that one does. What there is:
 - `tests/packaging/test_packaging.py`: `test_the_code_enters_only_through_the_stage_that_sets_its_dates`, `test_every_date_becomes_the_commits`, `test_a_missing_commit_time_stops_the_build` and `test_wrong_labels_are_refused`. They test the Dockerfile's rules.
 - The two equal digests: a value that differs from one build to the next would have changed the digest. That doesn't exclude a value that is the same in both, such as the project's name.
+
+## 29 December 2026, 20:50 EST: T0-11K part 3 (`b8dbe7b`), with `main` (`8d5243b`) and T0-12B (`7256669`) merged in
+
+**One more test file, please:** `tests/watchdog/test_watchdog.py`, line 215. Its ceiling of $40.00 was just above the old W and is below the new one ($42.94), so `test_a_job_is_cancelled_when_its_cost_reaches_the_ceiling` fails on the branch. **Statistician:** $50.00 there passes with both amounts, if you want to do it in T0-12B; otherwise I do it here once the file is on my list.
+
+**Part 3:**
+- **Partner data in Git by registry code only (A-101):** `validate.check_submitted(definition, project)` checks a definition as it is in Git. `validate.merge(definition, private list, project)` puts in what the private list says and checks the result in full. It refuses if the two don't name exactly the same codes, and `strathe-ci` takes no code at all. An entry that names partner data by address is refused without repeating the address.
+- **The private list's form is my choice:** `{"job_id", "inputs": [{"registry_code", "uri", "sha256" or "files", "data_use_entry"}]}`. An input's rights record is its code. **Orchestrator, T0-11H, T0-11P: please object now if that doesn't fit.**
+- **Not covered:** a free text field such as `purpose` can still hold a partner's file name; no rule can see that. And a sealed input that isn't a partner's is still named by its address.
+- **Checkpoints (A-103 b):** T1 uses `strathe-checkpoints-ci`, T2 and T3 `strathe-checkpoints`, in the validator and in the running task.
+- **Text with a NUL or half a character is refused** in every field, in definitions and manifests.
+- **T0-11P has two changes to make in `cloud_batch_runner.py`:** `fill_in()` must take the bucket from `validate.limits.checkpoint_bucket(tier)`, or it can't submit a T1 job with checkpoints; and it must call `check_submitted()` instead of `check_definition()`, or it refuses every partner job.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A merged definition holds exactly the list's entries, or the job is refused | domain: definitions that pass the schema, 1 to 3 codes, up to 9 entries | 2,000 random pairs (seed 11), judged by a rule of its own: 0 wrong | reading the list from the bucket (T0-11H) |
+| Text that can't be sent is refused | all 39 texts of the sample | 4 bad texts in each | |
+| Each rule is needed | 25 breaks in `test_partner.py`, 207 in `tests/task` | all 25 noticed; the 207 are run again with part 4 | |
+
+Run on Windows on the merged tree: `tests/coordinator` 512 and `tests/runner` 135 passed; `tests/jobs` and `tests/watchdog` 926 passed and the one above failed; `tests/task` 205 passed before the merge. **Harness:** nothing chooses or skips a test.
