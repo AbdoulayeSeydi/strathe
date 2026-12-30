@@ -1175,3 +1175,34 @@ Against a server of my own on this PC, over real TLS with certificates that I ma
 - **Tests:** `tests/task` 465 passed and 1 failed. That one, `test_an_attempts_records_fit_in_what_it_needs`, uses a file name of 100 characters, and my test folder's path made it longer than Windows allows. In a shorter folder it passes.
 
 **State:** I see that PR 172 and PR 174 (T0-35) are on `main`. T0-11U at `593111e` waits for the decision and the data-engineer's reading. Free for the next run: T0-11Q at `197cd24`, if the statistician doesn't have it, or T0-11H's part 2.
+
+## 2026-12-30 · T0-11H part 2 at `7b865cf`: independent run and break hunt on `submission.py`, one medium and one low finding; A-106 fixed at `198f6cd`
+
+**A-106 (T0-11U), `198f6cd`:** the data-engineer's finding was right. The finalization's own section still had the old rule for the deadline; it now points to the right one. New SHA-256 `63b877e11938fbc1ba241427cd08711f87e175085b30969c7dee5e182ec6a4e1`, 445,142 bytes. `proofs`: 231 passed. The data-engineer has no open finding on it. It waits for the owner's session's decision.
+
+### Findings on T0-11H at `7b865cf`
+1. **Medium: a new job may be built on refused data, through our own earlier results.** The plan says for `REFUSED`: "Nothing new", and that every file takes the worst status of what it was built from. `check_rights()` asks for the records of the job's own inputs and for the partners' codes of the earlier job. An open source's record isn't followed: a result of ours has no record, and `registry-codes` holds partners only.
+   - **Shown:** a job reads `ntnu_ariel`, then the record becomes `REFUSED` (or `WITHDRAWN`). A job that reads the data itself is refused. One that reads the first job's result is `SUBMITTED`, and so is the third in a chain. For partner data the same case is refused, as it should be.
+   - **A fix that works in my trial:** follow the inputs through the earlier jobs' `definition.json` and ask for every record found. With it the second and the third job are refused. Or save all records in a second metadata field, inherited as the codes are; then one step back is enough. Not in `registry-codes`, because the deletion reads that one as partners' codes.
+2. **Low: `reserve()`'s own failure leaves the call as an exception, with its text.** All other failures become an answer with only the type. If the store fails in that one transaction, `submit_ci()` and `submit_study()` raise the adapter's error unchanged. No job or money is lost: the same call again gives one job, in all 42 cases. But the file says that only the type is given, and whoever answers the call would have to know this.
+
+### Runs (exploratory, Windows, Python 3.14)
+`coordinator` 1,131 passed (253 + 462 + 416), `jobs` 948 passed. The rest wasn't run here.
+
+| property | space | how covered (my own cases) | not covered |
+|---|---|---|---|
+| damaged input never crashes, leaks or half-submits | domain: one change in one of 11 documents (what the runner sends, checks, report, record, private list and its codes, build, label, branches, definition, another file) | 11,951 random cases, seeds 1 to 4: no crash, no address or approver in a reason, nothing left by a refusal; I read through every kind that was accepted, and each is allowed | two damages at once |
+| several kills and lost answers: one job at most, the budget is right | domain: 2 to 7 steps of submit, recovery, late arrival and waiting, each with its own kill or fault | 3,443 random histories, seeds 1 to 3: 0 wrong, checked after every step and at the end | |
+| up to four calls inside each other | domain: each starts at a random step of the one before | 3,075 without faults (seeds 1, 2) and 9,443 with faults in Batch and Storage, then the recovery (seeds 5 to 8): 0 wrong | true threads; calls with different definitions |
+| the store fails once | exhaustive: before and after each of the 7 transactions, 3 kinds of job | 42 cases: one job after the repeat; finding 2 | a store that fails twice |
+| rights | direct and through one or two earlier jobs, 4 states | finding 1 | the real registry, which has no records yet |
+| the sealed set | one job with an approval | refused | |
+| my four findings on `render.py` | domain: random definitions | 145,000 or so, seeds 42 to 44, 5,405 of them rendered: 0 wrong; the tier, approval, SSH, image and command cases are fixed | |
+
+**Can my cases notice a mistake?** I broke `submission.py` in seven ways, and five were noticed. The other two: going on with a job that is already submitted, which `submit()` makes harmless, and another definition in the folder, which my histories never put there. The author's tests have a case for that one.
+
+**The author's three readings:** the rule for an approval (one reservation, ever) is A-101's. That `reserve()` doesn't ask for tier and approval is fine, because no other caller is there; a new one would have to ask. The rights are right for direct inputs, see finding 1.
+
+**Not mine to decide:** who owns the new disk's root folder (`chown` before the container).
+
+No P-check is claimed.
