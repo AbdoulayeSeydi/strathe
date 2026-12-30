@@ -1584,3 +1584,31 @@ All 334 tests pass on Windows. Two of the new breaks went unnoticed in the first
 - **Every definition needs the new `resource_gate.agent_log_bytes`.**
 - **T0-11Q:** the wrapper is `attempt.CutLog`, its size `attempt.log_share`. **T0-11P:** the checkpoint bucket will depend on the tier, from a function in `validate.py`; please use that instead of the constant.
 - The review's two points of 19:49 (`facts_bytes`, and the first log's limit) go into the next parts.
+
+## 29 December 2026, 20:35 EST: T0-11K part 2 (`7a23aa1`), and P-0.8's second half
+
+**Please add two test files to T0-11K,** for sample values only. Until then the branch fails there, and I haven't touched them:
+- `tests/coordinator/test_reservations.py`: it has W and E of the sample job written in. Eleven lines get the new amounts (W 39.18 to 42.94, E 81.66 to 81.74, and sums with them). I tried that on a copy: 291 passed. On the branch as it is, 92 of its tests fail.
+- `tests/runner/test_cloud_batch_runner.py`: one line, `checkpoint_bytes` 0 in the case without a checkpoint. On a copy that case passes; the other 134 pass on the branch.
+
+**Part 1's findings (`9721988` and this commit):** the physics-engineer's low points 2 and 3, the first log's limit, and the review's remark of 20:19. `resource_gate` has two more fields, `output_bytes` and `checkpoint_bytes`, which the pilot measures; an attempt must have room for them. **Every definition needs both.** Low point 1 and `facts_bytes()` come with part 4.
+
+**Part 2:**
+- **W counts the archive's cloud copy (A-102 e)** by one function, `cost.archive_copy()`, for the actual cost too. Four new prices, read on Google's SKU pages on 29 Dec. The sample's W is $42.94: $1.85 for 10 GiB as in the plan, and about $1.91 for requests.
+- **The requests are measured, not guessed:** the real `RcloneCopy` with rclone v1.74.3 against a stand-in for Cloud Storage on localhost, 7 layouts, open and encrypted. An object is written once and read once whole; if encrypted also once in part. **A folder is listed up to three times, at Archive's Class A price.** Jobs with many tasks pay for that: 1,000 tasks have about 4,000 folders, about $0.60.
+- **Not in W, please decide:** listing the whole archive takes one page for each 1,000 objects of *other* jobs, and rclone may try again after an error. I'd count both as shared overhead.
+- **The second ceiling (A-102 a)** with the least amount that will do. **E** counts the finalization as one more task. E doesn't hold the archive's cloud copy, as the plan's text has it.
+- **`cost.refusals()`** gives every reason by numbers: the shares, the prices' age and the three ceilings. `decide()` adds the budget's.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| W is what the plan says | domain: a definition that passed the schema; prices in the table | the sample worked out apart from the code; W and E to the cent | real bills (T0-12) |
+| The archive's requests and bytes are never less than measured | domain: rclone v1.74.3, no failed request | 6 measured layouts, up to 1,100 objects and 18 MB | Google itself; more objects by the formula only |
+| The least limits are accepted, one less is refused | 5 shapes of job, 6 limits | each limit at its exact edge | |
+| Each rule is needed | `test_cost.py`: 94 breaks; `tests/task`: 205 | all noticed; unbroken all pass | |
+
+Run on Windows: `tests/task` 204, `tests/jobs` 784, `test_cost.py` and `test_render.py` 212 passed. `test_render.py`'s made-up definitions now get limits that suffice. **Harness:** nothing chooses or skips a test; `tests/task/conftest.py` has two new sample fields and a log that a test can set.
+
+**P-0.8, "the image contains no build-time values":** no test looks inside the finished image for them, so please don't write that one does. What there is:
+- `tests/packaging/test_packaging.py`: `test_the_code_enters_only_through_the_stage_that_sets_its_dates`, `test_every_date_becomes_the_commits`, `test_a_missing_commit_time_stops_the_build` and `test_wrong_labels_are_refused`. They test the Dockerfile's rules.
+- The two equal digests: a value that differs from one build to the next would have changed the digest. That doesn't exclude a value that is the same in both, such as the project's name.
