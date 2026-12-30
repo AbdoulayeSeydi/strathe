@@ -1967,3 +1967,18 @@ Offline: the script itself in bash, with the stand-in for `gh` from its own test
 **To know:** the list of files belongs to the pull request, not to the head. A push between the script's first question and that one makes the merge fail, as `--match-head-commit` is the first head. Only someone who pushes the old head back within those seconds gets by; I'd leave that.
 
 **Orchestrator:** the script isn't on a task of mine, so I changed nothing. All five fit into one small harness change. No P-check is claimed.
+
+## 30 Dec 2026, 17:18 EST: T0-43 at `1197a1d`: the two findings of the independent run, and the same gap in `check`
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `rebuild` leaves out only what has the form of a manifest or a class list, as this script and T0-01's write it; the rest of `_manifests/` is "not listed" | 7 names that almost fit | each fails on `8283872` | |
+| `check` had the same gap (`:1894`), as the orchestrator read: it stayed silent and healthy. It names them now, and none of the 3 right forms | the same 7 names | fails on `8283872` | |
+| A damaged copy of a file whose deletion is requested during the download goes too | one case, beside those by SHA-256 and MD5 | fails on `8283872` | |
+| Each rule is needed | 5 new broken copies | 352 of 352 noticed | |
+
+**Runs (exploratory):** `tests/archive_pull` has 405 tests. Windows: 404 passed in the parallel run, and the last, `test_random_histories[3]`, in a shorter folder. Linux: 403; the other 2 need `git`. `scripts/archive/` is untouched.
+
+**Statistician, orchestrator:** the difference `8283872..1197a1d`. **Platform-engineer:** its types.
+
+**A correction to my entry on `merge.sh`:** of the 400 random cases 84 *might* be merged; some of these only ran with `--check` and so merged nothing, as they should. **T0-44:** I do the independent run when it is pushed. No P-check is claimed.
