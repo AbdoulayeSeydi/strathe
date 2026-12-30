@@ -126,7 +126,9 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
         "reservation": "NO_RESERVATION"}    # by default a VM uses any reservation that fits
     if new:
         policy["disks"] = [{"deviceName": WORK, "newDisk": _disk(new[0])}]
-        task["volumes"] = [{"deviceName": WORK, "mountPath": f"/mnt/disks/{WORK}"}]
+        # To write on a new disk, Google asks for "rw"; "async" stands beside it in its example. What happens without them it doesn't say:
+        # https://docs.cloud.google.com/batch/docs/create-run-job-storage, read 30 Dec 2026
+        task["volumes"] = [{"deviceName": WORK, "mountPath": f"/mnt/disks/{WORK}", "mountOptions": ["rw", "async"]}]
         variables["STRATHE_WORK_DIR"] = f"/mnt/disks/{WORK}"
         # A new ext4 disk belongs to root, so USER couldn't write there. Batch runs a script as root, in this order, and nothing after one
         # that fails (the reference under runAsNonRoot, runnables and alwaysRun, read 30 Dec 2026). A fixed text: a definition has no say in it.

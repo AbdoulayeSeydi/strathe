@@ -69,6 +69,9 @@ DISAGREE = 43                            # an attempt whose files differ from th
 ATTEMPT_ID_LENGTH = 53                   # 20270110T120001Z-, and a UUID of 36
 MAX_NAME = 1024                          # bytes of an object's whole name: https://docs.cloud.google.com/storage/docs/objects, 27 Dec 2026
 MAX_PART = 255                           # bytes between two slashes: NAME_MAX of Linux, include/uapi/linux/limits.h
+MAX_WORD = 131_071                       # bytes of one argument: MAX_ARG_STRLEN of Linux, 32 pages with the zero at the end, include/uapi/linux/binfmts.h
+MAX_WORDS = 500_000                      # bytes in JSON of the image's name, the command and its arguments. A choice: half of the 1 MB that Batch takes for
+#                                          a whole job (https://docs.cloud.google.com/batch/quotas, 30 Dec 2026). The rest of a request is a few kB
 CLOCKS = datetime.timedelta(seconds=60)  # how far the clocks of two machines may differ. A choice: far more than synchronised clocks
 #                                          do, and far less than a job takes. Times from one clock are compared exactly
 
@@ -307,6 +310,10 @@ def _definition_rules(d, approved):
         need(d["threads"][k] <= m["vcpu"], f"threads.{k}: more than the machine's {m['vcpu']} vCPUs")
     need(d["image"].startswith(REGISTRY), f"image: must be from {REGISTRY}")
     need(d["resource_gate"]["memory_bytes"] <= m["memory_bytes"], "resource_gate.memory_bytes: the pilot used more memory than the machine has")
+
+    for at, word in (("command", d["command"]), *((f"args[{i}]", x) for i, x in enumerate(d["args"]))):
+        need(size(word) <= MAX_WORD, f"{at}: over {MAX_WORD} bytes, the most that Linux takes in one argument")
+    need(len(json.dumps([d["image"], d["command"], *d["args"]])) <= MAX_WORDS, f"args: with the image's name and the command over {MAX_WORDS} bytes, and Batch takes 1 MB for a whole job")
 
     kinds = [x["kind"] for x in d["disks"]]
     need(kinds.count("boot") == 1, "disks: exactly one boot disk is needed")

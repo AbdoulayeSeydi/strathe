@@ -38,6 +38,12 @@ def long(n):
     return "/".join(["x" * 200] * (n // 201) + ["y" * (n % 201)])
 
 
+def words(n):
+    """Arguments that make n bytes in JSON, with the example's image and command."""
+    four = ["x" * 100_000] * 4
+    return [*four, "y" * (n - len(json.dumps([definition()["image"], definition()["command"], *four, ""])))]
+
+
 NULL = {"rights_record": None, "data_use_entry": None}
 PERSON = [("approval", "human")]
 FINGERPRINT, FILES, THREADS = "checkpoint.fingerprint_fields", "outputs.files", "threads.OPENBLAS_CORETYPE"
@@ -88,6 +94,14 @@ DEFINITIONS = {
     "a dataset with such a folder in it": ([one("strathe-data-partner/a/job-inputs/a.json"), *PERSON], None),
     "another job's folder": ([folder("x", uri="gs://strathe-results/results/old/")], None),
     "another job's results": ([one("strathe-results/results/pilot-10/x.json", **NULL)], None),
+    "longest argument": ([("args", ["-m", "x" * 131_071])], None), "an argument of a byte more": ([("args", ["-m", "x" * 131_072])], "args[1]"),
+    "longest in letters of two bytes": ([("args", ["x" + "\u00e9" * 65_535])], None), "a byte more in such letters": ([("args", ["\u00e9" * 65_536])], "args[0]"),
+    "a command that is too long": ([("command", "x" * 131_072)], "command"),
+    "as many words as fit": ([("args", words(500_000))], None), "a letter more": ([("args", words(500_001))], "args"),
+    "as many when each is six signs in JSON": ([("args", ["\u00e9" * 60_000, "\u00e9" * 20_000])], None), "too many when each is six": ([("args", ["\u00e9" * 60_000, "\u00e9" * 24_000])], "args"),
+    "an argument with a zero byte": ([("args", ["a", "a\0b"])], "args[1]"),
+    **{f"half a character, {ord(x):x}": ([("args", [f"a{x}"])], "args[0]") for x in "\ud800\udbff\udc00\udfff"},
+    "whole characters beside those": ([("args", ["\ud7ff\ue000\U0001f600"])], None), "an empty argument": ([("args", [""])], "args[0]"),
     "largest seed": ([("seeds.job_seed", 2**64 - 1)], None),
     "seed over 64 bits": ([("seeds.job_seed", 2**64)], "seeds.job_seed"),
     "seed of 5,001 digits": ([("seeds.job_seed", 10**5000)], "seeds.job_seed"),
@@ -321,6 +335,11 @@ def test_ten_times_the_tasks_take_ten_times_the_work():
 
 D, M = "definition", "manifest"
 BREAKS = [
+    ("MAX_WORD = 131_071", "MAX_WORD = 131_070", D, "longest argument"), ("MAX_WORD = 131_071", "MAX_WORD = 131_072", D, "an argument of a byte more"),
+    ("need(size(word) <= MAX_WORD,", "need(len(word) <= MAX_WORD,", D, "a byte more in such letters"), ("need(size(word) <= MAX_WORD,", "need(True,", D, "an argument of a byte more"),
+    ("(\"command\", d[\"command\"]), *(", "(\"command\", \"\"), *(", D, "a command that is too long"),
+    ("MAX_WORDS = 500_000", "MAX_WORDS = 499_999", D, "as many words as fit"), ("*d[\"args\"]])) <= MAX_WORDS", "*d[\"args\"]])) <= MAX_WORDS + 1", D, "a letter more"),
+    ("len(json.dumps([d[\"image\"], d[\"command\"], *d[\"args\"]]))", "sum(map(size, [d[\"image\"], d[\"command\"], *d[\"args\"]]))", D, "too many when each is six"),
     ("need(x in d, f\"checkpoint", "need(True, f\"checkpoint", D, "fingerprint: no such field"),
     ("need(p.casefold().split(\"/\")[0] != OWN,", "need(True,", D, "own records"),
     ("need(p.casefold().split(\"/\")[0] != OWN,", "need(p.split(\"/\")[0] != OWN,", D, "own records, other case"),

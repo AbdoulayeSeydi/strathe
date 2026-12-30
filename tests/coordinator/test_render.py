@@ -96,7 +96,7 @@ def test_the_whole_request():
                         "STRATHE_COMMIT": "1" * 40, "STRATHE_DEFINITION_SHA256": hashlib.sha256(json.dumps(d, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
                         "STRATHE_RESULTS_BUCKET": "strathe-results", "STRATHE_COORDINATOR": "https://strathe-coordinator-abc123-uc.a.run.app",
                         "STRATHE_DEADLINE": "2027-01-10T13:30:00Z"}},           # 5,400 s = 1 h 30 min later, without the 0.999999 s
-                    "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work"}]},
+                    "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work", "mountOptions": ["rw", "async"]}]},
                 "taskCount": "10", "parallelism": "4", "taskCountPerNode": "1"}],
             "allocationPolicy": {
                 "location": {"allowedLocations": ["regions/us-central1"]},
@@ -210,7 +210,7 @@ FIELDS = set("""parent jobId job.labels.* job.logsPolicy.destination job.taskGro
 job.taskGroups[].taskCountPerNode""".split()) | {"job.taskGroups[].taskSpec." + f for f in """runnables[].container.imageUri runnables[].container.options runnables[].script.text
 runnables[].container.entrypoint runnables[].container.commands[] computeResource.cpuMilli computeResource.memoryMib maxRunDuration maxRetryCount
 lifecyclePolicies[].action lifecyclePolicies[].actionCondition.exitCodes[] environment.variables.* volumes[].deviceName
-volumes[].mountPath""".split()} | {"job.allocationPolicy." + f for f in """location.allowedLocations[] serviceAccount.email labels.*
+volumes[].mountPath volumes[].mountOptions[]""".split()} | {"job.allocationPolicy." + f for f in """location.allowedLocations[] serviceAccount.email labels.*
 instances[].blockProjectSshKeys network.networkInterfaces[].network network.networkInterfaces[].subnetwork network.networkInterfaces[].noExternalIpAddress
 instances[].policy.machineType instances[].policy.minCpuPlatform instances[].policy.provisioningModel instances[].policy.reservation
 instances[].policy.bootDisk.type instances[].policy.bootDisk.sizeGb instances[].policy.bootDisk.image instances[].policy.disks[].deviceName
@@ -235,13 +235,13 @@ def random_definition(rng):
     d = definition() if rng.random() < 0.5 else small()
     d["machine"] = {"type": kind, "vcpu": m["vcpu"], "memory_bytes": m["memory_bytes"], "min_cpu_platform": rng.choice(m["min_cpu_platforms"])}
     d["task_count"] = rng.choice([1, 2, 10, 999, 100_000])
-    d["parallelism"] = rng.randint(1, min(d["task_count"], 5000))
+    d["parallelism"] = rng.randint(1, min(d["task_count"], 4000))
     d["resource_gate"] = {"runtime_per_task": rng.randint(1, 30), "memory_bytes": GIB, "failure_rate": 0, "agent_log_bytes": rng.randint(1, 2**15),
                           "output_bytes": rng.randint(0, 2**20), "checkpoint_bytes": rng.randint(1, 2**20) if d["checkpoint"] else 0}
     d["boot_allowance"] = rng.randint(0, 5)
     planned = (-(-d["task_count"] // d["parallelism"]) + 1) * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
     if 3 * planned > 2 * 1_209_600:
-        d["parallelism"], planned = min(d["task_count"], 5000), 21 * 35
+        d["parallelism"], planned = min(d["task_count"], 4000), 26 * 35
     for x in d["disks"]:
         x["type"], x["size_bytes"] = rng.choice(["pd-standard", "pd-balanced", "pd-ssd"]), rng.randint(30, 100) * GIB
     # More than the least. max_output_bytes keeps back max_log_bytes and the merged definition with the limits' own digits, so it needs more again
@@ -398,6 +398,16 @@ def test_ordinary_arguments_are_passed_as_they_are():
     assert render(d)["job"]["taskGroups"][0]["taskSpec"]["runnables"][0]["container"]["commands"] == args[:-1]
 
 
+def test_the_longest_request_that_is_accepted_fits_into_batch():
+    """Google's limit is 1 MB "roughly" (https://docs.cloud.google.com/batch/quotas), so we stay at half of it, and a few kB."""
+    d = definition()
+    room = validate.MAX_WORDS - len(json.dumps([d["image"], "python", *["x" * 120_000] * 3, *[""] * 1000]))
+    d["args"] = ["x" * 120_000] * 3 + ["y" * (room // 1000)] * 1000
+    assert 490_000 < len(json.dumps([d["image"], "python", *d["args"]])) <= 500_000
+    assert len(json.dumps(render(d))) < 505_000
+    refused("over 500000 bytes", {**d, "args": [*d["args"], "z" * 10_000]})
+
+
 def test_a_real_reservation_can_be_rendered():
     """The documents of reservations.py and this module fit together, from the reservation to the create request."""
     import test_reservations as t
@@ -470,6 +480,7 @@ BREAKS = [
     ("sa-runner-[0-9]{{2}}@{at.project}", "sa-[a-z0-9-]+@{at.project}", test_the_place_is_checked),
     ("re.fullmatch(NAME, getattr(at, name))", "True", test_the_place_is_checked),
     ('("network", "subnetwork"):', '("network",):', test_the_place_is_checked),
+    (', "mountOptions": ["rw", "async"]', "", W), ('"mountOptions": ["rw", ', '"mountOptions": ["ro", ', W),
     (', "options": f"--user={USER}"', "", W), ('USER = "10001:10001"', 'USER = "0:0"', ROOTLESS), ('["runnables"].insert(0, ', '["runnables"].append(', ROOTLESS),
     ('f"chown {USER} /mnt', 'f"chown -R {USER} /mnt', W), ('/mnt/disks/{WORK}"}})', '/mnt/disks/{WORK} # {d[\'args\']}"}})', ROOTLESS),
     ('"entrypoint": program, ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),

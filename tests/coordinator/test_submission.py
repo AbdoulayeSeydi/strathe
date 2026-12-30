@@ -385,6 +385,15 @@ def test_a_failed_build_beside_a_good_one():
     refused(w, "no build.json of the commit names it")
 
 
+def test_an_image_that_isnt_text():
+    """A reason, not a crash (validation log, 30 Dec 2026, low)."""
+    odd: tuple = ([], [IMAGE], {}, {"a": IMAGE}, None, 1, True, 1.5, "")
+    for image in odd:
+        w = World()
+        w.sent["image"] = image
+        refused(w, "the image: no build.json of the commit names it")
+
+
 def test_two_good_images():
     """In strathe-ci the definition names one. A study can't, so it is refused."""
     w = World()
@@ -790,6 +799,11 @@ def test_the_rights(record):
     w = study()
     w.private(A)
     w.github.record(record, rights_status="CLEARED", licence_scope="explicit_data")
+    if partner:                                         # its record can't hold the evidence for that yet, and the registry refuses it too
+        refused(w, "it hasn't passed G2")
+        w.github.record(record, rights_status="UNRESOLVED", held_since="2026-12-23")
+        refused(w, "it hasn't passed G2")               # new data, whatever licence it claims
+        w.github.record(record, held_since="2026-12-22")
     accepted(w)
 
 
@@ -798,7 +812,7 @@ HELD = [(True, "2026-12-21"), (True, "2026-12-22"), (True, "2026-12-23"), (True,
 
 def may_use(partner, state, status, permitted, scope, held, since, gate, cloud):
     """The plan's rules, one by one: P-1.9, section 2e's table of statuses and gate G2, A-085 and its day, and section 2c's storage in the cloud."""
-    licensed = scope in {"explicit_data", "declared_on_dataset"} and gate != "G1"
+    licensed = scope in {"explicit_data", "declared_on_dataset"} and gate not in (None, "G1")          # a partner's has no gate
     unresolved = status == "UNRESOLVED"
     return not any([state != "ACTIVE", status == "REFUSED", unresolved and not permitted, partner and not permitted, cloud == "not_allowed",
                     not licensed and gate not in (None, "G1"),              # it says that it passed G2, and nothing covers its data
@@ -855,18 +869,18 @@ def test_every_kind_of_record():
                 tried += 1
                 good[partner] = good.get(partner, 0) + got
                 # The checker has nothing to say about a job on a record that is itself wrong for another reason: held, but it doesn't say since when; past
-                # G2 without files; a partner's as CLEARED, which it doesn't allow yet. One that isn't in use, or is REFUSED, is no job's
-                if state != "ACTIVE" or status == "REFUSED" or held and not since or not held and gate in s.PASSED[1:] or partner and status == "CLEARED":
+                # G2 without files. One that isn't in use, or is REFUSED, is no job's
+                if state != "ACTIVE" or status == "REFUSED" or held and not since or not held and gate in s.PASSED[1:]:
                     continue
                 right = registry_says(r)
                 if right is not None:           # It asks for the permission of any test, and allows CLEARED at G1. A job doesn't (P-1.9)
                     assert got == (right and (permitted or status == "CLEARED") and not (status == "CLEARED" and gate == "G1")), r
                     compared += 1
     # 6 states, 3 statuses, 2, 4 scopes, 5 holdings, 7 gates, 3 clouds. Good, UNRESOLVED and permitted: 2 clouds x (2 scopes x 6 gates x 5 holdings, and at G1
-    # 4 scopes x 2 days). CLEARED: 2 x 60. A partner's: UNRESOLVED 2 scopes x 5 and 2 x 2; CLEARED 2 x 5
-    assert tried == 6 * 3 * 2 * 4 * 5 * 7 * 3 + 6 * 3 * 2 * 4 * 5 and good == {False: 2 * (60 + 8) + 120, True: 14 + 10}
-    # Sources: 2 statuses, 2, 4 scopes, 3 clouds x (3 days x 7 gates, and not held x 2 gates). Partners': 2, 4 scopes, 4 holdings
-    assert compared in (0, 2 * 2 * 4 * 3 * (21 + 2) + 2 * 4 * 4)
+    # 4 scopes x 2 days). CLEARED: 2 x 60. A partner's: UNRESOLVED, 4 scopes x 2 days
+    assert tried == 6 * 3 * 2 * 4 * 5 * 7 * 3 + 6 * 3 * 2 * 4 * 5 and good == {False: 2 * (60 + 8) + 120, True: 8}
+    # Sources: 2 statuses, 2, 4 scopes, 3 clouds x (3 days x 7 gates, and not held x 2 gates). Partners': 2 statuses, 2, 4 scopes, 4 holdings
+    assert compared in (0, 2 * 2 * 4 * 3 * (21 + 2) + 2 * 2 * 4 * 4)
 
 
 def test_a_gate_or_a_holding_that_is_malformed():
@@ -1188,7 +1202,7 @@ BREAKS = [
     ('report["t1_exit"] == 0 and ', "", C("T1 failed in this image") + GOOD), (' and report.get("commit") == sha', "", C("a report of another commit")), (' and isinstance(report.get("image"), str)', "", GOOD + C("a report without an image")),
     ("isinstance(report, dict) and", "", C("a report that is a list")), ("            except ValueError:\n                continue", "            except ZeroDivisionError:\n                continue", C("a report that isn't JSON")),
     ("image_errors(registry.labels(image), sha))\n    _need(not wrong,", "image_errors(registry.labels(image), sha))\n    _need(True,", C("another label", "no label")),
-    ('_need(image in passed_images(c.bucket, sha),', "_need(True,", C("no report")), ("    check_image(c.registry, image, sha)\n    return found", "    return found", C("another label")),
+    ('_need(isinstance(image, str) and image in passed_images(c.bucket, sha),', "_need(True,", C("no report")), ('isinstance(image, str) and image in', 'image in', [test_an_image_that_isnt_text]), ("    check_image(c.registry, image, sha)\n    return found", "    return found", C("another label")),
     ("    check_image(c.registry, image, sha)\n    try:", "    try:", C("another label")), ("_need(len(images) == 1,", "_need(images,", TWO), ("_need(len(images) == 1,", "_need(True,", C("no report")),
     ('check_commit(c.github, sent.get("git_sha"))', 'sent.get("git_sha")', C("T1 failed")), ("check_commit(c.github, _at(b, s.commit))", "_at(b, s.commit)", C("T1 failed")),
     # what the runner sends
@@ -1229,7 +1243,7 @@ BREAKS = [
     ('r.get("source_id") == record', "True", R(A)), ('_need(r.get("kind") == ("partner_source" if partner else "source"),', "_need(True,", R(A)), ('r.get("state") == "ACTIVE" and ', "", R(A)), ('r.get("state") == "ACTIVE"', 'r.get("state") != "WITHDRAWN"', R(A)),
     ('r.get("rights_status") in ("CLEARED", "UNRESOLVED")', "True", R(A)), ('("CLEARED", "UNRESOLVED")', '("CLEARED",)', CI), ('("CLEARED", "UNRESOLVED")', '("UNRESOLVED",)', R(A)),
     ("    _need(allowed,", "    _need(True,", RIGHTS), ("    _need(allowed,", "    _need(True,", R("ntnu_ariel")), ('"permitted") is True, r[', '"permitted"), r[', R(A)),
-    ("_need(testing or cleared,", "_need(True,", RIGHTS), ("_need(testing or cleared,", "_need(testing,", RIGHTS), ('allowed = testing if partner', "allowed = True if partner", RIGHTS), ("COVERS and (partner or r.get(", "COVERS and (r.get(", RIGHTS), ("COVERS and (partner or r.get(", "COVERS and (not partner or r.get(", RIGHTS),
+    ("_need(testing or cleared,", "_need(True,", RIGHTS), ("_need(testing or cleared,", "_need(testing,", RIGHTS), ('allowed = testing if partner', "allowed = True if partner", R(A)), ("COVERS and r.get(\"gate\") in PASSED ", "COVERS and (partner or r.get(\"gate\") in PASSED) ", RIGHTS), ("COVERS and r.get(\"gate\") in PASSED ", "COVERS ", RIGHTS),
     ('r.get("licence_scope") in COVERS and ', "", RIGHTS), ('"explicit_data", "declared_on_dataset")  ', '"explicit_data", "declared_on_dataset", "code_only")  ', RIGHTS), ('COVERS = ("explicit_data", "declared_on_dataset")', 'COVERS = ("explicit_data",)', RIGHTS),
     ('HELD_BY = "2026-12-22"', 'HELD_BY = "2026-12-23"', RIGHTS), ('HELD_BY = "2026-12-22"', 'HELD_BY = "2026-12-21"', RIGHTS), (" and since <= HELD_BY", "", RIGHTS), ("since <= HELD_BY", "since < HELD_BY", RIGHTS),
     (' and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", since)', "", GATE), ("isinstance(since, str) and ", "", GATE), ('re.fullmatch(r"[0-9]{4}', 're.fullmatch(r"\\d{4}', GATE),

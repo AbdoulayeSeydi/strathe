@@ -73,7 +73,7 @@ def test_random_jobs_on_both_sides():
     rng, longer = random.Random(106), 0
     for _ in range(2000):
         tasks = rng.choice([1, 2, 10, 999, 20_000, 100_000])
-        parallel = rng.randint(max(1, tasks // 200), min(tasks, 5000))
+        parallel = rng.randint(max(1, tasks // 200), min(tasks, 4000))
         files, out, runtime, boot = rng.randint(1, 20), rng.randint(1, rng.choice([GIB, 200 * GIB])), rng.randint(1, 900), rng.randint(0, 400)
         second = 10**9
         reads = 2 + tasks + tasks * files + 2 * tasks           # COMPLETE.json, the files, and an attempt's two records

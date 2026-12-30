@@ -175,7 +175,7 @@ def from_ci(c: Coordinator, sent: dict) -> dict:
                 continue
     else:
         raise Refused("the definition: no jobs/NAME.yaml of its commit gives it")
-    _need(image in passed_images(c.bucket, sha), "the image: no build.json of the commit names it with t1_exit 0")
+    _need(isinstance(image, str) and image in passed_images(c.bucket, sha), "the image: no build.json of the commit names it with t1_exit 0")
     check_image(c.registry, image, sha)
     return found
 
@@ -317,8 +317,9 @@ def check_rights(github: GitHub, records: list) -> None:
     is UNRESOLVED, nobody knows yet, and the permission for internal testing covers the cloud too (A-085); so it does for a partner's record,
     which has no such field. The registry has no field for the region.
     An UNRESOLVED one may be used for internal testing only, so it needs that permission (section 2e). And it has a licence that covers the
-    data and passed G2, unless it is UNRESOLVED and we held it already on HELD_BY (P-1.9); a partner's record has no gate. One that says it
-    passed G2 without such a licence contradicts itself.
+    data and passed G2, unless it is UNRESOLVED and we held it already on HELD_BY (P-1.9); a partner's record has no gate and
+    no place for evidence, so a licence that it claims proves nothing (review log, 30 Dec 2026). One that says it passed G2 without such a
+    licence contradicts itself.
     scripts/registry_check.py decides the same (T0-40), and a test puts every combination through both."""
     for record in records:
         what = f"the data-rights record {record}"
@@ -337,7 +338,7 @@ def check_rights(github: GitHub, records: list) -> None:
         allowed = testing if partner else cloud == "allowed" or cloud == "unknown" and testing and not cleared
         _need(allowed, f"{what}: it doesn't permit storage and processing in the cloud")
         _need(testing or cleared, f"{what}: it doesn't permit internal testing")
-        licensed = r.get("licence_scope") in COVERS and (partner or r.get("gate") in PASSED)
+        licensed = r.get("licence_scope") in COVERS and r.get("gate") in PASSED      # never a partner's
         since = r.get("held_since")
         old = r.get("held") is True and isinstance(since, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", since) and since <= HELD_BY
         _need(licensed or old and not cleared and (partner or r.get("gate") == "G1"), f"{what}: it hasn't passed G2, and isn't one that we held already on {HELD_BY} as UNRESOLVED")

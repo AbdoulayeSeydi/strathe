@@ -392,7 +392,7 @@ REFUSED = [
     ("machine.vcpu", 8, "machine.vcpu"), ("machine.memory_bytes", 32 * GIB, "machine.memory_bytes"), ("machine.min_cpu_platform", "Other Lake", "machine.min_cpu_platform"),
     ("threads.OMP_NUM_THREADS", 0, "threads.OMP_NUM_THREADS"),
     ("region", "europe-west1", "region"), ("provisioning", "PREEMPTIBLE", "provisioning"),
-    ("task_count", 0, "task_count"), ("task_count", 100001, "task_count"), ("parallelism", 0, "parallelism"), ("parallelism", 5001, "parallelism"),
+    ("task_count", 0, "task_count"), ("task_count", 100001, "task_count"), ("parallelism", 0, "parallelism"), ("parallelism", 4001, "parallelism"),
     ("parallelism", 11, "parallelism"), ("timeout_per_task", 639, "timeout_per_task"), ("timeout_per_task", 5401, "timeout_per_task"),
     ("max_wall_clock", 5399, "max_wall_clock"), ("max_wall_clock", 14 * DAY + 1, "max_wall_clock"), ("boot_allowance", 111, "max_wall_clock"),
     ("boot_allowance", -1, "boot_allowance"), ("vm_overhead", "-0.1", "vm_overhead"), ("vm_overhead", "10%", "vm_overhead"), ("vm_overhead", 0.1, "vm_overhead"),
@@ -504,7 +504,7 @@ def test_a_folder_follows_its_buckets_rules():
     ({"tier": "T1", "labels__tier": "t1"}, "checkpoint.uri_prefix"), ({"checkpoint__uri_prefix": T1["checkpoint__uri_prefix"]}, "checkpoint.uri_prefix"),
     ({"provisioning": "STANDARD", "retry_exit_codes": []}, "retry_exit_codes"),
     ({**T1, "approval": "human", "inputs__0__uri": "gs://strathe-data-partner/x"}, "inputs[0].uri"),
-    ({"task_count": 6000, "parallelism": 5001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
+    ({"task_count": 6000, "parallelism": 4001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
     ({"disks": []}, "disks"),
     *[({"labels__job_id": j, "outputs__prefix": f"results/{j}/", "checkpoint__uri_prefix": f"gs://strathe-checkpoints/checkpoints/{j}/"}, "labels.job_id") for j in ("ci", "ledger", "results")],
 ], ids=str)

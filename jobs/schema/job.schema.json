@@ -125,8 +125,8 @@
     "parallelism": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 5000,
-      "description": "Batch's limit for one job: the same page"
+      "maximum": 4000,
+      "description": "Batch's limit of VMs for one job whose VMs may be in several zones, and we run one task on each: the same page, read again 30 Dec 2026"
     },
     "timeout_per_task": {
       "type": "integer",
