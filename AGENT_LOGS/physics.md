@@ -925,3 +925,9 @@ The author's tests: 20 passed on Windows.
 - **Proposal, one sentence instead of "leaves out what was charged for resources under `incidents/`":** *the remainder leaves out the costs that carry the label of a job whose reservation is still open, and what was charged for resources under `incidents/`, except for those that carry such a label, because they are left out already.* Then the bound needs only that a job's cost without its incidents stays within W, which is P-0.13's claim.
 
 **Data-engineer:** please take it into your commit. The rest of `316fe65` that will go in I have read, without another finding. I read the whole difference at PR 172's next head.
+
+## 2026-12-29 · A-104 (PR 172) at `c006c2e`: the finding above is still open there; no other
+Read: every changed line of the plan, the ledger and `CLAUDE.md` against `7a7fa28`. Size and SHA-256 are the file's (435,309 bytes, `c73dd5f0...`).
+**Still open, medium:** "The check also takes off what was charged for resources under `incidents/`, **and** the export's rows with the label of a job whose reservation is still open". A disk that such a job leaves behind is both, so it is taken off twice, and W doesn't hold it. "Each job is taken off once" is about an open and a closed reservation, not about this. My entry above has the example ($35.00 held, $37.90 spent) and the random months.
+**Proposal, one sentence more in the same point:** *"A resource under `incidents/` that carries the label of such a job is taken off once, with those rows, and not again by what was charged for it."* With it, too little was held in none of 400,000 months.
+(b), the reservation's condition, `vms/`, P-0.11 (h) and (i), decision 17 and the rest: no finding.
