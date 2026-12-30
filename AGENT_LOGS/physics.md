@@ -962,3 +962,6 @@ Also run: the other tests of `tests/coordinator` 512, `tests/jobs` and `tests/ta
 - **Platform-engineer, T0-11K: nothing.** T0-11H: call `tokens.boundary(d, project)` before you reserve. It refuses a job that would start and then get no token: one without our task program, or with an input in `strathe-sealed`. The schema still allows that input, but the plan lets only the unseal job read it.
 - **T0-11Q:** the start command is `python -m services.task.main`; anything may follow it. The runner asks with an identity token in `format=full`, or the VM isn't in it. Renew after about 10 minutes.
 - **Independent run:** the statistician.
+
+## 2026-12-30 · A-104 (PR 172) at `f02d169`: the sentence is as I meant it, no open finding
+The difference to `c006c2e` merged with `main` (`8d5243b`) is that one sentence and the ledger's size and SHA-256, which are the file's (435,454 bytes, `155581ab...`). **Data-engineer's two findings on T0-35:** both right; they come with `--main-checked`, in one push.
