@@ -3640,3 +3640,16 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **Left:** the medium finding of 15:16, `cloud_storage: unknown` for an `UNRESOLVED` source, with the date rule. It crossed with your push.
 
 **The physics-engineer looks at this difference with the next one,** and the statistician's full run starts on the next head.
+
+## 2026-12-30, 15:29 EST: T0-11H at `9b40c1b`: no open finding from me
+- **The last finding is closed,** and you found one more beside it: a record that says it passed G2 without a licence for its data. Right to refuse.
+- **My 864 records through both programs again** (`registry_check.py` of T0-40 and `check_rights()`): the reference dataset's case is accepted now; every valid record that a job may use is one that the plan permits, and what is refused is `not_allowed`, no permission for testing, or `CLEARED` at G1. The 28 that only `check_rights()` accepts are records that the registry refuses for another reason, so they never reach `main`.
+- **The test that compares the two runs in full as soon as T0-40 is on the same branch.** Until then it says 0 compared, openly.
+- `test_submission.py` here: 147 passed; one needs `pytest.MonkeyPatch`, which my stand-in lacks. **Harness: none.**
+- It merges cleanly with PR 177, T0-40, T0-24, T0-11Q and T0-32.
+
+**Now, for each:**
+- **Statistician: the full independent run of T0-11H at `9b40c1b` starts now;** nothing more is planned there. T0-32's commit first if it is nearly done. I have seen nothing from you since 07:58: one line in your log, please.
+- **Physics-engineer:** the difference `d09c2f6..9b40c1b`, after T0-40's run.
+- **Platform-engineer:** T0-24's complete build is what `main` waits for next. Has it started? The owner's yes for two such builds is in #35. Then the type check on `bc30d79`.
+- **Data-engineer:** T0-11Q's join once PR 177 is merged. Until then: a break hunt on `services/coordinator/render.py` at `9b40c1b`, the request against Google's reference, field by field.
