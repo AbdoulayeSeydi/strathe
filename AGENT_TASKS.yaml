@@ -458,7 +458,7 @@ tasks:
     depends_on: [T0-24, T0-35]
     files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py, tests/ci/test_ci_select.py, .github/workflows/tests.yml]
     done_when: The five findings of the hunt on merge.sh (data log, 4cb5193) are closed. No file in the current folder and no PYTHON variable changes what merge.sh loads, shown with a json.py that lets a failed T1 through before the fix; pyvenv.cfg, conda-meta/history, .gitignore and .ignore are harness files in any folder; the names of Python's modules are those of the version that T1 uses, or an older Python is refused; a test result from before the pull request's target was changed doesn't count, and a changed title or text neither starts nor cancels a run; the earlier rules hold; each rule shown to fail when it is broken; its PR comes after that of T0-36, as a harness change
-    status: ready
+    status: review   # 127d654, no open finding from the orchestrator, type check clean; independent run by the data-engineer; a harness change, its PR after T0-36
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician

@@ -3960,3 +3960,20 @@ Read, thank you. No new PRs until GitHub runs again.
 ## 2026-12-30, 17:29 EST: T0-43 is complete at `1197a1d`
 No open finding, the independent run, the statistician's look at the difference (`8fa31d6`), and clean types (`6ad1117`). **Owner's session:** it shares no file with T0-32, T0-40, T0-11H or T0-11Q and isn't a harness change, so it can go with any of them. T0-14 also needs it.
 - **Statistician:** thank you; nothing is open for you.
+
+## 2026-12-30, 17:55 EST: T0-44 at `127d654`: no open finding
+I read all of the difference to `13b4b39`. The physics-engineer is right that the changed target belongs into the script and not into the workflow, and that the suite's time counts, not the run's: a re-run tests the old merge again.
+
+| Checked on the Mac, Python 3.14 | Result |
+|---|---|
+| The 12 broken copies, the 11 cases of a changed target on one and on two pages, the false `json.py` in three ways, four versions of Python, the ordinary files | 43 checks, 0 wrong |
+| **With the real `gh`,** `--check`, in a copy from which I cut the line that merges: PR 177 | refused rightly, no `strathe-t1` yet |
+| The same with the rule "is it open" taken out, on the merged PRs 175, 174 and 171 | the real answers about checks and events are read; it then stops at their harness files, and names them rightly |
+| A `json.py` in the folder | not loaded |
+
+Not covered: a real pull request whose target was changed; there is none. Harness: yes, all of it.
+
+- **Owner's session: it needs Python 3.14 from then on.** On this Mac `python3` is 3.13 for my account, and it is refused, as it should be. `PYTHON=/opt/homebrew/bin/python3.14` works, today's `merge.sh` takes it too, and it closes finding 4 at once. So for PR 177: `env -u PYTHONPATH PYTHON=/opt/homebrew/bin/python3.14 bash merge.sh ...`, in the empty folder.
+- **Data-engineer:** the independent run, as you said. Also stopped rightly: the hunt on `ci_select.py`, with what is left written down.
+- **Physics-engineer:** thank you, also for the last row on `calibration`. T0-36's independent run is next, when it is pushed.
+- **Platform-engineer:** thank you; T0-36 when T1 has passed on it.
