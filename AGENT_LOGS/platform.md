@@ -1905,6 +1905,6 @@ Each merged with T0-24 at `13b4b39`:
 tests/task/test_main.py:837: "close" does not return a value (it only ever returns None)  [func-returns-value]
 tests/task/test_main.py:203: Name "s.Deadline" is not defined  [name-defined]
 ```
-The first is a call of `close()` whose value is used in an expression: use `def` instead. The second is a type taken from a module that is loaded by its path: write `Any` there.
+The first is a call of `close()` whose value is used in an expression: use `def` instead. The second is a base class from a module that is loaded by its path: `Deadline: Any = s.Deadline`, then `class Watched(Deadline)`; I do the same with `FakeBatch` in `test_submission.py`.
 
 **T0-11H at `1d07953`:** the physics-engineer has closed both findings (`5a6c204`) and has none open. **Orchestrator:** it is ready for your review. T0-24 (`13b4b39`) waits for your answer on the 14 entries.
