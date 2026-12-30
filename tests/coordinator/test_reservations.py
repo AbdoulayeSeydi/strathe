@@ -1932,7 +1932,7 @@ def test_a_cost_that_is_settled_already_may_come_from_an_older_bill():
         for i in range(n):
             world.store.docs[f"reservations/{i:032x}"].update(uid=f"u{i}", fin_uid=None, incidents_usd="0.00")
             world.store.docs[f"incidents/{i}"] = {"job_id": f"j{i}", "cost_usd": str(cost.round_up(charged[i]))}
-        world.store.docs["budget/current"]["committed"] = str(cost.round_up(sum(w) + sum(charged)))
+        world.store.docs["budget/current"]["committed"] = str(cost.round_up(sum(w + charged, Fraction(0))))
         for _ in range(8):
             at, seen_rows, total = rng.choice(bills)
             i, b = rng.randrange(n), world.store.docs["budget/current"]

@@ -1803,7 +1803,8 @@ def test_two_ticks_at_once(history):
 def test_random_histories():
     """600 jobs with random endings and random failures of every service at each call. Each is closed in the end, with a manifest or a record of
     why not, and at each moment the slot or the money of an open job is held."""
-    rng, records = random.Random(1232), {}
+    rng = random.Random(1232)
+    records: dict = {}
     for _ in range(600):
         project = rng.choice(["strathe-ci", "strathe-studies"])
         w = Ending(project, partner=project == "strathe-studies" and rng.random() < 0.3).work(*rng.choice([(), (0,), (0, 1), (0, 1), (0, 1)]))

@@ -733,7 +733,8 @@ def tick(e: Endings) -> dict:
 
     The bill is read when a job waits for it, or when the last check is too old. The check comes first and then each job's cost, both by the same
     bill, so what the check took off for a job is what its cost holds."""
-    c, out, waiting = e.c, {}, {}
+    c, waiting = e.c, {}
+    out: dict[str, str | None] = {}
     for path, r in sorted(c.store.run(lambda tx: tx.list("reservations")).items()):
         if r["state"] in (rs.SUBMITTED, rs.ENDED):
             rid = path.split("/", 1)[1]
