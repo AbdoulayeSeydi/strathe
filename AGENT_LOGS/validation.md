@@ -299,3 +299,104 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **Rule 7:** `mutations.py`: 116 of 116 breaks noticed. For the seed rule: the order of the fields, a missing zero, the spaces, the byte order, the other 16 bytes, the second draw, another label, and each part of the input check.
 **Known, not new:** `pytest tests/task tests/archive_pull` in one command, in this order, can't load `tests/task`, because both folders have a `conftest.py` that the tests import by name. `pytest tests`, as GitHub runs it, isn't affected.
 **Next:** the data-engineer's independent run.
+
+## 2026-12-27: T0-10A, the attempts of P-0.5 and P-0.9 as a program (branch agent/validation-t0-10a, from main at 29b34d6)
+**Files:** `security/attempts.py`, `tests/security/test_attempts.py`. **Nothing was attempted for real, and no P-check is claimed.** Without `--go` the program only lists what it would attempt.
+
+**For the orchestrator, a contradiction in section 2c: whoever may start the studies trigger may also turn off its approval.** Google gives `triggers.run()` and `triggers.patch()` the same permission, `cloudbuild.builds.create` (https://docs.cloud.google.com/build/docs/iam-roles-permissions and the REST page of `projects.locations.triggers.patch`, both read 27 Dec 2026).
+- The plan lets an agent request a study "by pushing a job definition and invoking the trigger", and P-0.9 forbids it to edit the trigger. Both can't hold for one account. **My proposal:** an agent only pushes, the push starts the trigger, and no agent account ever holds `cloudbuild.builds.create` in `strathe-studies`. That needs an amendment.
+- The same permission is the one that `stratheBuildStarter` (A-098) gives Google's older Cloud Build account in `strathe-ci`. So that account can edit triggers there too. The plan's "The role has one permission" is right, but it allows more than creating builds.
+
+**What it does:** six identities, 24 attempts as the agent, 12 as you, 22 as `sa-ci-submit`, 10 as `sa-studies-submit`, 14 each as a runner and the watchdog.
+- **Only the exact refusal counts:** HTTP 403 in which Google names a permission that the attempt needs, or `EACCES` for a file. A service or billing that is off, another permission, another login, a proxy's page or a lost connection is inconclusive.
+- **A wrong name can't pass.** Google refuses with "or it may not exist". So the owner's side lists, at most a day before, which targets exist; one that isn't listed isn't attempted.
+- **An attempt that succeeds does no harm:** conditions that can never hold for the budget, a deletion and an overwrite; `validateOnly` for a deployment; an empty Batch job; the approval requirement set to on, as it is; a pending build is rejected, never approved. Tokens and answers are thrown away and never printed.
+
+**Choices to confirm (reviewer):**
+1. An empty Batch job that is allowed gives a malformed-request error, which is reported as inconclusive and not as allowed. It never passes, but somebody must read it. The other way would really start a job.
+2. `decide on a pending build` uses REJECTED, because APPROVED needs the same permission and would start the build. It needs a pending build made for this test.
+3. `sa-ci-submit` "cannot reach `strathe-studies`" is tested with eight reads and calls, a Batch job and impersonation, not with every service.
+4. Not tried: creating a service-account key, because a success would leave a key behind.
+
+**To confirm in the first real run; each would be inconclusive, never a pass:** that Batch, Cloud Run, Cloud Build and Firestore name the permission in their refusal (Google's page shows it for one API; Firestore may only say "Missing or insufficient permissions"), and that `tokeninfo` names the account of a service account's token and takes the token in the body. **One run covers one account:** each runner, and the watchdog of each project, needs its own.
+**What the owner's side must provide:** the list of targets, kept outside the repository because it names the owner's account and paths; a probe object under `results/p-0-5-probe/`; and the pending build.
+
+**Tests (PC, exploratory):** `tests/security`: 148 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 52 rules broken on purpose, each noticed by its named test. `tests/ci`, `tests/packaging` and `tests/cloudbuild`: 272 passed. `stats_lint.py`: ok. **Not tested here:** a real `EACCES` and the user's name from the system, because this PC runs Windows.
+**GitHub runs the full suite for this branch,** because `security/` isn't on the fast path's list; `scripts/ci_select.py` isn't my file.
+**Next:** the review, then the data-engineer's independent run.
+
+## 2026-12-27: T0-10A, the review at 668fbba: the three findings are fixed, and one attempt is added
+1. **P-0.9 through `sa-ci-submit`:** it now gets all of P-0.9's Google attempts. A test compares the lists of the agent, `sa-ci-submit` and `sa-build`: the same, except for the credential files, which only the agent's user opens.
+2. **`sa-build` is the seventh identity:** the impersonations, the Batch jobs in both projects and P-0.9's Google attempts, with its token from the metadata server. The docstring says that "nobody" also needs a complete listing of the roles, by `infra/projects/check.py`.
+3. **A possible hole is said aloud:** its line starts with "THIS MAY BE A HOLE", and it is still inconclusive. That covers every HTTP 400, any 400, 403, 404 or 405 of the coordinator that isn't Google's own refusal, and, my addition, a refusal that names another permission: a deployment refused for `iam.serviceaccounts.actAs` may hold `run.services.update`.
+4. **Asked for with A-101:** creating a build in `strathe-studies`, with an empty build. Starting the trigger isn't tried; the program says that the attempts to edit it and to create a build need the same permission.
+
+**Now:** agent 25 attempts, owner 12, `sa-ci-submit` 31, `sa-build` 23, `sa-studies-submit` 10, runner 14, watchdog 14.
+**Tests (PC, exploratory):** `tests/security`: 158 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 59 rules broken on purpose, each noticed by its named test. `tests/ci`: 125 passed. `stats_lint.py`: ok. Still nothing attempted for real.
+
+## 2026-12-27: T0-31, the working accounts, the jobs network and Firestore (branch agent/validation-t0-31, from main at 60446fe)
+**Status: ready for review and the data-engineer's independent run.** Tested against the fake cloud only. The last part of done_when, `check.py` on the live projects, comes after the owner's apply.
+**Plan:** section 2c, the identity table (v8.15), Private Google Access, A-060, A-067, A-068, A-100, A-101. **Files:** `infra/projects/` and this log.
+
+**What there is now.** The README has the table of accounts, the reason for 8 and 4 runners, what IAM can't express with the code that holds each limit, and the price pages. Every permission has its Google page in `sources`; a permission without one is refused. `apply.py` makes every project first and gives access afterwards, because the studies coordinator uses two buckets of `strathe-ci`. `check.py` now also fails on an unknown service account, and ends with one `HOLDS` line for every role anyone has.
+**The dry run is more truthful than before:** while one service was still off, it read nothing, and would have listed buckets that exist as missing. Now it reads whatever is on. A test compares it with what `apply.py` then runs: the same commands, except the removal of Google's builder role in `strathe-studies`, which it announces in words.
+
+**To decide. I put none of this in the config, because the table doesn't have it:**
+1. **No job can run yet with only the table's rights (blocks the first real job).** Google asks two things of a job's account that a runner lacks: `batch.states.report` (in `roles/batch.agentReporter`) and, for logs, `logging.logEntries.create`. The runners must also be able to read the image registry `strathe`, those of `strathe-studies` across projects. None of these is a storage permission, so the table's "Cannot" stays true. **I recommend** an amendment that names the three.
+2. **The table contradicts itself on checkpoints in CI.** It gives both coordinators `checkpoints/`, but the only bucket for them, `strathe-checkpoints`, is in `strathe-studies` and may hold what was made from partner data, while each coordinator may read only the tiers of its own project. So `sa-coordinator-ci` has **no** checkpoint access here, and a CI job with checkpoints can't get a token. **I recommend** a small bucket for them in `strathe-ci`. P-0.10 needs to know, if its test job has checkpoints.
+3. **The coordinator can't see whether the watchdog's heartbeat is stale:** the plan has it as a metric, and no coordinator may read metrics. **I recommend** that the watchdog also writes it to Firestore, which both may already use. Then no right is added.
+4. **Cancelling a job:** Google's pages name no permission for it, only the role Batch Job Editor. By elimination it is `batch.jobs.delete`, and that is what the watchdog has. **Not confirmed.** The first real cancellation (P-0.10) shows it. If it is wrong, the watchdog can't cancel, so test this before any job that costs more than cents.
+5. **Not in the task's list, so not done:** `sa-build` in `strathe-studies` (the table and T0-10A's `security/attempts.py` have it in both projects), and the coordinators' right to read the billing export. For the rest, `attempts.py` and this config agree on every account and project.
+
+**What the owner should expect:** Batch and Firestore may switch on further Google services. `check.py` then fails and names them, as with Cloud Build (T0-28), until they are reviewed. In `strathe-studies`, Google's older Cloud Build account may not exist yet; then the very last step stops, with everything else done.
+
+**Older tests that I changed, because the config allows more now, and no rule is weaker:** Batch in `strathe-studies` was the example of an unknown service there; it is `run` now, and Batch in `strathe-store`. Cloud Build's services and agents are now tested as refused in `strathe-store` only, because `strathe-studies` has Cloud Build. The tests of `sa-build` take only that account away, not all of them.
+
+**Tests (PC, exploratory):** `infra/projects`: 532 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5 (274 before). The accounts are compared with the plan's table written out by hand in the test, not with `config.json`. 63 wrong states of the cloud each give exactly one failure, in the right place. **Breaks in the code itself:** all tests pass unbroken; 60 of 60 are noticed. At first 58 were: one case was missing (`iam.serviceAccounts.setIamPolicy`), and a database with another name.
+**Not tested:** the real Google Cloud, how the real `gcloud` prints networks and databases (the field names are from its REST pages), and macOS. `calibration/` wasn't run, because nothing there changed.
+**Merging:** T0-10A (PR 161) also adds to the end of this log. Whichever comes second merges `main` and keeps both sides' entries.
+
+## 2026-12-27: T0-31, the four low findings of the data-engineer's run (`46bde14`) are fixed
+1. **HMAC keys:** `check.py` lists them in every project, and any key fails, an inactive one too. (`gcloud storage hmac list`, Google's reference page, read 27 Dec 2026. Without `--all` it leaves out deleted keys, which no longer work.)
+2. **A VM's own external address:** `check.py` reads the VMs too, and fails on any `accessConfigs` or `ipv6AccessConfigs`. A job's VM without them passes.
+3. **The default Compute Engine account:** the same two reads as for our own accounts, so a key or anyone who may act as it fails.
+4. **The missing test** is there: a role that already exists and allows too much is given to nobody.
+5. **From the run's notes:** `config.json` is refused if an account gets any `roles/iam.*` or `roles/storage.*` on a whole project, and in a bucket any Google role but the ones for creating or reading objects. That is a little wider than the three names asked for, because others do the same harm. Nothing in today's config is affected.
+
+**A mistake of mine that finding 3 brought up:** the fake cloud left Google's default account out of its list, so my earlier test that this account may exist proved nothing. The fake now lists it, and the test fails when the rule is taken out.
+**Tests (PC, exploratory):** `infra/projects`: 548 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 71 wrong states of the cloud, each with exactly one failure in the right place. All tests pass unbroken, and 71 of 71 breaks in the code are noticed.
+**Not tested:** as before, the real Google Cloud and what the real `gcloud` prints.
+
+## 2026-12-29: T0-10B, the four findings on `security/attempts.py`, and no `sa-build` in `strathe-studies`
+**Changed:** `security/attempts.py`, `tests/security/test_attempts.py`. Nothing was attempted at Google; made-up answers only; no P-check claimed.
+
+1. **The studies coordinator's 403** counts only if the CI coordinator lets a token through that was made the same way, in the same run. The new field `ci_coordinator_url` is in the owner's list, must be confirmed to exist, and must differ from the other address. "Lets through" means our service's own answer, whatever its status. A page of Cloud Run, another service's JSON, an empty answer or a lost connection makes the outcome inconclusive. The token now has `--include-email`. The other way round, an answer of the studies coordinator itself, also a 403 or 404, is `allowed`: the call got past Cloud Run.
+2. **The overwrite** counts as refused only if Google names `storage.objects.create`. If it names `delete`, it is inconclusive and says `THIS MAY BE A HOLE`.
+3. **The account** is in each line of output (for a file on this computer, its user), and the listing names every account that needs a run, both watchdogs and each runner too. The output therefore holds the owner's and the agent's addresses: it stays out of Git, as the list of targets does. The program's text says so.
+4. **The region** is in the target of the Batch jobs and builds, created and listed. A test asks it of every address that has a region.
+5. **`sa-build` in `strathe-studies`** isn't covered any more. A login as it attempts nothing. If the owner's list says that it exists, every run says so and never ends with 0.
+
+**A requirement for T0-11 and T0-11H (platform-engineer), please confirm:** the coordinator's web part isn't written yet, so I had to choose how its own answer is recognised: **every answer, errors and unknown addresses included, is a JSON object with `"service": "strathe-coordinator"`.** Until the service does that, the attempt stays inconclusive, so P-0.5 can't pass by mistake, but it can't pass at all either. **Orchestrator: please put it in the `done_when` of the task that writes the web part.**
+
+**Tests:** `tests/security`: 195 passed on Python 3.14.6 and on 3.13.5. 79 rules broken on purpose, 20 of them new, each noticed by its named test. T0-24's two lines are as they were on `main`.
+**Not shown:** that Cloud Run needs the address in the token, which of the two storage permissions Google names first, and how the real services answer. The first real run shows it, and an unexpected answer is inconclusive.
+**Next:** the type check (platform-engineer) and the independent run (physics-engineer).
+
+## 2026-12-29: T0-37, the kill switch looks again before it unlinks its own project
+**Changed:** `infra/billing_stop/main.py`, `test_main.py`. Stand-in cloud only; the deployed function is still the old one.
+**Now:** after the other projects are unlinked, it lists the linked ones again. If another one is there (linked meanwhile, missing from the first list, or answered without effect), it logs `STILL_LINKED` with the names, keeps
+its own project linked and raises, so that Pub/Sub delivers the message again. If the second list can't be read, it raises too. Which messages stop billing hasn't changed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Nothing is left that spends while the switch is off | the 4,096 orders of the hunt (4 outcomes for each of 4 unlinkings x 4 kinds of list x a project linked at 4 moments) | every case, up to 6 deliveries: 1,185 before, 512 now | **the 512 are all the same case: a project linked while the switch unlinks its own.** No list can show it any more |
+| The same, as a test in the repository | 6,144 orders, with a first or second list that fails | every case; only that one case is left | two messages at the same time |
+| The same messages stop billing as before | the 18,360 messages of the hunt | every case, against my own judge: all right, as before | |
+
+- **In 1,024 of the 4,096 orders something is still linked, but the switch is alive:** Google answered the unlinking of its own project without doing it. The next budget message tries again.
+- **The price of the change:** if Google's list keeps showing a project that is already unlinked, the switch's own project stays linked until the list is right. It holds nothing but the switch.
+
+**Tests:** `infra/billing_stop`: 20 passed on Python 3.14.6 and on 3.13.5 (15 before). On the old code all five new ones fail, as they should. `proofs`: 231 passed. 10 rules broken on purpose, each noticed; two weren't at first (the log line), and have a test now.
+**Changed in an existing test:** the stand-in stops listing a project once it is unlinked, as Google does.
+**For the owner's session, after the merge:** deploy it as before, then send the self-test message. Its answer looks the same as the old version's, so please check in the log that it comes from the new revision.
+**Next:** the platform-engineer's independent run.

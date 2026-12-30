@@ -15,10 +15,9 @@ from dataclasses import dataclass
 
 from jobs.schema import validate
 from services.coordinator import cost
-from services.coordinator.reservations import RESERVED, job_name
+from services.coordinator.reservations import RESERVED, definition_sha256, job_name
 
 GIB, MIB = 2**30, 2**20
-MIN_BOOT_GIB = 30                           # Batch's smallest boot disk
 IMAGE = "batch-cos"                         # Batch's Container-Optimized OS, its default for jobs that only run containers
 WORK = "work"                               # the device name of the new disk
 NAME = r"[a-z](?:[-a-z0-9]{0,61}[a-z0-9])?"                  # RFC 1035, as Compute Engine wants for networks
@@ -54,9 +53,6 @@ def _check(d: dict, reservation_id: str, r: dict, at: Place, prices, keep) -> dt
     """Refuse whatever wasn't validated or isn't what was reserved. Returns the deadline."""
     wrong = validate.check_definition(d)
     _need(not wrong, "definition: " + "; ".join(wrong))
-    boot = next(x for x in d["disks"] if x["kind"] == "boot")
-    _need(boot["size_bytes"] >= MIN_BOOT_GIB * GIB, f"disks: Batch's boot disks have at least {MIN_BOOT_GIB} GiB")
-    _need(d["image"].startswith(d["region"] + "-docker.pkg.dev/"), "image: must be in the job's region, because W has no price for another's")
 
     _need(isinstance(reservation_id, str) and re.fullmatch(r"[0-9a-f]{32}", reservation_id), "reservation: malformed ID")
     _need(isinstance(r, dict), "reservation: missing")
@@ -66,11 +62,13 @@ def _check(d: dict, reservation_id: str, r: dict, at: Place, prices, keep) -> dt
     _need(deadline - start == dt.timedelta(seconds=d["max_wall_clock"]), "reservation: its deadline isn't this definition's max_wall_clock")
     w = cost.worst_case_cost(d, prices, keep, r.get("l_watch_s"))
     _need(r.get("w") == str(w.total), f"reservation: it holds W ${r.get('w')}, but this definition's W is ${w.total}")
+    _need(r.get("definition_sha256") == definition_sha256(d), "definition: it isn't the one that was reserved")
     _need(d["approval"] == "none" or r.get("approval"), "approval: the definition needs a person's approval, and the reservation has none")
 
     _need(isinstance(at.project, str) and re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", at.project), "project: malformed")
     _need(isinstance(at.runner, str) and re.fullmatch(rf"sa-runner-[0-9]{{2}}@{at.project}\.iam\.gserviceaccount\.com", at.runner),
           "runner: must be one of this project's sa-runner accounts")
+    _need(at.runner == r.get("runner"), "runner: it isn't the one that is leased to this reservation")
     for name in ("network", "subnetwork"):
         _need(isinstance(getattr(at, name), str) and re.fullmatch(NAME, getattr(at, name)), f"{name}: malformed")
     return deadline

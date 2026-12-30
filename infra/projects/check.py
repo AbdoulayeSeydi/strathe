@@ -15,10 +15,16 @@ from apply import budget_name
 class Checker:
     def __init__(self, g, cfg, account):
         self.g, self.cfg, self.account, self.results = g, cfg, account, []
-        self.unchecked = []
+        self.unchecked, self.holders = [], set()
 
     def add(self, where, what, ok, detail=""):
         self.results.append((bool(ok), where, what, str(detail)))
+
+    def held(self, where, policy):
+        """Every role in a policy that was read, for the list at the end."""
+        rows = c.bindings(policy)
+        self.holders |= {(where, *row) for row in rows}
+        return rows
 
     def section(self, where, what, fn, *args):
         """Run one group of checks; an unreadable or unexpected answer is a failure."""
@@ -81,12 +87,19 @@ class Checker:
         self.section(name, "alert budget", self.budget, name, number, spec)
         if spec["compute"]:
             self.section(name, "vCPU quotas", self.quotas, name, spec["cpu_quota"])
+            self.section(name, "jobs network", self.network, name)
+            self.section(name, "no external addresses", self.addresses, name)
+            self.section(name, "Firestore", self.database, name)
         for bucket, s in spec["buckets"].items():
             self.section(name, bucket, self.bucket, name, number, bucket, s)
         if spec.get("registry"):
             self.section(name, "image registry", self.registry, name, spec["registry"])
-        for sa in spec.get("service_accounts", {}):
+        self.section(name, "only known service accounts", self.known_accounts, name, number, spec)
+        self.section(name, "no HMAC keys", self.hmac_keys, name)
+        for sa in c.accounts_of(spec):
             self.section(name, f"service account {sa}", self.service_account, name, sa)
+        for role_id in c.our_roles(self.cfg, name):
+            self.section(name, f"custom role {role_id}", self.custom_role, name, role_id, {"permissions": self.cfg["roles"][role_id]})
         for role_id, r in spec.get("custom_roles", {}).items():
             self.section(name, f"custom role {role_id}", self.custom_role, name, role_id, r)
         if spec.get("archive_region"):
@@ -121,15 +134,15 @@ class Checker:
         ok.add((self.cfg["kill_switch"]["role"], c.kill_member(self.cfg), None))
         for roles in others:
             ok |= {(role, m.format(number=number), None) for role, members in roles.items() for m in members}
-        ours = c.our_access(name, self.cfg["projects"][name])["project"] if name in self.cfg["projects"] else set()
+        ours = c.our_access(self.cfg, name)["project"] if name in self.cfg["projects"] else set()
         ours = ours | {(c.custom_role(name, i), r["member"].format(number=number), None)
                        for i, r in self.cfg["projects"].get(name, {}).get("custom_roles", {}).items()}
-        bad = c.differences(c.bindings(c.iam_policy(self.g, name)), ok | ours, ours, extra="")
+        bad = c.differences(self.held(name, c.iam_policy(self.g, name)), ok | ours, ours, extra="")
         self.add(name, "only allowed roles", not bad, "; ".join(bad))
 
     def service_account(self, name, sa):
-        """It exists, works, has no key, and nobody was given access to it. Only the project's Owner and
-        Google's Cloud Build agent can act as it, through their roles on the project."""
+        """It exists, works, has no key, and nobody was given access to it, except the coordinator to its project's
+        runners. The project's Owner and Google's own agents can act as it, through their roles on the project."""
         email, bad = c.account_email(name, sa), []
         found = [a for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"]) if a["email"] == email]
         if not found:
@@ -137,12 +150,98 @@ class Checker:
             return
         if found[0].get("disabled"):
             bad.append("is disabled")
+        bad += self.keys_and_users(name, email, c.our_access(self.cfg, name)[email])
+        self.add(name, f"service account {sa}", not bad, "; ".join(bad))
+
+    def keys_and_users(self, name, email, ours):
+        """What is wrong with who can act as this account: a key, or somebody it wasn't given to."""
+        bad = []
         if self.g.read(["iam", "service-accounts", "keys", "list", f"--iam-account={email}", "--managed-by=user",
                         f"--project={name}"]):
             bad.append("has a key, which could leave Google Cloud")
-        bad += c.differences(c.bindings(self.g.read(
-            ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"])), set(), set())
-        self.add(name, f"service account {sa}", not bad, "; ".join(bad))
+        return bad + c.differences(self.held(email, self.g.read(
+            ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"])), ours, ours)
+
+    def hmac_keys(self, name):
+        """The other kind of key: it opens Cloud Storage with its account's rights, and isn't among the account's normal keys."""
+        found = [f"{k.get('accessId')} of {k.get('serviceAccountEmail')}" for k in self.g.read(["storage", "hmac", "list", f"--project={name}"])]
+        self.add(name, "no HMAC keys", not found, ", ".join(sorted(found)))
+
+    def known_accounts(self, name, number, spec):
+        """An account that nobody listed could be given a role elsewhere. The default Compute Engine account may exist: Google
+        makes it, and it has no role here. But nobody may have a key for it or act as it."""
+        default = f"{number}-compute@developer.gserviceaccount.com"
+        have = {a["email"] for a in self.g.read(["iam", "service-accounts", "list", f"--project={name}"])} \
+            if "iam.googleapis.com" in spec["services"] else set()
+        extra = sorted(have - {c.account_email(name, sa) for sa in c.accounts_of(spec)} - {default})
+        self.add(name, "only known service accounts", not extra, "not in config.json: " + ", ".join(extra))
+        bad = self.keys_and_users(name, default, set()) if default in have else []
+        self.add(name, "default Compute Engine account", not bad, "; ".join(bad))
+
+    def network(self, name):
+        """Plan 2c: no external addresses, Private Google Access, nothing comes in. Without a rule of its own, a VPC network lets
+        nothing in, so any rule or policy fails here, whatever it says."""
+        n, project, bad = self.cfg["jobs_network"], f"--project={name}", []
+        region = self.cfg["compute_region"]
+        nets = {x["name"]: x for x in self.g.read(["compute", "networks", "list", project])}
+        extra = sorted(set(nets) - {n["name"], "default"})
+        self.add(name, "only known networks", not extra, "not in config.json: " + ", ".join(extra))
+        net = nets.get(n["name"])
+        if net is None:
+            self.add(name, "jobs network", False, f"{n['name']} not found")
+            return
+        if net.get("autoCreateSubnetworks") is not False:
+            bad.append("makes subnets by itself")
+        if net.get("peerings"):
+            bad.append("is connected to another network")
+
+        def on_it(x):
+            return x["network"].endswith(f"/networks/{n['name']}")
+        subnets = [s for s in self.g.read(["compute", "networks", "subnets", "list", project]) if on_it(s)]
+        if [s["name"] for s in subnets] != [n["subnet"]]:
+            bad.append(f"must have exactly the subnet {n['subnet']}")
+        for s in subnets:
+            for wrong, what in ((not s["region"].endswith(f"/regions/{region}"), f"isn't in {region}"),
+                                (s.get("ipCidrRange") != n["range"], f"has the range {s.get('ipCidrRange')}, not {n['range']}"),
+                                (s.get("privateIpGoogleAccess") is not True, "has no Private Google Access, so a job couldn't reach Google's services"),
+                                (s.get("stackType", "IPV4_ONLY") != "IPV4_ONLY", "has IPv6"),
+                                (s.get("secondaryIpRanges"), "has a second range"),
+                                (s.get("logConfig", {}).get("enable") or s.get("enableFlowLogs"), "writes flow logs, which cost money")):
+                if wrong:
+                    bad.append(f"{s['name']} {what}")
+        rules = sorted(r["name"] for r in self.g.read(["compute", "firewall-rules", "list", project]) if on_it(r))
+        if rules:
+            bad.append("has firewall rules: " + ", ".join(rules))
+        for scope in ("--global", f"--regions={region}"):
+            if policies := self.g.read(["compute", "network-firewall-policies", "list", project, scope]):
+                bad.append("the project has firewall policies: " + ", ".join(sorted(p["name"] for p in policies)))
+        self.add(name, "jobs network", not bad, "; ".join(bad))
+
+    def addresses(self, name):
+        """Neither a reserved external address, which also costs money, nor a VM with one of its own (the list of addresses
+        has only reserved ones), nor a router, which Cloud NAT needs."""
+        found = [f"address {a['name']}" for a in self.g.read(["compute", "addresses", "list", f"--project={name}"])
+                 if a.get("addressType", "EXTERNAL") != "INTERNAL"]
+        found += [f"VM {v['name']}" for v in self.g.read(["compute", "instances", "list", f"--project={name}"])
+                  if any(i.get("accessConfigs") or i.get("ipv6AccessConfigs") for i in v["networkInterfaces"])]
+        found += [f"router {r['name']}" for r in self.g.read(["compute", "routers", "list", f"--project={name}"])]
+        self.add(name, "no external addresses", not found, ", ".join(sorted(found)))
+
+    def database(self, name):
+        """Exactly one database, because only one has the free tier."""
+        have, bad = self.g.read(["firestore", "databases", "list", f"--project={name}"]), []
+        if [d["name"].rsplit("/", 1)[-1] for d in have] != ["(default)"]:
+            self.add(name, "Firestore", False, "must have exactly the database (default), but has: " + ", ".join(d["name"] for d in have))
+            return
+        d, = have
+        for key, want in (("type", "FIRESTORE_NATIVE"), ("locationId", self.cfg["compute_region"]), ("databaseEdition", "STANDARD"),
+                          ("deleteProtectionState", "DELETE_PROTECTION_ENABLED"),
+                          ("pointInTimeRecoveryEnablement", "POINT_IN_TIME_RECOVERY_DISABLED")):
+            if d.get(key) != want:
+                bad.append(f"{key} is {d.get(key)}, not {want}")
+        if d.get("freeTier") is not True:
+            bad.append("Google doesn't mark it for the free tier")
+        self.add(name, "Firestore", not bad, "; ".join(bad))
 
     def custom_role(self, name, role_id, r):
         bad = c.live_role_problems(self.g, name, role_id, r["permissions"])
@@ -159,8 +258,8 @@ class Checker:
         policy = self.g.read(["storage", "buckets", "get-iam-policy", f"gs://{bucket}"])
         ok = {(f"roles/storage.legacy{what}{level}", f"{who}:{name}", None) for what in ("Bucket", "Object")
               for who, level in (("projectOwner", "Owner"), ("projectEditor", "Owner"), ("projectViewer", "Reader"))}
-        ours = c.our_access(name, self.cfg["projects"][name]).get(bucket, set())
-        return c.differences(c.bindings(policy), ok | ours, ours)
+        ours = c.our_access(self.cfg, name).get(bucket, set())
+        return c.differences(self.held(f"gs://{bucket}", policy), ok | ours, ours)
 
     def budget(self, name, number, spec):
         b = c.only_budget(self.budgets, budget_name(name))
@@ -252,8 +351,8 @@ class Checker:
             bad.append("has a clean-up policy, which could delete an image the ledger cites")
         policy = self.g.read(["artifacts", "repositories", "get-iam-policy", repo, f"--project={name}",
                               f"--location={self.cfg['compute_region']}"])
-        ours = c.our_access(name, self.cfg["projects"][name])["registry"]
-        bad += c.differences(c.bindings(policy), ours, ours)
+        ours = c.our_access(self.cfg, name)["registry"]
+        bad += c.differences(self.held(f"{name} registry {repo}", policy), ours, ours)
         self.add(name, "image registry", not bad, "; ".join(bad))
 
     def archive(self, name, number, spec):
@@ -293,6 +392,10 @@ def main():
     account = c.billing_account(ap.parse_args().billing_account)
     chk = Checker(c.Gcloud(), c.load_config(), account)
     ok = chk.all()
+    print("Who holds each role, as it is live:")
+    for where, role, member, condition in sorted(chk.holders, key=str):
+        print(f"HOLDS  {where}: {role}: {member}" + (f" if {condition}" if condition else ""))
+    print()
     for passed, where, what, detail in chk.results:
         line = f"{'PASS' if passed else 'FAIL'}  {where}: {what}" + ("" if passed or not detail else f" ({detail})")
         print(line.replace(account, "<billing-account>"))

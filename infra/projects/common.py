@@ -1,5 +1,6 @@
 """Shared by apply.py and check.py: the config, the gcloud wrapper, and the kill-switch checks."""
 import datetime
+import ipaddress
 import json
 import math
 import os
@@ -14,6 +15,10 @@ PUBLIC = {"allUsers", "allAuthenticatedUsers"}
 # Plan A-090 (25 Dec 2026): the switch stops at $250 gross or $0.01 net, and the trial was already in use.
 MAX_GROSS_STOP_USD, MAX_NET_STOP_USD = 250, 0.01
 LATEST_TRIAL_START = datetime.date(2026, 12, 25)
+SEALED = "strathe-sealed"               # only sa-unseal ever reads it, and it isn't set up here (plan 2c)
+# None of our own roles may hold these: they change access, act as an account directly, or remove or replace an object.
+NEVER = re.compile(r"setIamPolicy|getAccessToken|getOpenIdToken|implicitDelegation|sign(Blob|Jwt)|serviceAccountKeys|^iam\.roles\."
+                   r"|^storage\.(buckets|hmacKeys)\.|^storage\.objects\.(?!create$|get$|list$)|^cloudbuild\.builds\.(?!get$)|^resourcemanager\.")
 
 
 class GcloudError(RuntimeError):
@@ -71,9 +76,13 @@ def validate(cfg):
         for role in roles:
             if f"google_agents {service} {role}" not in cfg.get("sources", {}):
                 bad.append(f"google_agents {service} {role} has no entry in sources")
+    bad += role_problems(cfg) + network_problems(cfg["jobs_network"])
     for name, spec in cfg["projects"].items():
+        slots = spec.get("max_concurrent_jobs")
+        if spec["compute"] and not (type(slots) is int and 1 <= slots <= 49):       # two digits in sa-runner-NN
+            bad.append(f"{name}: max_concurrent_jobs isn't a whole number from 1 to 49")
         for sa, access in spec.get("service_accounts", {}).items():
-            bad += [f"{name}: {sa} {p}" for p in account_problems(sa, access, spec)]
+            bad += [f"{name}: {sa} {p}" for p in account_problems(sa, access, spec, cfg)]
         for role_id, r in spec.get("custom_roles", {}).items():
             bad += [f"{name}: {role_id} {p}" for p in custom_role_problems(role_id, r)]
             if f"custom_roles {name} {role_id}" not in cfg.get("sources", {}):
@@ -83,20 +92,57 @@ def validate(cfg):
     return cfg
 
 
-def account_problems(sa, access, spec):
+def role_problems(cfg):
+    """What is wrong with our own roles in config.json. Each permission needs a source."""
+    bad = []
+    for role_id, permissions in cfg["roles"].items():
+        if not re.fullmatch(r"strathe[A-Za-z]{3,40}", role_id):
+            bad.append(f"roles: {role_id} isn't a name like stratheJobCreator")
+        if type(permissions) is not list or not permissions or len(set(map(str, permissions))) < len(permissions) or not all(
+                type(p) is str and re.fullmatch(r"[a-z]+\.[A-Za-z]+\.[A-Za-z]+", p) for p in permissions):
+            bad.append(f"roles: {role_id} needs a list of different permissions, like batch.jobs.get")
+            continue
+        bad += [f"roles: {role_id} may not have {p}" for p in permissions if NEVER.search(p)]
+        bad += [f"permission {p} has no entry in sources" for p in permissions if f"permission {p}" not in cfg.get("sources", {})]
+    return bad
+
+
+def network_problems(n):
+    try:
+        ok = set(n) == {"name", "subnet", "range"} and all(re.fullmatch(r"[a-z]([-a-z0-9]{0,61}[a-z0-9])?", n[k]) for k in ("name", "subnet"))
+        block = ipaddress.IPv4Network(n["range"])
+        ok = ok and n["name"] != "default" and block.is_private and block.prefixlen <= 26
+    except (TypeError, ValueError, KeyError):
+        ok = False
+    return [] if ok else ["jobs_network needs a name (not default), a subnet and a private range of at least 64 addresses"]
+
+
+def account_problems(sa, access, spec, cfg):
     """What is wrong with one of our own service accounts in config.json. It gets named roles, never a broad one,
     and in a bucket only under one folder."""
     if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", sa):       # Google's rule for the ID, 6 to 30 characters
         return ["isn't a service account ID"]
-    if type(access) is not dict or set(access) != {"project_roles", "registry_roles", "bucket_roles"}:
-        return ["needs exactly project_roles, registry_roles and bucket_roles"]
+    if sa.startswith("sa-runner"):
+        return ["is made from max_concurrent_jobs, and a runner has no role of its own"]
+    if type(access) is not dict or set(access) - {"grants", "acts_as_runners"} != {"project_roles", "registry_roles", "bucket_roles"}:
+        return ["needs exactly project_roles, registry_roles and bucket_roles, and may have grants and acts_as_runners"]
+    if access.get("acts_as_runners", True) is not True or "acts_as_runners" in access and not spec["compute"]:
+        return ["acts_as_runners is true or left out, and only for a project with runners"]
     if type(access["bucket_roles"]) is not dict or not all(
             type(b) is dict and set(b) == {"role", "under"} for b in access["bucket_roles"].values()):
         return ["bucket_roles needs a role and a folder (under) for each bucket"]
     bad, listed = [], [access["project_roles"], access["registry_roles"]]
     if not all(type(x) is list and len(set(map(str, x))) == len(x) for x in listed):
         return ["needs lists of different roles"]
-    for role in [*listed[0], *listed[1], *[b["role"] for b in access["bucket_roles"].values()]]:
+    ours = [r for r in listed[0] if type(r) is str and r in cfg["roles"]]
+    bad += [f"may not have {r} on the whole project: it would reach every bucket" for r in ours if any(p.startswith("storage.") for p in cfg["roles"][r])]
+    bad += [f"may not have {r} on the whole project: it would act as every account" for r in ours if "iam.serviceAccounts.actAs" in cfg["roles"][r]]
+    bad += grant_problems(access.get("grants", []), cfg)
+    bad += [f"may not have {r} on the whole project: Google's roles for storage and accounts reach every bucket or account there"
+            for r in listed[0] if str(r).startswith(("roles/iam.", "roles/storage."))]
+    bad += [f"may not have {b['role']} in a bucket: only Google's roles for creating or reading objects" for b in access["bucket_roles"].values()
+            if b["role"] not in ("roles/storage.objectCreator", "roles/storage.objectViewer")]
+    for role in [*[r for r in listed[0] if r not in ours], *listed[1], *[b["role"] for b in access["bucket_roles"].values()]]:
         if type(role) is not str or not re.fullmatch(r"roles/[a-z]+\.[A-Za-z.]+", role) or "admin" in role.lower():
             bad.append(f"may not have {role}")          # roles/owner, editor and viewer have no dot
     for bucket, b in access["bucket_roles"].items():
@@ -106,6 +152,30 @@ def account_problems(sa, access, spec):
             bad.append(f"needs a folder that ends with / in {bucket}")
     if access["registry_roles"] and not spec.get("registry"):
         bad.append("has a registry role, but the project has no registry")
+    return bad
+
+
+def grant_problems(grants, cfg):
+    """What is wrong with an account's roles on buckets, which may be another project's. `under` is a list of folders. None means the
+    whole bucket: never for creating, and always for listing, which Google can't limit to a folder this way (README)."""
+    if type(grants) is not list or not all(type(g) is dict and set(g) == {"bucket", "role", "under"} and type(g["under"]) is list
+                                           and type(g["role"]) is str for g in grants):
+        return ["grants needs a list of bucket, role and under"]
+    bad, buckets = [], {b for s in cfg["projects"].values() for b in s["buckets"]} - {SEALED}
+    if len({(str(g["bucket"]), g["role"]) for g in grants}) < len(grants):
+        bad.append("has the same role on a bucket twice")
+    for g in grants:
+        where, permissions = f"{g['role']} on {g['bucket']}", cfg["roles"].get(g["role"], [])
+        if g["bucket"] not in buckets:
+            bad.append(f"names {g['bucket']}, which isn't a bucket that a job may use")
+        if not permissions or not all(str(p).startswith("storage.objects.") for p in permissions):
+            bad.append(f"may not have {where}: it isn't one of our roles for objects")
+        if not all(type(u) is str and re.fullmatch(r"([a-z0-9][a-z0-9_-]*/)+", u) for u in g["under"]):
+            bad.append(f"{where} needs folders that end with /")
+        if "storage.objects.list" in permissions and g["under"]:
+            bad.append(f"{where}: a listing can't be limited to a folder")
+        if "storage.objects.create" in permissions and not g["under"]:
+            bad.append(f"{where}: creating needs a folder")
     return bad
 
 
@@ -153,20 +223,49 @@ def account_email(project, sa):
     return f"{sa}@{project}.iam.gserviceaccount.com"
 
 
-def folder_condition(bucket, under):
-    return f'resource.name.startsWith("projects/_/buckets/{bucket}/objects/{under}")'
+def folder_condition(bucket, *under):
+    return " || ".join(f'resource.name.startsWith("projects/_/buckets/{bucket}/objects/{u}")' for u in under) or None
 
 
-def our_access(project, spec):
-    """What our own service accounts must have, exactly: {where: {(role, member, condition or None)}}, where
-    `where` is "project", "registry" or a bucket's name."""
-    want = {"project": set(), "registry": set(), **{b: set() for b in spec["buckets"]}}
-    for sa, access in spec.get("service_accounts", {}).items():
-        member = "serviceAccount:" + account_email(project, sa)
-        want["project"] |= {(role, member, None) for role in access["project_roles"]}
-        want["registry"] |= {(role, member, None) for role in access["registry_roles"]}
-        for bucket, b in access["bucket_roles"].items():
-            want[bucket].add((b["role"], member, folder_condition(bucket, b["under"])))
+def accounts_of(spec):
+    """The service accounts of a project: the listed ones, and twice as many runners as jobs at once (plan 2c), without any role."""
+    runners = [f"sa-runner-{i:02}" for i in range(1, 2 * spec.get("max_concurrent_jobs", 0) + 1)]
+    return {**spec.get("service_accounts", {}), **{r: {"project_roles": [], "registry_roles": [], "bucket_roles": {}} for r in runners}}
+
+
+def full_role(project, role):
+    """Google's role as it is; ours as the project that holds the resource names it."""
+    return role if role.startswith("roles/") else custom_role(project, role)
+
+
+def our_roles(cfg, project):
+    """The roles of ours that something in this project is granted with."""
+    prefix = custom_role(project, "")
+    return sorted({role[len(prefix):] for rows in our_access(cfg, project).values() for role, _, _ in rows if role.startswith(prefix)})
+
+
+def our_access(cfg, project):
+    """What our own service accounts must have in this project, exactly: {where: {(role, member, condition or None)}}, where
+    `where` is "project", "registry", a bucket's name or the email of one of the project's accounts. The members may be
+    another project's: the studies coordinator uses the open buckets of strathe-ci."""
+    spec = cfg["projects"][project]
+    runners = [account_email(project, sa) for sa in accounts_of(spec) if sa.startswith("sa-runner-")]
+    want = {"project": set(), "registry": set(), **{b: set() for b in spec["buckets"]},
+            **{account_email(project, sa): set() for sa in accounts_of(spec)}}
+    for home, other in cfg["projects"].items():
+        for sa, access in accounts_of(other).items():
+            member = "serviceAccount:" + account_email(home, sa)
+            for g in access.get("grants", []):
+                if g["bucket"] in spec["buckets"]:
+                    want[g["bucket"]].add((full_role(project, g["role"]), member, folder_condition(g["bucket"], *g["under"])))
+            if home != project:
+                continue
+            want["project"] |= {(full_role(project, role), member, None) for role in access["project_roles"]}
+            want["registry"] |= {(role, member, None) for role in access["registry_roles"]}
+            for bucket, b in access["bucket_roles"].items():
+                want[bucket].add((b["role"], member, folder_condition(bucket, b["under"])))
+            for runner in runners if access.get("acts_as_runners") else []:
+                want[runner].add((full_role(project, "stratheRunnerUser"), member, None))
     return want
 
 
