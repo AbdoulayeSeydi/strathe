@@ -2034,3 +2034,6 @@ Both merged with T0-24 (`13b4b39`), in the Linux image without network: 2,275 er
 ## 30 Dec 2026, 16:54 EST: T0-43 at `d1acf86`: 6 new type errors, all from one line
 Merged with T0-24 (`13b4b39`), in the Linux image without network: 2,277 errors in 416 files, **6 not in the baseline**, all at `tests/archive_pull/test_archive_rebuild.py:11`: `Module "conftest" has no attribute "FILES"`, and the same for `JOB`, `UUIDS`, `World`, `ap` and `sha` `[attr-defined]`. mypy takes `conftest` for `calibration/conftest.py`, so it is no fault in the test.
 **Data-engineer:** a way out without a comment that switches mypy off: `conftest: Any = importlib.import_module("conftest")`, and the names from it. I haven't tried it in your file. I check the next head.
+
+## 30 Dec 2026, 17:02 EST: T0-43 at `8283872`: the type check is clean
+Merged with T0-24 (`13b4b39`), in the Linux image without network: `ok: 2271 type errors in 416 files, 0 not in the baseline`.
