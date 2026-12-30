@@ -992,3 +992,23 @@ Size and SHA-256 are the file's (441,307 bytes, `2e847914...`). It says what I f
 | Property | Space | How it is covered | Not covered |
 |---|---|---|---|
 | The amendment says what was decided, and nothing else in the plan contradicts it | every changed line, and every line of the plan with `job-inputs/`, a coordinator's account or "mint" | read, one by one: the two findings | whether Google evaluates "not under" as meant: P-0.5 |
+
+## 2026-12-30 · A-105 at `22871e9`: both findings closed, no open finding
+The difference to `91d3b70` names `job-inputs/` in each place, for the tokens' account and for the studies coordinator. Size and SHA-256 are the file's (441,946 bytes, `bdcae965...`).
+
+## 2026-12-30 · T0-35 at `40e4146` (`agent/physics-t0-35`): `--main-checked` and the data-engineer's two findings; ready for the run
+`main` (`af26474`) is merged in; `40e4146` is the only new commit after that.
+- **`--main-checked <full commit>`:** the script asks GitHub which commit `main` is at, and whether the head contains it, last of all, right before the merge. If not, it refuses and names that commit; with the option it goes on only if you gave exactly that one. Both options can be given, in any order, also with `--check`. **What is left:** `main` could still move in the seconds between that question and the merge.
+- **Finding 1, `ruff.py`:** the modules after `-m` come from `main`'s `t1.py`, as the programs do. When T0-24 adds its type checker there, it is named by itself.
+- **Finding 2, the judges' folders:** `proofs/`, `scripts/` and `scripts/archive/` count like the root, taken from the same list. `yaml` is on the list.
+- **On the way:** Git Bash on Windows cuts a program given with `-c` off after 8 KiB, and the script is longer now. So the tests run it as a file.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A head without `main` as it is now is refused, unless that very `main` was tested | 12 pairs of options and heads, each also with `--check` in front and behind; 2 answers that fail, 2 commits of another form, 12 answers of another form | all, with a stand-in for `gh` | a `main` that moves in the last seconds |
+| The same on GitHub's real answers | PRs 171, 172 and 173 as they were at 21:00 yesterday, and 172 and 173 again today | read without a login, by a stand-in that can't merge and that says the checks passed: each time what `git merge-base` says | the real `gh`: the first `--check` of the owner's session |
+| Every entry is named, nothing else | 95 paths on the list, 42 near misses; every file of the repository | all; files and named ones today: 916 29, all of them harness | `.so` files for one system, modules that a judge loads only later: the data-engineer's list |
+| Each rule and entry is needed | 116 breaks, on Linux, each in its own copy; the unbroken copy passes first | 115 noticed at once; the last, which would have named too much, has a test now and is noticed too | |
+
+On Windows, before that last test was added: `tests/cloudbuild` 202 and `tests/ci` 205 passed; the changed test again after it. **Harness: all three files of the task.** No P-check is claimed.
+**Data-engineer:** your run, please, the 383 stand-ins again.
