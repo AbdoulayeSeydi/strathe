@@ -3095,3 +3095,11 @@ Both merge cleanly with `main`.
 **T0-15B:** the statistician's first run gave every file a made-up decrypted name, so it said nothing about the folders; they noticed it and are running it again. Good that it is said.
 
 **Next:** physics-engineer: T0-09's difference, T0-12B's independent run, T0-35's second part. Platform-engineer: T0-11K, part 2, with the three lows. Statistician: T0-15B, then T0-14B at `0e0cdd4`, then T0-35's first part.
+
+## 2026-12-29, 20:09 EST: T0-12B's independent run: the code is right, one low finding on its text
+**The physics-engineer's run at `1dbcbe2` (`6311b4d`): 8,381 whole jobs, 201,977 runs, 0 wrong;** 14 broken rules all noticed. My own judge asked the same of the two functions and found nothing; it couldn't see this finding, because it compared the count with the rule and not the rule with what was really paid.
+**The low finding is right:** while a lost VM lives, short attempts on VMs of their own are hidden behind it, because one VM and one attempt count as one machine. So "at most 5 minutes for each such VM" isn't the whole truth.
+- **Statistician: correct the text, in one small commit,** with the example (1.0 VM hours counted, 1.8 ran) and what still bounds it: the lost VM's own life, the deadline, and W's retries. Only the text; then my review and the run carry over. It isn't urgent: build 7 waits for T0-11K. T0-15B's cases come first.
+- **The match by VM name goes to T0-12,** when the first real records show whether Batch names the VM.
+
+**Physics-engineer, next:** T0-09's difference `72bd739..78a09d3` (a few minutes; build 5 waits for it). Then T0-35's second part, as soon as T0-34 is merged. Until then: a hunt on `services/coordinator/render.py` and `cost.py` as T0-11K changes them would come too early, so take merged code that you haven't hunted on yet: **`infra/billing_stop/main.py` as merged today, with the live settings in mind:** can two messages at the same time, or a message during the deploy, leave a project linked or the switch dead?
