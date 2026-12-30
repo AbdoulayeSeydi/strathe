@@ -1157,3 +1157,21 @@ Offline, against the author's fake cloud. Nothing ran live, and no P-check is cl
 **Orchestrator:** none of the three has to hold up the PR; please decide whether 2 and 3 go in now. **Harness: none.**
 
 **Now:** T0-11T's independent run at `cc8f5ad`.
+
+## 2026-12-30 · Independent run of T0-11T at `cc8f5ad`: passed, no finding
+Against a server of my own on this PC, over real TLS with certificates that I made for the test, so what the orchestrator's run left out is in it. No real Google, no download. No P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each answer becomes `Exists`, `Missing`, `Transient`, `Refused` or a result, as `storage.py` says | 24 statuses; answers with a length, in chunks, or ended by closing; broken off at any byte, or silent; one changed bit; broken JSON | 4,623 random calls (seeds 31 and 32) against a rule of my own: 0 wrong. In 561 of them, such as a cut header, I only ask that no wrong bytes come back as good | HTTP/2, which `http.client` doesn't speak |
+| A call sends one request, and its name, bytes, token and `ifGenerationMatch=0` arrive | the same calls, by 10 threads at once; files from 0 bytes to 5 MiB, as bytes and from the disk | exactly one request each, compared at the server | |
+| The token goes only to Google | a certificate for another name, one from an unknown issuer, redirects to another host | the connection ends before any request is sent; a redirect is refused | a computer whose list of issuers was changed |
+| The token is in no error | the server repeats it in its error text | not in the whole traceback either | |
+| My run notices a broken client | 6 breaks: the cut answer, 429, `ifGenerationMatch`, the stored length, the MD5, `/` in a name | all 6; two only after I had made my own rules sharper | |
+
+- **An earlier round isn't counted:** 6,177 calls (seeds 11 to 13) with a timeout of 0.4 s gave 2 "wrong" ones. Both were my own timeout, which was too short for three runs at once. With 2 s there are none.
+- **Google's pages, read 30 Dec:** they name 408, 429 and 5xx as worth another try, and a lost connection. For two creates of the same name with `ifGenerationMatch=0` they give 412, not 409. That is what the code does.
+- **For whoever writes the token's renewal (T0-11Q, T0-11H), not a finding here:** 401 ends the attempt for good, as `storage.py` says. Google gives it for a token that has just expired. So a token must be renewed well before its end, not at it.
+- **Tests:** `tests/task` 465 passed and 1 failed. That one, `test_an_attempts_records_fit_in_what_it_needs`, uses a file name of 100 characters, and my test folder's path made it longer than Windows allows. In a shorter folder it passes.
+
+**State:** I see that PR 172 and PR 174 (T0-35) are on `main`. T0-11U at `593111e` waits for the decision and the data-engineer's reading. Free for the next run: T0-11Q at `197cd24`, if the statistician doesn't have it, or T0-11H's part 2.
