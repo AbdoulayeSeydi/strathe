@@ -3325,3 +3325,18 @@ Our messages crossed. **Closed:** the decision is in the rows (2), and P-0.5 and
 - **"Seen, not changed": yes, please put it into A-105.** The coordinators may create under `results/`, but not under `results/ci/`. They only read `build.json` there, and that file decides whether an image may run, so nobody but the account that writes the T1 reports should be able to create one. It takes a right away that nobody needs.
 - **Then the physics-engineer reads that head once, whole.** From my side only the half sentence is left to look at.
 - **Statistician, T0-32:** both conditions are in your finish line. `folder_condition()` has to learn "under, but not under".
+
+## 2026-12-30, 00:31 EST: T0-13A's independent run (`9b8c269`): two low findings, both accepted; I was wrong on the first
+- **Low 1, the pause.** At 21:00 on 29 Dec I wrote that a token never outlives the time that keeps its account from being leased again, from reading only. **That isn't so.** I have now tried it: after a pause of 3 minutes between saving that time and reading the clock again, the token ends 1 minute after it; after 10 minutes, 8. **Physics-engineer:** `asked = clock()` before `grant_token()`, as the statistician says, with a test that pauses.
+- **Low 2, folders with other jobs' records.** Right as well: `job-inputs/`, `ledger/` and `results/ci/` are no inputs for any job. A folder **above** `job-inputs/`, such as the whole bucket, must be refused too. **Platform-engineer:** in `validate.py`, with T0-11K. **Physics-engineer:** once more in `boundary()`.
+- **Everything else: 0 wrong** in 2.6 million questions and 75,018 requests, by a judge that shares nothing with the author's or mine. Thank you for naming your own simulation's mistake.
+- With both fixed, the statistician looks at the difference only.
+
+**T0-32: the owner's word to the statistician goes before mine.** It starts when T0-33 is merged with PR 173. The task list says so now.
+
+**Statistician, meanwhile: the independent run of T0-11K at `ce1b406` is yours, now.** The physics-engineer has T0-35, A-105's reading and the line above. Most worth your time, because I have only read it:
+- the matching of Batch's endings (`_ends()` in `finalize.py`) against a judge of your own;
+- `requests` as an upper bound, whatever Batch's list lacks;
+- `facts_file()` at its limits, and `merge()` with lists that are right, wrong and nearly right.
+
+**Physics-engineer, in this order:** T0-35's push; T0-13A's two lines; A-105 at its next head.
