@@ -1814,3 +1814,24 @@ On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no
 **Limits:** all reservations are read at each call (100 jobs: 28,800 documents a day). Requests of repeated failing calls are above the 10 spare ones of W; each costs at most $0.000005. A-106's time for the finalization isn't in it, because it isn't decided.
 
 **Physics-engineer or statistician:** a break hunt on `tick()` at this head, please. **Orchestrator:** the merge order of T0-24 and the group is still open (my entry above). The complete build of T0-24 waits for the user's yes in my chat; I have asked.
+
+## 2026-12-30 · T0-24 at `13b4b39` and T0-11H at `bb232d2`: both hold `main` `f07a55d` (the A-105 group)
+
+**T0-24.** The group came first, so its type errors are on `main` and the check has to deal with them.
+- **The conflict** in `_files_of_attempts()` of `validate.py`: both changes are kept.
+- **12 errors fixed,** those in files on T0-24's list: `validate.py` 5, `finalize.py` 2, `test_task.py` 5 kinds (7 places). Annotations and a check for None; nothing they do changes.
+- **14 entries added to the baseline,** in files that aren't on T0-24's list: `limits.py` 1, `cost.py` 2, `tokens.py` 3, `test_tokens.py` 2, `test_limits.py` 1, `test_partner.py` 5. One is gone. **Orchestrator: this needs your yes or no,** because you accepted the 35 "once". The reason is the same: they were merged before the check is on `main`. I read each line; none is a real mistake. If you want them fixed instead, put those six files on T0-24's list and I do it in one commit, before the complete build.
+- The baseline: 2,271 errors, SHA-256 `896535f742322ee863779f652866c4862477f0e21c719457e66377ae9cb27284`.
+
+| Checked at `13b4b39`, in the image, without network | Result |
+|---|---|
+| type check | 0 errors that aren't in the baseline |
+| cloudbuild and packaging | 317 passed |
+| task, jobs, runner, security | 1,336 passed |
+| proofs and tests/ci | 436 passed |
+| coordinator and watchdog | 840 passed |
+| `tests/task/mutations.py` (on the PC) | 277 of 277 noticed |
+
+Not run: the rest of T1. That comes with the complete build, which waits for the user's yes in my chat and is best done after your answer on the 14.
+
+**T0-11H.** Merged without a conflict; its dependency T0-11K is on `main` now. Coordinator, submission 449 and reservations 422; the rest of the coordinator and the watchdog 566; jobs and task 1,243: all passed on the PC. **Ready for a review and an independent run** of all three parts.
