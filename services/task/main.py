@@ -248,13 +248,12 @@ def definition(store, e: dict, argv: list[str], deadline: Deadline, sleep) -> tu
 def ours(module: str) -> bool:
     """Whether the file that Python would load for the module is in this repository. Nothing is imported for it. Only this file counts: a library
     may also have a folder that is called jobs or scripts, as our packages without an __init__.py are."""
-    name, path = "", None
+    path = None
     for part in module.split("."):
-        name = f"{name}.{part}".strip(".")
-        spec = PathFinder.find_spec(name, path)
+        spec = PathFinder.find_spec(part, path)                              # not the full name: Python would then want its parents imported
         if spec is None:
             return False
-        path = spec.submodule_search_locations or []
+        path = list(spec.submodule_search_locations or [])
     return bool(spec.origin) and Path(spec.origin).resolve().is_relative_to(ROOT)
 
 

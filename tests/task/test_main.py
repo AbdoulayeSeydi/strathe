@@ -6,6 +6,7 @@ import datetime as dt
 import functools
 import http.server
 import importlib
+import itertools
 import json
 import os
 import random
@@ -270,13 +271,38 @@ def test_every_valid_definition_leaves_room_for_the_tries():
     assert attempt.limits.needed(d)["class_b"] == m.READS <= s.TRIES           # finalize.py counts TRIES for an attempt that nothing shows
 
 
-@pytest.mark.parametrize("name, good", [("services.task.attempt", True), ("scripts.ci_select", True), ("jobs.schema.limits", True), ("jobs", False), ("jobs.schema.not_there", False), ("json", False), ("os", False), ("sys", False),
+@pytest.mark.parametrize("name, good", [("services.task.attempt", True), ("scripts.ci_select", True), ("scripts.archive.delete_partner", True), ("scripts.archive.not_there", False), ("jobs.schema.limits", True), ("jobs", False), ("jobs.schema.not_there", False), ("json", False), ("os", False), ("sys", False),
                                         ("numpy.random", False), ("pytest", False), ("no_such_module_at_all.x", False)])
 def test_the_work_is_in_our_own_code(world, monkeypatch, name, good):
     monkeypatch.setattr(m, "ROOT", ROOT)
     assert m.ours(name) is good
     if not good:
         assert world.go([f"{name}:x"]) == 44 and world.untouched() and not world.asked
+
+
+def test_work_at_any_depth_is_found_as_python_finds_it(world, monkeypatch, tmp_path_factory):
+    """Modules below 0 to 5 folders, each folder with and without an __init__.py: all 63 layouts, in our code and in a library. Python's own
+    import, in a new process, says which file it loads."""
+    library, layouts = tmp_path_factory.mktemp("library"), [x for n in range(6) for x in itertools.product("ab", repeat=n)]
+    modules = {}
+    for at, start in ((world.tmp, "ours_"), (library, "theirs_")):
+        for layout in layouts:
+            name = start + "".join(layout)
+            folder = at
+            for i, kind in enumerate(layout):
+                folder = folder / f"{name}_{i}"
+                folder.mkdir()
+                if kind == "a":
+                    (folder / "__init__.py").write_text("")
+            (folder / f"{name}_study.py").write_text("")
+            modules[".".join([*(f"{name}_{i}" for i in range(len(layout))), f"{name}_study"])] = folder / f"{name}_study.py"
+    monkeypatch.setattr(sys, "path", [str(world.tmp), str(library), *sys.path])
+    importlib.invalidate_caches()
+    code = "import importlib, json, sys; sys.path[:0] = sys.argv[1:3]; print(json.dumps({n: importlib.import_module(n).__file__ for n in sys.argv[3].split()}))"
+    r = subprocess.run([sys.executable, "-c", code, str(world.tmp), str(library), " ".join(modules)], capture_output=True, text=True, timeout=60, check=True)
+    assert {n: Path(f) for n, f in json.loads(r.stdout).items()} == modules and len(modules) == 126
+    before = set(sys.modules)
+    assert {n: m.ours(n) for n in modules} == {n: n.startswith("ours_") for n in modules} and set(sys.modules) == before
 
 
 def test_only_the_file_that_python_would_load_counts(world, monkeypatch, tmp_path_factory):
@@ -804,7 +830,13 @@ BREAKS = [
     (M, "return bool(spec.origin) and Path(spec.origin).resolve().is_relative_to(ROOT)", "return bool(spec.origin)", "our_own_code"),
     (M, "return bool(spec.origin) and Path(", "return Path(", "our_own_code"),
     (M, "        if spec is None:\n            return False\n", "", "our_own_code"),
-    (M, "PathFinder.find_spec(name, path)", "PathFinder.find_spec(name, path and path[:1])", "python_would_load"),
+    (M, "PathFinder.find_spec(part, path)", "PathFinder.find_spec(part, path and path[:1])", "python_would_load"),
+    (M, "PathFinder.find_spec(part, path)", "PathFinder.find_spec(part)", "any_depth"),
+    (M, """    for part in module.split("."):
+        spec = PathFinder.find_spec(part, path) ""","""    name = ""
+    for part in module.split("."):
+        name = f"{name}.{part}".strip(".")
+        spec = PathFinder.find_spec(name, path) """, "any_depth"),
     (M, "function)(task, *arguments)", "function)(task)", "runs_a_task_with_its_arguments"),
     (M, "        guard.check()\n", "", "past_the_deadline"),
     (M, "        guard.arm()\n", "", "deadline_is_armed|also_before_the_task|finalization_that_hangs"),
