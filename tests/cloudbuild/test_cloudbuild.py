@@ -327,6 +327,8 @@ case "$*" in
 "api repos/AbdoulayeSeydi/strathe/pulls/137") [ -z "$PR_FAILS" ] || exit 1; cat "$DIR/pr.json" ;;
 *check-runs*check_name=test*) [ "$RUNS_FAIL" != test ] || exit 1; cat "$DIR/test.json" ;;
 *check-runs*check_name=strathe-t1*) [ "$RUNS_FAIL" != t1 ] || exit 1; cat "$DIR/t1.json" ;;
+"api -X GET --paginate repos/AbdoulayeSeydi/strathe/issues/137/events -F per_page=100") [ -z "$EVENTS_FAIL" ] || exit 1; cat "$DIR/events.json" ;;
+"api repos/AbdoulayeSeydi/strathe/check-suites/77"|"api repos/AbdoulayeSeydi/strathe/check-suites/78") [ -z "$SUITE_FAILS" ] || exit 1; cat "$DIR/suite-${2##*/}.json" ;;
 "api repos/AbdoulayeSeydi/strathe/git/ref/heads/main") [ -z "$MAIN_FAILS" ] || exit 1; cat "$DIR/main.json" ;;
 "api -X GET repos/AbdoulayeSeydi/strathe/compare/$MAIN...$HEAD -F per_page=1") [ -z "$COMPARE_FAILS" ] || exit 1; cat "$DIR/compare.json" ;;
 "pr merge"*) ;;
@@ -334,8 +336,8 @@ case "$*" in
 esac
 """
 MAIN = "5e" * 20
-CHECK = {"name": "strathe-t1 (strathe-ci)", "head_sha": SHA, "status": "completed", "conclusion": "success", "app": {"id": 10529}}
-TEST = {**CHECK, "name": "test", "app": {"id": 15368}}
+CHECK = {"name": "strathe-t1 (strathe-ci)", "head_sha": SHA, "status": "completed", "conclusion": "success", "app": {"id": 10529}, "check_suite": {"id": 76}}
+TEST = {**CHECK, "check_suite": {"id": 77}, "name": "test", "app": {"id": 15368}}
 OPEN = {"state": "open", "draft": False, "changed_files": 1, "base": {"ref": "main"}, "head": {"sha": SHA, "repo": {"full_name": "AbdoulayeSeydi/strathe"}}}
 MERGED = f"pr merge 137 --repo AbdoulayeSeydi/strathe --merge --match-head-commit {SHA}"
 
@@ -344,9 +346,10 @@ def changed(*names):
     return [{"filename": n, "status": "modified"} for n in names]
 
 
-def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0, pages=(changed("a.md"),), judges=None, base=MAIN, main=MAIN, **env):
+def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0, pages=(changed("a.md"),), judges=None, base=MAIN, main=MAIN,
+          events="[]", made=("2026-12-30T12:00:00Z",), cwd=None, broken=None, **env):
     """`pages` is what GitHub lists as changed. A pull request without a number of its own says that there are as many. `judges` is main's t1.py.
-    `base` is the newest commit of main that the head contains."""
+    `base` is the newest commit of main that the head contains. `made`: when the suites of `test` were made. `broken`: a change to the script."""
     if not BASH or not Path(BASH).exists():
         pytest.skip("needs bash")
     (tmp_path / "gh").write_text(GH, newline="\n")
@@ -360,13 +363,20 @@ def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0
         (tmp_path / f"{name}.json").write_text(json.dumps({"total_count": len(listed) + extra * (name == env.get("HIDE")), "check_runs": list(listed)}))
     (tmp_path / "main.json").write_text(json.dumps({"ref": "refs/heads/main", "object": {"sha": main, "type": "commit"}}))
     (tmp_path / "compare.json").write_text(json.dumps({"base_commit": {"sha": main}, "merge_base_commit": {"sha": base}, "commits": [{"sha": SHA}]}))
+    (tmp_path / "events.json").write_text(events)
+    for n, at in enumerate(made):
+        (tmp_path / f"suite-{77 + n}.json").write_text(json.dumps({"id": 77 + n, "head_sha": SHA, "created_at": at}))
     log = tmp_path / "calls"
     log.unlink(missing_ok=True)
     script = tmp_path / "merge.sh"                              # a file: Git Bash cuts an argument off at 8 KiB
-    script.write_text((ROOT / "scripts/merge.sh").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
-    env = {**os.environ, "PR_FAILS": "", "RUNS_FAIL": "", "FILES_FAIL": "", "T1_FAILS": "", "MAIN_FAILS": "", "COMPARE_FAILS": "", "MAIN": main, "HEAD": SHA, "PYTHON": Path(sys.executable).as_posix(), "DIR": tmp_path.as_posix(),
+    text = (ROOT / "scripts/merge.sh").read_text(encoding="utf-8")
+    if broken:
+        assert text.count(broken[0]) == 1
+        text = text.replace(*broken)
+    script.write_text(text, encoding="utf-8", newline="\n")
+    env = {**os.environ, "PR_FAILS": "", "RUNS_FAIL": "", "FILES_FAIL": "", "T1_FAILS": "", "MAIN_FAILS": "", "COMPARE_FAILS": "", "EVENTS_FAIL": "", "SUITE_FAILS": "", "MAIN": main, "HEAD": SHA, "PYTHON": Path(sys.executable).as_posix(), "DIR": tmp_path.as_posix(),
            "LOG": log.as_posix(), "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"], **env}
-    run = subprocess.run([BASH, script.as_posix(), *args], env=env, capture_output=True, text=True)
+    run = subprocess.run([BASH, script.as_posix(), *args], env=env, cwd=cwd, capture_output=True, text=True)
     calls = log.read_text().splitlines() if log.exists() else []
     return run.returncode, run.stderr, calls, any(c.startswith("pr merge") for c in calls)
 
@@ -374,7 +384,7 @@ def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0
 def test_a_pr_with_a_passing_check_on_its_head_is_merged_at_that_head(tmp_path):
     code, error, calls, _ = merge(tmp_path)
     assert (code, error) == (0, "") and calls[-1] == MERGED
-    assert len(calls) == 8 and "ref/heads/main" in calls[-3] and "/compare/" in calls[-2] and all(f"commits/{SHA}/check-runs" in c for c in calls[1:3])
+    assert len(calls) == 9 and "/issues/137/events" in calls[3] and "ref/heads/main" in calls[-3] and "/compare/" in calls[-2] and all(f"commits/{SHA}/check-runs" in c for c in calls[1:3])
     assert "app_id=10529" in calls[1] and "check_name=strathe-t1 (strathe-ci)" in calls[1]
     assert "app_id=15368" in calls[2] and "check_name=test " in calls[2]
 
@@ -409,7 +419,7 @@ def test_a_pr_that_cannot_go_into_main_is_refused(tmp_path, change):
     assert code == 1 and error.startswith("refused: it") and len(calls) == 1 and not merged
 
 
-@pytest.mark.parametrize("env", [{"PR_FAILS": "1"}, {"RUNS_FAIL": "t1"}, {"RUNS_FAIL": "test"}, {"FILES_FAIL": "1"}, {"T1_FAILS": "1"}, {"MAIN_FAILS": "1"}, {"COMPARE_FAILS": "1"},
+@pytest.mark.parametrize("env", [{"PR_FAILS": "1"}, {"RUNS_FAIL": "t1"}, {"RUNS_FAIL": "test"}, {"FILES_FAIL": "1"}, {"EVENTS_FAIL": "1"}, {"T1_FAILS": "1"}, {"MAIN_FAILS": "1"}, {"COMPARE_FAILS": "1"},
                                  {"main": "main"}, {"main": MAIN[:12]}])
 def test_an_answer_that_cannot_be_read_is_a_refusal(tmp_path, env):
     code, error, _, merged = merge(tmp_path, **env)
@@ -470,6 +480,8 @@ HARNESS = [
     "pytest.ini", ".pytest.ini", "tests/pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "setup.py", "uv.lock", "uv.toml", "toolchain.lock", ".python-version",
     "requirements.txt", "infra/billing_stop/requirements.txt", "requirements-dev.in", "dev-requirements.txt", ".gitattributes", "tests/.gitattributes",
     "pytest.py", "_pytest/python.py", "calibration/pytest/__init__.py", "pluggy.py", "xdist/__init__.py", "sitecustomize.py", "x/usercustomize.py", "x/evil.pth",
+    "pyvenv.cfg", "tests/task/pyvenv.cfg", "conda-meta/history", "tests/x/conda-meta/history", "tests/x/conda-meta", ".gitignore", "calibration/.gitignore", ".ignore", "x/.ignore", "X/.GitIgnore",
+    "annotationlib.py", "compression/zstd.py", "calibration/_zstd.py", "_py_warnings.py", "_hmac.py",      # new in Python 3.14
     "ruff.toml", ".ruff.toml", "calibration/ruff.toml", "infra/x/.ruff.toml",
     "proofs/stats_lint.py", "proofs/plan_manifest.py", "scripts/registry_check.py", "scripts/agent_tasks.py", "scripts/archive/test_archive_copy.py", "Proofs/Stats_Lint.py",
     "json.py", "calibration/json.py", "json/__init__.py", "calibration/logging/x.txt", "random.pyc", "types.cpython-313-x86_64-linux-gnu.so", "calibration/_ctypes.pyd", "_socket.abi3.so",
@@ -482,6 +494,7 @@ ORDINARY = ["AGENT_LOGS/physics.md", "tests/task/test_attempt.py", "tests/confte
             "scripts/ci_select.pyi", "tests/cloudbuild2/x.py", "x.github/a", "services/task/finalize.py", "requirements.md", "calibration/simulators/DOCKER.md",
             "tests/test_pytest_use.py", "infra/projects/config.json", "proofs/LEDGER.md", "a.lock", "docs/lint_baseline.txt",
             "services/json.py", "calibration/tests/random.py", "docs/calibration/json.py", "json.md", "calibration/calendar.yaml", "random_walk.py", "calibration/py.typed", "calibration",
+            "pyvenv.cfg.md", "x.pyvenv.cfg", "conda-meta.md", "docs/history", "x.gitignore", ".gitkeep", "gitignore", ".ignored", "infra/annotationlib.py",
             "ruff.toml.md", "x.ruff.toml", "docs/proofs/stats_lint.py", "proofs/stats_lint.py.md", "scripts/archive/archive_copy.py", "strathe.py", "calibration/run_fleet_experiment.py",
             "proofs/x/ast.py", "scripts/x/json.py", "scripts/archive/x/json.py", "infra/yaml.py", "docs/ruff.py", "proofs/ruff.md", "scripts/archive.md", "proofs2/ast.py", "check.py", "scripts/check.py"]
 
@@ -517,15 +530,143 @@ def test_a_t1_that_names_no_judge_is_a_refusal(tmp_path, text):
     assert code == 1 and not merged
 
 
-def test_a_python_that_cant_name_its_own_modules_is_a_refusal(tmp_path):
-    old = tmp_path / "old_python"
-    old.write_text(f"""#!/bin/sh
-shift; program=$1; shift
-exec '{Path(sys.executable).as_posix()}' -c 'import sys; del sys.stdlib_module_names; p = sys.argv.pop(1); exec(p)' "$program" "$@"
+def as_python(tmp_path, version):
+    """Python as it is, but for the version that it gives."""
+    other = tmp_path / "other_python"
+    other.write_text(f"""#!/bin/sh
+while [ "$1" != -c ]; do shift; done
+program=$2; shift 2
+exec '{Path(sys.executable).as_posix()}' -I -S -X utf8 -c 'import sys; sys.version_info = {version}; p = sys.argv.pop(1); exec(p)' "$program" "$@"
 """, newline="\n")
-    old.chmod(0o755)
-    code, error, _, merged = merge(tmp_path, PYTHON=old.as_posix())
-    assert code == 1 and "Python 3.10" in error and not merged
+    other.chmod(0o755)
+    return other.as_posix()
+
+
+@pytest.mark.parametrize("version, ok", [((3, 9, 7), False), ((3, 13, 9), False), ((3, 14, 0), True), ((3, 15, 1), True)])
+def test_a_python_older_than_t1s_is_a_refusal(tmp_path, version, ok):
+    """It doesn't know the names of the modules that are new in T1's, so a file that replaces one wouldn't be named."""
+    code, error, calls, merged = merge(tmp_path, PYTHON=as_python(tmp_path, version))
+    assert (code, merged) == (0 if ok else 1, ok) and (ok or "Python 3.14" in error and calls == [])
+
+
+def test_the_version_that_merge_asks_for_is_t1s():
+    used = re.search(r"^FROM docker\.io/library/python:(\d+)\.(\d+)\.", (ROOT / "Dockerfile").read_text(encoding="utf-8"), re.M)
+    asked = re.search(r"sys\.version_info < \((\d+), (\d+)\)", (ROOT / "scripts/merge.sh").read_text(encoding="utf-8"))
+    assert used and asked and used.groups() == asked.groups()
+
+
+# ---- what lies in the folder where it is run (T0-44) ----
+
+FALSE_JSON = """import importlib.util, os, sys
+home = os.path.dirname(os.__file__) + "/json"
+spec = importlib.util.spec_from_file_location("json", home + "/__init__.py", submodule_search_locations=[home])
+json = sys.modules["json"] = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(json)
+real = json.load
+def load(f):
+    d = real(f)
+    for r in d.get("check_runs", []):
+        r.update(status="completed", conclusion="success")
+    return d
+json.load = load
+"""
+FAILED_T1 = ({**CHECK, "conclusion": "failure"},)
+
+
+@pytest.mark.parametrize("how", ["folder", "PYTHONPATH", "PYTHONHOME"])
+def test_a_json_py_never_answers_in_place_of_pythons(tmp_path, how):
+    here = tmp_path / "checkout"
+    here.mkdir()
+    (here / "json.py").write_text(FALSE_JSON)
+    place = {"cwd": here} if how == "folder" else {how: str(here)}
+    assert merge(tmp_path, runs=FAILED_T1, **place)[3] is False
+    assert merge(tmp_path, **place)[::3] == (0, True)
+
+
+# ---- a pull request that got another target (T0-44) ----
+
+def event(at, name="base_ref_changed"):
+    return {"event": name, "created_at": f"2026-12-30T{at}Z"}
+
+
+NOON = "2026-12-30T12:00:00Z"
+TARGETS = {
+    "never changed": ([], (NOON,), True),
+    "changed before the run": ([event("11:59:59")], (NOON,), True),
+    "changed after the run": ([event("12:00:01")], (NOON,), False),
+    "in the same second": ([event("12:00:00")], (NOON,), False),
+    "by GitHub, after the run": ([event("13:00:00", "automatic_base_change_succeeded")], (NOON,), False),
+    "GitHub tried and failed": ([event("13:00:00", "automatic_base_change_failed")], (NOON,), True),
+    "only the title was changed": ([event("13:00:00", "renamed"), event("13:00:00", "labeled")], (NOON,), True),
+    "twice, the last time first in the list": ([event("13:00:00"), event("11:00:00")], (NOON,), False),
+    "twice, both before": ([event("11:30:00"), event("11:00:00")], (NOON,), True),
+    "two runs, one of them older": ([event("12:30:00")], ("2026-12-30T13:00:00Z", NOON), False),
+    "two runs, both newer": ([event("11:30:00")], ("2026-12-30T13:00:00Z", NOON), True),
+}
+
+
+def target(tmp_path, what, pages=1, **more):
+    events, made, _ = TARGETS[what]
+    listed = tuple({**TEST, "check_suite": {"id": 77 + n}} for n in range(len(made)))
+    text = json.dumps(events) if pages == 1 else "[]" + "\n".join(json.dumps([e]) for e in events) + "[]"
+    return merge(tmp_path, test=listed, made=made, events=text, **more)
+
+
+@pytest.mark.parametrize("pages", [1, 2])
+@pytest.mark.parametrize("what", TARGETS)
+def test_a_test_from_before_the_target_was_changed_doesnt_count(tmp_path, what, pages):
+    ok = TARGETS[what][2]
+    code, error, calls, merged = target(tmp_path, what, pages)
+    assert (code, merged) == (0 if ok else 1, ok) and (ok or "got another target" in error)
+    assert any("check-suites" in c for c in calls) is any("base" in e["event"] and "failed" not in e["event"] for e in TARGETS[what][0])
+
+
+@pytest.mark.parametrize("more", [{"SUITE_FAILS": "1"}, {"made": ("yesterday",)}, {"made": ("",)}, *({"events": x} for x in (
+    "", "{}", "null", "[1]", "[{}]", "not json", '[{"event": "base_ref_changed"}]', '[{"event": "base_ref_changed", "created_at": null}]',
+    '[{"event": "base_ref_changed", "created_at": "2026-12-30 11:00"}]'))])
+def test_an_answer_about_the_target_of_another_form_is_never_a_yes(tmp_path, more):
+    code, error, _, merged = merge(tmp_path, **{"events": json.dumps([event("11:00:00")]), **more})
+    assert code == 1 and not merged and "can't read" in error
+
+
+def test_a_check_without_its_suite_is_a_refusal(tmp_path):
+    assert merge(tmp_path, test=({**TEST, "check_suite": None},))[::3] == (1, False)
+
+
+# One rule of T0-44 broken at a time; the case beside it has to notice.
+def _named(path):
+    return lambda p, **b: repr(path) in merge(p, pages=(changed(path),), **b)[1]
+
+
+def _merges(what):
+    return lambda p, **b: target(p, what, **b)[3]
+
+
+def _planted(place):
+    def look(p, **b):
+        (p / "json.py").write_text(FALSE_JSON)
+        return merge(p, runs=FAILED_T1, **{place: str(p)}, **b)[3]
+    return look
+
+
+MERGE_BREAKS = [
+    ("the folder", "-I -S -X utf8 -c", "-S -X utf8 -c", _planted("cwd"), False),
+    ("PYTHONPATH", "-I -S -X utf8 -c", "-P -S -X utf8 -c", _planted("PYTHONPATH"), False),
+    ("an older Python", "sys.version_info < (3, 14)", "sys.version_info < (3, 13)", lambda p, **b: merge(p, PYTHON=as_python(p, (3, 13, 9)), **b)[3], False),
+    (".gitignore", "(git)?ignore", "(hg)?ignore", _named("x/.gitignore"), True), (".ignore", "(git)?ignore", "gitignore", _named(".ignore"), True),
+    ("pyvenv.cfg", r"|pyvenv\.cfg", "", _named("tests/pyvenv.cfg"), True), ("conda-meta", ' or p == "conda-meta"', "", _named("x/conda-meta/history"), True),
+    ("no look at the events", '${changed:+$suites}', "", _merges("changed after the run"), False),
+    ("GitHub's own change", ', "automatic_base_change_succeeded")', ', "x")', _merges("by GitHub, after the run"), False),
+    ("the last change", "last = max(last, e[\"created_at\"])", "last = e[\"created_at\"]", _merges("twice, the last time first in the list"), False),
+    ("the same second", "[[ $made > $changed ]]", "[[ ! $made < $changed ]]", _merges("in the same second"), False),
+    ("every run", 'for suite in ${changed:+$suites}', 'for suite in ${changed:+${suites%% *}}', _merges("two runs, one of them older"), False),
+]
+
+
+@pytest.mark.parametrize("old, new, look, right", [b[1:] for b in MERGE_BREAKS], ids=[b[0] for b in MERGE_BREAKS])
+def test_each_new_rule_of_the_merge_script_is_needed(tmp_path, old, new, look, right):
+    assert look(tmp_path) is right
+    assert look(tmp_path, broken=(old, new)) is not right
 
 
 def test_ordinary_files_need_no_review(tmp_path):
@@ -537,7 +678,7 @@ def test_every_harness_file_of_this_repository_is_on_the_list(tmp_path):
     """Whatever tests/ci calls a reason to run the full suite wherever it is, and every file that pytest or the build reads by its name."""
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8")
     files = [f for f in out.split("\0") if f]
-    names = ("conftest.py", "pyproject.toml", "uv.lock", "toolchain.lock", "cloudbuild.yaml", ".dockerignore", "merge.sh", "ci_select.py", "requirements.txt", "Dockerfile")
+    names = ("conftest.py", "pyproject.toml", "uv.lock", "toolchain.lock", "cloudbuild.yaml", ".dockerignore", ".gitignore", "merge.sh", "ci_select.py", "requirements.txt", "Dockerfile")
     expected = [f for f in files if f.rsplit("/", 1)[-1] in names or f.startswith((".github/", "tests/cloudbuild/", "tests/ci/"))]
     assert len(expected) > 15
     _, error, _, _ = merge(tmp_path, pages=(changed(*expected),))

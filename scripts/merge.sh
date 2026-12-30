@@ -11,7 +11,7 @@
 # Run main's copy, never the pull request's, which could have been changed as well:
 #   git fetch origin && bash <(git show origin/main:scripts/merge.sh) --check 137
 # For the owner: agents never merge. It is a procedure, not enforcement: GitHub's own button still works.
-# Needs gh (logged in) and python3, 3.10 or newer.
+# Needs gh (logged in) and python3, 3.14 or newer: the list below has the names of its modules, and T1 runs 3.14. PYTHON=<path> names another one.
 set -euo pipefail
 repo=AbdoulayeSeydi/strathe
 check=0 reviewed= tested=
@@ -28,8 +28,10 @@ while [[ ${1:-} = --* ]]; do
 done
 if [ $# -ne 1 ] || ! [[ $1 =~ ^[1-9][0-9]*$ ]]; then usage; fi
 no() { echo "refused: $1" >&2; exit 1; }
-# Reads JSON on standard input; the program is the first argument.
-py() { "${PYTHON:-python3}" -c "$@"; }
+# Reads JSON on standard input; the program is the first argument. -I and -S: only Python's own modules, whatever lies in this folder, in
+# site-packages or in a PYTHON... variable. A json.py here could otherwise answer in place of the judge (T0-44). -I ignores PYTHONUTF8 as well.
+py() { "${PYTHON:-python3}" -I -S -X utf8 -c "$@"; }
+py 'import sys; sys.exit(sys.version_info < (3, 14))' < /dev/null || no "it needs Python 3.14 or newer, the version that T1 runs"
 
 pr=$(gh api "repos/$repo/pulls/$1") || no "can't read pull request $1"
 sha=$(printf %s "$pr" | py '
@@ -54,10 +56,34 @@ if not runs or len(runs) != d["total_count"]:
     sys.exit(f"refused: no {name} from the GitHub app {app} on {sha}")
 bad = [r for r in runs if (r["status"], r["conclusion"]) != ("completed", "success")]
 if bad:
-    sys.exit("refused: {} on {} is {}, {}".format(name, sha, bad[0]["status"], bad[0]["conclusion"]))' "$sha" "$1" "$2" || exit 1
+    sys.exit("refused: {} on {} is {}, {}".format(name, sha, bad[0]["status"], bad[0]["conclusion"]))
+print(*(int(r["check_suite"]["id"]) for r in runs))' "$sha" "$1" "$2" || exit 1
 }
-passed "strathe-t1 (strathe-ci)" 10529    # Google Cloud Build (https://api.github.com/apps/google-cloud-build)
-passed test 15368                         # GitHub Actions (https://api.github.com/apps/github-actions): it has the datasets
+passed "strathe-t1 (strathe-ci)" 10529 > /dev/null    # Google Cloud Build (https://api.github.com/apps/google-cloud-build)
+suites=$(passed test 15368) || exit 1                 # GitHub Actions (https://api.github.com/apps/github-actions): it has the datasets
+
+# `test` runs on the merge with the branch that the pull request goes into. If that was changed to main, no new run starts, and a re-run tests
+# the old merge again. So a suite counts only if it was made after the last change; a re-run keeps its suite and that suite's time.
+events=$(gh api -X GET --paginate "repos/$repo/issues/$1/events" -F per_page=100) || no "can't read the events of pull request $1"
+changed=$(printf %s "$events" | py '
+import json, re, sys
+text, at, last = sys.stdin.read().strip(), 0, ""
+while at < len(text) or not text:       # one list for each page, or one for all
+    page, at = json.JSONDecoder().raw_decode(text, at)
+    at += len(text[at:]) - len(text[at:].lstrip())
+    for e in page if isinstance(page, list) else sys.exit(1):
+        if e["event"] in ("base_ref_changed", "automatic_base_change_succeeded"):
+            if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", e["created_at"]):
+                sys.exit(1)
+            last = max(last, e["created_at"])
+print(last)') || no "can't read whether the target of pull request $1 was changed"
+for suite in ${changed:+$suites}; do
+  made=$(gh api "repos/$repo/check-suites/$suite" | py '
+import json, re, sys
+made = json.load(sys.stdin)["created_at"]
+print(made) if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", made) else sys.exit(1)') || no "can't read when test was started"
+  [[ $made > $changed ]] || no "the pull request got another target at $changed, and test is from $made. A re-run doesn't help: push a commit, or close and reopen it"
+done
 
 # Does it change its own judge? GitHub lists at most 3,000 files, in pages; the pull request itself says how many there are.
 [ -z "$reviewed" ] || [ "$reviewed" = "$sha" ] || no "the harness was reviewed at $reviewed, but the head is $sha"
@@ -71,11 +97,10 @@ FILES = ("cloudbuild.yaml", ".dockerignore", "scripts/merge.sh", "scripts/ci_sel
          "lint_baseline.txt", "stats_scope.txt", "typecheck_baseline.txt")    # a line more there makes the judge quieter
 # Wherever they are: what sets pytest up, what is installed, and what Python would load in place of pytest or before it
 NAMES = re.compile(r"conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.(cfg|py)|pyproject\.toml|uv\.(lock|toml)|toolchain\.lock|\.python-version"
-                   r"|.*requirements.*\.(txt|in)|(.*\.)?dockerfile(\..*)?|\.gitattributes|.*\.pth|\.?ruff\.toml")
+                   r"|.*requirements.*\.(txt|in)|(.*\.)?dockerfile(\..*)?|\.gitattributes|.*\.pth|\.?ruff\.toml"
+                   r"|\.(git)?ignore|pyvenv\.cfg")    # ruff passes over what the first two name, and pytest over the folder of the third
 MODULES = re.compile(r"(_?pytest|pluggy|xdist|execnet|iniconfig|sitecustomize|usercustomize)(\.py)?")
 # Python looks in the folder it starts from before it looks in the library. There, these replace a module that pytest or a judge loads
-if not getattr(sys, "stdlib_module_names", None):
-    sys.exit("refused: it needs Python 3.10 or newer")
 FIRST = {m.casefold() for m in sys.stdlib_module_names} | {"pygments", "packaging", "py", "colorama", "exceptiongroup", "tomli", "anyio", "sniffio", "trio", "typing_extensions", "yaml", "_yaml"}
 # What T1 runs from the root judges, by the list in t1.py of main: its programs, and the modules after -m
 RUN = [[str(getattr(x, "value", "")).casefold() for x in command.elts]
@@ -92,7 +117,7 @@ def harness(path):
     parts = low.split("/")
     here = [low[len(s):].split("/")[0] for s in STARTS if low.startswith(s)]
     return ((low + "/").startswith(FOLDERS) or low in FILES or low in JUDGES or NAMES.fullmatch(parts[-1]) is not None
-            or any(MODULES.fullmatch(p) for p in parts)
+            or any(MODULES.fullmatch(p) or p == "conda-meta" for p in parts)      # pytest passes over a folder with conda-meta/history too
             or any(re.sub(r"(\.[^.]+)?\.(pyc?|pyd|so)$", "", x) in FIRST for x in here))
 
 text, files, at = sys.stdin.buffer.read().decode("utf-8").strip(), [], 0
