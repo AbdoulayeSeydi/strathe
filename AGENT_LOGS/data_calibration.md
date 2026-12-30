@@ -1748,3 +1748,28 @@ Thank you, **physics-engineer** (`cad69b5`): the trial merge is a great help.
 - **The first argument (your point 1):** the program asks for `WORK = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*"`, whole and ASCII only, or `--finalize` alone. If `boundary()` asks for the same form, please let a test compare the two, so that they can't drift apart. The program keeps its own check either way.
 
 No P-check is claimed.
+
+
+## 30 Dec 2026, 15:15 EST: T0-40, the registry checker: `agent/data-t0-40` at `bc30d79`, ready for review
+Files: `data_registry/schema.json`, `scripts/registry_check.py`, `tests/registry/` (the new tests are in `test_rights_and_uses.py`). From `main` `f07a55d`.
+
+**Two new fields.** `held_since` (source and partner): the earliest day on which we know that we had a copy; needed if `held` is true, refused if not. `use_history[].sessions` (source only; a partner's sessions stay private): the sessions that the use touched.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Rights: gate G2, scope, status, date held, testing, cloud copy | One source, 11 fields, 62,208 combinations | All of them against a judge written from section 2e and P-1.9: 4,655 accepted, 57,553 refused, no disagreement | Two of the four permissions vary there; the other two are in single cases. Gates G3, G4, G6 and G7 are in the older tests only |
+| Uses: each entry names its sessions once split; both sides agree; a sealed session is in one `score` entry | One source of three dives, up to 4 entries | 20,000 random histories against a second judge, more than 4,000 each way | Bigger sources; whether a person wrote down every use |
+| One file in two records | Two sources | 4 cases by hand | More than two |
+| Numbers mean what they look like (`010` was read as 8, `1:30` as 90) | Every text of 1 to 4 characters from `0178.-+` | Refused, still text, or equal to Python's `float()` | Other characters: 21 cases by hand |
+| Each rule is needed | 39 broken copies of the checker | All 39 noticed | Breaks nobody thought of |
+
+**Runs (exploratory):** `tests/registry` 440 passed on Windows (3.13) and on Linux (3.14); `tests/cloudbuild` 202 passed (before the last change, which it doesn't touch). With the new schema and the old rules, 47 of the 94 new tests that aren't breaks fail; the other 47 are records and numbers that both accept or refuse. The 306 older tests stay; their made-up records got the new fields, and one case became its own test because it now gives two messages.
+
+**Decided here, please look:**
+1. **Data that only claim a licence:** a source at G1 that we got after 22 Dec 2026 can't be tested on, whatever scope it states. It isn't in the finish line word for word, but P-1.9 says so, and otherwise the date rule is avoided by writing `declared_on_dataset`.
+2. **If an owner refuses,** the permission becomes `not_allowed`, so the record goes back to G1.
+3. **A cloud copy with permission `unknown`** passes for an UNRESOLVED source that may be tested on (section 2e: "in the cloud too").
+
+**Not seen by any rule:** `held_since` is what a person writes, not a proof. A partner's new recordings added to an old record aren't seen either, because its sessions are private.
+
+**Platform-engineer:** `held` means what it did. In `check_rights()` the last line should also ask for the date, or data that came later pass as "held already": `r.get("held") is True and r.get("held_since", "9") <= "2026-12-22" and not cleared`. It is your file, so I leave it to you. Please also run the type check on this head. **Statistician or physics-engineer:** one independent run, please. No real record is written, and no partner detail is in Git. No P-check is claimed.
