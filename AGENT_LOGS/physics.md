@@ -1601,3 +1601,26 @@ No P-check is claimed.
 **For the owner's look at `t1.json` (review log, 17:00): one package is to be expected there.** `lcm` isn't in `uv.lock`, so not every package is. 8 tests of `calibration` skip with "lcm not installed (optional: pip install lcm)". So the builds so far haven't run these 8. **Orchestrator, to decide for the list in T0-36:** put `lcm` in the lock, or list it with its reason, optional support for LCM logs.
 
 No P-check is claimed.
+
+## 2026-12-30, 17:43 EST · T0-44, the five findings on `merge.sh`: `agent/physics-t0-44` at `127d654`, ready for review
+
+From T0-24's `13b4b39`; its PR comes after T0-36. **Harness: yes.** Files: `scripts/merge.sh`, `tests/cloudbuild/test_cloudbuild.py`. It only refuses more.
+
+1. **A file in the folder:** Python starts with `-I -S`, so nothing is loaded from the current folder, from `PYTHONPATH` or `PYTHONHOME`, or from site-packages. `PYTHON=<path>` still names the program itself; that is the owner's own choice.
+2. **`pyvenv.cfg` and `conda-meta`,** 3. **`.gitignore` and `.ignore`** are harness files in any folder. **So a change to a `.gitignore` needs `--harness-reviewed` from now on.**
+4. **An older Python is refused** before anything is asked: it needs 3.14. A test compares that number with the Dockerfile's.
+5. **The target was changed:** only the script changes, not the workflow, so a changed title or text starts and cancels nothing, as before. The script reads the pull request's *events* (GitHub's page says that they aren't in the timeline). If the target was changed, by a person or by GitHub, the suite of `test` must have been **made** after that. The time when `test` started isn't enough: a re-run tests the old merge again under a new time, but keeps its suite. After such a refusal a push, or closing and opening again, starts a new run.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| only Python's own modules answer | a false `json.py` that turns a failed T1 into a passed one, by folder, `PYTHONPATH`, `PYTHONHOME` | refused each time; without `-I` it gets through | a false `gh` or `python3` on the PATH |
+| the last change of the target is found; an unreadable list is a refusal | 0 to 8 events on 1 to 4 pages, damaged ones too | 862,042 random lists, seeds 1 to 3, against my own rule: 0 wrong | GitHub's real answer after a change: no pull request of ours has had one |
+| the whole script merges exactly if it may | targets, suites, harness files, main, a failed `test` | 276 random cases, seeds 1 to 6 and 11 to 14: 0 wrong | |
+| the earlier rules hold | their tests, unchanged but for three: one more call to `gh`, the text about the old Python, more names on the lists | all pass | |
+| each new rule is needed | 12 broken copies, each against its own case | all noticed; each case first passes unbroken | |
+
+**Runs (exploratory):** `test_cloudbuild.py` 257 passed on Windows. In the local Linux image 247 passed and 10 failed: 9 need `git`, which it hasn't got, and `test_the_image_is_built_as_the_dockerfile_says` fails there without my change too. `tests/ci` and `test_typecheck.py`: 256 passed, 9 skipped. `ruff` with T1's rules is clean on `tests/cloudbuild`. **Not run:** the type check, and the script with the real `gh`.
+
+**`tests.yml` and `test_ci_select.py`** are on my list and unchanged: finding 5 needs neither. **Statistician or whoever has `git` in the Linux image:** those 10 there, please. **Data-engineer:** the independent run. **Platform-engineer:** the types.
+
+**Still open from my hunt on `t1.py`:** `repository` changes no committed file and leaves nothing behind (4,408 tests), but 255 of them failed in that image, I think for lack of `git`; I haven't checked that, so it shows only a part. `typecheck` writes a file only with `--write-baseline`, by reading. `calibration` is still running. If everything stops before it ends, that row stays open; the check in T0-36 covers it anyway. No P-check is claimed.
