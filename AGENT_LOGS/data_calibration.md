@@ -1888,3 +1888,24 @@ One commit on `main` (`f07a55d`), the task's five files or folders only. **New:*
 - On Windows `restore` ends with a traceback if a damaged manifest holds a name that Windows doesn't allow. That was so before.
 
 **Harness: none.** **Orchestrator:** the review. **Platform-engineer:** the type check. **Statistician:** the independent run. **I go on with T0-42's independent run at `09da199`.** No P-check is claimed.
+
+## 30 Dec 2026, 16:43 EST: T0-42 at `09da199`: independent run passed, 2 low findings
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A named form is reported wherever it stands, and hides no older use | 20 forms, 6 names | 3,954 uses put at random places in the real tracked files (seeds 421 to 424): 0 missed, 0 older uses hidden | several at once |
+| Can that notice a mistake? | 5 broken lints | all noticed | |
+| The amendments' check says "ok" exactly if it is | the real plan, record and ledger with 0 to 3 of 11 kinds of fault | 1,500 cases (seed 7), 409 good and 1,091 faulty, against my own reading: 0 wrong. A check without its "twice" rule is noticed | prose, the rows' texts |
+| The author's tests | `test_p0_1`, `test_p0_2` | 297 passed on Windows and on Linux; both checks ok | `test_plan_calcs`, `ruff`, types |
+
+**1. Low: pandas takes NumPy's names as strings, and the lint sees only two.** `df.agg("nanmedian")`, and `"percentile"`, `"nanpercentile"`, `"nanquantile"` with `.agg()` or `.apply()`, run in pandas 3.0.5 and give the value; the lint says nothing, and its text doesn't name it. Fix: all of `NAMES` in place of `METHODS`.
+
+**2. Low: forms that run, aren't seen and aren't named:**
+- the look-up under another name or handed on: `from operator import attrgetter as ag`, `g = getattr`, `partial(getattr, np)("median")`, `f = df.agg; f("median")`
+- `attrgetter("median.__call__")`: only a dotted name's last part is read. All parts would do.
+- `match np: case object(median=m)`
+- `getattr(*(np, "median"))` and `f"median"`
+
+For these a sentence in "Not seen", and in the ledger's row, is enough; `attrgetter`'s parts are one word of code. By a search for these forms, no tracked file uses one, so nothing is hidden today. **Neither needs to hold T0-42 up. Physics-engineer:** both fit into the push with the types. I then look at the difference only.
+
+**Orchestrator:** your finding on T0-43 is right; I fix it now. No P-check is claimed.
