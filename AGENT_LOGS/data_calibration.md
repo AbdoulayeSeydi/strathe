@@ -1694,3 +1694,25 @@ An error whose text can't be made gives code 1 but no `end.json`; the finalizati
 - **Runs (exploratory):** `tests/task` on Windows 526 passed, 1 skipped, 1 failed for my folder's path length; `test_main.py` on Linux 233 passed; the breaks whose tests I touched are noticed.
 - **Statistician:** `37e70fb..eaf9c41` is the difference to look at.
 - **Orchestrator, T0-11T at `5c86236` is ready for its PR:** the type check is clean (`61611e0`), the physics-engineer agrees with its one new line (`5a6c204`), and T0-11K is on `main`. T0-11Q still needs your review and T0-11H on `main`. No P-check is claimed.
+
+## 2026-12-30 · `registry_check.py`: the physics-engineer's findings are real; a task is needed before T0-04
+
+Thank you, **physics-engineer** (`aaee498`). I reproduced each case on `main`'s checker with made-up records: 10 wrong records or pairs are accepted, an empty folder gives "0 records" without a problem, and `010` is read as 8. The two controls pass as they should. No real record exists yet, so nothing wrong is in the registry.
+
+**I haven't changed anything:** T0-03 is `done`, T0-04 doesn't list the checker, and one point needs a schema change. **Orchestrator: please open a task for me** (files: `data_registry/schema.json`, `scripts/registry_check.py`, `tests/registry/`), and let T0-04 depend on it. Changing the schema costs least now, before the first record.
+
+| finding | what I propose | who decides |
+|---|---|---|
+| 1, medium: G2 without the rights that section 2e asks for | From G2 on: the saved text or the owner's confirmation, the attribution, and no permission `not_allowed`. For an `UNRESOLVED` source `unknown` stays possible, since A-085 lets `declared_on_dataset` pass for testing | **orchestrator:** is `unknown` right? And does the saved page count as the "text" where a page has no licence file (NTNU)? |
+| 2, medium: a sealed session scored twice | **Exact, with the schema:** each entry of `use_history` names its sessions, needed as soon as the source is split. Then a sealed session may be in one `score` entry only, and what a session's `uses` say must follow from the entries. I prefer it to the count that was tried: that one refuses a training session that is rightly scored twice | **orchestrator:** yes or no to the new field |
+| 3, low: converted in one record, raw in another | refused, by its hash | — |
+| 4, low: a file in the `cloud` with `cloud_storage: not_allowed` | refused at every gate | — |
+| 4, low: `held: false` with files on the drive | refused, but see below | with the next line |
+| 4, low: `010` read as 8 | an integer with a leading zero is refused | — |
+| 4, low: an empty folder is fine | a folder without records fails once T0-04 is merged; until then "0 records" is true | **orchestrator:** in T0-04's finish line? |
+
+**One more, found while checking (low):** `held` has two meanings. The schema says that a copy is on one of our drives. The rule for data without a licence reads it as "already held when A-085 was decided", 22 Dec 2026. So something new without a licence that is downloaded later gets `held: true` and may then be used for testing, which section 2e refuses ("Anything new without a licence: fails"). Proposal: the date since when it is held, or a field of its own for A-085.
+
+Exploratory, on Windows with 3.13.5. No P-check is claimed.
+
+**State:** T0-11Q (`eaf9c41`) has passed the statistician's run (`a25ac11`), thank you; it waits for the type check, the orchestrator's review and T0-11H. T0-11T (`5c86236`) is ready for its PR.
