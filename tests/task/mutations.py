@@ -85,6 +85,8 @@ BREAKS = [
     (L, '(CHECKPOINT_LEAST + pilot["checkpoint_bytes"]) * points', 'int(saves)', "test_an_attempt_has_room_for_the_checkpoints"),
     (L, '(CHECKPOINT_LEAST + pilot["checkpoint_bytes"])', 'CHECKPOINT_LEAST', "test_an_attempt_has_room_for_the_checkpoints"),
     (L, 'END_RECORD + pilot["output_bytes"]', 'END_RECORD', "test_the_limits_say_what"),
+    (A, 'self.bucket = limits.checkpoint_bucket(d["tier"])', 'self.bucket = "strathe-checkpoints"', "test_a_ci_job_keeps"),
+    (L, 'if tier == "T1" else', 'if tier != "T3" and tier != "T2" and False else', "test_a_ci_job_keeps"),
     (L, 'CHECKPOINT_LEAST = 148', 'CHECKPOINT_LEAST = 147', "test_an_attempt_has_room_for_the_checkpoints"),
     (L, 'max(1, d["resource_gate"]["runtime_per_task"] // d["checkpoint"]["interval"])', '1', "test_an_attempt_has_room_for_the_checkpoints"),
     (L, 'max(1, d["resource_gate"]["runtime_per_task"] // d["checkpoint"]["interval"])', 'd["resource_gate"]["runtime_per_task"] // d["checkpoint"]["interval"]',

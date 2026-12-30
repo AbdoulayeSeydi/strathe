@@ -435,6 +435,7 @@ def edited(**changes):
     return d
 
 
+T1 = {"tier": "T1", "labels__tier": "t1", "checkpoint__uri_prefix": "gs://strathe-checkpoints-ci/checkpoints/pilot-1/"}    # A-103 b
 NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0, "resource_gate__checkpoint_bytes": 0}
 
 
@@ -445,7 +446,7 @@ NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0, "resource_gate__
     {"inputs": [{**INPUT, "uri": f"gs://strathe-data-open/f{i}"} for i in range(7)]},
     {"inputs__0": {"uri": "gs://strathe-results/old/summary.json", "sha256": A, "rights_record": None, "data_use_entry": None}},
     {"inputs__0__uri": "gs://strathe-data-partner/x", "approval": "human"}, {"disks": [BOOT], "resources": ["boot_disk", "cpu_vm"]},
-    {"tier": "T1", "labels__tier": "t1"}, {"labels__ledger_claim": "p-4_6"}, {"threads__MKL_CBWR": "COMPATIBLE"}, {"args": []},
+    T1, {"labels__ledger_claim": "p-4_6"}, {"threads__MKL_CBWR": "COMPATIBLE"}, {"args": []},
 ], ids=str)
 def test_what_the_plan_allows_is_accepted(changes):
     assert check(edited(**changes)) == []
@@ -490,8 +491,9 @@ def test_a_folder_follows_its_buckets_rules():
     (NO_CHECKPOINT, "provisioning"), ({"checkpoint": None, "provisioning": "STANDARD", "resource_gate__checkpoint_bytes": 0}, "max_checkpoint_bytes"),
     ({"checkpoint": None, "provisioning": "STANDARD", "max_checkpoint_bytes": 0}, "resource_gate.checkpoint_bytes"),
     ({"resource_gate__checkpoint_bytes": 0}, "resource_gate.checkpoint_bytes"),
+    ({"tier": "T1", "labels__tier": "t1"}, "checkpoint.uri_prefix"), ({"checkpoint__uri_prefix": T1["checkpoint__uri_prefix"]}, "checkpoint.uri_prefix"),
     ({"provisioning": "STANDARD", "retry_exit_codes": []}, "retry_exit_codes"),
-    ({"tier": "T1", "labels__tier": "t1", "approval": "human", "inputs__0__uri": "gs://strathe-data-partner/x"}, "inputs[0].uri"),
+    ({**T1, "approval": "human", "inputs__0__uri": "gs://strathe-data-partner/x"}, "inputs[0].uri"),
     ({"task_count": 6000, "parallelism": 5001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
     ({"disks": []}, "disks"),
     *[({"labels__job_id": j, "outputs__prefix": f"results/{j}/", "checkpoint__uri_prefix": f"gs://strathe-checkpoints/checkpoints/{j}/"}, "labels.job_id") for j in ("ci", "ledger", "results")],

@@ -37,7 +37,6 @@ from jobs.schema import limits
 from jobs.schema.limits import attempts_of, encode
 from services.task.storage import (DEADLINE, DISAGREE, FAILED, INPUT, LIMIT, OK, REFUSED, Deadline, Exists, Limits, Metered, Missing, Stop)
 
-CHECKPOINTS = "strathe-checkpoints"
 OWN = "_attempt"                             # an attempt's own records, beside its outputs
 RESERVE = Limits(1, 0, 1, 1024, 0)           # for end.json
 ENTRY = 1024                                 # bytes of a log entry beside its text: names, times and Batch's labels. A choice, to be measured
@@ -229,19 +228,20 @@ class Checkpoints:
         fields = {*ALWAYS, *d["checkpoint"]["fingerprint_fields"]}
         if fields - set(d):
             raise Stop(REFUSED, f"checkpoint.fingerprint_fields: not a field of the definition: {min(fields - set(d))}")
+        self.bucket = limits.checkpoint_bucket(d["tier"])
         self.io, self.attempt_id, self.folder = io, attempt_id, f"checkpoints/{d['labels']['job_id']}/tasks/{index}/"
         self.head = encode({"fingerprint": hashlib.sha256(encode({"task_index": index, "seed": seed, **{k: d[k] for k in fields}})).hexdigest()})
         self.next = 1
 
     def resume(self) -> bytes | None:
         """The state of the highest checkpoint whose checksum and fingerprint are right, or None."""
-        names = {x.name[len(self.folder):] for x in self.io.list(CHECKPOINTS, self.folder)}
+        names = {x.name[len(self.folder):] for x in self.io.list(self.bucket, self.folder)}
         found = sorted((int(m[1]), m[0]) for m in (re.fullmatch(rf"seq-(\d+)-{ATTEMPT_ID}\.ckpt", n, re.ASCII) for n in names) if m)
         self.next = found[-1][0] + 1 if found else 1
         for _, name in reversed(found):
             if name + ".sha256" not in names:
                 continue
-            want, data = self.io.read(CHECKPOINTS, self.folder + name + ".sha256"), self.io.read(CHECKPOINTS, self.folder + name)
+            want, data = self.io.read(self.bucket, self.folder + name + ".sha256"), self.io.read(self.bucket, self.folder + name)
             if want == (hashlib.sha256(data).hexdigest() + "\n").encode() and data.startswith(self.head):
                 return data[len(self.head):]
         return None
@@ -251,11 +251,11 @@ class Checkpoints:
         while True:
             name, self.next = f"{self.folder}seq-{self.next}-{self.attempt_id}.ckpt", self.next + 1
             try:
-                self.io.create(CHECKPOINTS, name, data, "checkpoint_bytes")
+                self.io.create(self.bucket, name, data, "checkpoint_bytes")
                 break
             except Exists:
                 continue
-        self.io.create(CHECKPOINTS, name + ".sha256", (hashlib.sha256(data).hexdigest() + "\n").encode(), "checkpoint_bytes")
+        self.io.create(self.bucket, name + ".sha256", (hashlib.sha256(data).hexdigest() + "\n").encode(), "checkpoint_bytes")
 
 
 # ---------------------------------------------------------------- the attempt

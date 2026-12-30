@@ -825,6 +825,26 @@ def test_an_attempt_has_room_for_the_checkpoints_that_its_runtime_gives(job, mon
     assert a.limits.checkpoints_of(job.d) == a.needed(job.d).checkpoint_bytes == 0
 
 
+def test_a_ci_job_keeps_its_checkpoints_in_its_own_bucket(job):
+    """T1 uses strathe-checkpoints-ci for writing and for going on; the other tiers use strathe-checkpoints (A-103 b)."""
+    ci = "strathe-checkpoints-ci"
+    for tier, mine, other in (("T1", ci, CP), ("T3", CP, ci)):
+        job.d["tier"], job.store.objects = tier, {k: v for k, v in job.store.objects.items() if k[0] not in (RESULTS, CP, ci)}
+        job.store.own = ((RESULTS, "results/pilot-1/"), (mine, "checkpoints/pilot-1/"))
+        with pytest.raises(Killed):
+            kill_at(job, "create", ".ckpt.sha256", done=True)
+            job.run(work=lambda t: t.checkpoint(b"half"))
+        job.store.hook = lambda *_: None
+        states = []
+
+        def work(task, states=states):
+            states.append(task.state)
+            task.state = None                                                 # study() would read a number from it
+            study(task, save=False)
+        assert job.run(work=work) == s.OK, job.said
+        assert states == [b"half"] and not [k for k in job.store.objects if k[0] == other] and [k for k in job.store.objects if k[0] == mine]
+
+
 def test_no_manifest_with_more_logs_than_the_limits_keep_back(job):
     """manifest.requests would no longer be an upper bound (platform log, a6de3c2)."""
     job.run()

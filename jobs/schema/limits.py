@@ -32,6 +32,12 @@ def encode(value) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
 
 
+def checkpoint_bucket(tier: str) -> str:
+    """T1 runs in strathe-ci, T2 and T3 in strathe-studies, and neither may use the other's bucket: the studies' may hold what was made from
+    partner data (A-103)."""
+    return "strathe-checkpoints-ci" if tier == "T1" else "strathe-checkpoints"
+
+
 def attempts_of(d: dict) -> int:
     return d["task_count"] * (d["max_retry_count"] + 1)
 

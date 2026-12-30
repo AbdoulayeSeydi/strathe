@@ -16,11 +16,18 @@ were compared that day with Google's pages: https://docs.cloud.google.com/comput
                   0.3.33 was seen to use it when asked. It was also seen to ignore a name it doesn't have, Zen included, without a word,
                   and SkylakeX to crash a CPU without AVX-512. The names: driver/others/dynamic.c in github.com/OpenMathLib/OpenBLAS
 
+A definition in Git names a partner's dataset by its registry code and nothing else, because the repository is public (A-101):
+{"registry_code": "partner_a_flights"} is its whole entry in `inputs`. check_submitted() checks such a definition, and merge() puts in what
+the private list says and checks the result in full. The list is one JSON object:
+  {"job_id": "...", "inputs": [{"registry_code", "uri", "sha256" or "files", "data_use_entry"}, ...]}
+It names exactly the definition's codes, each at least once. An entry's rights_record is its code.
+
 limits.py says how the job's limits are divided. A definition that leaves an attempt less than it needs is refused here, by its functions.
 
 Not checked here, because it needs a network or the coordinator's records: that the image, commit, inputs and rights records exist and
 agree, that an input folder holds exactly the files listed for it, prices, E, W, the approval threshold, the quota and the allowance.
 """
+import copy
 import datetime
 import decimal
 import importlib.util
@@ -44,7 +51,10 @@ OPEN_BUCKETS = {"strathe-data-open", "strathe-results"}                 # plan s
 RESTRICTED_BUCKETS = {"strathe-data-partner", "strathe-results-restricted", "strathe-sealed"}
 OWN_RESULTS = {"strathe-results", "strathe-results-restricted"}
 REGISTRY = "us-central1-docker.pkg.dev/strathe-ci/strathe/"              # the only one; infra/projects/config.json
-CHECKPOINTS = "gs://strathe-checkpoints/checkpoints/"
+CHECKPOINTS = "gs://strathe-checkpoints/checkpoints/"                    # of T2 and T3; limits.checkpoint_bucket() gives every tier's
+CI, STUDIES = "strathe-ci", "strathe-studies"
+CODE = r"^partner_[a-z]_[a-z0-9]+$"      # a partner's record in the registry: SOURCE_ID in scripts/archive/delete_partner.py; a test compares them
+NAMED_BY_CODE = {"strathe-data-partner", "strathe-results-restricted"}   # what is in them never has its address or hash in Git
 NOT_JOBS = {"ci", "ledger", "results"}   # other folders in the results bucket; scripts/archive_pull.py refuses the same names
 PREEMPTED = 50001                                                       # Batch's exit code for a preempted Spot VM (job.schema.json)
 OWN = "_attempt"                         # each attempt's own two records are below it (services/task/attempt.py; a test compares them)
@@ -154,6 +164,11 @@ def matches(pattern, value):
     return re.search(re.sub(r"\$$", r"\\Z", pattern), value, re.ASCII)
 
 
+def sendable(text):
+    """Every service, file name and program argument can hold it. A NUL ends a program's argument, and half a character has no UTF-8."""
+    return "\0" not in text and not any("\ud800" <= c <= "\udfff" for c in text)
+
+
 def field_errors(value, schema, where=""):
     at, kinds = where or "the document", _kinds(schema)
     if value is None and "null" in kinds:
@@ -164,6 +179,8 @@ def field_errors(value, schema, where=""):
         return [f"{at}: {show(value)} should be {' or '.join(kinds)}"]
     if "enum" in schema and value not in schema["enum"]:
         return [f"{at}: {show(value)} is not one of {', '.join(str(v) for v in schema['enum'])}"]
+    if isinstance(value, str) and not sendable(value):
+        return [f"{at}: {show(value)} holds a NUL, or half a character, which can't be sent as UTF-8"]
     out = []
     if isinstance(value, dict):
         here = f"{where}." if where else ""
@@ -292,7 +309,8 @@ def _definition_rules(d, approved):
         need(d["max_checkpoint_bytes"] == 0, "max_checkpoint_bytes: must be 0 without a checkpoint")
         need(d["resource_gate"]["checkpoint_bytes"] == 0, "resource_gate.checkpoint_bytes: must be 0 without a checkpoint")
     else:
-        need(cp["uri_prefix"] == f"{CHECKPOINTS}{job}/", f"checkpoint.uri_prefix: must be {CHECKPOINTS}{job}/")
+        prefix = f"gs://{limits.checkpoint_bucket(d['tier'])}/checkpoints/{job}/"
+        need(cp["uri_prefix"] == prefix, f"checkpoint.uri_prefix: must be {prefix} for {d['tier']}")
         need(d["max_checkpoint_bytes"] > 0, "max_checkpoint_bytes: must be above 0 with a checkpoint")
         need(d["resource_gate"]["checkpoint_bytes"] > 0, "resource_gate.checkpoint_bytes: must be what the pilot measured, above 0, with a checkpoint")
         need(cp["interval"] < d["timeout_per_task"], "checkpoint.interval: not shorter than timeout_per_task, so none would be made")
@@ -349,6 +367,83 @@ def _definition_rules(d, approved):
         need(p.casefold().split("/")[0] != OWN, f"outputs.files[{i}]: {OWN}/ is for each attempt's own records")
         need(longest + size(p) <= MAX_NAME, f"outputs.files[{i}]: its object's name would be over {MAX_NAME} bytes")
     return list(dict.fromkeys(out + _paths([f"outputs.files[{i}]" for i in range(len(files))], files)))
+
+
+# ---------------------------------------------------------------- partner data (A-101)
+
+
+def _coded(d):
+    """{position in inputs: entry} of the entries that name a registry code."""
+    inputs = d.get("inputs") if isinstance(d, dict) else None
+    return {i: x for i, x in enumerate(inputs if isinstance(inputs, list) else []) if isinstance(x, dict) and "registry_code" in x}
+
+
+def check_submitted(d, project, approved=None):
+    """Every reason to refuse a definition as it is in Git, for a job of this project. A partner's dataset counts as one input here, because
+    only the private list says how many it has; merge() checks that."""
+    if project not in (CI, STUDIES):
+        return [f"project: {show(project)} runs no jobs"]
+    coded, out = _coded(d), []
+    if isinstance(d, dict) and isinstance(d.get("inputs"), list):
+        only = {"type": "object", "properties": {"registry_code": {"type": "string", "pattern": CODE}}, "required": ["registry_code"],
+                "additionalProperties": False}
+        inputs, seen = list(d["inputs"]), []
+        for i, x in enumerate(d["inputs"]):
+            at = f"inputs[{i}]"
+            if i in coded:
+                wrong = field_errors(x, only, at)
+                if project == CI:
+                    wrong.append(f"{at}.registry_code: {CI} runs no job on partner data")
+                if x["registry_code"] in seen:
+                    wrong.append(f"{at}.registry_code: appears twice")
+                seen.append(x["registry_code"])
+                out += wrong
+                inputs[i] = {"uri": f"gs://strathe-data-partner/{i}", "sha256": "0" * 64, "rights_record": "x", "data_use_entry": "x"}   # stands in
+            elif isinstance(x, dict):
+                uri, record = (x.get(k) if isinstance(x.get(k), str) else "" for k in ("uri", "rights_record"))
+                if any(uri.startswith(f"gs://{b}/") for b in NAMED_BY_CODE) or record.startswith("partner_"):    # without showing what it names
+                    out.append(f"{at}: partner data; in Git its registry_code alone names it, and the private list has the rest")
+        d = {**d, "inputs": inputs}
+    return out + check_definition(d, approved)
+
+
+def _list_schema():
+    entry = copy.deepcopy(load_schema("job.schema.json")["properties"]["inputs"]["items"])
+    entry["properties"]["registry_code"] = {"type": "string", "pattern": CODE}
+    entry["properties"]["data_use_entry"] = {"type": "string"}
+    del entry["properties"]["rights_record"]
+    entry["required"] = ["registry_code", "uri", "data_use_entry"]
+    return {"type": "object", "properties": {"job_id": {"type": "string"}, "inputs": {"type": "array", "items": entry, "minItems": 1}},
+            "required": ["job_id", "inputs"], "additionalProperties": False}
+
+
+def merge(d, private, project, approved=None):
+    """(the merged definition, []), or (None, every reason to refuse). d: the definition as it is in Git. private: the job's private list as it
+    was read, or None if there is none. The merged one is checked in full."""
+    wrong = check_submitted(d, project, approved)
+    coded = _coded(d)
+    if not wrong and coded and private is None:
+        wrong = ["the private list: there is none, but the definition names partner data"]
+    if wrong:
+        return None, wrong
+    lists = {x["registry_code"]: [] for x in coded.values()}
+    if private is not None:
+        wrong = [f"the private list: {e}" for e in field_errors(private, _list_schema())]
+        if not wrong:
+            named = {x["registry_code"] for x in private["inputs"]}
+            if private["job_id"] != d["labels"]["job_id"]:
+                wrong.append("the private list: it is another job's")
+            if named != set(lists):
+                wrong.append(f"the private list: only one of the two names {', '.join(sorted(named ^ set(lists)))}")
+            wrong += [f"the private list: inputs[{i}].uri: isn't in a restricted bucket" for i, x in enumerate(private["inputs"])
+                      if x["uri"][5:].split("/", 1)[0] not in RESTRICTED_BUCKETS]
+        if wrong:
+            return None, wrong
+        for x in private["inputs"]:
+            lists[x["registry_code"]].append({**{k: v for k, v in x.items() if k != "registry_code"}, "rights_record": x["registry_code"]})
+    whole = copy.deepcopy({**d, "inputs": [y for i, x in enumerate(d["inputs"]) for y in (lists[x["registry_code"]] if i in coded else [x])]})
+    wrong = [f"the merged definition: {e}" for e in check_definition(whole, approved)]
+    return (None, wrong) if wrong else (whole, [])
 
 
 # ---------------------------------------------------------------- the job manifest
@@ -481,7 +576,8 @@ def main(argv):
         path = Path(name)
         try:
             if path.suffix in (".yaml", ".yml"):
-                errors = check_definition(read_definition(path.read_text(encoding="utf-8")))
+                d = read_definition(path.read_text(encoding="utf-8"))
+                errors = check_submitted(d, CI if isinstance(d, dict) and d.get("tier") == "T1" else STUDIES)
             elif path.suffix == ".json":
                 errors = check_manifest(read_manifest(path.read_bytes()))
             else:
