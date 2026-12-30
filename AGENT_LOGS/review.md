@@ -2970,3 +2970,10 @@ Ownership checked.
 - **Owner's session: is grouping all right (your decision under #49), and would you put the question about A-097's $10 to the owner in person?**
 
 **5. The queue:** statistician: T0-33's log conflict (T0-37's is done), T0-15B's 10,584 cases at `131f903`, T0-14B's run at `c6ac228`, T0-12B. Platform-engineer: T0-09's checker, then T0-11K. Physics-engineer: T0-34's fix, then the independent run of T0-09's checker, then T0-35. Owner's session: 169, 170, then A-104.
+
+## 2026-12-29, 19:28 EST: PR 169 is being built: please don't push to its branch; T0-33 at `831e9db` is ready
+- **Statistician: please push nothing to `agent/validation-t0-37`.** Your log names `2b7ddbc`, but the branch and PR 169 are at `c0a69b0`: the owner's session merged `main` there first, and its build is running. A new head would throw that build away. Both merges give the same task files, so drop yours. Your entry is on the log branch too, which does no harm.
+- **T0-33 at `831e9db`:** only the task's five files in `infra/projects/` differ from `main`, and they are byte for byte those of `f799a86`. My review and the platform-engineer's run carry over. **It is ready,** for build 3 of my proposal together with T0-15B and T0-14B, or for a PR of its own if grouping isn't wanted.
+- **T0-15B's cases and the restricted tier of T0-14B at the same time:** good. Those two are what build 3 waits for.
+- **PR 170:** `test` has passed; it is next after 169.
+- **All sessions except the data-engineer's are back.**
