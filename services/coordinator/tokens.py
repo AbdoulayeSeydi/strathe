@@ -33,7 +33,8 @@ class Google(Protocol):
         """(token, its expiry). First a token of a service account with the storage rights, for only `seconds` (generateAccessToken), then
         that one is exchanged for one with the boundary (sts.googleapis.com/v1/token). It can't be the coordinator's own account: the
         token that Cloud Run gives may live for an hour, and Google refuses to make an account a new one from its own token
-        (https://docs.cloud.google.com/iam/docs/service-account-creds, read 29 Dec 2026)."""
+        (https://docs.cloud.google.com/iam/docs/service-account-creds, read 29 Dec 2026).
+        If the exchange names no expiry, the first token's counts."""
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,10 @@ def boundary(d: dict, project: str) -> dict:
         _need(bucket in allowed, f"inputs[{i}]: a job of this project may not read that bucket")
         _need(bucket != "strathe-sealed", f"inputs[{i}]: no runner reads the sealed set; only the unseal job does")
         _need(bucket not in validate.OWN_RESULTS or not (name.startswith(own) or name.endswith("/") and own.startswith(name)), f"inputs[{i}]: holds the job's own results")
+        # Beside the datasets and the results there are other jobs' private lists, the actual costs and T1's reports
+        in_job = re.match(r"results/([^/]+)/", name)
+        _need(bucket not in validate.OWN_RESULTS or in_job and in_job[1] not in validate.NOT_JOBS, f"inputs[{i}]: isn't below the results of a job")
+        _need(bucket != "strathe-data-partner" or not name.startswith("job-inputs/"), f"inputs[{i}]: is one of the jobs' private lists")
         rules.append(_rule(bucket, name, READ))
     rules.append(_rule(results_bucket(d), own, READ, CREATE))
     if d["checkpoint"] is not None:
@@ -99,8 +104,8 @@ def boundary(d: dict, project: str) -> dict:
 
 # ---------------------------------------------------------------- who gets it
 
-def _caller(claims: dict, audience: str, settings: Settings, reserved_at: dt.datetime, now: dt.datetime) -> str:
-    """The runner account that asks, from one of our VMs that was made for this reservation. `claims` are those of its identity token with
+def _caller(claims: dict, audience: str, settings: Settings, now: dt.datetime) -> tuple[str, int]:
+    """(the runner account that asks, when its VM was made), from one of our VMs. `claims` are those of its identity token with
     format=full: https://docs.cloud.google.com/compute/docs/instances/verifying-instance-identity, read 29 Dec 2026."""
     _need(isinstance(claims, dict) and claims.get("iss") == ISSUER and claims.get("aud") == audience, "caller: this isn't an identity token for us")
     _need(type(claims.get("exp")) is int and now.timestamp() < claims["exp"], "caller: its identity token has expired")
@@ -110,25 +115,26 @@ def _caller(claims: dict, audience: str, settings: Settings, reserved_at: dt.dat
     # A person or an account that may act as the runner gets an identity token without these fields
     _need(isinstance(vm, dict) and vm.get("project_id") == settings.project, "caller: it isn't a VM of this project")
     made = vm.get("instance_creation_timestamp")        # whole seconds
-    _need(type(made) is int and int(reserved_at.timestamp()) <= made <= now.timestamp() + 60, "caller: its VM wasn't made for this job")
-    return claims["email"]
+    _need(type(made) is int and made <= now.timestamp() + 60, "caller: its identity token doesn't say when its VM was made")
+    return claims["email"], made
 
 
 def answer(store: Store, google: Google, settings: Settings, claims: dict, audience: str, reservation_id: str, d: dict, clock) -> Token:
     """The token for the runner that asks, or Refused with the reason. The caller has checked the signature of the identity token against
     Google's keys, and `d` is the merged definition of the reservation's job. A renewal and a retry are the same request again."""
     _need(isinstance(reservation_id, str) and re.fullmatch(r"[0-9a-f]{32}", reservation_id), "reservation: malformed ID")
+    runner, made = _caller(claims, audience, settings, clock())        # before the lookup, so that nobody else learns what there is
     r = store.run(lambda tx: tx.get(f"reservations/{reservation_id}"))
     # One answer for both, so that nobody learns which reservations there are
     nothing = "reservation: this account has no live lease for it"
     _need(r is not None, nothing)
-    runner = _caller(claims, audience, settings, dt.datetime.fromisoformat(r["reserved_at"]), clock())
     _need(r["runner"] == runner, nothing)
+    _need(int(dt.datetime.fromisoformat(r["reserved_at"]).timestamp()) <= made, "caller: its VM wasn't made for this job")
     _need(definition_sha256(d) == r["definition_sha256"], "definition: it isn't the one that was reserved")
     allowed = boundary(d, settings.project)
+    asked = clock()                             # before the next line saves until when a token may live: a pause after it can't make one outlive that
     # It decides about the lease, and saves how long a token may live before there is one
     _need(grant_token(store, reservation_id, runner, settings, clock), nothing)
-    asked = clock()
     try:
         value, expires = google.token(allowed, ASK_FOR)
     except Exception as e:                      # its text may hold the request, and so an address or a token
@@ -137,5 +143,5 @@ def answer(store: Store, google: Google, settings: Settings, claims: dict, audie
         failed = None
     _need(failed is None, f"token: Google gave none ({failed})")        # outside the except, so that no traceback shows the first error
     _need(isinstance(value, str) and value and isinstance(expires, dt.datetime) and expires.tzinfo is not None, "token: Google's answer has another form")
-    _need(asked < expires <= asked + TOKEN_LIFE, "token: it would live for more than 15 minutes, or has expired")
+    _need(clock() < expires <= asked + TOKEN_LIFE, "token: it would live for more than 15 minutes, or has expired")
     return Token(value, expires)
