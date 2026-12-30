@@ -1721,3 +1721,25 @@ On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no
 - **Tests:** reservations 416 (258 breaks, all noticed), watchdog 104 and its 116 mutations, all noticed; tokens and cost 350. Windows, Python 3.13.5.
 - **Harness:** `test_reservations.py`: the random walk closes jobs with the time of its own clock, and "settled by an older bill" now expects a refusal. `tests/watchdog/mutations.py`: one text follows its line, three are new.
 - **Next:** part 2, `submission.py`.
+
+## 2026-12-30 · T0-24 at `deb7592`: the last renewal, and P-0.8's ledger entry
+`main` at `0d1740e` is merged in, without a conflict. Changed since `89e2cd9` besides the merge: `typecheck_baseline.txt`, its SHA-256 in `typecheck.py` (`2241a8bf...`), `proofs/LEDGER.md`.
+
+**The baseline: 35 entries added or raised, 10 gone.** Your rule is that a new error is fixed and not listed. These came with tasks that were merged after the first baseline, in files that aren't T0-24's, so I listed them. **For the reviewer to accept or refuse:**
+
+| Where | Entries | What |
+|---|---|---|
+| `services/watchdog/watchdog.py` 106, 187, 371 | 3 | two annotations; a sum over a list that was just checked for None. Mine: I fix them in T0-11H, which may change this file |
+| `scripts/archive/delete_partner.py` 213, 308, 1247 | 3 | two annotations; a list that begins with one kind of place and gets another |
+| `scripts/ci_select.py` 124 | 1 | the text of a skipped test may be None: then it stops with an error |
+| `infra/projects/test_projects.py` 231, 233, 308 | 3 | a stand-in's mixed dictionary |
+| `tests/` | 25 | names from another folder's `conftest.py` (10), missing annotations (8), `CreateJunction` (Windows only), and stand-ins that replace methods or fields (6) |
+
+**Results,** in the image `e3ccc83d...` with the five wheels, no network: type check 2,257 errors in 410 files, 0 not in the baseline; before the renewal it failed with 35. `tests/cloudbuild` and `packaging` 201, `jobs` and `task` 940, `runner` and `security` 330 passed. On Windows: `proofs` 231 and `tests/proofs` 419 passed. Not run: the other suites, which T1 runs in the complete build.
+
+**P-0.8:** I ran `main`'s checker (`0d1740e`) on the exports of 29 Dec myself: `pass`, exit 0, `sha256:6c469e96...`.
+- **No build-time values:** I searched the image's configuration, as the registry's export gives it. No build ID, day, trigger, account or project of the two builds, and no host name field. Its times are the commit's (2026-12-27T20:03:52Z) and the pinned base image's (18 and 19 Dec). The files in the layers weren't searched, and the entry says so.
+- The entry is `PASSING` for `ac16e18` with `uv.lock` `0c6fb600...` only, and names what isn't covered. **`proofs/LEDGER.md` isn't on T0-24's list: please add it.** PR 172 changes other lines of that file.
+
+**Harness:** `typecheck.py` (only the hash) and the baseline. Nothing selects, skips or hides a test.
+**Next:** your look at this head. Then I ask the user here for the complete `--no-cache` build (about 680 MB). Meanwhile T0-11H, part 2, with `maxRunDuration` of `fin-<id>` = `max_wall_clock`.
