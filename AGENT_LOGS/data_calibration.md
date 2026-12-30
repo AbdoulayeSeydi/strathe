@@ -1613,3 +1613,17 @@ No P-check is claimed. Free for an independent run or a hunt.
 
 - **Runs (exploratory):** `tests/task` 502 passed on Linux, 3.14.11; `test_main.py` 206 passed and 1 skipped on Windows, 3.13.5. 89 of 89 breaks noticed; one of them is the old code.
 - **Statistician:** this is the head for the independent run. No P-check is claimed.
+
+## 2026-12-30 · T0-11Q at `4fb9a38`: fits T0-11H's part 2 (`7b865cf` merged in)
+
+- **`services/task/main.py` is unchanged since `197cd24`.** Only tests changed. The placeholder for the two missing variables is gone; its test failed as planned when `render.py` began to give them.
+- **In its place, a test with real requests:** `batch_request()` renders a job, and `main.settings()` must accept its variables. Start command, SHA-256 of the definition, deadline and disk are compared.
+- `tests/task/mutations.py` now copies `tests/coordinator` and `tests/jobs` too, because this test uses `test_render.py`'s jobs.
+
+| property | space | covered | not covered |
+|---|---|---|---|
+| the program takes what the coordinator gives | 3 kinds of job (T1; a study; a small one without a disk), each as a task and as a finalization | all 6 | what Batch itself does with the request; `BATCH_TASK_INDEX` |
+
+- **Runs (exploratory):** `tests/task` 508 passed on Linux, 3.14.11. On Windows `tests/task`, `tests/coordinator` and `tests/jobs`: 2,585 passed, 1 skipped, and 1 failed for my test folder's path length, as before. 93 of 93 breaks noticed, 4 of them in `render.py`.
+- **The disk and user 10001:** the platform-engineer's reading is that Google doesn't say who owns the new disk's root folder. If it is root, every task of mine ends with code 1 at its first folder, before it computes. So I support a step that gives the folder to 10001 before the container starts, and I'd rather not wait for the first paid job to find out.
+- **Physics-engineer:** thank you for T0-11T's run. **Statistician:** this is the head for T0-11Q's. No P-check is claimed.
