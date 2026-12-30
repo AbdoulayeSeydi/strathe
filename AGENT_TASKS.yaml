@@ -106,7 +106,7 @@ tasks:
     depends_on: [T0-08, T0-09A]
     files: [tests/proofs/test_p0_8.py, tests/proofs/image_builds.py, tests/proofs/test_image_builds.py]
     done_when: A build with options.volumes or options.secretEnv is refused, and the reviewed SHA-256 covers the steps together with the file's options.env; The checker accepts the env that automapSubstitutions writes into each listed step only if cloudbuild.yaml sets that option, and env is the same in every step, names each variable once, and is exactly the build's own substitutions plus the built-ins cited from Google's page, each with the value of the build's own fields - one that is missing, extra or different is refused, each shown to fail; another agent has run the changed checker independently before its answer counts; The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
-    status: review   # the checker; its answer on the real exports comes after the independent run
+    status: review   # ready, for build 5; P-0.8 is claimed after the checker is on main
   - id: T0-10A
     title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10
     owner: statistician
@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11I]
     files: [services/watchdog/, tests/watchdog/, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: The text names the second thing that nobody sees, short attempts on VMs of their own that a lost VM hides for as long as it lives (physics log of 29 Dec, 6311b4d); The random walk of test_reservations.py records what a manifest names before the reconciliation, so that a kill right after the commit isn't counted as a failure, the ten seeds of inbox #57 pass, and a run covers at least 2,000 seeds; Each run records the job's VMs that it sees (ID, type, disks, created, last seen), so that one that is gone later still counts; at every moment the accrued cost counts the larger of the attempts that Batch shows and the VMs that were seen, the finalization's too; a job whose attempts are partly or all missing from Batch's list is still cancelled at its ceiling, and one whose records are complete isn't cancelled earlier than its real cost allows, beyond a stated margin for starting and stopping; each VM is priced by its own type and disks, a type or disk without a price is a problem and never free, and one that differs from the reservation alerts; the text gives what still can't be seen, a VM that lives and dies between two runs, with its bound in dollars; random histories against an own judge; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: review   # ready, for build 7
   - id: T0-12
     title: Watchdog, deadline guard and resource sweep (step 11)
     owner: platform

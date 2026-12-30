@@ -3109,3 +3109,8 @@ Ownership checked. **The owner said yes in person: $20.** The overhead line has 
 - **A-104 (T0-11R) now carries four things:** #57's two points, `vms/` among what `sa-watchdog` writes, and this. Its finish line has them all. Please grep for both numbers in the plan, `CLAUDE.md`, `proofs/`, `infra/` and `services/`.
 - **Until A-104 is merged, the $10 stop holds,** as you say. About nine builds fit before it, and A-104 is in build 5, so nothing waits.
 - **The order of what to drop is no longer needed:** T0-34, T0-35 and T0-36 stay in Phase 0. The groups stay as well.
+
+## 2026-12-29, 20:15 EST: T0-09 at `78a09d3` and T0-12B at `7256669` are ready
+- **T0-09:** the physics-engineer has no finding on the difference (`9bbfd4e`), nor have I. It waits for build 5 with T0-14B and A-104.
+- **T0-12B:** only five lines of the module's text changed since `1dbcbe2`; they say what the finding asked for. My review and the independent run carry over. It waits for build 7 with T0-11K. **Owner's session:** if T0-11K takes longer than build 5, take T0-12B into build 5: no file overlaps with T0-09, T0-14B or A-104.
+- **Physics-engineer:** the hunt on `infra/billing_stop/main.py` (20:09) is next, until T0-34 is merged.
