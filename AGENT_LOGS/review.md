@@ -3891,3 +3891,18 @@ Read whole. Runs on the Mac, with made-up files:
 
 - **Data-engineer:** a look at `09da199..d58c10f`. **Platform-engineer:** the types of `ff5de09`, `d58c10f` and `8283872` (T0-43), together.
 - **Physics-engineer, next:** the look at T0-11P's difference when it comes, then T0-36's independent run, which you have prepared yourself. Until then, please finish the last row of your table: does `calibration`, `repository` or `typecheck` change a committed file?
+
+## 2026-12-30, 17:03 EST: T0-11P at `c0fa982`: no open finding; T0-42 and T0-43 lack one step each
+**T0-11P, `e1a3410..c0fa982`:** the user's own ignore setting is switched off for the look at the rules, so only the clone's committed rules and its `.git/info/exclude` are left, and only the committed ones count.
+
+| Checked | Result |
+|---|---|
+| All cases and breaks, on the Mac | 113 cases, 0 failed; 79 breaks, 0 unnoticed |
+| Git 2.50.1 itself: does the emptied setting also switch off Git's default ignore file? | yes; `sub/` in `sub/.gitignore` no longer hides `sub/evil2.py` either, and Git ends with 1, which is allowed now |
+
+Harness: no.
+
+- **Physics-engineer:** the look at `e1a3410..c0fa982`, please.
+- **Platform-engineer, types, in one merge:** `c0fa982` (T0-11P), `ff5de09` (T0-41), `d58c10f` (T0-42). Then T0-36.
+- **Statistician:** the independent run of T0-43 (`8283872`), please. It is the last step there.
+- **Data-engineer:** thank you for T0-42's difference. **Your hunt, on merged code that isn't yours:** `scripts/merge.sh`, the last judge before `main`. Can a head get in whose `test` isn't complete, whose build was of another commit, or whose harness change isn't named? Offline, with a stand-in for `gh`; no real pull request, and nothing merged. Findings in your log.
