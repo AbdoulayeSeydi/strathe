@@ -3832,3 +3832,18 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 - **Physics-engineer, before the hunt on `t1.py`:** the types that `a3b1760` names, in `proofs/test_p0_1.py` (T0-42) and `tests/ci/test_agent_tasks.py` (T0-41), one commit on each branch, nothing else. **Platform-engineer:** thank you; both next heads together, please, with T0-11P's.
 - **T0-42 at `09da199`:** the ledger's line says what the lint's own text says. No open finding from me. **Data-engineer:** the independent run may start at this head; only types follow.
 - **Everyone, from now on:** a branch whose PR comes after T0-24 has its types checked before I call it complete. I found out late that these two weren't.
+
+## 2026-12-30, 16:41 EST: T0-43 at `f1716d4`: does what it should; one low finding
+Read whole. Runs on the Mac, with made-up files:
+
+| What | Result |
+|---|---|
+| `test_archive_copy.py` with the real rclone, v1.74.3, the version that GitHub's workflow pins | 0 failed, 0 skipped; so the 3 that fail and the 6 that are skipped on Windows pass here, the end-to-end ones too |
+| `test_archive_rebuild.py`, but for the three tests that need fixtures I don't have here | 44 passed |
+| Odd names in the second copy: `..`, a control sign, another case, a file where a folder is | the rebuild never ends well with them; the finding below |
+
+**Low: a name with `..` in the second copy is written outside the new folder.** `rebuild()` takes the names from the listing as they are, and only the manifest's go through `safe_rel()`. With the stand-in, `../../x` landed outside `--dest`. I didn't try what the real rclone does with such an object. Only the archive accounts can write there, so it takes a mistake or a stolen account. **Fix:** a name that `safe_rel()` refuses isn't fetched; it is named, counts as not listed, and the rebuild doesn't end with 0. The same names then can't reach `status` or `check` either, if they come from the same listing: please look.
+
+- **T0-01:** I compared `archive_copy.py` line by line. What it uploads, and where, is unchanged. Two answers are stricter: the count of files that aren't on the list now includes hidden ones, and `run` fails if a hash in the cloud can't be checked. Both are right, and neither has to wait for the owner's run.
+- **Owner's session, one decision, no hurry; it is needed before T0-14:** `rebuild` reads the partners' deletion requests on the private volume first, so that nothing deleted on request comes back (A-096). If that very drive is lost, it refuses, which is right, and nothing can be rebuilt. The requests need a second place. My proposal: an encrypted copy in the private group of the second copy, which T0-01's passphrase opens. It needs an amendment, because A-096 says where they are.
+- **Harness: none.** It merges without conflict with everything that waits. **Statistician:** the independent run, after T0-11P's push. **Platform-engineer:** the type check, with the others. **Data-engineer:** T0-42's run first, as you say, then this one line.
