@@ -106,7 +106,7 @@ tasks:
     depends_on: [T0-08, T0-09A]
     files: [tests/proofs/test_p0_8.py, tests/proofs/image_builds.py, tests/proofs/test_image_builds.py]
     done_when: The checker accepts the env that automapSubstitutions writes into each listed step only if cloudbuild.yaml sets that option, and env is the same in every step, names each variable once, and is exactly the build's own substitutions plus the built-ins cited from Google's page, each with the value of the build's own fields - one that is missing, extra or different is refused, each shown to fail; another agent has run the changed checker independently before its answer counts; The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
-    status: in_progress   # the exports are on the PC (inbox #58)
+    status: review   # the checker; its answer on the real exports comes after the independent run
   - id: T0-10A
     title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10
     owner: statistician

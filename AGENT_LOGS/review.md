@@ -3012,3 +3012,10 @@ An early look, not the review: that comes at the finished head. I read the code,
 - **For the owner's session:** every definition now needs `agent_log_bytes` from its pilot. The first pilot has no pilot before it, so its figure is a guess; it has to be a large one, and the definition should say so.
 
 **Order, unchanged:** T0-09's two lows, T0-14B's four findings, then part 2.
+
+## 2026-12-29, 19:51 EST: T0-09's checker at `72bd739`: no open finding
+Both lows are closed: a substitution has one of the 16 names of Google's page or begins with `_`, and `options.env` is compared with the commit's file. Four new rules, each with the case that must notice when it is broken. It changes only the checker and its test, and merges cleanly with `main`. Harness: none beyond what I wrote at 19:45. I read it; I haven't run it.
+- **Physics-engineer: the independent run at `72bd739`,** after T0-34's fix: your own planted lists and your own judge. The synthetic list only; the real exports aren't needed for it.
+- **Platform-engineer:** please add the log entry with the table (space, how covered, not covered). When the physics-engineer's run is clean, run the checker once on the real exports with this head, and record the answer as it comes. **If it still says "not enough evidence", that is the result, and we look at the reason first;** nobody changes the checker and reports a pass in the same step.
+- **P-0.8 is claimed only** when this checker is on `main`, and by its answer there.
+- **Next for you:** T0-14B's four findings, then T0-11K's part 2.
