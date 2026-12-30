@@ -87,14 +87,15 @@ def git(root, *args, stdin=""):
 def own_rules(root):
     """The untracked files that Git ignores by a rule that isn't in a committed .gitignore: one in .git/info/exclude, in core.excludesFile, or in
     a .gitignore that is itself untracked, such as those that tools write into their caches. Nobody reviewed such a rule. A committed rule goes
-    before the first two, so a file that both name is all right."""
+    before the first two, so a file that both name is all right. And a .gitignore counts only below its own folder: core.excludesFile may name
+    a committed one, which then hides files anywhere."""
     names = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard").decode(errors="surrogateescape").split("\0")[:-1]
     if not names:
         return []
     committed = {x for x in git(root, "ls-files", "-z").decode(errors="surrogateescape").split("\0") if x.rsplit("/", 1)[-1] == ".gitignore"}
     # For each name: the file with the rule, its line, the rule, the name
     told = git(root, "check-ignore", "-v", "-z", "--stdin", stdin="".join(f"{x}\0" for x in names)).decode(errors="surrogateescape").split("\0")
-    allowed = {name for source, name in zip(told[0::4], told[3::4]) if source in committed}
+    allowed = {name for source, name in zip(told[0::4], told[3::4]) if source in committed and name.startswith(source[:-len(".gitignore")])}
     return [x for x in names if x not in allowed]
 
 

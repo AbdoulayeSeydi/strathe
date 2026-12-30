@@ -302,6 +302,16 @@ def the_users_rules_are_a_committed_file(w):
     (w.work / "evil.py").write_text("x")
 
 
+@case(OWN + "'evil\\.tmp'$")
+def the_users_rules_are_a_committed_gitignore_of_another_folder(w):
+    (w.work / "sub").mkdir()
+    (w.work / "sub/.gitignore").write_text("*.tmp\n", newline="\n")
+    w.commit()
+    git(w.work, "config", "core.excludesFile", "sub/.gitignore")
+    (w.work / "evil.tmp").write_text("x")
+    (w.work / "sub/a.tmp").write_text("x")              # its own folder: not named
+
+
 @case(OWN + r"'cache/\.gitignore, cache/d/evil\.py'$")
 def a_folder_that_hides_itself(w):
     """As many tools do with their caches."""
@@ -310,18 +320,18 @@ def a_folder_that_hides_itself(w):
     (w.work / "cache/d/evil.py").write_text("x")
 
 
-@case(OWN + r"'new/\\udce9\\n.*evil\.py'$" if os.name != "nt" else OWN + "'new/é ü evil\\.py'$")
+@case(OWN + r"'new/\\udce9\\n.*evil\.py'$" if sys.platform == "linux" else OWN + "'new/é ü evil\\.py'$")
 def a_hidden_file_with_an_odd_name(w):
     (w.work / ".git/info/exclude").write_text("*evil.py\n")
     (w.work / "new").mkdir()
-    name = b"new/\xe9\n evil.py" if os.name != "nt" else "new/é ü evil.py".encode()
+    name = b"new/\xe9\n evil.py" if sys.platform == "linux" else "new/é ü evil.py".encode()
     (w.work / os.fsdecode(name)).write_text("x")
 
 
 @case(ACCEPTED)
 def an_ignored_file_with_an_odd_name(w):
     """Git tells which rule names it, so the name has to survive the question and the answer. On Linux any byte may be in it."""
-    (w.work / os.fsdecode("é ü.log".encode() if os.name == "nt" else b"\xe9\n.log")).write_text("x")
+    (w.work / os.fsdecode(b"\xe9\n.log" if sys.platform == "linux" else "é ü.log".encode())).write_text("x")
 
 
 @case(ACCEPTED)
@@ -418,6 +428,7 @@ def a_remote_has_the_address_as_its_name(w):
     """Git asks it instead, and it has a commit that the real one doesn't."""
     w.commit(push=False)
     git(w.work.parent, "clone", "-q", "--bare", str(w.work), "other.git")
+    w.remote = f"file://{'/' if os.name == 'nt' else ''}{w.remote.as_posix()}"           # Git takes no name that begins with /
     git(w.work, "config", f"remote.{w.remote}.url", str(w.work.parent / "other.git"))
     assert w.sha in git(w.work, "ls-remote", "--heads", str(w.remote))
 
@@ -782,10 +793,11 @@ BREAKS = [
     ("a study is sent", "    if is_study(definition):", "    if False:", "a_study"),
     ("the clone's own rules aren't asked for", "    own = own_rules(root)\n", "    own = []\n", "a_file_hidden_by_the_clones_exclude_file"),
     ("the user's rules aren't seen", '"--ignored", "--exclude-standard"', '"--ignored", "--exclude-from=.git/info/exclude"', "a_file_hidden_by_the_users_own_rules"),
-    ("any .gitignore is good", "if source in committed}", 'if source.endswith(".gitignore")}', "a_folder_that_hides_itself"),
+    ("any .gitignore is good", "if source in committed and", 'if source.endswith(".gitignore") and', "a_folder_that_hides_itself"),
     ("any committed file is a rule", 'if x.rsplit("/", 1)[-1] == ".gitignore"', "", "the_users_rules_are_a_committed_file"),
+    ("a .gitignore counts everywhere", ' and name.startswith(source[:-len(".gitignore")])', "", "the_users_rules_are_a_committed_gitignore_of_another_folder"),
     ("only the first committed .gitignore", 'x.rsplit("/", 1)[-1] == ".gitignore"', 'x == ".gitignore"', "a_committed_rule_further_down"),
-    ("no file is a committed rule", "if source in committed}", "if False}", "an_ignored_file"),
+    ("no file is a committed rule", "if source in committed and", "if False and", "an_ignored_file"),
     ("odd names are lost", 'stdin.encode(errors="surrogateescape")', 'stdin.encode("ascii", errors="ignore")', "an_ignored_file_with_an_odd_name"),
     ("a remote may have the address as its name", "    if repository in git(", "    if False and repository in git(", "a_remote_has_the_address_as_its_name"),
     ("T1's report isn't checked", '        step("T1\'s report", report)\n', "", "t1_passed_another_image"),
