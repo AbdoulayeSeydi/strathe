@@ -9,6 +9,7 @@
 #   $0.000027397 an hour).
 currency: USD
 region: us-central1
+archive_region: us-east1          # of the archive's cloud copy (plan section 2d)
 
 prices:
   cpu_n2:              {price: "0.031611", unit: vcpu_hour, region: us-central1, sku: BB77-5FDA-69D9, name: N2 Instance Core running in Americas, checked: 2026-12-26}
@@ -23,6 +24,11 @@ prices:
   class_b:             {price: "0.0004", unit: thousand, region: global, sku: 7870-010B-2763, name: Regional Standard Class B Operations, checked: 2026-12-26}
   egress:              {price: "0.12", unit: gib, region: global, sku: 22EB-AAE8-FBCD, name: Download Worldwide Destinations (excluding Asia & Australia), checked: 2026-12-26}
   logging:             {price: "0.50", unit: gib, region: global, sku: 143F-A1B0-E0BE, name: Log Storage cost, checked: 2026-12-26}
+  # The archive's cloud copy (A-102). Google charges Archive storage for at least 365 days, and a retrieval for each byte that is read
+  archive_storage:     {price: "0.0012", unit: gib_month, region: us-east1, sku: 03D9-C86E-54F8, name: Archive Storage South Carolina, checked: 2026-12-29}
+  archive_retrieval:   {price: "0.05", unit: gib, region: global, sku: 27A1-EBA4-49E8, name: Archive Data Retrieval, checked: 2026-12-29}
+  archive_class_a:     {price: "0.05", unit: thousand, region: global, sku: F3A8-B939-4A19, name: Regional Archive Class A Operations, checked: 2026-12-29}
+  archive_class_b:     {price: "0.05", unit: thousand, region: global, sku: 1DBA-E3C9-B2A8, name: Regional Archive Class B Operations, checked: 2026-12-29}
 
 # Sizes from https://docs.cloud.google.com/compute/docs/general-purpose-machines, read 2026-12-26. A type listed here has a price; whether a
 # job may use it is the coordinator's approved list. The whole machine costs vcpu x cpu_<series> + memory_gib x memory_<series>.

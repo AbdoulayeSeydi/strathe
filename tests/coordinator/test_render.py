@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests" / "jobs"), str(Path(__file__).pare
 from jobs.schema import validate  # noqa: E402
 from services.coordinator import cost, reservations  # noqa: E402
 from test_job_schema import definition as example  # noqa: E402
+from test_limits import least  # noqa: E402
 
 SOURCE = (ROOT / "services" / "coordinator" / "render.py").read_text(encoding="utf-8")
 PRICES = cost.load_prices((ROOT / "jobs" / "prices.yaml").read_text(encoding="utf-8"))
@@ -45,6 +46,7 @@ def definition(**changes):
 def small(**changes):
     """No retries, no new disk, no checkpoint, not Spot."""
     return definition(provisioning="STANDARD", max_retry_count=0, retry_exit_codes=[], checkpoint=None, max_checkpoint_bytes=0,
+                      resource_gate={**example()["resource_gate"], "checkpoint_bytes": 0},
                       disks=[{"kind": "boot", "type": "pd-standard", "size_bytes": 30 * GIB}], resources=["cpu_vm", "boot_disk"], **changes)
 
 
@@ -158,15 +160,18 @@ def random_definition(rng):
     d["machine"] = {"type": kind, "vcpu": m["vcpu"], "memory_bytes": m["memory_bytes"], "min_cpu_platform": rng.choice(m["min_cpu_platforms"])}
     d["task_count"] = rng.choice([1, 2, 10, 999, 100_000])
     d["parallelism"] = rng.randint(1, min(d["task_count"], 5000))
-    d["resource_gate"] = {"runtime_per_task": rng.randint(1, 30), "memory_bytes": GIB, "failure_rate": 0}
+    d["resource_gate"] = {"runtime_per_task": rng.randint(1, 30), "memory_bytes": GIB, "failure_rate": 0, "agent_log_bytes": rng.randint(1, 2**15),
+                          "output_bytes": rng.randint(0, 2**20), "checkpoint_bytes": rng.randint(1, 2**20) if d["checkpoint"] else 0}
     d["boot_allowance"] = rng.randint(0, 5)
-    planned = -(-d["task_count"] // d["parallelism"]) * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
+    planned = (-(-d["task_count"] // d["parallelism"]) + 1) * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
     if 3 * planned > 2 * 1_209_600:
-        d["parallelism"], planned = min(d["task_count"], 5000), 20 * 35
+        d["parallelism"], planned = min(d["task_count"], 5000), 21 * 35
     d["max_wall_clock"] = max(-(-3 * planned // 2), 1300) + rng.randint(0, 1000)
     for x in d["disks"]:
         x["type"], x["size_bytes"] = rng.choice(["pd-standard", "pd-balanced", "pd-ssd"]), rng.randint(30, 100) * GIB
-    return d
+    # More than the least. max_output_bytes keeps back max_log_bytes and the merged definition with the limits' own digits, so it needs more again
+    more = {k: rng.randint(100, 1000) for k in validate.limits.FIELDS.values()} | {"max_output_bytes": rng.randint(1100, 2000)}
+    return {k: v + more[k] if k in more and v else v for k, v in least(d).items()}
 
 
 def test_a_request_never_asks_for_more_than_w_prices():
@@ -251,7 +256,7 @@ def test_the_reservation_must_be_this_jobs_and_unused():
 
 def test_a_definition_that_grew_after_the_reservation_is_refused():
     r = reservation(small())
-    for bigger in ({"parallelism": 5}, {"max_log_bytes": 2 * GIB, "max_output_bytes": 2 * GIB},
+    for bigger in ({"parallelism": 5}, {"max_log_bytes": 2 * GIB, "max_output_bytes": 4 * GIB},
                    {"machine": {"type": "n2-standard-8", "vcpu": 8, "memory_bytes": 32 * GIB, "min_cpu_platform": "Intel Ice Lake"}},
                    {"disks": [{"kind": "boot", "type": "pd-ssd", "size_bytes": 100 * GIB}]}):
         refused("holds W", small() | bigger, r=r)

@@ -36,7 +36,7 @@ def module(source):
 r = module(SOURCE)
 START = dt.datetime(2027, 1, 10, 12, tzinfo=dt.timezone.utc)
 MIN = dt.timedelta(minutes=1)
-W = Fraction("39.18")                           # Appendix A's job, worked out by hand in test_cost.py
+W = Fraction("42.94")                           # Appendix A's job, worked out by hand in test_cost.py
 PRICES, KEEP, L = cost.load_prices(TABLE), cost.Storage(365, 0), 1800
 RUNNERS = tuple(f"sa-runner-{i:02}@strathe-studies.iam.gserviceaccount.com" for i in range(1, 41))
 APPROVAL = {"approver": "a person", "time": "2027-01-10T11:00:00Z", "build_id": "b-1"}
@@ -275,7 +275,7 @@ def twenty(world, fit):
 
 
 def test_twenty_at_once_never_pass_the_allowance():
-    world = World()                             # (200 - 20) / 39.18 = 4.59, so 4
+    world = World()                             # (200 - 20) / 42.94 = 4.19, so 4
     answers = twenty(world, 4)
     assert world.store.conflicts >= 19          # they did collide
     assert all("above the allowance $200.00" in a.reasons[0] for a in answers if a.reservation_id is None)
@@ -313,7 +313,7 @@ def test_a_reservation_records_what_was_decided():
     assert world.budget() == (W, 1) and world.store.docs["budget/current"]["runners"] == {RUNNERS[0]: rid}
     text = json.dumps({**JOB, "approval": "none", "labels": {"job_id": "job-1"}}, sort_keys=True).replace(": ", ":").replace(", ", ",")
     assert world.store.docs[f"reservations/{rid}"] == {
-        "state": "RESERVED", "job_id": "job-1", "e": "81.66", "w": "39.18", "l_watch_s": 1800, "approval": APPROVAL,
+        "state": "RESERVED", "job_id": "job-1", "e": "81.74", "w": "42.94", "l_watch_s": 1800, "approval": APPROVAL,
         "reserved_at": "2027-01-10T12:00:00+00:00", "lease_expires": "2027-01-10T12:10:00+00:00",
         "deadline": "2027-01-11T04:30:00+00:00",                        # 59,400 s = 16.5 h later
         "create_requests": 0, "uid": None, "absent_since": None,
@@ -325,21 +325,21 @@ def test_a_reservation_records_what_was_decided():
 
 
 def test_the_last_cent_and_the_last_slot_can_be_used():
-    assert World(allowance="59.18", slots=1).reserve().reservation_id
-    assert World(allowance="59.17", slots=1).reserve().reservation_id is None
+    assert World(allowance="62.94", slots=1).reserve().reservation_id
+    assert World(allowance="62.93", slots=1).reserve().reservation_id is None
 
 
 def test_a_refusal_writes_nothing():
     world = World()
     world.reserve("job-0")
     before = copy.deepcopy(world.store.docs)
-    refused = [world.reserve("job-0"), world.reserve(max_cost_usd_hard="39.17"), world.reserve(max_wall_clock=None),
+    refused = [world.reserve("job-0"), world.reserve(max_cost_usd_hard="42.93"), world.reserve(max_wall_clock=None),
                world.reserve(tier="T4"), *(world.reserve(bad) for bad in ("", "A", "a/b", "../x", "a" * 64, "a\n", 7, None))]
     assert all(a.reservation_id is None and a.reasons for a in refused) and world.store.docs == before
 
 
 def test_a_job_over_the_threshold_needs_a_complete_approval():
-    world = World(threshold="81.65")            # E is $81.66
+    world = World(threshold="81.73")            # E is $81.74
     for bad in (None, {}, True, "yes", {**APPROVAL, "approver": ""}, {**APPROVAL, "time": None}, {**APPROVAL, "time": 7}, {**APPROVAL, "more": "x"},
                 {k: v for k, v in APPROVAL.items() if k != "build_id"}):
         assert "approval" in world.reserve(approval=bad).reasons[0]
@@ -472,7 +472,7 @@ def test_a_stop_at_every_step_between_the_reservation_and_the_uid():
     while True:
         first, second, ended = first + 1, 0, True
         while True:
-            second, world = second + 1, World(allowance="59.18")        # money for one job only
+            second, world = second + 1, World(allowance="62.94")        # money for one job only
             if not killed(world, lambda: world.submit(world.reserve().reservation_id), first):
                 break
             ended = False
@@ -862,18 +862,18 @@ def test_the_actual_cost_replaces_w():
 
 
 def test_a_cost_above_w_is_counted_and_reported():
-    for actual, above in (("39.18", False), ("39.181", True)):
+    for actual, above in (("42.94", False), ("42.941", True)):
         world, rid = running()
         world.end(rid, "FAILED")
         assert r.reconcile(world.store, rid, actual, "manifest.json") is above
         assert world.store.docs[f"reservations/{rid}"]["above_w"] is above
-        assert world.budget()[0] == (Fraction("39.19") if above else W)
+        assert world.budget()[0] == (Fraction("42.95") if above else W)
 
 
 def test_documents_that_contradict_each_other_stop_the_change():
     world, rid = running()
     world.end(rid)
-    world.store.docs["budget/current"]["committed"] = "39.17"           # less than the reservation holds
+    world.store.docs["budget/current"]["committed"] = "42.93"           # less than the reservation holds
     with pytest.raises(r.Broken):
         r.reconcile(world.store, rid, "1.00", "manifest.json")
     with pytest.raises(r.Broken):
@@ -1475,7 +1475,7 @@ def test_many_reservations_dont_round_up_many_times():
 
 
 def test_what_is_charged_counts_towards_the_allowance():
-    for allowance, fits in (("59.68", True), ("59.67", False)):          # 20 + 39.18 + 5 x 0.10
+    for allowance, fits in (("63.44", True), ("63.43", False)):          # 20 + 42.94 + 5 x 0.10
         world = World(allowance=allowance)
         seen(world)
         world.now += 5 * HOUR
@@ -1620,7 +1620,7 @@ def walk(seed):
             named = {u for u in (world.doc(rid)["uid"], world.doc(rid)["fin_uid"]) if u and rng.random() < 0.5}
             world.named[rid] = named            # first: the process may be killed right after the commit
             try:
-                r.reconcile(world.store, rid, rng.choice(["0", "7.77", "39.18"]), rng.choice(r.RECORDS), tuple(named))
+                r.reconcile(world.store, rid, rng.choice(["0", "7.77", "42.94"]), rng.choice(r.RECORDS), tuple(named))
             except r.Broken as why:             # it isn't the time for it, or a cancellation isn't named
                 assert "NO_MANIFEST" in str(why) or "no manifest" in str(why)
 

@@ -172,7 +172,8 @@ def another_branch_isnt_in_this_clone(w): foreign(w, "refs/heads/other")
 
 @case(ACCEPTED)
 def without_a_checkpoint(w):
-    w.define(lambda d: d.update(checkpoint=None, max_checkpoint_bytes=0, provisioning="STANDARD"))
+    w.define(lambda d: d.update(checkpoint=None, max_checkpoint_bytes=0, provisioning="STANDARD",
+                                resource_gate={**d["resource_gate"], "checkpoint_bytes": 0}))
 
 
 @case(ACCEPTED)

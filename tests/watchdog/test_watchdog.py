@@ -212,7 +212,7 @@ def test_when_the_ceiling_was_reached_is_worked_out_exactly():
 
 
 def test_a_job_is_cancelled_when_its_cost_reaches_the_ceiling(world):
-    name = world.start("a", max_cost_usd_hard="40.00")
+    name = world.start("a", max_cost_usd_hard="50.00")
     j = world.facts(name)
     j["max_cost_usd_hard"] = "0.50"                     # W was wrong, for the test: a tiny ceiling, as in P-0.10
     hours = Fraction("0.50") / rate(j)

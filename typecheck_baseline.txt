@@ -1318,6 +1318,7 @@
 1	infra/projects/test_projects.py	var-annotated	Need type annotation for "flags" (hint: "flags: dict[<type>, <type>] = ...")
 1	infra/projects/test_projects.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
 1	infra/projects/test_projects.py	var-annotated	Need type annotation for "used" (hint: "used: set[<type>] = ...")
+1	jobs/schema/limits.py	index	Value of type "Any | None" is not indexable
 1	jobs/schema/validate.py	arg-type	Argument 2 to "isinstance" has incompatible type "object"; expected "_ClassInfo"
 2	proofs/plan_calcs/coverage_power.py	attr-defined	"_Wide" has no attribute "exact"
 1	proofs/plan_calcs/coverage_power.py	var-annotated	Need type annotation for "by_d" (hint: "by_d: dict[<type>, <type>] = ...")
@@ -1364,11 +1365,15 @@
 1	scripts/registry_check.py	var-annotated	Need type annotation for "raw" (hint: "raw: dict[<type>, <type>] = ...")
 1	scripts/registry_check.py	var-annotated	Need type annotation for "starts" (hint: "starts: dict[<type>, <type>] = ...")
 1	services/coordinator/cost.py	arg-type	Argument "key" to "min" has incompatible type overloaded function; expected "Callable[[Any], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
-1	services/coordinator/cost.py	index	Invalid index type "str | None" for "dict[str, tuple[str, bool]]"; expected type "str"
+1	services/coordinator/cost.py	index	Invalid index type "str | None" for "dict[str, tuple[str, str | None]]"; expected type "str"
 1	services/coordinator/cost.py	misc	Assignment to variable "e" outside except: block
+1	services/coordinator/cost.py	union-attr	Item "None" of "Cost | None" has no attribute "total"
 1	services/coordinator/render.py	arg-type	Argument 4 to "worst_case_cost" has incompatible type "Any | None"; expected "int"
 1	services/coordinator/render.py	return-value	Incompatible return value type (got "datetime | None", expected "datetime")
 2	services/coordinator/reservations.py	union-attr	Item "None" of "Cost | None" has no attribute "total"
+1	services/coordinator/tokens.py	assignment	Incompatible types in assignment (expression has type "None", variable has type "str")
+1	services/coordinator/tokens.py	union-attr	Item "None" of "Any | None" has no attribute "get"
+1	services/coordinator/tokens.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
 1	services/task/attempt.py	union-attr	Item "None" of "Metered | None" has no attribute "create"
 1	services/task/attempt.py	union-attr	Item "None" of "Metered | None" has no attribute "used"
 1	services/task/finalize.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
@@ -1442,6 +1447,8 @@
 1	tests/coordinator/test_render.py	arg-type	Argument after ** must be a mapping, not "object"
 1	tests/coordinator/test_render.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
 2	tests/coordinator/test_reservations.py	method-assign	Cannot assign to a method
+1	tests/coordinator/test_tokens.py	attr-defined	"World" has no attribute "saved"
+2	tests/coordinator/test_tokens.py	method-assign	Cannot assign to a method
 1	tests/delete_partner/test_delete_partner.py	attr-defined	Module has no attribute "CreateJunction"
 1	tests/delete_partner/test_delete_partner.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
 1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "log" (hint: "log: list[<type>] = ...")
@@ -1453,6 +1460,12 @@
 2	tests/jobs/test_job_schema.py	index	Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
 1	tests/jobs/test_job_schema.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
 1	tests/jobs/test_job_schema.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/jobs/test_limits.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
+1	tests/jobs/test_partner.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	tests/jobs/test_partner.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	tests/jobs/test_partner.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/jobs/test_partner.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "name"
+1	tests/jobs/test_partner.py	var-annotated	Need type annotation for "bad"
 1	tests/packaging/test_packaging.py	arg-type	Argument 3 to "utime" has incompatible type "**dict[str, bool]"; expected "tuple[int, int]"
 4	tests/packaging/test_packaging.py	list-item	List item 0 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
 4	tests/packaging/test_packaging.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
