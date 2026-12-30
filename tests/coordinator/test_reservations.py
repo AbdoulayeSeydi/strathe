@@ -1505,6 +1505,37 @@ def test_an_unregistered_job_doesnt_stop_reservations():
     assert "incidents/uid-0" in world.store.docs and world.reserve().reservation_id and world.budget()[0] == W
 
 
+def kept_vm(rate="0.20", created=START, type_="n2-standard-4"):
+    return {"type": type_, "disks": [{"type": "pd-ssd", "size_bytes": 1}], "created": created.isoformat(), "usd_per_hour": rate}
+
+
+def test_a_vm_is_kept_with_when_it_was_last_seen():
+    world = World()
+
+    def see(minute, **listed):
+        r.record_vms(world.store, "x", {k[1:]: v for k, v in listed.items()}, START + minute * MIN)
+        return world.store.docs.get("vms/x")
+
+    def seen(minute, **v):
+        return {**kept_vm(**v), "seen": (START + minute * MIN).isoformat()}
+    assert see(0) is None                                               # nothing to keep, nothing written
+    assert see(1, _7=kept_vm()) == {"7": seen(1)}
+    assert see(6, _7=kept_vm(), _8=kept_vm()) == {"7": seen(6), "8": seen(6)}
+    assert see(11, _8=kept_vm()) == {"7": seen(6), "8": seen(11)}       # 7 is gone, and stays
+    assert see(9, _8=kept_vm()) == {"7": seen(6), "8": seen(11)}        # a slower run of the watchdog
+    dear = {"rate": "0.40", "type_": "n2-standard-8"}
+    assert see(12, _8=kept_vm(**dear))["8"] == seen(12, **dear)
+    assert see(13, _8=kept_vm())["8"] == seen(13, **dear)               # it isn't cheaper for what it was before
+    assert see(14, _8=kept_vm(None))["8"] == seen(14, **dear)
+    assert see(15, _9=kept_vm(None))["9"] == seen(15, rate=None)
+    assert see(16, _9=kept_vm("0.01"))["9"] == seen(16, rate="0.01")
+    before = copy.deepcopy(world.store.docs)
+    for bad in ({"_7": kept_vm(created=START + MIN)}, {"_x": kept_vm()}):
+        with pytest.raises((r.Broken, ValueError)):
+            see(20, **bad)
+    assert world.store.docs == before
+
+
 def test_a_higher_price_counts_and_a_lower_one_doesnt():
     world = World()
     seen(world, rate=None)
@@ -1587,9 +1618,9 @@ def walk(seed):
     def settle_cost():
         if rid := any_reservation("ENDED"):
             named = {u for u in (world.doc(rid)["uid"], world.doc(rid)["fin_uid"]) if u and rng.random() < 0.5}
+            world.named[rid] = named            # first: the process may be killed right after the commit
             try:
                 r.reconcile(world.store, rid, rng.choice(["0", "7.77", "39.18"]), rng.choice(r.RECORDS), tuple(named))
-                world.named[rid] = named
             except r.Broken as why:             # it isn't the time for it, or a cancellation isn't named
                 assert "NO_MANIFEST" in str(why) or "no manifest" in str(why)
 
@@ -1624,9 +1655,11 @@ def walk(seed):
 
 
 def test_random_faults_in_random_order():
+    """The last eight of the ten seeds are ones on which the walk itself was wrong before T0-12B: it noted what a manifest names only after
+    the reservation was closed, and the kill came in between."""
     seen: set = set()
     returned = 0
-    for seed in range(400):
+    for seed in (*range(2000), 2980, 3335, 5450, 6754, 8839, 9511, 11431, 11810):       # 454 and 1319 are the first two
         states, accounts = walk(seed)
         seen, returned = seen | states, returned + accounts
     assert returned > 200
@@ -1640,6 +1673,7 @@ OTHERS, SETTINGS = test_one_reservation_that_fails_doesnt_hold_up_the_others, te
 LATE_JOB = test_the_account_of_a_job_that_may_still_appear_is_kept_until_it_could_do_nothing
 RETURN, LAST_TOKEN = test_a_runner_account_comes_back_only_when_all_is_gone, test_a_runner_account_waits_for_its_last_token
 TOKEN = test_a_token_is_only_for_the_running_job_and_its_own_account
+VMS = test_a_vm_is_kept_with_when_it_was_last_seen
 ONCE, PRICELESS = test_a_forgotten_resource_is_charged_once_for_each_hour, test_a_resource_without_a_price_stops_every_reservation_until_a_person_gives_one
 
 
@@ -1831,6 +1865,10 @@ BREAKS = [
     ("or settings.given_prices.get(resource_id)", "", PRICELESS), ("- cost.money(cost.round_up(old))", "- old", test_many_reservations_dont_round_up_many_times),
     ("cost.money(cost.round_up(old + hours * cost.money(rate), 9))", "cost.money(cost.round_up(old + hours * cost.money(rate)))", test_many_reservations_dont_round_up_many_times),
     ('cost.money(b["committed"]) + add)', 'cost.money(b["committed"]))', test_what_is_charged_counts_towards_the_allowance),
+    ('"seen": (max(now, _when(old["seen"])) if old else now)', '"seen": (now)', VMS), ("        new = dict(known)\n", "        new = {}\n", VMS), ("        if new != known:\n", "        if True:\n", VMS),
+    ('            if old and old["created"] != vm["created"]:', "            if False:", VMS), ("known.get(_google_id(vm_id))", "known.get(vm_id)", VMS),
+    ('            if old and (vm["usd_per_hour"] is None or', "            if False and (vm['usd_per_hour'] is None or", VMS), ('or old["usd_per_hour"] and cost.money(vm["usd_per_hour"]) <=', 'or cost.money(vm["usd_per_hour"]) <=', VMS),
+    ('cost.money(vm["usd_per_hour"]) <= cost.money(old["usd_per_hour"])', "True", VMS),
     ("rate and cost.money(rate) > cost.money(known)", "rate", test_a_higher_price_counts_and_a_lower_one_doesnt), ("rate and cost.money(rate) > cost.money(known)", "False", test_a_higher_price_counts_and_a_lower_one_doesnt),
     ('if (new.get("what"), new.get("created")) != (what, created.isoformat()):', "if False:", test_one_id_is_one_resource), ('r"[0-9]{1,20}"', 'r"[0-9]+"', test_one_id_is_one_resource),
     ('            if i is None:\n                raise Broken(f"there is no incident {resource_id}")\n', "            i = i or {'gone_at': 1}\n", test_an_incident_that_is_missing_stops_reservations_and_not_the_others),
