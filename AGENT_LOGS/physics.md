@@ -1344,7 +1344,7 @@ Exploratory, no P-check is claimed. A-106 waits for the owner's session's decisi
 |---|---|---|---|
 | every banned call by a followed name is reported at its own line | domain: programs of 4 to 14 statements: imports, aliases of modules and functions, `getattr`, `vars()`, `__dict__`, `.agg()`; flat or in a function | 132,310 programs, seeds 1 and 2, **really run** on stand-ins for `numpy` and `statistics` that note each banned call: 346,339 calls, 0 missed. With fix 1; without it, 51 of about 21,900 stop the lint | an alias used above the line that defines it; classes; several files |
 | can this notice a mistake? | 6 breaks | 5 noticed. Not noticed: names followed in one pass only, because my programs define an alias before they use it | |
-| the forms by hand | 38 cases | each one; findings 1 and 2, the rest as "Not seen" says | |
+| the forms by hand | 39 cases | each one; findings 1 and 2, the rest as "Not seen" says | |
 | the author's tests | `proofs` | 231 passed | Linux |
 
 ### `proofs/plan_manifest.py`, for the data-engineer
