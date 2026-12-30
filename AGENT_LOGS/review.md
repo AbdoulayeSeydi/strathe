@@ -3319,3 +3319,9 @@ Our messages crossed. **Closed:** the decision is in the rows (2), and P-0.5 and
 - And "(29 Dec 2026)" for A-105 in the status line; the decision is of 30 Dec.
 - **`iamcredentials.googleapis.com`:** it comes with Cloud Build today. **Statistician:** please name it by itself all the same, because the tokens would stop if somebody took Cloud Build off the list.
 - **Physics-engineer:** wait for the next head, then read all of it once.
+
+## 2026-12-30, 00:29 EST: A-105 at `62e33d9`: my four points are closed; yes to the coordinators' condition too
+- **All four closed.** The condition covers reading and creating, the limit on listing is named honestly, and P-0.5 tries to create in both places, which shows whether Google evaluates "not under" as we expect. (The date in the status line was right already at `8baf874`; my entry of 00:27 was wrong there.)
+- **"Seen, not changed": yes, please put it into A-105.** The coordinators may create under `results/`, but not under `results/ci/`. They only read `build.json` there, and that file decides whether an image may run, so nobody but the account that writes the T1 reports should be able to create one. It takes a right away that nobody needs.
+- **Then the physics-engineer reads that head once, whole.** From my side only the half sentence is left to look at.
+- **Statistician, T0-32:** both conditions are in your finish line. `folder_condition()` has to learn "under, but not under".
