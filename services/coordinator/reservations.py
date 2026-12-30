@@ -48,7 +48,7 @@ RECORDS = ("manifest.json", "NO_MANIFEST.json")         # no reservation is clos
 BUDGET = "budget/current"
 HEARTBEAT = "watchdog/heartbeat"
 STALE = dt.timedelta(minutes=15)                        # plan section 2c, "If the watchdog itself fails" (A-103)
-LOOK_SHARE, LOOK_USD = Fraction(1, 10), 5               # above either, the remainder is investigated (section 2c, "Project-level check")
+LOOK_SHARE, LOOK_USD = Fraction(1, 10), Fraction(5)             # above either, the remainder is investigated (section 2c, "Project-level check")
 STUDIES = "strathe-studies"
 OPEN = "sweep/open"                                     # {"resources": [Google's IDs of the incidents that aren't fully charged yet]}
 
@@ -348,7 +348,8 @@ def compare(store: Store, bill: Bill, settings: Settings) -> tuple[str, bool]:
         raise ValueError("the bill's time must have a time zone")
 
     def change(tx):
-        b, off, open_jobs = _budget(tx), cost.money(settings.overhead), {}
+        b, off = _budget(tx), cost.money(settings.overhead)
+        open_jobs: dict[str, Fraction] = {}
         if b["bill_read_at"] and bill.read_at < _when(b["bill_read_at"]):
             raise OldBill(f"this bill was read at {bill.read_at.isoformat()}, and a newer one, of {b['bill_read_at']}, counts already")
         for r in tx.list("reservations").values():
@@ -421,7 +422,7 @@ def not_ours(state: str, r: dict, now: dt.datetime) -> dict:
 def _heartbeat(tx: Transaction) -> str | None:
     """Why no job may start now, or None. Both times are the server's: the watchdog has it written, and this is of the same read. So one
     from the future can only be a broken record (A-103)."""
-    beat, now = tx.get(HEARTBEAT), tx.time()
+    beat, now = tx.get(HEARTBEAT) or {}, tx.time()
     try:
         at = _when(beat["at"])
         age = now - at
@@ -464,8 +465,8 @@ def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Set
             return Answer(None, (silent,))
         if settings.project == STUDIES and b["look"] and cost.money(b["remainder"]) > cost.money(settings.explained):
             return Answer(None, (f"${b['remainder']} of the bill belongs to no job; a person must find out why, and say so in the coordinator's configuration",))
-        used = tx.get(f"approvals/{approval['build_id']}") if _approved(approval) else None
-        if used:
+        used = tx.get(f"approvals/{approval['build_id']}") if approval is not None and _approved(approval) else None
+        if approval is not None and used:
             return Answer(None, (f"the approval of build {approval['build_id']} was used already, by the reservation {used['reservation_id']}",))
         add, going, documents, unpriced = _charges(tx, settings, now)
         if unpriced:
@@ -819,7 +820,7 @@ def follow(store: Store, batch: Batch, settings: Settings, remaining: Callable[[
 
 
 def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, named: tuple = (), in_project_usd: str = "0.00",
-              read_at: dt.datetime | None = None) -> bool:
+              read_at: dt.datetime | None = None, settled: bool = False) -> bool:
     """Replace W by the job's actual cost, and so close the reservation. True if the cost was above W: then the bound is wrong, which is a
     defect (section 12). `record` is the file that says how the job ended; that it is in the bucket is the caller's to check.
     `named` holds the UIDs of the jobs whose cancellation the manifest names. With any other cancellation of the job or of its finalization,
@@ -827,7 +828,9 @@ def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, n
     `in_project_usd` is the part of the cost that this project is billed for, so all but the archive's copy, and `read_at` is when the bill was
     read. compare() takes that part off. If it isn't given, the job's cost is charged twice, which is the safe side.
     The bill must be at least as new as the last one that compare() used, or this raises OldBill: that check took off what its bill shows of
-    the job, and an older one can show less, so too little would be held until the next check."""
+    the job, and an older one can show less, so too little would be held until the next check.
+    `settled` says that this cost is in ledger/actual/ already, where it can't change. Then an older bill is taken, and the remainder grows by W
+    until the next check: that is the most that the last one can have taken off for the job, beside what was charged for its left resources."""
     if record not in RECORDS:
         raise ValueError("a reservation is closed only once its job has a manifest.json or a NO_MANIFEST.json")
     actual, inside = (str(cost.round_up(cost.money(x, name))) for x, name in ((actual_usd, "actual_usd"), (in_project_usd, "in_project_usd")))
@@ -849,9 +852,11 @@ def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, n
         if record == "manifest.json" and not set(cancelled) <= set(named):
             raise Broken(f"reservation {reservation_id}: its manifest doesn't name a cancellation, so it needs a NO_MANIFEST.json")
         b = _budget(tx)
-        if b["bill_read_at"] and (read_at is None or read_at < _when(b["bill_read_at"])):
+        older = b["bill_read_at"] and (read_at is None or read_at < _when(b["bill_read_at"]))
+        if older and not settled:
             raise OldBill(f"reservation {reservation_id}: its cost must come from a bill read at {b['bill_read_at']} or later")
-        tx.set(BUDGET, {**b, "committed": _swap(b, _held(r), actual), "bill_read_at": read_at and read_at.isoformat()})
+        b = {**b, "remainder": str(cost.round_up(cost.money(b["remainder"]) + cost.money(r["w"])))} if older else {**b, "bill_read_at": read_at and read_at.isoformat()}
+        tx.set(BUDGET, {**b, "committed": _swap(b, _held(r), actual)})
         tx.set(_path(reservation_id), {**r, "state": RECONCILED, "actual": actual, "in_project_usd": inside, "above_w": above, "record": record})
         return above
     return store.run(change)

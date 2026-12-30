@@ -373,3 +373,73 @@ new or tighter tests fixed. Some breaks ran against part of the suite, so "more"
 | wrong bucket name | `test_class_c_delete_takes_the_models_and_what_was_built_on_them` and 201 more |
 | agreed fields renamed | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
 | missing files unchecked: agreement on classes | `test_keep_deletes_exactly_the_data_and_what_contains_it` and 111 more |
+
+## 2026-12-29 · T0-15B: the five findings on the partner deletion, for review
+
+**Files:** `scripts/archive/delete_partner.py`, `tests/delete_partner/test_delete_partner.py`, this log. Made-up data, fakes and temporary folders only. `--execute` stays refused. No P-check is claimed.
+
+1. **Sealed data in another group's encrypted folder (high).** (a) `manifest_hashes()` gives each object the SHA-256 from its group's own manifest; the contract of `Place.scan()` asks the
+   real adapter for it. (b) An object without a usable hash blocks closing in every folder but the partner's own. (c) Manifest lines go only when nothing else is left in that place.
+   **One more of the same kind, found while rereading:** a file that only a manifest puts in the partner's folder, and that the request forgot, would have lost its line and stayed.
+   The run now stops and asks.
+2. **Private lists and merged definitions (medium).** `Item.codes`. One of the partner's codes makes the object class A and leads to its job, so also to the job's results, checkpoints and logs. Without codes it
+   blocks closing. A job whose definition is seen only during the run keeps the request open for one more run.
+3. **What a job made from an unlisted file (medium).** An input of unknown origin is reported for every job, whoever it names, and so is a file known only by its place that another job read. The run
+   refuses until the request settles it. **I report and don't trace by myself:** a common file in a partner job's folder would otherwise pull unrelated jobs into the deletion. Once
+   the file is in `objects`, everything made from it is traced.
+4. **Links (low).** Counted, never followed, and one that leads outside the scanned folder, or nowhere, blocks closing. `os.walk` does enter Windows junctions, as the statistician wrote; it no longer can.
+5. **Logs and Git (low).** `studies-logs` and `git-history` are required places, and come last, so that neither holds up a deletion. Logs go by their job. `GitPlace` is a real adapter: it
+   hashes every file that a repository stores, packed or on no branch, and refuses shallow and partial clones. A hit blocks, and nothing is deleted. New option `--repo DIR` for the dry run. This
+   repository: 5,367 files in under 3 s.
+
+**Tests:** 296 passed (231 before), 27 of them breaks that a named test must notice (26 on Linux, where links to folders are never entered). `tests/jobs` 548, `tests/ci` 125 and `proofs/test_p0_1.py` 34 passed.
+**My own planting, before the statistician's:** 896 cases (4 kinds of file x 14 places x 4 owners x 2 folders x live or old): 790 `CLOSED`, 106 pending. Behind a `CLOSED` only log entries of an unrelated job
+stayed. Another 796 random cases with a second copy, a manifest line or a missing MD5: no copy of a named file stayed. A file that nothing names, outside the partner's own storage and jobs, can't be found
+by any scan. Both ran before the last addition to point 1, which can only make the program stop more often.
+
+**Changed in existing tests, and why:** the fake cloud copy now takes its hashes from its manifests, so its two other files have a name and a line; the two new places are in the test world and in the expected order; the
+test of a copy planted everywhere leaves out those two, which have tests of their own. No expected result was weakened.
+
+**Its limits**
+- **For T0-11H:** every `definition.json` and private list needs the codes in its metadata, **an empty list if there are none.** Without that field each open definition blocks every deletion.
+- **For T0-15, the real adapters:** the codes; the hashes from each group's manifest, and those of the manifests themselves; one item per job for the logs; every ref of GitHub fetched first, pull requests included; `strathe-checkpoints-ci`.
+- A job that read an unlisted file under somebody else's record, when only a bucket holds that file: buckets give MD5, inputs have SHA-256, so nothing links the two. The job schema is the first defence there.
+- A link to outside blocks until the folder it leads to is part of what is scanned. If the owner scans a folder with many such links, that means scanning a higher one.
+- Git: a copy is found only if it is the same file, byte for byte.
+
+## 2026-12-29 · T0-15B: the finding of the review at 14:58 (a job that nobody knows), and the table of #49
+
+**Fixed.** `Jobs.known()` is new: every job the coordinator has a record of. A job is known if a manifest, the codes on its list or definition, or the coordinator names it. Entries in `studies-logs` of any other job block closing as `unidentified`, a
+`fin-` name too. The contract of `scan()` now says that a finalization's entries come under the job it finalizes, found by the reservation.
+The same holds for a job's folder in `strathe-results-restricted` and `strathe-checkpoints`, and for a file that lies beside those folders. **I added the restricted volume of the drive,** because once the credit is over that is the only copy. The key of what lies there starts
+with `restricted/`; that is in the contract too. A file in such a folder can be settled with `not_partner_data`. Log entries can't, because they have no hash: they wait for the coordinator's word or for their retention.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Log entries and job folders: the partner's go, another known job's stay, all others block | 4 places x 10 kinds of job (the partner's, found in two ways; an untranslated finalization; unknown; a name that only starts the same; no name; known in four ways) | all 40 cases | what the real coordinator and adapter answer (T0-11H, T0-15) |
+| Nothing planted stays behind a `CLOSED` if a scan can tell whose it is | 4 kinds of file x 14 places x 4 owners x 5 folders x live or old x plain, in another group's manifest, and for raw data without MD5 | all 5,040 cases, each with a chance of 1 in 4 of a second copy somewhere (seeds 1 to 10): 3,697 closed, 1,045 pending, 298 refused | a file that nothing names, outside the partner's storage and jobs. That is all that was left in 9 cases |
+| An unknown job's item: closed only if the item itself is gone | the 288 of those cases in the two buckets and the logs, without a second copy | all; gone in each of the 104 that closed | |
+| Every rule is needed | 38 broken rules | all 38 noticed by a named test | rules without a break in the list; T0-15A's have theirs in its own entry |
+| It doesn't depend on the machine | Windows; Linux in the image that is on the PC, offline | 356 passed on Windows, 350 on Linux | 5 tests of the Git adapter on Linux, because that image has no `git`. GitHub's check runs them |
+| Links | inside, outside, to nowhere; a junction on Windows, a symbolic link on Linux | every case | mounted volumes |
+| Git's history | committed and deleted, packed, on no branch, shallow, partial, no repository | every case, with real repositories | what GitHub keeps and this clone lacks |
+
+This replaces the numbers of the entry above. `tests/jobs/test_job_schema.py` 548 passed. No P-check is claimed.
+
+## 2026-12-29 · T0-15B: the statistician's three findings on `5de8fe7`, all fixed
+
+**1 (medium), the encrypted copy.** `Item` has the decrypted name now. Every rule about folders looks at that name where there is one, and at the key otherwise: the partner's job, a job that nobody knows, `restricted/`, private lists and merged definitions. The listing (`--list`) shows it beside the encrypted name, so that a person can judge it.
+**2 (low), the root of a restricted bucket.** In `strathe-results-restricted` and `strathe-checkpoints`, whatever isn't in the folder of a known job blocks closing, wherever it lies: `job-zz-9/x.bin`, `x.bin`, `ledger/x.json`. A known job's folder at the root counts as that job's.
+**3 (low), MD5 against SHA-256.** In the list of what the program can't do.
+**One more of the same kind, added by me:** a file in a folder that is called the partner's (their code, or a prefix of the request), but that nothing names, wasn't asked about if the adapter didn't give an owner. It blocks closing now, in every place, and `not_partner_data` settles it.
+
+**What the owner will see:** a file found only in the encrypted copy is known only by its SHA-256. Until the request gives its MD5 too, the buckets' files that have only an MD5 can't be told from it, so the run stays pending and deletes nothing there. With the MD5 in `objects` it closes, and the file is gone (tested).
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Behind a `CLOSED`, nothing planted is left that is known, or lies in the folder of the partner, their job or an unknown job | encrypted copy: 4 kinds of file x 40 folders x 4 owners x live or old x only there, on the drive too, or in no manifest x with or without its MD5. Root of the two buckets: 4 kinds x 8 folders x 3 owners x live or old | all 8,064 cases, on the final code: 5,496 closed, 2,416 pending, 152 refused; no copy left | `results/<unknown job>` outside `restricted/` in the encrypted copy or on the drive, if nothing names the file: 02 to 06 have such folders of their own. Two things planted at once: the statistician's worlds |
+| Nothing of others is deleted | the same runs | every one checked | |
+| Every rule is needed | 43 broken rules, 5 of them new | all noticed by a named test | |
+| It doesn't depend on the machine | Windows; Linux, offline | 404 passed on Windows; 398 on Linux, one of them in a second run because my first copy lacked the ledger | 5 tests on Linux that need `git`, which the image lacks. GitHub's check runs them |
+
+`tests/jobs` 548 passed. Made-up data only; no P-check is claimed. The statistician's 10,584 cases are theirs to run again.

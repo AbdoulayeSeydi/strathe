@@ -142,9 +142,10 @@ def test_the_finalization_is_one_task_of_our_program_on_the_same_machine():
     assert (group["taskSpec"].pop("maxRunDuration"), first["taskSpec"].pop("maxRunDuration")) == (f"{d['max_wall_clock']}s", f"{d['timeout_per_task']}s")
     assert d["max_wall_clock"] != d["timeout_per_task"]
     assert fin["job"] == job["job"]             # the machine, the disks, the account, the labels, the variables and the retries
-    for because, changes in [("not SUBMITTED", {"state": "RESERVED"}), ("not SUBMITTED", {"state": "ENDED"}), ("isn't gone", {"job_gone_at": None}),
+    wrong: list = [("not SUBMITTED", {"state": "RESERVED"}), ("not SUBMITTED", {"state": "ENDED"}), ("isn't gone", {"job_gone_at": None}),
                              ("isn't gone", {"no_finalization": True}), ("isn't the one that was reserved", {"definition_sha256": "0" * 64}),
-                             ("isn't the one that is leased", {"runner": "sa-runner-04@strathe-ci.iam.gserviceaccount.com"})]:
+                             ("isn't the one that is leased", {"runner": "sa-runner-04@strathe-ci.iam.gserviceaccount.com"})]
+    for because, changes in wrong:
         refused(because, d, r=reservation(d, **{**gone, **changes}), finalization=True)
     refused("missing", d, r="x", finalization=True)
     assert render(d, r=reservation(d, **gone, w="0.01", l_watch_s=None), finalization=True)      # its W was checked when it was reserved

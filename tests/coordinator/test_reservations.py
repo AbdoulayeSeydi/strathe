@@ -1863,7 +1863,8 @@ def test_an_older_bill_never_replaces_a_newer_one():
             world.submit(path[13:])
             world.end(path[13:])
             before = copy.deepcopy(world.store.docs)
-            for how in ({"in_project_usd": "1.00", "read_at": START + 3 * HOUR - SECOND}, {"read_at": START + HOUR}, {}):
+            old: tuple = ({"in_project_usd": "1.00", "read_at": START + 3 * HOUR - SECOND}, {"read_at": START + HOUR}, {})
+            for how in old:
                 with pytest.raises(r.OldBill):
                     r.reconcile(world.store, path[13:], "1.00", "manifest.json", **how)
             for how in ({"in_project_usd": "1.00"}, {"in_project_usd": "1.00", "read_at": (START + 9 * HOUR).replace(tzinfo=None)}):
@@ -1888,10 +1889,10 @@ def test_what_is_held_is_never_less_than_the_last_checks_bill_whenever_jobs_are_
     for _ in range(2000):
         n, bills = rng.randint(1, 3), []
         rows, rest = [Fraction(0)] * n, Fraction(0)
-        for at in range(6):
+        for hour in range(6):
             rows = [x + Fraction(rng.randrange(600), 100) for x in rows]
             rest += Fraction(rng.randrange(300), 100)
-            bills.append((START + at * HOUR, list(rows), sum(rows) + rest))
+            bills.append((START + hour * HOUR, list(rows), sum(rows) + rest))
         world, last = month([(f"j{i}", "40.00", "ENDED", None) for i in range(n)]), None
         for i in range(n):
             world.store.docs[f"reservations/{i:032x}"].update(uid=f"u{i}", fin_uid=None, incidents_usd="0.00")
@@ -1915,6 +1916,41 @@ def test_what_is_held_is_never_less_than_the_last_checks_bill_whenever_jobs_are_
     assert old > 2000 and closed > 1000
 
 
+def test_a_cost_that_is_settled_already_may_come_from_an_older_bill():
+    """T0-11H, part 3: ledger/actual/ holds the cost, and it can't change. 3,000 random months as above, now with jobs whose rows can pass their W and
+    with charged resources that they left. No bill is too old, and what is held is never less than the last check's bill."""
+    rng, older = random.Random(1233), 0
+    for _ in range(3000):
+        n, bills = rng.randint(1, 3), []
+        rows, rest = [Fraction(0)] * n, Fraction(0)
+        for hour in range(6):
+            rows = [x + Fraction(rng.randrange(600), 100) for x in rows]
+            rest += Fraction(rng.randrange(300), 100)
+            bills.append((START + hour * HOUR, list(rows), sum(rows) + rest))
+        w, charged = [Fraction(rng.randrange(1, 2000), 100) for _ in range(n)], [Fraction(rng.choice([0, rng.randrange(900)]), 100) for _ in range(n)]
+        world, last = month([(f"j{i}", str(cost.round_up(w[i])), "ENDED", None) for i in range(n)]), None
+        for i in range(n):
+            world.store.docs[f"reservations/{i:032x}"].update(uid=f"u{i}", fin_uid=None, incidents_usd="0.00")
+            world.store.docs[f"incidents/{i}"] = {"job_id": f"j{i}", "cost_usd": str(cost.round_up(charged[i]))}
+        world.store.docs["budget/current"]["committed"] = str(cost.round_up(sum(w + charged, Fraction(0))))
+        for _ in range(8):
+            at, seen_rows, total = rng.choice(bills)
+            i, b = rng.randrange(n), world.store.docs["budget/current"]
+            newest = b["bill_read_at"] and dt.datetime.fromisoformat(b["bill_read_at"])
+            if rng.random() < 0.5:
+                if not newest or at >= newest:
+                    r.compare(world.store, bill(str(cost.round_up(total)), at, **{f"j{i}": str(cost.round_up(x)) for i, x in enumerate(seen_rows)}), world.settings)
+                    last = total
+            elif world.store.docs[f"reservations/{i:032x}"]["state"] == "ENDED":
+                inside = str(cost.round_up(seen_rows[i]))
+                r.reconcile(world.store, f"{i:032x}", inside, "manifest.json", in_project_usd=inside, read_at=at, settled=True)
+                older += bool(newest and at < newest)
+                assert world.store.docs["budget/current"]["bill_read_at"] == max(at, newest or at).isoformat()
+            b = world.store.docs["budget/current"]
+            assert last is None or Fraction(b["committed"]) + Fraction(b["remainder"]) >= last
+    assert older > 1000
+
+
 def test_the_part_of_the_cost_in_this_project_is_never_above_the_whole():
     world, rid = running()
     world.end(rid)
@@ -1928,7 +1964,8 @@ def test_a_job_that_is_settled_during_the_check_is_taken_off_once():
     """The check runs again, because what it read has changed."""
     world, rid = running()
     world.end(rid)
-    real, first = r.cost.round_up, []
+    first: list = []
+    real = r.cost.round_up
 
     def round_up(*args):
         if not first:
@@ -2011,7 +2048,8 @@ def test_a_request_beside_giving_back_never_leaves_a_job_without_money():
     """The request is counted between the reading and the writing of give_back(), so that runs again and finds it."""
     world = World()
     rid = world.reserve().reservation_id
-    real, first = r._release, []
+    first: list = []
+    real = r._release
 
     def release(*args):
         if not first:
@@ -2174,6 +2212,7 @@ def FREE():
 KEPT, READERS = test_what_an_open_incident_will_still_cost_is_kept_back, test_the_examples_of_the_plans_readers
 ARRIVES, LOOK = test_a_charge_that_arrives_after_the_job_was_settled_is_in_the_next_remainder_once, test_a_large_remainder_stops_studies_until_a_person_has_looked
 OLD, BEAT = test_an_older_bill_never_replaces_a_newer_one, test_a_stale_heartbeat_stops_every_reservation
+SETTLED = test_a_cost_that_is_settled_already_may_come_from_an_older_bill
 CLOSINGS = test_what_is_held_is_never_less_than_the_last_checks_bill_whenever_jobs_are_closed
 GIVE, RULE = test_a_reservation_is_given_back_only_if_nothing_was_ever_sent, test_a_finalization_is_ruled_out_only_when_all_is_gone_and_none_was_asked_for
 
@@ -2385,25 +2424,27 @@ BREAKS = [
     ("                    off += charged", "                    pass", READERS), ('if i.get("job_id") is not None:             #', 'if "cost_usd" in i:  #', test_what_isnt_taken_off),
     ("charged = cost.money(cost.round_up(cost.money(i[\"cost_usd\"])))", "charged = cost.money(i['cost_usd'])", lambda: test_what_isnt_taken_off()),
     ("cost.round_up(max(Fraction(0), total - off))", "cost.round_up(abs(total - off))", ARRIVES), ('"remainder": str(remainder), "look"', '"remainder": str(cost.round_up(cost.money(b["remainder"]) + cost.money(remainder))), "look"', ARRIVES),
-    ('_budget(tx), cost.money(settings.overhead), {}', "_budget(tx), Fraction(0), {}", READERS), ('(committed, b["remainder"], settings.overhead)', "(committed, settings.overhead)", ARRIVES),
+    ('_budget(tx), cost.money(settings.overhead)\n', "_budget(tx), Fraction(0)\n", READERS), ('(committed, b["remainder"], settings.overhead)', "(committed, settings.overhead)", ARRIVES),
     ('(committed, b["remainder"], settings.overhead)', '(committed, b["remainder"])', test_the_overhead_line_is_held_back),
     ("> min(LOOK_USD, total * LOOK_SHARE)", ">= min(LOOK_USD, total * LOOK_SHARE)", LOOK), ("> min(LOOK_USD, total * LOOK_SHARE)", "> LOOK_USD", LOOK), ("> min(LOOK_USD, total * LOOK_SHARE)", "> total * LOOK_SHARE", LOOK),
     ('settings.project == STUDIES and b["look"]', 'b["look"]', LOOK), ('and b["look"] and cost.money', "and False and cost.money", LOOK),
     ('cost.money(b["remainder"]) > cost.money(settings.explained)', "True", LOOK), ('cost.money(b["remainder"]) > cost.money(settings.explained)', 'cost.money(b["remainder"]) >= cost.money(settings.explained)', LOOK),
     ('if b["bill_read_at"] and bill.read_at <', "if False and bill.read_at <", OLD), ('and bill.read_at < _when', "and bill.read_at <= _when", OLD), ('"bill_read_at": read_at and read_at.isoformat()', '"bill_read_at": b["bill_read_at"]', OLD),
-    ("(read_at is None or read_at < _when", "(read_at and read_at < _when", OLD), ("(read_at is None or read_at < _when", "(read_at is None or read_at <= _when", OLD), ('if b["bill_read_at"] and (read_at', 'if False and (read_at', OLD),
-    ('if b["bill_read_at"] and (read_at', 'if False and (read_at', CLOSINGS), ("read_at is None and cost.money(inside) > 0 or", "", OLD), ("or read_at and read_at.tzinfo is None:", ":", OLD), ("    if bill.read_at.tzinfo is None:", "    if False:", OLD),
+    ("        if older and not settled:", "        if older:", SETTLED), ("        if older and not settled:", "        if False:", OLD), ('cost.money(b["remainder"]) + cost.money(r["w"])', 'cost.money(b["remainder"])', SETTLED),
+    ('cost.money(b["remainder"]) + cost.money(r["w"])', 'cost.money(b["remainder"]) + cost.money(actual)', SETTLED), ("_when(b[\"bill_read_at\"]))\n        if older and", "_when(b[\"bill_read_at\"])) and False\n        if older and", SETTLED),
+    ("(read_at is None or read_at < _when", "(read_at and read_at < _when", OLD), ("(read_at is None or read_at < _when", "(read_at is None or read_at <= _when", OLD), ('older = b["bill_read_at"] and (read_at', 'older = False and (read_at', OLD),
+    ('older = b["bill_read_at"] and (read_at', 'older = False and (read_at', CLOSINGS), ("read_at is None and cost.money(inside) > 0 or", "", OLD), ("or read_at and read_at.tzinfo is None:", ":", OLD), ("    if bill.read_at.tzinfo is None:", "    if False:", OLD),
     ("    if cost.money(inside) > cost.money(actual):", "    if False:", test_the_part_of_the_cost_in_this_project_is_never_above_the_whole), ('"in_project_usd": inside', '"in_project_usd": actual', test_the_part_of_the_cost_in_this_project_is_never_above_the_whole),
     ('for name in ("committed", "remainder"):', 'for name in ("committed",):', lambda: test_a_budget_without_a_good_remainder_stops_everything({"remainder": "-0.01"})),
     ('        for name in ("overhead", "explained"):\n            cost.money(getattr(self, name), name)\n', "", SETTINGS),
     ('"job_id": new["job_id"] if job_id is None else job_id}', '"job_id": job_id}', test_a_label_that_was_said_once_stays), ('"job_id": new["job_id"] if job_id is None else job_id}', '"job_id": new["job_id"]}', test_a_label_that_was_said_once_stays),
     # the heartbeat, the approval, and giving up
-    ("        if silent := _heartbeat(tx):\n            return Answer(None, (silent,))\n", "", BEAT), ("beat, now = tx.get(HEARTBEAT), tx.time()", "beat, now = tx.get(HEARTBEAT), dt.datetime.now(dt.timezone.utc)", BEAT),
+    ("        if silent := _heartbeat(tx):\n            return Answer(None, (silent,))\n", "", BEAT), ("beat, now = tx.get(HEARTBEAT) or {}, tx.time()", "beat, now = tx.get(HEARTBEAT) or {}, dt.datetime.now(dt.timezone.utc)", BEAT),
     ("if age > STALE else None", "if age >= STALE else None", BEAT), ("    if age < dt.timedelta(0):", "    if False:", BEAT), ("STALE = dt.timedelta(minutes=15)", "STALE = dt.timedelta(minutes=16)", BEAT),
     ("    except (KeyError, TypeError, ValueError):\n        return \"the", "    except (KeyError, TypeError):\n        return \"the", BEAT), ("    except (KeyError, TypeError, ValueError):\n        return \"the", "    except (KeyError, ValueError):\n        return \"the", BEAT),
     ("    except (KeyError, TypeError, ValueError):\n        return \"the", "    except (TypeError, ValueError):\n        return \"the", BEAT),
-    ("        if used:\n", "        if False:\n", test_an_approval_counts_for_one_reservation_ever), ("            tx.set(f\"approvals/{approval['build_id']}\", {\"reservation_id\": new})", "            pass", test_an_approval_counts_for_one_reservation_ever),
-    ("        if used:\n", "        if False:\n", test_twenty_at_once_with_one_approval), ('or approval is not None) and not _approved', ") and not _approved", lambda: test_an_approval_that_isnt_whole_is_refused_even_if_none_is_needed("a/b")),
+    ("        if approval is not None and used:\n", "        if False:\n", test_an_approval_counts_for_one_reservation_ever), ("            tx.set(f\"approvals/{approval['build_id']}\", {\"reservation_id\": new})", "            pass", test_an_approval_counts_for_one_reservation_ever),
+    ("        if approval is not None and used:\n", "        if False:\n", test_twenty_at_once_with_one_approval), ('or approval is not None) and not _approved', ") and not _approved", lambda: test_an_approval_that_isnt_whole_is_refused_even_if_none_is_needed("a/b")),
     ('r"[A-Za-z0-9-]{1,64}"', 'r"(?s).*"', lambda: test_an_approval_that_isnt_whole_is_refused_even_if_none_is_needed("a/b")),
     ('if r["state"] != RESERVED or r["create_requests"]:\n            return r["state"]\n        return _release', 'if r["state"] != RESERVED:\n            return r["state"]\n        return _release', GIVE),
     ('if r["state"] != RESERVED or r["create_requests"]:\n            return r["state"]\n        return _release', 'if r["create_requests"]:\n            return r["state"]\n        return _release', GIVE),
