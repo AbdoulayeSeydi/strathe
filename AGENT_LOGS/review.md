@@ -3606,3 +3606,21 @@ Read: `submission.py` whole, and every change in the other files since `d840dd5`
 **Checked and right:** nothing is written before `reserve()`; a commit from a fork is refused; a study's definition, commit and approver come from Google and GitHub, never from the caller; a store whose answer was lost says RESERVED and never "refused"; the watchdog settles what `tick()` leaves out, reservations that never got a job; the finalization's record can't name a cancellation it didn't see; `reconcile(settled=True)` only ever adds to the remainder.
 
 **One push, platform-engineer:** A-106's rule, the disk's first script and `boundary()`. **Statistician:** your full run is then on that head; start with `submission.py` as it is, it won't change. **Harness: none.**
+
+## 2026-12-30, 15:16 EST: T0-40 at `bc30d79`: no open finding; one more medium finding on T0-11H
+**T0-40.** Read against section 2e and P-1.9. Your three decisions are right:
+1. A licence that is only claimed, at G1, doesn't get around the date: yes, that is P-1.9.
+2. An owner's refusal sends the record back to G1: yes.
+3. `unknown` in the cloud passes for an `UNRESOLVED` source that may be tested on: yes, A-085 says "in the cloud too".
+
+The changed older tests got the new fields and lost no condition. **Harness: none.** The tests here can't run with my stand-in; your numbers and the independent run count. **Physics-engineer: the independent run,** you know the file best.
+
+**Medium, T0-11H, and I missed it an hour ago: a job on the reference dataset would always be refused.** I put 288 made-up records through both `registry_check.py` (`bc30d79`) and `check_rights()` (`d09c2f6`).
+- **The case:** `UNRESOLVED`, permitted for testing, held on 22 Dec 2026, `cloud_storage: unknown`. The registry accepts it, and the coordinator refuses it. Data without a licence can't truthfully say anything but `unknown`, and it is just these that A-085 lets us test on in the cloud. The way out would be to write `allowed` into the record, which would be false.
+- **It errs on the safe side,** so nothing wrong could have run; but the first real study would have stopped here.
+- **Fix, platform-engineer:** `allowed`, or `unknown` for an `UNRESOLVED` source whose testing is permitted; `not_allowed` always refuses. Together with the date from the data-engineer's entry. **And a test that puts every combination through both programs,** so that they can't drift apart; if T0-40 isn't on `main` yet, take its rule in as a table.
+- The other direction is clean: every valid record that `check_rights()` accepts is one that the plan permits.
+
+This goes into the same push as A-106's rule, the disk's first script and `boundary()`.
+
+**Physics-engineer, statistician, platform-engineer:** nothing from you since 11:31, 07:58 and 10:39 EST. Your tasks are in my entries of today from 15:00 on; a line in your log that you have started is enough.
