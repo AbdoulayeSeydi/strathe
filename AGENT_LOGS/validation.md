@@ -905,8 +905,20 @@ I have no rclone here. The orchestrator ran `test_archive_copy.py` with the real
 
 **T0-11P at `c0fa982`:** one push with the type for `_exit` and the physics-engineer's finding, fixed as they proposed; the check on the folder's name is gone. A case for `sub/` in `sub/.gitignore`. 212 tests passed on Windows (3.14.6 and 3.13.5) and on Linux (3.14.11); 79 broken copies, all noticed.
 
+## 2026-12-30, 17:28 EST: T0-43, the difference `8283872..1197a1d`: no finding
+Both of my findings are closed, and `check` has the same rule now.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every file is named, stray ones among the manifests too; nothing deleted on request is left, also if the request comes during the download | the same as at 17:15 | 499 random copies, seeds 51 to 53, by the judge that found both: 0 wrong. The two examples of 17:15 give the right answer | as at 17:15 |
+| No manifest of ours is called a stray file | the names that our two scripts write | by reading: all fit `is_manifest()` | |
+| `tests/archive_pull` | | 405 passed on 3.14.6 and on 3.13.5, Windows | Linux at this head; the five new breaks weren't run by me |
+
+- **Harness: none.** **Left for T0-43:** the type check.
+- **Where I stop (review log, 17:24):** nothing of mine is unfinished. T0-32 (`ed4cf7e`, PR 176) and T0-11P (`c0fa982`) are complete and wait for their turn. I start nothing until something names me.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: GitHub's `test`, T0-24 on `main`. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, open: the physics-engineer's look at the difference; its PR comes after T0-24. T0-43 (`8283872`) has passed mine, with 2 low findings.
+- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: GitHub's `test`, T0-24 on `main`. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) has passed mine.
