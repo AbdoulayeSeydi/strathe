@@ -896,3 +896,20 @@ The author's tests: 20 passed on Windows.
 **After a stop, something to know and not a fault:** a message that was cut off when the switch lost its own project can still be waiting. It is delivered once that project is linked again, and stops everything again. The next budget message would do the same, because the cost is still above the limit. So the cause has to be dealt with before anything is linked.
 
 **No finding in the code.** Sources: docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications, .../billing/docs/how-to/listen-to-notifications, .../sdk/gcloud/reference/functions/deploy. No P-check is claimed.
+
+## 2026-12-29 · T0-35, second part, at `0f2c7b3` (`agent/physics-t0-35`): the task is complete
+
+`f4a425f` merges T0-34 (`d9eda9f`) into the branch without a conflict; `0f2c7b3` is the only new commit.
+- **New on the list:** the three lists of accepted findings; `ruff.toml` and `.ruff.toml` anywhere; and at the root and in `calibration/`, every file or folder that Python would load in place of its own library or of a module that pytest loads. I looked at what pytest really loads, on Windows and in the Linux image. That added `anyio` and `typing_extensions` to the statistician's names.
+- **The judges that T1 runs aren't typed again.** The script reads `t1.py` of `main` with `gh` and takes the programs that T1 runs from the root: today the five that the statistician names. The smoke runs start in `calibration/` and are what is judged, so they don't count. If `t1.py` can't be read or names none, the script refuses.
+- **It needs Python 3.10 or newer** for the names of Python's own modules, and says so if it gets an older one. **Owner's session: please look at `python3 --version` on the Mac;** Apple's own is older. `PYTHON=...` chooses another.
+- **File names:** a path is measured in UTF-16 units, as Windows does, and a name like `LONGFI~1.TXT` is refused, for folders too.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every entry is named, nothing else | 74 paths on the list, 32 near misses; all 916 files of the repository | all, in the real script with a stand-in for `gh`. Of the repository's files 29 are named, each rightly | a change to pytest made by a test while it runs, or by a module of ours that a test imports: the review |
+| The judges follow `main`'s `t1.py` | the real one, another one, five unreadable or empty ones, no answer | all; the address gives the same bytes as `git show origin/main:`, tried without a login | the real `gh`: the first `--check` of the owner's session |
+| The file-name test | 29 refused names, 21 allowed ones, all files of the repository | all | |
+| Each rule and each entry is needed | 90 breaks, old and new, each in its own copy on Linux; the unbroken copy passes first | 89 noticed at once. The last, a judge's name in capitals, has a test now, and is noticed too | |
+
+`tests/ci` 205, `tests/cloudbuild` 165, `tests/packaging` 55 passed on Windows. No old test is taken out. One expectation follows the new call (six instead of five). **Harness: all three files are.** No P-check is claimed. **Next:** T0-13A.
