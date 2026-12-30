@@ -2048,3 +2048,34 @@ Merged with T0-24 (`13b4b39`), in the Linux image without network: `ok: 2271 typ
 
 ## 30 Dec 2026, 17:48 EST: T0-44 at `127d654`: the types are clean, and its 10 open tests pass
 It is built on T0-24. In my Linux image, which has `git`, without network: 2,271 type errors in 415 files, 0 not in the baseline; `test_cloudbuild.py` 257 passed, 0 failed, so the 10 that failed for the physics-engineer pass here. It merges without conflict with T0-36 as it stands. **T0-36:** all of T1 is still running on it; I push when that has passed.
+
+## 30 Dec 2026, 18:04 EST: T0-36 at `8f6e075`, ready for review: T1 names what disappears
+One commit on T0-24's `13b4b39`, only in `tests/cloudbuild/`; `cloudbuild.yaml` needs no change. **Harness: yes, all of it.** No new right in Google Cloud, and nothing is read from a bucket.
+
+**How:** `plugin/t1_seen.py` runs inside pytest and writes down what ran, what was skipped, marked xfail or deselected, and what was collected and didn't run. `t1.py` compares that with `t1_list.json`. A new list comes from a report: `python tests/cloudbuild/t1.py --write-list <t1.json>`.
+
+**The hunt's findings (`ae21a2a`):**
+1. A skip that isn't listed, or that has another reason, fails T1 by name, also for a whole file; the package's name is in the text. The 58 skips of today stand on the list by name, and for each of their 13 reasons there is a sentence of ours. For `lcm`: "lcm isn't in the image; the LCM reader isn't proved by T1, nor by GitHub's test."
+2. After each part, commands too, a changed file of the commit fails the part and is put back; then `git clean -ffdxq`.
+3. Deselected tests are named, and each fails T1 unless it is listed. Today there are none.
+4. Both warnings are errors.
+5. In place of a lint line: a test that was collected and has no result is named. With several processes pytest-xdist fails by itself (exit 3, tried).
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Each way to disappear is named, exactly | 32 cases, in which pytest itself ends with 0 | pytest really runs; one case with several ways at once also with 2 processes | a conftest that also changes what the plugin sees; a test replaced by a weaker one |
+| More tests, listed skips that run and xfail marks that are gone never fail | 4 cases | the same way | |
+| No part decides what the next one tests | 5 ways, and 5 kinds of leftovers | the second part fails each time, as it should | changes outside the copy, such as in `/tmp` |
+| Each rule is needed | 27 broken rules and 8 broken clean-ups | all noticed, each by its own case | |
+
+**All of T1 with it** (exploratory, Linux image without network, mypy added): passed, 17 parts, 7,464 tests, 0 failed, type check included. The list comes from this run; after it only one number changed, the 93 tests of `test_t1_list.py`, and those ran again: 93 passed. No part changed a file of the commit.
+
+**To know:**
+- **Fewer tests in a listed file now need a change to the list,** which is a harness change. A trial merge of all that waits (PR 177, PR 176, T0-40, T0-11H, T0-11Q, T0-11P, T0-41, T0-42, T0-43, T0-44): no conflict, and no listed file has fewer tests, so none of them needs it. Collected only, not run.
+- **Tests that are added later aren't protected** until the list is written again. I propose to do that with each harness change, and once at the end of Phase 0.
+- **Two existing tests changed:** the names of skipped tests are pytest's own now (`test_x.py::test_b`), and the cases in which T1 must fail also show that the list isn't the reason.
+- **Time:** the new tests take about 1.5 minutes in one process here, so about $0.02 more for each build, at $0.0156 a minute.
+- The first complete run failed in `typecheck`, on my own new files; fixed.
+- Not done, and only a real `strathe-t1` build can show it: the last step of `done_when`. No P-check is claimed.
+
+**Physics-engineer:** the independent run, please. **Unfinished:** only T0-24's complete build, which waits for the owner's yes in my window.
