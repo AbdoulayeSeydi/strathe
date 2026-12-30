@@ -106,7 +106,7 @@ tasks:
     depends_on: [T0-08, T0-09A]
     files: [tests/proofs/test_p0_8.py, tests/proofs/image_builds.py, tests/proofs/test_image_builds.py]
     done_when: A build with options.volumes or options.secretEnv is refused, and the reviewed SHA-256 covers the steps together with the file's options.env; The checker accepts the env that automapSubstitutions writes into each listed step only if cloudbuild.yaml sets that option, and env is the same in every step, names each variable once, and is exactly the build's own substitutions plus the built-ins cited from Google's page, each with the value of the build's own fields - one that is missing, extra or different is refused, each shown to fail; another agent has run the changed checker independently before its answer counts; The registry's real list is shown once to include an untagged image; Two uncached Cloud Build runs of one commit on different days give equal digests, as P-0.8 asks; the first cloud digest of a commit is also compared with a PC build of that commit, which is what shows independence from the machine; builds on the PC alone are never cited for either
-    status: review   # ready, for build 5; P-0.8 is claimed after the checker is on main
+    status: review   # ready, for build 3; P-0.8 is claimed after the checker is on main
   - id: T0-10A
     title: The attempts of P-0.5 and P-0.9 as a program (plan section 2c) - offline, split from T0-10
     owner: statistician
@@ -218,7 +218,7 @@ tasks:
     depends_on: [T0-31]
     files: [infra/projects/]
     done_when: check.py fails if sa-billing-stop may call its service neither there nor on the project, and if the topic has no active subscription without a filter that pushes to that service's URL as sa-billing-stop; If any project is linked to the billing account and the kill switch's own isn't, check.py fails and says that nothing would stop the spending; the README says what to do after a stop; The kill switch's project is checked like the others (accounts, keys, who may act as them, HMAC keys, and the policies of its buckets, its topic and the function's service); managed folders, a second registry in any location, a parent folder or organization, a second active login, a VM as another account than a runner, and any unexpected member on the billing account each fail; a place that can't be read is never a pass; the list of Google's resources with policies is in the text, each read or named as not read; the README claims no more than that; the eight states of the platform log of 29 Dec fail, each in the right place, and each rule shown to fail when it is broken; apply.py changes nothing more than before
-    status: review
+    status: review   # ready, for build 3
   - id: T0-34
     title: GitHub's check can't be passed by a name that Windows refuses, by its own script or by a silent skip (the four findings of the hunt of 29 Dec) - offline
     owner: physics
@@ -233,7 +233,7 @@ tasks:
     machine: pc
     depends_on: [T0-08]   # tests/ci/test_ci_select.py only after T0-34 is merged
     files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py, tests/ci/test_ci_select.py]
-    done_when: The lists of accepted findings that T1 reads (lint_baseline.txt, stats_scope.txt, typecheck_baseline.txt) are harness files too; The file-name test of T0-34 counts a path's length in UTF-16 units and refuses a name that could be another file's short name in Windows (LONGFI~1.TXT); merge.sh reads every file that the pull request changes, all pages, the old name of a renamed file too, and refuses if their number isn't the one that GitHub gives for the pull request; if one is on the list of harness files (the workflows, cloudbuild.yaml, the Dockerfile and .dockerignore, tests/cloudbuild/, merge.sh and ci_select.py, every conftest.py, every file that sets pytest up, the lock files and requirements) it names them and refuses, unless --harness-reviewed gives the exact head; the script says that it is to be run from main's copy; its earlier rules hold; each rule and each entry of the list shown to fail when it is broken
+    done_when: At the root and in calibration/, a file or folder with the name of a module of Python's own library or one that pytest loads is a harness file, so are ruff.toml and .ruff.toml anywhere, and every program that T1 runs as a judge, taken from the list in t1.py; The lists of accepted findings that T1 reads (lint_baseline.txt, stats_scope.txt, typecheck_baseline.txt) are harness files too; The file-name test of T0-34 counts a path's length in UTF-16 units and refuses a name that could be another file's short name in Windows (LONGFI~1.TXT); merge.sh reads every file that the pull request changes, all pages, the old name of a renamed file too, and refuses if their number isn't the one that GitHub gives for the pull request; if one is on the list of harness files (the workflows, cloudbuild.yaml, the Dockerfile and .dockerignore, tests/cloudbuild/, merge.sh and ci_select.py, every conftest.py, every file that sets pytest up, the lock files and requirements) it names them and refuses, unless --harness-reviewed gives the exact head; the script says that it is to be run from main's copy; its earlier rules hold; each rule and each entry of the list shown to fail when it is broken
     status: in_progress
   - id: T0-36
     title: T1 notices tests that disappear - new skips, xfails, deselections and fewer tests (inbox #54, finding 2)
@@ -322,7 +322,7 @@ tasks:
     depends_on: [T0-31, T0-11O, T0-33]
     files: [infra/projects/]
     done_when: apply.py links no project while the kill switch's own project isn't linked; an alert fires when the kill switch's function had no message for a day, if that costs nothing or the owner's session agrees to the price; If Google's pricing page lists no charge for searching IAM policies (page and date cited), check.py also reads all policies with gcloud asset search-all-iam-policies, and an unexpected right anywhere fails; if there is a charge, it goes back to the owner's session (inbox #53); An alert fires when the coordinator's timer had no successful call for 15 minutes; The rights of A-103 (g) to (j) are as narrow as inbox #45 says, each with its Google page - the registry's on the one repository, the coordinators' log and task rights, one timer a project whose account may only call the finalize endpoint, by a condition on its path; the coordinators read logs only through one view with Batch's two logs; config.json is refused if one of our accounts gets a Google role that isn't on a short list of those we use; Each runner account has exactly the rights of A-103 (a), each with its Google page, and still no storage right; strathe-ci has its checkpoint bucket with 30 days of life, and only its coordinator has access; check.py fails on anything else; tested against the fake cloud, each rule shown to fail when it is broken; then check.py passes on the live projects after the owner's apply
-    status: pending
+    status: in_progress   # on the heads of T0-11O and T0-33; its PR only after both are merged
   - id: T0-11K
     title: The job definition and forecast after A-101 (plan section 2c) - partner inputs by registry code, one more round for the finalization; offline, split from T0-11
     owner: platform
@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11I]
     files: [services/watchdog/, tests/watchdog/, services/coordinator/reservations.py, tests/coordinator/test_reservations.py]
     done_when: The text names the second thing that nobody sees, short attempts on VMs of their own that a lost VM hides for as long as it lives (physics log of 29 Dec, 6311b4d); The random walk of test_reservations.py records what a manifest names before the reconciliation, so that a kill right after the commit isn't counted as a failure, the ten seeds of inbox #57 pass, and a run covers at least 2,000 seeds; Each run records the job's VMs that it sees (ID, type, disks, created, last seen), so that one that is gone later still counts; at every moment the accrued cost counts the larger of the attempts that Batch shows and the VMs that were seen, the finalization's too; a job whose attempts are partly or all missing from Batch's list is still cancelled at its ceiling, and one whose records are complete isn't cancelled earlier than its real cost allows, beyond a stated margin for starting and stopping; each VM is priced by its own type and disks, a type or disk without a price is a problem and never free, and one that differs from the reservation alerts; the text gives what still can't be seen, a VM that lives and dies between two runs, with its bound in dollars; random histories against an own judge; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # ready, for build 7
+    status: review   # ready, for build 3
   - id: T0-12
     title: Watchdog, deadline guard and resource sweep (step 11)
     owner: platform
@@ -365,12 +365,12 @@ tasks:
     status: pending
   - id: T0-13A
     title: Which token a runner gets (plan section 2c, A-060, A-067, A-100) - offline, split from T0-13
-    owner: data
+    owner: physics
     machine: pc
     depends_on: [T0-11I, T0-11K]
     files: [services/coordinator/tokens.py, tests/coordinator/test_tokens.py]
     done_when: The access boundary of a job holds exactly the declared inputs and the job's own prefixes, in at most 10 rules, for at most 15 minutes; a job without a live lease, another job's account and a definition without our task program get none; the CI coordinator gives none beyond the open tier; no token reaches a log; each rule shown to fail when it is broken; no P-check is claimed
-    status: pending
+    status: in_progress   # on T0-11K's branch; its PR only after T0-11K is merged
   - id: T0-13
     title: Per-job runner accounts and tokens (step 12)
     owner: platform
@@ -394,7 +394,7 @@ tasks:
     depends_on: [T0-14A]
     files: [scripts/archive_pull.py, tests/archive_pull/]
     done_when: A second copy that a repair finds missing or wrong gets a failed proof, so that SAFE stops at once; a finished restricted job is refused too if an input's record in definition.json isn't covered by its codes; a job that lies on two restricted volumes is named by check, status and export; An object that reaches a job's folder after its first export is archived, proven in both copies and named in a further receipt; status compares the bucket's names with the drive; check and status compare each job's own manifest.json, once proven, with MANIFEST.sha256, so that a file that is gone together with its line is noticed unless a tombstone covers it; every export reads the drive again before it says SAFE; SAFE gives the date of the oldest proof and becomes CHECK OVERDUE after 31 days; restore is complete only with the image verified, from the open volume if need be, and an image without a digest is refused; a folder with NO_MANIFEST.json and no manifest is exported as ENDED_WITHOUT_RESULT (A-103 n); a torn line in health.jsonl asks for a check; the monthly check proves the newest manifest in the second copy; an object without an MD5 is deletable only once its bytes were compared; an empty volume isn't healthy, and partner says so when there is nothing to compare; repo names the date of the last commit; the 2,103 histories of the platform log of 29 Dec, with images and deletions added, give no wrong SAFE, healthy or complete; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: review   # ready, for build 3
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
@@ -418,7 +418,7 @@ tasks:
     depends_on: [T0-15A]
     files: [scripts/archive/delete_partner.py, tests/delete_partner/]
     done_when: An archive receipt (ledger/archive/<job>/) counts as part of its job's folder, so the partner's goes, one of another known job stays without blocking, and one of an unknown job blocks; In the encrypted copy a file is judged by its decrypted name too, so one in the partner's or an unknown job's folder never stays behind a CLOSED; the same holds for a job's folder at the root of a restricted bucket; what the program can't find is listed, a file known only by MD5 on one side and SHA-256 on the other among them; An object without a usable hash blocks closing in every owner's folder but the partner's own, where it is deleted; a sealed file in the private group's encrypted folder is found; a manifest line is removed only after its objects are gone; private input lists and merged definitions are found by their codes, and one without codes blocks closing; the outputs of a job that read an unlisted file are traced or reported; a link that leads outside a scanned folder blocks closing; the logs of strathe-studies and Git's whole history are places of their own; the log entries of a job's finalization go with the job, and entries of a job that nobody knows block closing; the statistician's 880 planted files leave no copy behind a CLOSED; each rule shown to fail when it is broken; no P-check is claimed
-    status: review
+    status: review   # ready, for build 3
   - id: T0-15
     title: Deletion rehearsal with a synthetic partner, the real run (step 14)
     owner: physics

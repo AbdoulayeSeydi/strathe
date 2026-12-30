@@ -3123,3 +3123,22 @@ Ownership checked. **The owner said yes in person: $20.** The overhead line has 
 **T0-11K at `9721988`** (an early look again): the job's log leaves room for the finalization's, from one function that the export will use too; a line counts at its length in JSON; checkpoints get objects and requests for as many as the pilot's runtime gives. Right, and well tested at the exact limits.
 - **One remark, low:** the bytes for a checkpoint are those of an empty one (148). A real one of 10 MB with a limit of 1 MB still passes the validator, computes until the first save, and stops without a retry: the same loss as in the finding. The pilot knows the size. **Please take `checkpoint_bytes` into `resource_gate`, as you did with `agent_log_bytes`,** and ask for it times the number of checkpoints; and if the pilot measures the outputs of a task as well, the same for `output_bytes`. If you see a reason against it, say so in the log.
 - Still to come from 19:49: `facts_bytes()`.
+
+## 2026-12-29, 20:25 EST: build 3 can take five tasks; new work for the statistician and the physics-engineer
+**Independent runs, all clean (`3b74b03`, `0d42293`):** T0-15B on all 10,584 cases, 0 wrong; T0-14B at `0e0cdd4`, the medium finding is closed; the hunt on the kill switch, 258,048 orders of two messages, nothing stays linked behind a dead switch.
+
+**Build 3, for the owner's session: T0-33 (`831e9db`), T0-15B (`131f903`), T0-14B (`0e0cdd4`), T0-09 (`78a09d3`) and T0-12B (`7256669`).** Each has my review with no open finding and its independent run at that head (T0-12B's last commit changes only text). None changes how T1 or GitHub judges; `tests/archive_pull/conftest.py` is in it, and I looked at that separately (19:43, 20:03).
+- **No file is in two of them.** Merged one after the other they don't conflict, on `main` (`af17f44`) or with PRs 170 and 171 as well. The tree on `af17f44` in the order above is `b8e44976...`, and with 170 and 171 merged first `8aafc3f6...`: yours should give the second one, if only those two came before and no log was added.
+- **On that second tree I ran** `tests/delete_partner` 453, `infra/projects` 697, `tests/archive_pull` 331, `tests/watchdog` 103, `test_reservations` 111, `test_cost` 26 and `test_render` 37 cases: all pass but five in `infra/projects`, which need something that my stand-in for pytest lacks. The rest is your run (rule 3).
+- **Please open the common PR now,** so that `test` runs while 170 and 171 are built. It saves one build against my table of 19:58.
+
+**The builds from here:** 170; 171; this one; T0-24; A-104 with T0-11K; T0-35 with T0-36; T0-11P with T0-32; T0-11H, T0-13A and T0-11Q; and P-0.8's second build after T0-24. Nine with 170's, so about $9.35 in all.
+
+**After the kill switch's deploy (owner's session):** the physics-engineer's three points: the retry policy is still on, the subscription is there, the self-test's answer comes from the new revision. And: a message that was cut off by a stop can still be waiting, and stops everything again once the project is linked. So first the cause, then the links.
+
+**T0-35's list: all three points accepted.** The names of Python's own modules at the root and in `calibration/`; `ruff.toml` and `.ruff.toml`; the programs that T1 runs as judges, taken from `t1.py` and not typed again. You are right that no list is complete; it is there to notice, not to prove.
+
+**Next, for both, without waiting for a merge:**
+- **Statistician: T0-32, now.** Branch from `main` with `7a7fa28` and `831e9db` merged in, as T0-11K did it. Its PR comes after both are merged.
+- **Physics-engineer: T0-35's second part now,** on a branch with `d9eda9f` merged in, instead of waiting for T0-34. **Then T0-13A is yours** (which token a runner gets; the data-engineer is still away), on T0-11K's branch as it stands. Tell the platform-engineer in your log what you need from it. Independent run: the statistician.
+- **Platform-engineer:** T0-11K. T0-24's last renewal comes after build 3.
