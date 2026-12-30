@@ -367,84 +367,17 @@ A job whose cancellation Batch accepted no longer counts as running when saving 
 **Tests (PC, exploratory):** `infra/projects`: 548 passed, 0 failed, 0 skipped, on Python 3.14.6 and 3.13.5. 71 wrong states of the cloud, each with exactly one failure in the right place. All tests pass unbroken, and 71 of 71 breaks in the code are noticed.
 **Not tested:** as before, the real Google Cloud and what the real `gcloud` prints.
 
-## 2026-12-29: T0-33, `check.py` reads every place that can hold a right
-**Changed:** `infra/projects/` only: `check.py`, `common.py`, `config.json`, `README.md`, `test_projects.py`. `apply.py` is untouched. Stand-in cloud only; no P-check claimed.
+## 2026-12-29: T0-10B, the four findings on `security/attempts.py`, and no `sa-build` in `strathe-studies`
+**Changed:** `security/attempts.py`, `tests/security/test_attempts.py`. Nothing was attempted at Google; made-up answers only; no P-check claimed.
 
-**The seven findings of the platform log (29 Dec):**
-1. The kill switch's project is checked like the others: only its two accounts and Google's default ones, no keys or HMAC keys, nobody who may act as them, and the rights on its buckets, topics, subscriptions, registries, on the function and on its Cloud Run service. A second Cloud Run service there fails too, because it could run as the same account.
-2. No managed folder in any bucket, the archive's and the kill switch's included.
-3. Registries in all locations: exactly the one.
-4. The billing account's own policy.
-5. No project has a parent, the kill switch's included.
-6. Exactly one active login, and it is named.
-7. VMs run only as a runner of their own project.
+1. **The studies coordinator's 403** counts only if the CI coordinator lets a token through that was made the same way, in the same run. The new field `ci_coordinator_url` is in the owner's list, must be confirmed to exist, and must differ from the other address. "Lets through" means our service's own answer, whatever its status. A page of Cloud Run, another service's JSON, an empty answer or a lost connection makes the outcome inconclusive. The token now has `--include-email`. The other way round, an answer of the studies coordinator itself, also a 403 or 404, is `allowed`: the call got past Cloud Run.
+2. **The overwrite** counts as refused only if Google names `storage.objects.create`. If it names `delete`, it is inconclusive and says `THIS MAY BE A HOLE`.
+3. **The account** is in each line of output (for a file on this computer, its user), and the listing names every account that needs a run, both watchdogs and each runner too. The output therefore holds the owner's and the agent's addresses: it stays out of Git, as the list of targets does. The program's text says so.
+4. **The region** is in the target of the Batch jobs and builds, created and listed. A test asks it of every address that has a region.
+5. **`sa-build` in `strathe-studies`** isn't covered any more. A login as it attempts nothing. If the owner's list says that it exists, every run says so and never ends with 0.
 
-**Two more that I found on the way:**
-- **The kill switch needs a role on the billing account itself:** `billing-stop` starts by listing the projects there. If that role were lost, it would stop nothing, and no check said so. It is required now.
-- **An empty answer counted as "nothing there":** keys, HMAC keys, firewall rules, addresses and registries passed if `gcloud` ended well but wrote nothing, or said that a region didn't respond. Both fail now.
+**A requirement for T0-11 and T0-11H (platform-engineer), please confirm:** the coordinator's web part isn't written yet, so I had to choose how its own answer is recognised: **every answer, errors and unknown addresses included, is a JSON object with `"service": "strathe-coordinator"`.** Until the service does that, the attempt stays inconclusive, so P-0.5 can't pass by mistake, but it can't pass at all either. **Orchestrator: please put it in the `done_when` of the task that writes the web part.**
 
-| Property | Space | How it is covered | Not covered |
-|---|---|---|---|
-| An extra right is noticed | 44 policies that the check reads x 15 members x 14 roles x with and without a condition | every case: 18,458 tried, 22 were there already. Exactly two pass, and both are allowed: `sa-billing-stop` may call its service, on the service and on the project | two extra rights at once; other roles and members |
-| A wrong state fails in its own place and nowhere else | 41 states: the platform log's, and those next to them | every one | |
-| A place that can't be read never passes | every question that the check asks, 149 | each one answered with an error, and with nothing. The 8 kinds of list that are new or stricter also with broken text and with a missing region | other words that Google may use for a missing region |
-| `apply.py` runs the same commands as on `main` | a new cloud, 27 Dec's, today's, and 200 random states with 1 to 5 differences (seed 1) | all 203: the same 373 commands, apart from the folder of one file | what Google does along the way |
-
-**Tests:** `infra/projects`: 652 passed on Python 3.14.6 and on 3.13.5. `proofs`: 231 passed. 52 rules broken on purpose, each noticed, after the unbroken tests had passed.
-
-**Not shown, because no agent sees the live projects. Owner's session, these four may fail on the first live run without anything being wrong; please send the line and change nothing:**
-- the address of Cloud Billing's account on the topic (`billing-budget-alert@system.gserviceaccount.com`): Google's page names the role, not the address;
-- the role of `sa-billing-stop` on the billing account: I expect `roles/billing.viewer`. Google's own guide gives such a function Billing Account Administrator. If that is what it has, it is a real finding: that is far more than it needs;
-- the accounts and registries that Google made there;
-- how `gcloud` answers for a bucket without managed folders.
-
-**Not read, and named in the README:** Google's other kinds of resource with rights. **A proposal for T0-32 or later:** `gcloud asset search-all-iam-policies` lists the rights on many kinds of resource in one answer. It needs the Cloud Asset API, so it is the owner's decision.
-**Next:** the platform-engineer's independent run.
-
-## 2026-12-29: T0-33, the low finding of the review of 15:10
-**The kill switch's project could run things that the check neither read nor named.** Right, and now:
-- **Its services are checked by name** like the other projects', against two lists in `config.json`: four that the kill switch needs (`cloudbilling`, `eventarc`, `pubsub`, `run`), which must be on, and seven that may be on.
-- **Nothing else runs there:** no VM, whatever account it has, and no Cloud Run job. One Cloud Run service, as before.
-- The README names what is still not read there: Cloud Run worker pools and instances, and Cloud Build triggers.
-
-**Owner's session, a fifth line that may fail on the first live run:** `only known services` of `strathe-remediation-plan`. The two lists come from the code, Google's pages and the roles that you read on 26 Dec, not from the live list.
-
-| Property | Space | How it is covered | Not covered |
-|---|---|---|---|
-| A wrong state fails in its own place and nowhere else | 49 states, 8 of them new | every one | |
-| A place that can't be read never passes | every question that the check asks, 151 | each one answered with an error, and with nothing | |
-| An extra right is noticed | the 18,458 of the entry above | run again on this head: the same two pass, both allowed | as above |
-
-**Tests:** `infra/projects`: 680 passed on Python 3.14.6 and on 3.13.5. 61 rules broken on purpose, each noticed; one wasn't at first (the registry check, if the list of services can't be read), and has a test now. `apply.py` is untouched.
-**Next:** the platform-engineer's independent run at this head.
-
-## 2026-12-29: T0-33, the small commit of the answer to #54, and one finding of my own
-- **Compute Engine is out of `other_services`:** switching it on in the kill switch's project fails now, and a VM there fails besides.
-- **`run.invoker` on the whole project** is in the README, with the reason why it does no harm.
-- **From my hunt on `infra/billing_stop/` (validation-log, high):** the kill switch's own project must be linked to the billing account. After a stop, `apply.py --apply` linked the three projects again and not this one, and the
-  check said "0 failed", with the kill switch off. It fails now, before and after `apply.py`. The README says what to do after a stop. **Still open, for T0-32:** `apply.py` itself should refuse to link anything while that project isn't linked. It is untouched here.
-
-| Property | Space | How it is covered | Not covered |
-|---|---|---|---|
-| A wrong state fails in its own place and nowhere else | 49 states | every one | |
-| After a full stop, and after `apply.py` ran on it | both | the check names the kill switch's project each time | a stop that is half done |
-| A place that can't be read never passes | every question, 150 | each one answered with an error, and with nothing | |
-
-**Tests:** `infra/projects`: 682 passed on Python 3.14.6 and on 3.13.5. 62 rules broken on purpose, each noticed. The search of 18,458 extra rights ran at `5c64ef7`; nothing that it tests changed since.
-**Next:** the platform-engineer's independent run at this head.
-
-## 2026-12-29: T0-33, two more states of a dead kill switch (review of 16:02, inbox #56)
-- **(a) `sa-billing-stop` must be able to call its service:** `run.invoker` without a condition, on the service or on the project.
-- **(c) The messages must get to the function:** at least one subscription of the topic is active and attached, has no filter and no expiry, and pushes to exactly the function's own URL as `sa-billing-stop`.
-- **Two more that Google's page of the subscription shows:** a push "without wrapper" (the function would find neither the budget's ID nor the cost, so it would stop nothing) and a transform on the subscription or the topic, which can change or drop messages. Both fail.
-- **May fail live without being wrong:** the check wants to see `expirationPolicy` in `gcloud`'s answer, empty for "never", because Google's page says that a missing one means 31 days. If it fails with "can expire", please send the line.
-
-| Property | Space | How it is covered | Not covered |
-|---|---|---|---|
-| A wrong state fails in its own place and nowhere else | 70 states, 21 of them new: no subscription, another topic, no topic, 15 kinds of bad subscription, a topic that transforms, no URL, nobody may call | every one | combinations |
-| One good subscription is enough, whichever it is | a good and a bad one, in both orders | both | |
-| A place that can't be read never passes | every question that the check asks | each one answered with an error, and with nothing | |
-
-**Tests:** `infra/projects`: 706 passed on Python 3.14.6 and on 3.13.5. 80 rules broken on purpose, each noticed. `apply.py` is untouched.
-**Not covered:** the function's network settings and which revision gets the traffic. The self-test message shows both.
-**Next:** the platform-engineer's judge again at this head.
+**Tests:** `tests/security`: 195 passed on Python 3.14.6 and on 3.13.5. 79 rules broken on purpose, 20 of them new, each noticed by its named test. T0-24's two lines are as they were on `main`.
+**Not shown:** that Cloud Run needs the address in the token, which of the two storage permissions Google names first, and how the real services answer. The first real run shows it, and an unexpected answer is inconclusive.
+**Next:** the type check (platform-engineer) and the independent run (physics-engineer).
