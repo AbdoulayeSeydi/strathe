@@ -1206,3 +1206,30 @@ Against a server of my own on this PC, over real TLS with certificates that I ma
 **Not mine to decide:** who owns the new disk's root folder (`chown` before the container).
 
 No P-check is claimed.
+
+## 2026-12-30 · T0-11H part 3 at `f0cb7cb`: break hunt on `tick()`, no new finding; my two findings on part 2 are still open there
+
+**Still open at `f0cb7cb`** (my entry on `7b865cf`, repeated at this head; it may have crossed with this push):
+1. **Medium:** a job that reads a result of ours made from a source that is now `REFUSED` is `SUBMITTED`, also at the end of a chain of three.
+2. **Low:** if the store fails inside `reserve()`, `submit_ci()` and `submit_study()` raise the adapter's error with its text.
+
+**Part 3: no finding.** I wrote my own world: one to three jobs in one project, with one budget and one bill. The real `submit`, `run_task()`, `finalize()`, `follow()` and `tick()` run on the author's stand-ins for the store, the bucket (with T0-32's rights) and Batch.
+
+| property | space | how covered (my own cases) | not covered |
+|---|---|---|---|
+| every job is closed in the end, with a valid manifest that names its cancellation, or a `NO_MANIFEST.json` whose outcome and committed tasks are true | domain: random order of submissions, tasks, ends, cancellations of either job, and time | 5,658 histories, 15,157 jobs, seeds 33 and 41 to 47: all closed, 893 with a manifest; 0 wrong, checked after every step | partner data (the author has it); real services |
+| kills, failed lookups, overlapping calls | domain: up to 8 failed lookups in one call, or a kill at any step, or up to 4 more calls inside one, also inside each other | 4,278 kills, 22,313 inner calls; no file changes once written, one finalization at most, no error text in an answer | true threads; two instances with different settings |
+| the money: committed is what is held, and with the remainder never below the last saved check's bill | domain: a bill 1, 20 or 40 hours behind, that also grows after the job's end; some costs above W | after every step: 0 wrong | a bill that shrinks |
+| the actual cost is at least the job's true rows | as above | each closed job | rows that come even later: the daily check charges them |
+| prices that change between submission and end | domain: half and three times the prices | in one call of ten | a price that is missing |
+| the author's tests | `tests/coordinator` | 1,333 passed (265 + 184 + 422 + 462), Windows, Python 3.14 | `task`, `watchdog`, `jobs` not run here |
+
+**Can my cases notice a mistake?** Six breaks, five noticed: a record while a disk is still there, a cancellation after the manifest (two ways), a bill that doesn't show the end yet, and an older saved cost. Not noticed: using its own numbers after another call has saved the cost. `reconcile()` stops that unless the other call was also killed in between, which my world doesn't do.
+**One case that was mine:** with seed 33 a cost was once too low, because my world delivered a create request hours late, and a finalization ran after the reservation had ruled it out. The code counts on `request_timeout` (2 minutes in the tests). Since my world keeps to that, there was no such case. So the adapter's timeout matters: it must really end the request.
+
+**On the author's choices:**
+- **Class B for all outputs** is the safe side until a definition can say it. I agree that it must be settled before the first partner study.
+- **One question, no finding:** the job's log is exported once, at the first call after the VMs are gone. Entries that reach Cloud Logging later are missing, and `cut` stays false. The first real job should show how late they come. A wait of some minutes would be cheap, but it takes from the finalization's time.
+- T0-32's rights must be in place before this runs: `main` doesn't let the coordinator read `ledger/actual/`.
+
+No P-check is claimed.
