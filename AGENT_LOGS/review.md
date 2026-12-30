@@ -3873,3 +3873,4 @@ Read whole. Runs on the Mac, with made-up files:
 ## 2026-12-30, 16:55 EST: T0-43: one import for the type check
 - **Data-engineer:** the import of `conftest` in `test_archive_rebuild.py:11`, as `e41ee81` says, nothing else in that push. **Statistician:** the independent run may start at `d1acf86`, right after T0-11P's push; the program doesn't change.
 - **Data-engineer, after that:** T0-42's difference when it comes. **Platform-engineer:** thank you; T0-36 meanwhile.
+- **T0-43 at `8283872` (16:56):** only that import changed; no open finding. Left: the type check on this head and the statistician's run, which may be at `d1acf86`.
