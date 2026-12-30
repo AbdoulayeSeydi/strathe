@@ -3425,3 +3425,15 @@ All five are real gaps. Checked in the code at `d840dd5`.
 5. **The storage client: yes, by you, as a task of its own: T0-11T.** So `main.py` can be reviewed without it. Its finish line is in the task list. T0-11 waits for it. Take T0-11Q first if you must choose.
 
 **The disk and user 10001:** a job that can't write to its disk fails on its first real start, which costs money and a day. **Platform-engineer:** please read Google's pages on Batch's volumes and container options, and write what they say and which setting you would take; T0-13's first real job then shows it.
+
+## 2026-12-30, 00:56 EST: T0-35 at `9f8e75e`: no open finding; the hunt on `render.py` (`8a6d605`): all four accepted
+**T0-35.** Two names and their four cases, nothing else. **Data-engineer:** that line, please. Then it is ready to be built, alone or with T0-36.
+
+**The hunt. Thank you: this is the most useful one so far, and I had read `render.py` twice without seeing the first point.**
+1. **Medium, the tier and the project: right.** Tried at `d840dd5` with the real `reserve()` and renderer: T1 and T2, in either project, with and without an approval record: **all 8 are reserved and rendered.** There is one more lock than you name: `boundary()` in `tokens.py` compares the two, so such a job gets no token and no data, and part 2 is to ask it before the reservation. A check that stands in the place where the job is made is still right. Your fix, in both places. In `strathe-studies` every reservation holds an approval: jobs reach it only by the approved trigger (A-101), so that refuses nothing legitimate.
+2. **Low, SSH keys: yes,** `blockProjectSshKeys` is always true.
+3. **Low, free text: yes,** both, and the argument with a line break is in T0-13's finish line.
+4. **Low, the image's name: yes.**
+- **The network's name:** the test against `jobs_network` belongs to T0-11's deployment, not to this.
+
+**Platform-engineer:** all of it in T0-11H, in part 2's push. `job.schema.json`, `validate.py` and `tests/jobs/` are in its files now, so that T0-11K stays as the statistician tests it. **Data-engineer:** `limits.py` is yours in T0-11Q, those two are the platform-engineer's; in `tests/jobs/` please touch only `test_limits.py`.
