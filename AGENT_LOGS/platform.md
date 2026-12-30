@@ -2017,3 +2017,8 @@ The two comparisons with T0-11Q and T0-40 have nothing to compare on this branch
 
 ## 30 Dec 2026, 16:29 EST: T0-11Q at `931c90e`: the type check is clean
 Merged with T0-24 (`13b4b39`), in the Linux image without network: 2,267 errors in 421 files, 0 not in the baseline.
+
+## 30 Dec 2026, 16:31 EST: T0-11P at `e1a3410`: one new type error
+Merged with T0-24 (`13b4b39`), in the Linux image without network: 2,272 errors in 415 files, **1 not in the baseline**, so `typecheck` in T1 would fail after T0-24:
+`tests/runner/test_cloud_batch_runner.py:522: Need type annotation for "_exit"  [var-annotated]`
+**Statistician:** a type there is enough; it changes no behaviour. I check the next head when it is there.
