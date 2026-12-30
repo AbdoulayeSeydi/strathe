@@ -397,15 +397,30 @@ def test_two_names_that_differ_only_in_case_are_found(a, b):
 
 # ---------------------------------------------------------------- a calibration test that starts to skip (T0-34)
 
-def _report(tmp_path, *cases, name="r.xml"):
-    """pytest's own report of a file with these tests."""
-    f = tmp_path / "tests" / "test_made.py"
-    f.parent.mkdir(exist_ok=True)
-    f.write_text("import pytest\n" + "\n".join(cases), encoding="utf-8")
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_made.py", f"--junitxml={tmp_path / name}"],
-                       cwd=tmp_path, capture_output=True, text=True)
-    assert (tmp_path / name).exists(), r.stdout
+PYTEST_ROOT = {"pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "pyproject.toml", "tox.ini", "setup.cfg", "setup.py"}
+
+
+def _pytests_own(tmp_path, files, name="r.xml"):
+    """pytest's own report of these made-up files, {path: text}, run as the workflow runs the suite. How it names a module depends on its root
+    folder, so every file of the repository that decides about that is there too, in its own place."""
+    root = tmp_path / "repo"
+    shutil.rmtree(root, ignore_errors=True)
+    for f in _tracked():
+        if f.rsplit("/", 1)[-1] in PYTEST_ROOT:
+            _write(root, f, (ROOT / f).read_text(encoding="utf-8"))
+    for f, text in files.items():
+        _write(root, f, text)
+    step = next(s for s in JOBS["calibration"]["steps"] if s.get("name") == "Run regression suite")
+    command = step["run"].split()
+    assert command[:2] == ["pytest", "tests/"] and command[3:5] == ["-n", "auto"]        # xdist isn't installed for the short tests
+    r = subprocess.run([sys.executable, "-m", *command[:2], "-p", "no:cacheprovider", f"--junitxml={tmp_path / name}"], cwd=root / step["working-directory"],
+                       capture_output=True, text=True)
+    assert (tmp_path / name).exists(), r.stdout + r.stderr
     return str(tmp_path / name)
+
+
+def _report(tmp_path, *cases, name="r.xml"):
+    return _pytests_own(tmp_path, {"calibration/tests/test_made.py": "import pytest\n" + "\n".join(cases)}, name)
 
 
 PASS = "def test_ok():\n    pass"
@@ -423,15 +438,16 @@ def test_a_skip_that_isnt_on_the_list_fails(tmp_path, case, reason):
     ok, new = _report(tmp_path, PASS, name="ok.xml"), _report(tmp_path, PASS, case)
     assert c.skips([ok]) == ([], [])
     problems, seen = c.skips([ok, new])
-    assert len(problems) == len(seen) == 1 and reason in problems[0] and "tests.test_made" in problems[0]
+    assert len(problems) == len(seen) == 1 and reason in problems[0] and "calibration.tests.test_made::" in problems[0]
     r, summary = _run(tmp_path, ["skips", ok, new])
-    assert r.returncode == 1 and "Not passed" in summary and "tests.test_made" in summary
+    assert r.returncode == 1 and "Not passed" in summary and "calibration.tests.test_made::" in summary
     assert _run(tmp_path, ["skips", ok])[0].returncode == 0
 
 
 def test_a_skip_on_the_list_passes_only_in_its_own_module(tmp_path, monkeypatch):
     new = _report(tmp_path, PASS, "@pytest.mark.skipif(True, reason='not here')\ndef test_a():\n    pass", "pytest.importorskip('os')")
-    for listed, passes in ((("tests.test_made", "not here"), True), (("tests.test_other", "not here"), False), (("tests.test_made", "not"), False)):
+    for listed, passes in ((("calibration.tests.test_made", "not here"), True), (("tests.test_made", "not here"), False),
+                           (("calibration.tests.test_other", "not here"), False), (("calibration.tests.test_made", "not"), False)):
         monkeypatch.setattr(c, "MAY_SKIP", {listed})
         problems, seen = c.skips([new])
         assert (not problems) is passes and len(seen) == 1      # what is on the list is still named in the summary
@@ -446,10 +462,17 @@ def test_a_report_that_says_nothing_fails(tmp_path):
         assert c.skips(reports)[0] and _run(tmp_path, ["skips", *reports])[0].returncode == 1, reports
 
 
-def test_every_entry_on_the_list_is_a_skip_that_exists():
-    for module, reason in c.MAY_SKIP:
-        text = (ROOT / "calibration" / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8")
-        assert reason in text, (module, reason)
+def test_every_entry_on_the_list_is_a_skip_that_exists(tmp_path):
+    """Each file of the suite that has one of these reasons, with a test that skips for it, in pytest's own words: all are on the list, under
+    the name that pytest gives them, and the list has no others."""
+    made = {}
+    for f in _tracked("calibration/tests"):
+        text = (ROOT / f).read_text(encoding="utf-8") if f.endswith(".py") else ""
+        for i, reason in enumerate(sorted({r for _, r in c.MAY_SKIP})):
+            if reason in text:
+                made[f] = made.get(f, "import pytest\n") + f"@pytest.mark.skipif(True, reason={reason!r})\ndef test_{i}():\n    pass\n"
+    problems, seen = c.skips([_pytests_own(tmp_path, made)])
+    assert problems == [] and len(seen) == len(c.MAY_SKIP)
     assert not any("DFKI" in reason or "BlueROV2" in reason or "import" in reason for _, reason in c.MAY_SKIP)      # GitHub has those
 
 
@@ -570,7 +593,10 @@ def test_the_calibration_run_checks_every_skip_of_both_suites():
     names = [s.get("name", "") for s in steps]
     prepare = next(i for i, s in enumerate(steps) if "prepare_dfki_tether.py" in s.get("run", ""))
     assert names.index("Fetch DFKI tether dataset") < prepare < steps.index(suites[0])
-    assert steps[prepare]["run"].split()[-1] == "data/raw/dfki_rov_tether/strathe_csv"      # where test_ingest_checks.py looks
+    out = "data/raw/dfki_rov_tether/strathe_csv"            # where test_ingest_checks.py looks, inside the folder that is cached
+    clean, run = steps[prepare]["run"].splitlines()
+    assert steps[prepare]["shell"] == "bash" and clean == f"rm -rf {out}"
+    assert run.split() == ["python", "calibration/examples/dfki_tether/prepare_dfki_tether.py", "data/raw/dfki_rov_tether/rov_tether_dataset_v1.2", out]
 
 
 def test_nothing_hides_a_failure():

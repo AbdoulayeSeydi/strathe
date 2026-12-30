@@ -30,14 +30,15 @@ FULL_NAMES = ("conftest.py", "pyproject.toml", "uv.lock", "toolchain.lock", "set
 FULL_NAME_STARTS = ("requirements", "dockerfile")
 
 # (test module, its reason) for each test that may skip in GitHub's calibration run, which has every package and dataset but these (T0-34).
-# Anything else that skips there fails the check: nobody would notice that it no longer runs.
+# Anything else that skips there fails the check: nobody would notice that it no longer runs. Pytest names a module from its root folder,
+# which is the repository, because pyproject.toml is there, although the run starts in calibration/.
 MAY_SKIP = {
-    ("tests.test_keep_awake", "macOS only"),
-    ("tests.test_log_formats", "lcm not installed (optional: pip install lcm)"),
-    ("tests.test_open_water_noise", "SOLAQUA data bags not downloaded (see fit_solaqua_noise.py)"),
-    ("tests.test_sim_docker_real", "Strathe's Gazebo Docker image not built"),
-    ("tests.test_sim_docker_real", "Strathe's Stonefish Docker image not built"),
-    ("tests.test_simfit_gazebo", "Gazebo replay tool not built"),
+    ("calibration.tests.test_keep_awake", "macOS only"),
+    ("calibration.tests.test_log_formats", "lcm not installed (optional: pip install lcm)"),
+    ("calibration.tests.test_open_water_noise", "SOLAQUA data bags not downloaded (see fit_solaqua_noise.py)"),
+    ("calibration.tests.test_sim_docker_real", "Strathe's Gazebo Docker image not built"),
+    ("calibration.tests.test_sim_docker_real", "Strathe's Stonefish Docker image not built"),
+    ("calibration.tests.test_simfit_gazebo", "Gazebo replay tool not built"),
 }
 
 

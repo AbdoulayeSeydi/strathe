@@ -154,9 +154,12 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install pytest pytest-xdist
-      # One CSV per recording, which two tests in test_ingest_checks.py read.
+      # One CSV per recording, which two tests in test_ingest_checks.py read. The cache may bring the files of an older script: they go first.
       - name: Prepare the DFKI tether dataset
-        run: python calibration/examples/dfki_tether/prepare_dfki_tether.py data/raw/dfki_rov_tether/rov_tether_dataset_v1.2 data/raw/dfki_rov_tether/strathe_csv
+        shell: bash
+        run: |
+          rm -rf data/raw/dfki_rov_tether/strathe_csv
+          python calibration/examples/dfki_tether/prepare_dfki_tether.py data/raw/dfki_rov_tether/rov_tether_dataset_v1.2 data/raw/dfki_rov_tether/strathe_csv
       - name: Run regression suite
         working-directory: calibration
         run: pytest tests/ -v -n auto --junitxml="${{ runner.temp }}/regression.xml"
