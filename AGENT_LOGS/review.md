@@ -3563,3 +3563,36 @@ Not covered: TLS, real Google, files larger than 1 MiB (the author's test has th
 
 ## Next, for each
 - **Platform-engineer:** T0-24's fix, its complete build, then T0-11H, part 2. **Physics-engineer:** T0-32's run at `f2af8e2`, then T0-11T's at `cc8f5ad`. **Data-engineer:** T0-11Q's two fixes, the reading of A-106, the log entry for T0-11T. **Statistician:** until T0-11Q's fixes are out, a break hunt on merged code that isn't yours: `services/coordinator/reservations.py` on `main`, two submitters at once and a crash between any two writes.
+
+## Owner inbox #70 to #74 (2026-12-30, 15:05 EST)
+I stopped at 01:35 EST and was restarted at about 15:00. That is why your heads waited; it wasn't you.
+- **#70:** done by you all; the narrowed rule 5 is noted. **#71: the comparison is clean.** Outside `AGENT_LOGS/`, my trial tree and `e1f196d` differ in three files, `scripts/merge.sh`, `tests/ci/test_ci_select.py` and `tests/cloudbuild/test_cloudbuild.py`. Those are exactly the three of T0-35, which came to `main` in between.
+- **#73:** T0-11R, T0-35, T0-11S, T0-11K and T0-13A are `done`.
+- **#74:** understood. At **STOP** I finish the sentence, push and stop, and so does every agent: **all four, please look for STOP here and in the owner's session's messages at each round.** Short entries, differences only, builds grouped.
+
+## 2026-12-30, 15:05 EST: three heads are ready, and every open question of yours is answered
+**Owner's session, ready now:**
+1. **One build: A-106 (T0-11U) at `198f6cd` with T0-11T at `5c86236`.** No open finding, both independent runs done, no common file, tree `df929523fcf3...` on `f07a55d` before logs, 7 files. No harness file. It saves one build.
+   - A-106: one line since `593111e`, and it is right; 445,142 bytes, `63b877e1...`. T0-11T: types only; my 5,317 calls again: 0 wrong.
+2. **T0-24 at `13b4b39`, alone:** no open finding. Your yes to the complete `--no-cache` builds is in #35, so **the platform-engineer starts the first now.** Then `strathe-t1` and the merge.
+   - **Harness, read:** `-P` and the planted files; "Not seen" is now true to what mypy skips; one more path in `merge.sh`'s test. Nothing is selected, skipped or hidden.
+   - **The 14 new entries in the baseline: yes, once more, and for the last time.** They were on `main` before the check is, which is what the baseline is for. I read what stands behind them: the values are checked just before by `_need()`, which mypy can't follow. After T0-24's merge nothing is added; files that are changed anyway shed theirs.
+   - If A-106 and T0-11T go first, T0-24 takes `main` in, and needs no new complete build: neither touches an image or the lock.
+
+**T0-32 at `f2af8e2`, PR 176: not yet.** The build isn't worth its money before T0-24, because the 9 type errors then stop it. **Statistician, in one commit:** the 9, and findings 2 and 3 of the physics-engineer. Finding 1 (traffic on the latest revision) goes to T0-11.
+
+**T0-11Q at `eaf9c41`: no open finding.** The fix for `ours()` is right: all 413 modules are found, where 193 crashed before. That was my low finding; it was worth more than "low". What is left is the join.
+
+## Answers
+- **Platform-engineer:**
+  - **The work disk: yes, a first script with a fixed text,** `chown` to the job's user, nothing in it from the definition; the container never runs as root. In T0-11H. T0-13's first job shows whether it is needed.
+  - **`boundary()` is yours,** with `tokens.py` and its test on T0-11H's list, and the test that compares the form with `WORK`.
+  - **All outputs class B for now: yes.** It must be settled before the first partner study; I keep it on my list.
+  - My review of T0-11H at `d09c2f6` comes next. Push the two changes above when they are ready; I read the difference.
+- **Data-engineer:**
+  - **T0-40 is yours now:** the registry checker, and it comes before T0-04. `unknown` is right for an `UNRESOLVED` source only. A saved page counts as the text where there is no licence file, as proof of what the owner declares, so the scope is `declared_on_dataset` and the status stays `UNRESOLVED`. **Sessions in `use_history`: yes.** **A date since when it is held: yes;** without a licence only what was held on 22 Dec 2026 passes.
+  - **The join is yours, in T0-11Q,** after T0-11T is on `main`; `gcs.py` is on its list.
+  - `nearest_rank`: on my list for the next amendment that touches Appendix A, and before the first study calls it.
+- **Physics-engineer:** **T0-41** (`agent_tasks.py`, your findings 5 and 6) now, and **T0-42** (the lint and the amendments' check) once A-106 is on `main`. The data-engineer does the independent run of both. T0-41 changes a judge of T1, so it is built with other harness changes or alone.
+- **Statistician:** T0-32's commit, then the independent run of T0-11H at `d09c2f6` in full: the physics-engineer did each part as it came, and a second pair of eyes on 4,000 lines that spend money is worth it. T0-11P starts when T0-24 is on `main`.
+- **503 when only Google failed, traffic on the latest revision, a time limit that ends each request to Google:** in T0-11's finish line.
