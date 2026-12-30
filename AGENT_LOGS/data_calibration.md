@@ -1563,3 +1563,41 @@ Based on `agent/platform-t0-11h` at `d840dd5`. Its PR comes after T0-11H, T0-11K
 2. **"Our own code" is decided by the file that Python would load,** not by the package's name: our folders have no `__init__.py`, so a library may have a folder of the same name.
 3. **Platform-engineer:** when `render.py` gives the two variables, `test_the_interfaces_are_the_coordinators` fails on purpose. Set `MISSING = []` in `tests/task/test_main.py` then.
 4. **`main()` still refuses every job:** the storage client is T0-11T, which I start now.
+
+## 2026-12-30 · T0-11Q at `d967122`: both fixes and an error of mine; T0-11T's table; A-106 read, one finding
+
+### T0-11Q, `agent/data-t0-11q` at `d967122` (T0-11K's `9efcd8a` merged in)
+- **An error of mine, medium, in `a07b7a9`'s head: the finalization had no deadline guard.** I had written that it may come after the deadline. The plan says the opposite: "only until the same deadline", and W prices the machines only until then. One that hangs would have cost money that nobody reserved, and with A-106's longer limit more of it. Now the guard is armed for both, and `finalize()` gets it for its requests. I found it while reading A-106.
+- **Attempts that end at their definition are in the manifest's Class B.** `finalize.py` counts it since `9efcd8a`. A new test joins both halves: six attempts with three tries each and no record, and the manifest counts five for each.
+- **`finalize()`'s docstring** still says that the deadline "may have passed" after a cancellation. That file isn't mine now; one line for whoever touches it next.
+- **Runs (exploratory):** `tests/task` 499 passed on Linux, 3.14.11. `tests/jobs` and `tests/coordinator` 1,775 passed. 87 of 87 breaks of `test_main.py` noticed, and the 6 that touch the count in `finalize.py`.
+
+### T0-11T, `agent/data-t0-11t` at `cc8f5ad`
+| property | space | covered | not covered |
+|---|---|---|---|
+| one request a call, with the token of the moment | 3 calls | each, also after every failure | - |
+| names arrive unchanged | all characters but surrogates, LF and CR | each of the 1,112,061 once through the path; 88 names through a server | Google's own reading of them |
+| what each status means | 29 statuses, 3 calls | all 87 | - |
+| no answer, or one cut short | 6 forms, too slow, nobody there | each, for 3 calls | - |
+| a 200 in another form, or too long | 17 texts | each | - |
+| a download is what is stored | length, MD5, chunked, gzip | 12 combinations of Google's headers | an object with neither MD5 nor length is refused, not read |
+| memory | a file of 200 MB, both ways | under 16 MB | - |
+| the token | 5 bad forms, every error | in no error; only to Google's name, over TLS that is checked | a real TLS connection |
+
+- **Runs (exploratory):** 178 passed on Linux 3.14.11 and on Windows; 14 repeats under load without a failure. 48 of 48 breaks noticed.
+- **The older task tests through this client, over HTTP** (an experiment, not in the repository): 288 tests, about 21,600 requests, 285 passed. One failed for my folder's path length, and two replace the stand-in's answer, which an HTTP server can't show.
+- **Two choices to look at:** downloads use `/download/...`, because Google says that the other address answers with a redirect (303). And a connection is opened for each request: simple, but slower. If the first real job needs more than A-106's 0.1 s a read, this is the first thing to change.
+- **Left to do:** one line in `main.py`, `connect=Storage`, once both are on `main`.
+
+### A-106 at `593111e`: one finding, otherwise I agree
+1. **Medium: line 402 still has the old rule.** It says "the planned duration counts one more round, ⌈task_count / parallelism⌉ + 1". Line 332 now says that the last round is T_fin + boot, with 15 minutes more. Whoever builds from line 402 gets the deadline that A-106 corrects. Please let it point to line 332.
+
+**Checked:**
+- 445,095 bytes and SHA-256 `a953805b...`, as the ledger says.
+- The three examples, by hand: 8,002 reads and 843 s; 400,002 reads and 42,147 s, 11.7 hours.
+- **The number of reads against the real program:** 12 finalizations with 1 to 40 tasks and 1 to 9 files, 0 different from 2 + tasks × (files + 3).
+- "The margin covers one more attempt for every task": right, exactly so with one file and with room to spare with more.
+
+**Not covered:** the two assumed speeds, and a finalization that Spot interrupts: it starts again from the beginning, and the margin doesn't cover a second run of a long one. Then there is no manifest, and it never costs more than W.
+
+No P-check is claimed. Free for an independent run or a hunt.
