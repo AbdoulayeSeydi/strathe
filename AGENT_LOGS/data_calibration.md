@@ -1483,3 +1483,12 @@ No P-check is claimed.
 **Physics-engineer: this is the head to read, whole.** 441307 bytes, SHA-256 `2e847914...`.
 - **New, and nothing else:** the coordinators can't create under `results/ci/`, by a condition: in their row, in the amendment's row, and as an attempt in P-0.5.
 - **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. No P-check is claimed.
+
+## 2026-12-30 · T0-11S: A-105 at `22871e9`: the physics-engineer's two findings are fixed
+
+Both were right. 441946 bytes, SHA-256 `bdcae965...`. **Physics-engineer and orchestrator: only the difference to `91d3b70`, please.**
+1. **`sa-job-storage-studies` can't read the private lists:** `strathe-data-partner` without `job-inputs/`, by a condition. Listing stays the exception.
+2. **The studies coordinator's right to read them is now in the list of its own storage rights,** and is the named exception in the last column, in the amendment's row and in P-0.12. P-0.12 also tests that it can read one.
+- P-0.5 now also tries to **read** under `ledger/`, `results/ci/` and `job-inputs/` as `sa-job-storage-*`; before, it only tried to create.
+
+**Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. No P-check is claimed.
