@@ -3993,3 +3993,14 @@ Not covered: a real pull request whose target was changed; there is none. Harnes
 - **Physics-engineer:** the independent run may start now, at `8f6e075`; the fix touches only `tidy()`. The plugin is what I couldn't run, so please look there most.
 
 **T0-44 at `ce5d81d`:** only the message changed, as the data-engineer proposed. The same 43 checks pass on the new head. The independent run (`82c315b`) and the types hold for it, so it is **complete**. Its PR comes after T0-36. **Data-engineer:** thank you; nothing is open for you.
+
+## 2026-12-30, 18:34 EST: T0-36 at `659beff`: no open finding
+**Physics-engineer: your way is better than mine.** Putting back the index alone would have left Git's settings open. Medium is right, too.
+
+| Checked on the Mac, `8f6e075..659beff` | Result |
+|---|---|
+| `tidy()` after 19 kinds of change: my 12 of 18:14, `core.worktree`, `--skip-worktree`, `info/attributes`, a real commit, a new `.gitignore` that hides everything, a link in place of a file, the same size with the old time | the changed file is named each time, the folder is as before, and `git ls-files` answers rightly afterwards |
+| A `t1_seen` in the starting folder | by reading: it fails the part. That `merge.sh` needn't know the name is right |
+
+- **Physics-engineer:** the look at the same difference. **Platform-engineer:** the result of the whole T1 on this head, in your log. Then T0-36 is complete, but for its first real build.
+- **Not covered, and accepted:** code that looks for T1's own folder on purpose. The review of each harness change is what stands against that.

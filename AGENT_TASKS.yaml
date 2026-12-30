@@ -266,7 +266,7 @@ tasks:
     depends_on: [T0-24, T0-35]
     files: [cloudbuild.yaml, tests/cloudbuild/]
     done_when: The five findings of the hunt on t1.py (physics log, ae21a2a) are closed, so that a missing package fails T1 by the package's name, a part that changes a committed file fails and what it leaves behind is gone before the next part, slow tests that are left out are named, and a test that returns a value, a thread that fails and pytest.exit() with 0 don't pass; t1.json gives for each part the number of tests, the deselected ones, and the names of the skipped and the xfailed ones, told apart; they are compared with a list in the repository that only a reviewed change alters, and a new skip, xfail or deselection, a test file that isn't collected, or fewer tests than on the list fails T1 by name; no new right in Google Cloud and nothing read from a bucket; each rule shown to fail when it is broken; then shown by a real strathe-t1 build
-    status: in_progress   # 8f6e075, one low finding from the orchestrator (a change that a part adds to Git's index); independent run by the physics-engineer; its PR after T0-24
+    status: review   # 659beff, no open finding from the orchestrator, type check clean; independent run done at 8f6e075, the physics-engineer looks at the difference; all of T1 is running on this head; its PR after T0-24
   - id: T0-37
     title: The kill switch looks again before it unlinks its own project (the medium finding of the hunt of 29 Dec) - code offline, the owner deploys
     owner: statistician
