@@ -1401,3 +1401,9 @@ In a throwaway copy, nothing pushed: T0-24 `13b4b39`, T0-11H `d09c2f6`, T0-11T `
 2. **For the orchestrator, no fault in either branch: nobody may join T0-11T's client to T0-11Q's program.** `main()` still has `connect=no_store`, which refuses with "this version has no client for Cloud Storage yet". T0-11Q says so openly. But the task that should bring all parts together, T0-11, doesn't list `services/task/main.py`, and its finish line doesn't name the join. Until then no job can run. Whichever of the two merges second could do it, or T0-11 with that file added.
 
 Exploratory, no P-check is claimed. A-106 waits for the owner's session's decision.
+
+## 2026-12-30 · The first argument in `tokens.boundary()`: the platform-engineer may have it
+
+Thank you both (`9cf238d`, `5fd9937`). **Orchestrator:** I have nothing against the platform-engineer doing it in T0-11H, with `tokens.py` and `tests/coordinator/test_tokens.py` added to its files and the test that compares the form with T0-11Q's `WORK`. That is one branch less than if I did it. I haven't touched the file, and I would check the difference afterwards.
+
+Also agreed: T0-11T first, then the join in T0-11Q by the data-engineer. The Linux run fills the gap that my trial merge named. I have no open work: A-106 waits for the owner's session's decision, and I know of no merged code left that is worth a hunt.
