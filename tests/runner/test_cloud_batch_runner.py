@@ -312,6 +312,16 @@ def the_users_rules_are_a_committed_gitignore_of_another_folder(w):
     (w.work / "sub/a.tmp").write_text("x")              # its own folder: not named
 
 
+@case(OWN + "'sub/evil\\.py'$")
+def the_users_rules_are_a_committed_gitignore_that_names_its_own_folder(w):
+    """There sub/ means sub/sub/. At the top it hides all of sub/."""
+    (w.work / "sub").mkdir()
+    (w.work / "sub/.gitignore").write_text("sub/\n", newline="\n")
+    w.commit()
+    git(w.work, "config", "core.excludesFile", "sub/.gitignore")
+    (w.work / "sub/evil.py").write_text("x")
+
+
 @case(OWN + r"'cache/\.gitignore, cache/d/evil\.py'$")
 def a_folder_that_hides_itself(w):
     """As many tools do with their caches."""
@@ -519,6 +529,7 @@ def t1_failed_in_that_build(w):
     w.reports[f"results/ci/{w.sha}/later/build.json"] = {**w.report, "build_id": "later", "t1_exit": 0, "image": "another"}
 
 
+_exit: object
 for _exit in (None, "0", False, 0.0, [], 99):
     CASES[f"the exit code is {_exit!r}"] = (lambda w, x=_exit: w.report.update(t1_exit=x), REPORT + "T1 didn't pass")
 
@@ -786,18 +797,19 @@ BREAKS = [
     ("a missing checkpoint stops it", "if not isinstance(out.get(parent[0]), dict):", "if False:", "without_a_checkpoint"),
     ("a failed lookup is no reason", 'found = [f"{what}: {type(e).__name__}: {e}"]', "found = []", "github_is_down"),
     ("a failed lookup raises", "except Exception as e:                          #", "except KeyError as e:  #", "the_registry_is_down"),
-    ("Git's errors are ignored", "if run.returncode:", "if False:", "the_remote_is_gone"),
+    ("Git's errors are ignored", "if run.returncode not in fine:", "if False:", "the_remote_is_gone"),
     ("sent in spite of a reason", "    if errors:\n        return errors, None\n", "    definition = definition or {'tier': 'T1'}\n", "t1_failed"),
     ("never sent", "return [], coordinator.submit(definition, path, t1_build)", "return [], None", "everything_right"),
     # T0-11P
     ("a study is sent", "    if is_study(definition):", "    if False:", "a_study"),
     ("the clone's own rules aren't asked for", "    own = own_rules(root)\n", "    own = []\n", "a_file_hidden_by_the_clones_exclude_file"),
     ("the user's rules aren't seen", '"--ignored", "--exclude-standard"', '"--ignored", "--exclude-from=.git/info/exclude"', "a_file_hidden_by_the_users_own_rules"),
-    ("any .gitignore is good", "if source in committed and", 'if source.endswith(".gitignore") and', "a_folder_that_hides_itself"),
-    ("any committed file is a rule", 'if x.rsplit("/", 1)[-1] == ".gitignore"', "", "the_users_rules_are_a_committed_file"),
-    ("a .gitignore counts everywhere", ' and name.startswith(source[:-len(".gitignore")])', "", "the_users_rules_are_a_committed_gitignore_of_another_folder"),
-    ("only the first committed .gitignore", 'x.rsplit("/", 1)[-1] == ".gitignore"', 'x == ".gitignore"', "a_committed_rule_further_down"),
-    ("no file is a committed rule", "if source in committed and", "if False and", "an_ignored_file"),
+    ("any .gitignore is good", "if source in committed}", 'if source.endswith(".gitignore")}', "a_folder_that_hides_itself"),
+    *(("the user's rules count if they are in a committed file", '"-c", "core.excludesFile=", ', "", name) for name in (
+        "the_users_rules_are_a_committed_file", "the_users_rules_are_a_committed_gitignore_of_another_folder",
+        "the_users_rules_are_a_committed_gitignore_that_names_its_own_folder")),
+    ("no rule left is an error", ", fine=(0, 1))", ")", "a_file_hidden_by_the_users_own_rules"),
+    ("no file is a committed rule", "if source in committed}", "if False}", "an_ignored_file"),
     ("odd names are lost", 'stdin.encode(errors="surrogateescape")', 'stdin.encode("ascii", errors="ignore")', "an_ignored_file_with_an_odd_name"),
     ("a remote may have the address as its name", "    if repository in git(", "    if False and repository in git(", "a_remote_has_the_address_as_its_name"),
     ("T1's report isn't checked", '        step("T1\'s report", report)\n', "", "t1_passed_another_image"),

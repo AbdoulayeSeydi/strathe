@@ -74,12 +74,12 @@ class Coordinator(Protocol):
 # ---------------------------------------------------------------- Git
 
 
-def git(root, *args, stdin=""):
-    """Run one Git command that changes nothing. The caller's GIT_* variables could point it at another repository, so they are dropped."""
+def git(root, *args, stdin="", fine=(0,)):
+    """Run one Git command that changes nothing; it may end with a code in `fine`. The caller's GIT_* variables could point it at another repository, so they are dropped."""
     env = {k: x for k, x in os.environ.items() if not k.upper().startswith("GIT_")}
     env |= {"GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0"}
     run = subprocess.run(["git", "-c", "core.fsmonitor=false", *args], cwd=root, env=env, input=stdin.encode(errors="surrogateescape"), capture_output=True, timeout=GIT_TIMEOUT)
-    if run.returncode:
+    if run.returncode not in fine:
         raise RuntimeError(f"git {args[0]}: {run.stderr.decode(errors='replace').strip()[:300]}")
     return run.stdout
 
@@ -87,15 +87,16 @@ def git(root, *args, stdin=""):
 def own_rules(root):
     """The untracked files that Git ignores by a rule that isn't in a committed .gitignore: one in .git/info/exclude, in core.excludesFile, or in
     a .gitignore that is itself untracked, such as those that tools write into their caches. Nobody reviewed such a rule. A committed rule goes
-    before the first two, so a file that both name is all right. And a .gitignore counts only below its own folder: core.excludesFile may name
-    a committed one, which then hides files anywhere."""
+    before the first two, so a file that both name is all right, unless the clone's own rule names its whole folder."""
     names = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard").decode(errors="surrogateescape").split("\0")[:-1]
     if not names:
         return []
-    committed = {x for x in git(root, "ls-files", "-z").decode(errors="surrogateescape").split("\0") if x.rsplit("/", 1)[-1] == ".gitignore"}
-    # For each name: the file with the rule, its line, the rule, the name
-    told = git(root, "check-ignore", "-v", "-z", "--stdin", stdin="".join(f"{x}\0" for x in names)).decode(errors="surrogateescape").split("\0")
-    allowed = {name for source, name in zip(told[0::4], told[3::4]) if source in committed and name.startswith(source[:-len(".gitignore")])}
+    committed = set(git(root, "ls-files", "-z").decode(errors="surrogateescape").split("\0"))
+    # For each name that a rule still ignores without core.excludesFile: the file with the rule, its line, the rule, the name. The setting may
+    # name a committed .gitignore, whose rules mean something else outside its own folder. Git ends with 1 if no rule is left.
+    told = git(root, "-c", "core.excludesFile=", "check-ignore", "-v", "-z", "--stdin", stdin="".join(f"{x}\0" for x in names), fine=(0, 1))
+    parts = told.decode(errors="surrogateescape").split("\0")
+    allowed = {name for source, name in zip(parts[0::4], parts[3::4]) if source in committed}
     return [x for x in names if x not in allowed]
 
 
