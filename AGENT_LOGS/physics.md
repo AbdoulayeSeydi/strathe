@@ -1366,7 +1366,7 @@ The review noted that a real wide `np.longdouble` was untested, because Windows 
 | property | space | how covered | not covered |
 |---|---|---|---|
 | it returns the element that the definition names, also among equal values | domain: 1 to 12 mixed values: ints up to 10^400, `Fraction`, float16 to longdouble, neighbours of 2^53, 2^63 and 2^64, the smallest and the largest floats; levels as `Fraction`, float, `1 - x`, longdouble | 193,528 lists on Windows, seed 1; 335,476 on Linux, seeds 2 and 3; the values taken apart bit by bit and ranked by counting, not by sorting: 0 wrong | |
-| the rank is exact for long lists | domain: up to 2,000 values, every three-decimal level | about 13,900 different lists, seeds 1 and 3: 0 wrong | longer ones (A-092 has up to 10^7) |
+| the rank is exact for long lists | domain: up to 2,000 values, every three-decimal level | 13,758 lists, seeds 1 and 3: 0 wrong | longer ones (A-092 has up to 10^7) |
 | anything that isn't a number is refused | 26 kinds of values and 19 of q, by hand | each one; see the finding | other libraries' number types |
 | can this notice a mistake? | 5 changes | 4 noticed: values through a 64-bit float, a rank in floating point (seen only with the long lists), a coarser grid, ties from the end. The fifth, sorting by the value alone, changes nothing, because Python's sort keeps the order of ties | |
 | the author's tests | `test_p0_2.py` | 194 passed on Windows and on Linux | |
