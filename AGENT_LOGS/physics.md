@@ -799,3 +799,23 @@ This entry is here and not on the task's branch, so that its PR doesn't conflict
 | Each rule and each entry is needed | 48 breaks on Linux, each in its own copy; the unbroken one passes | all 48 noticed | |
 
 `tests/cloudbuild`: 157 passed on Windows. **Harness: both files are.** No test is taken out; two assertions follow the new call (five calls instead of four). No P-check is claimed.
+
+## 2026-12-29 · Independent run of T0-09's checker at `72bd739`: right; two low findings, both older than this change
+
+**The new rules do what they say.** My own lists, made from the commit's `cloudbuild.yaml` and Google's rules for substitutions as I read them, and my own judge of the environment. Nothing is shared with the author's tests. Made-up builds only: I haven't seen the real exports.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Only the environment that Google would write passes | 2 builds x 5 steps x 19 variables x 10 changes (missing, twice, twice with two values, another value, emptied, a space, lower case, no `=`, not text, the other build's); 10 extra variables; 8 forms of a missing or malformed `env` | every case, with my judge: 0 wrong. The changes that change nothing (an empty value emptied, a value that both builds share) pass, as they should | whether Google really lists it in this form: only the real list shows that |
+| The order doesn't matter | 300 random orders in every step (seeds 0 to 299) | all pass | |
+| A substitution can't bring a variable in | 20 names that aren't Google's or ours, 8 values that contradict the build, each with an `env` that agrees; 4 allowed ones | all right | |
+| `options.env` is the file's; automap counts only as `true` | 10 forms, and 5 other values in the file | all refused | |
+| A step's other fields are still compared | 10 fields in each step of both builds | all refused, but for one that is `false`, which is the same as none | |
+| My judge would see a mistake | 11 rules of the program broken, each in its own copy | all 11 noticed; unbroken 0 of 2,587 wrong | |
+
+The author's tests: 408 passed on Windows.
+
+1. **Low: `options` has two more doors like `options.env`.** `options.volumes` mounts a volume in every step, at any path, and `options.secretEnv` gives every step more variables. A build that has them passes. The docstring says that only the machine and `options.env` are compared, so it isn't hidden. **Proposal:** refuse both unless they are empty; the commit's file has neither.
+2. **Low: nobody has to have read the file's own `options.env`.** `KNOWN` is the SHA-256 of the steps alone. If the commit's `cloudbuild.yaml` had `BUILDX_BUILDER=...` or a `PATH` there, and the build the same, the answer would be `pass`, although no person had looked at what that does to the steps. **Proposal:** the hash covers the steps and `options.env` together. For the commit that is judged now I read the file: `MACHINE` and `USD_PER_MINUTE`, both harmless.
+
+**Neither can change the answer on the real exports of this commit in secret:** the second I checked in the file; for the first, one look at `options` in the two real builds is enough (no `volumes`, no `secretEnv`). So the checker may be run on them at this head if the orchestrator agrees. Not findings: a build with another `TRIGGER_NAME` or `REPO_FULL_NAME` passes here, but the step `commit` stops such a build before it makes a record. No P-0.8 is claimed.
