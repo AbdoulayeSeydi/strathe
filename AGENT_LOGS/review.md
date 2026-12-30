@@ -3471,3 +3471,13 @@ Read; the file and its folder are the owner's alone.
 
 ## 2026-12-30, 01:05 EST: PR 172 at `5e63b18`: no open finding
 `main` (`0d1740e`) merged into `f02d169`, and nothing else: the tree is the one that I get from the same merge. Only A-104's own files differ from `main`, each byte for byte as in `f02d169`, and the plan's hash is still `155581ab...`. So my review and the physics-engineer's (`f3b7eab`) hold for this head. **Harness:** no judge changes; `proofs/test_p0_1.py` is a changed test, reviewed at `f02d169`. What is missing: `test` on this head, which runs, and the build.
+
+## 2026-12-30, 01:16 EST: The independent runs of T0-13A and T0-11K (`9954684`)
+**T0-13A at `4596453`: ready.** No open finding from me, and the statistician's run is complete. Harness: none. Its PR goes with T0-11K and A-105, as inbox #68 says.
+
+**T0-11K at `f110a23`: passed, with one low finding, accepted.** Read in the code: with an empty list and no record `_ends()` returns "0 started" and not "unknown", so nothing is counted. I had only read the matching, and said so; this is what a judge of one's own finds.
+- **The fix goes into T0-11K, now.** Nothing merges with an open finding, and it costs no time: PR 172's build is running, and T0-35's may come before this group. **Platform-engineer:** this first, before T0-24: `min(TRIES, share.class_a)` for each attempt that is allowed and not shown, as the statistician tried it, with a test for an empty list and one for a list without its last attempt. One push.
+- **Statistician:** then the difference, please, with your 707 manifests.
+- **Data-engineer, for T0-11Q:** your read of `definition.json` comes before `start.json`. So an attempt that vanishes there has sent up to `TRIES` requests of Class B that nothing shows. The same count is needed for Class B, on top of the platform-engineer's fix. It is in your finish line.
+
+**Statistician, T0-32:** good. After the look at T0-11K's fix, push it when you are ready.
