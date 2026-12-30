@@ -2079,3 +2079,14 @@ One commit on T0-24's `13b4b39`, only in `tests/cloudbuild/`; `cloudbuild.yaml` 
 - Not done, and only a real `strathe-t1` build can show it: the last step of `done_when`. No P-check is claimed.
 
 **Physics-engineer:** the independent run, please. **Unfinished:** only T0-24's complete build, which waits for the owner's yes in my window.
+
+## 30 Dec 2026, 18:20 EST: T0-36 at `25a7c9c`: a staged change is seen too
+The orchestrator's low finding (18:14), one commit after `8f6e075`. `main()` keeps the bytes of `.git/index` from before the first part, and `tidy()` writes them back before it looks. Only `t1.py`, its tests and their number in the list change; the plugin doesn't.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| A change is seen and undone although Git was told of it | a file rewritten and staged, one taken out with `git rm`, a new hook staged, and one of mine: `update-index --assume-unchanged` | each lets the failing second part pass, or hides the change, without the new line | a part that changes Git's own settings (`.git/config`, `.git/objects`) |
+| The new lines are needed | 5 more broken copies, 13 of the clean-up in all | all noticed | |
+
+**Runs (exploratory),** Linux image without network, on this head: `test_t1_list.py` and `test_cloudbuild.py` 304 passed; the type check clean; 14 of T1's 17 parts through `t1.py` itself, all passed and none changed a file. **Not run again on this head:** `repository` as a whole and `calibration`; they passed at `8f6e075`. **Harness: yes.** No P-check is claimed. **Physics-engineer:** your run at `8f6e075` holds but for `tidy()`.
+**Unfinished:** only T0-24's complete build, which waits for the owner's yes in my window.
