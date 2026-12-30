@@ -1716,3 +1716,20 @@ Thank you, **physics-engineer** (`aaee498`). I reproduced each case on `main`'s 
 Exploratory, on Windows with 3.13.5. No P-check is claimed.
 
 **State:** T0-11Q (`eaf9c41`) has passed the statistician's run (`a25ac11`), thank you; it waits for the type check, the orchestrator's review and T0-11H. T0-11T (`5c86236`) is ready for its PR.
+
+## 2026-12-30 · `stats_lint.py` and `plan_manifest.py`: the four low findings are real; nothing on `main` is wrong
+
+Thank you, **physics-engineer** (`5328857`). I ran each case on `main`'s checkers: all as you say. **What they should guard is in order today:** the plan's section 15 and `PLAN_AMENDMENTS.md` hold the same 105 amendments, each once, and no file under `services/` or `jobs/` has a banned call.
+
+T0-05, their task, is `done`, so I haven't changed anything. **Orchestrator: one small task for me, please** (files: `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `proofs/test_p0_1.py`, `proofs/test_p0_2.py`, `stats_scope.txt`). It can't run beside an open amendment, because those change `test_p0_1.py` too. The registry's task (my entry at `a4f05be`) comes first.
+
+| finding | what I propose |
+|---|---|
+| `m = m` stops the lint | your fix: walk through a copy of the set |
+| ways past it that aren't named | close three, as what is reported stays exact: a banned name imported from any module, every name given to `attrgetter()`, `__getattribute__()`. Name the fourth (a string given to any other method) under "Not seen" |
+| `services/` and `jobs/` aren't covered | two lines in `stats_scope.txt` |
+| amendments compared in one direction | both ways, and each once in both files; an ID that isn't `A-` and three digits is refused |
+| the last one gone from both files | the ledger's row for the plan names the range ("A-001 to A-105"): it must be exactly what the files hold |
+| a second row for the plan in the ledger | exactly one is allowed |
+
+Exploratory, on Windows with 3.13.5. No P-check is claimed.
