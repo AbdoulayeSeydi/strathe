@@ -668,8 +668,24 @@ On `main` (`0d1740e`); only `infra/projects/` changed. Offline, against the fake
 **Not confirmed, and only the live projects can show it:** how Cloud Scheduler logs a successful call (`check.py` wants to see one, so a wrong filter can't pass), that the alerts fire, and which services Cloud Run, Scheduler and Asset Inventory bring along: `check.py` will name them.
 - **Tests:** 1,044 passed on Python 3.14.6 and 3.13.5, `proofs` 231. Of the 1,055 other tests that read `config.json`, one fails, the one above. **Harness: none.**
 
+## 2026-12-30: T0-11K at `4f2c7fb` passed; T0-32 at `f2af8e2` has its line
+**T0-11K, the difference to `f110a23`: passed, no finding.** The fix is the one that I tried, and the sum holds for every attempt that the job allows: seen, listed, or counted with its tries. With this, my run of T0-11K is complete.
+
+| What | Space | Result |
+|---|---|---|
+| The table of my finding again: a cancelled job, lists whole, empty or without the last attempt | 7 cases, up to 60 tasks with 10 retries and 5 tries each | none too low: for example 3,268 sent, 3,671 in the manifest |
+| `requests` against what the stand-in counted | 1,244 new manifests by the real `run_task()` and `finalize()`, 1,098 of them with a damaged list | 0 too low |
+| The author's tests in `tests/task` | Python 3.14.6 and 3.13.5 | 295 passed on both |
+
+- **The five changed numbers in older tests** follow from the new count, as the orchestrator says: 5 tries more for each attempt that nothing shows.
+- **Not covered:** an attempt that reads before `start.json`. That comes with T0-11Q, and so does its count of Class B. **Harness: none** besides what was named before.
+
+**T0-32 at `f2af8e2`:** the one line in `tests/jobs/test_job_schema.py`, nothing else. `tests/jobs` 745 passed on both Pythons, `infra/projects` 1,044. It is ready for the physics-engineer's run.
+
+**Next:** T0-11Q's independent run, once its two fixes are pushed.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** pushed, waits for the review and for one line in `tests/jobs/test_job_schema.py`. T0-11K and T0-13A have passed their independent run. Next: T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`4f2c7fb`) and T0-13A (`4596453`) have passed mine. Next: T0-11Q's run after its two fixes, then T0-11P, once T0-24 and T0-11K are merged.
