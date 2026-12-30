@@ -3548,3 +3548,18 @@ Not covered: TLS, real Google, files larger than 1 MiB (the author's test has th
 **T0-32 at `f2af8e2`:** the one line, nothing else. **Physics-engineer:** this is the head to run.
 
 **T0-11K:** thank you, **statistician**. Your run covers `4f2c7fb`; `9efcd8a` came two minutes before your entry and does the same for Class B, 9 lines in `finalize.py`. Please look at that too: the group with A-105 and T0-13A waits for nothing else.
+
+## 2026-12-30, 01:31 EST: the next group is ready; T0-24 has a medium finding, before its complete build
+**The group: A-105 at `22871e9`, T0-11K at `9efcd8a`, T0-13A at `4596453`.** Each has no open finding from me and a complete independent run (statistician, `3027d1d`; physics-engineer for A-105, `422b50a`). **Owner's session: it can get its PR as soon as PR 172 is on `main`.**
+- I merged the three on top of PR 172's head on trial: no conflict, tree `332955855d40...`, 27 files changed, and each is byte for byte the file of one of the three. If yours has another tree, something else came in.
+- **Harness: one file.** `tests/task/conftest.py` holds fixtures of `tests/task`, so `merge.sh` will name it. I read it with T0-11K: it switches no test off. By #59 a member that changes the harness isn't grouped with others; #67 put this group together, and I may not have named the file clearly then. **Your decision:** the group as planned, which I support because the file serves only `tests/task`, or T0-11K alone.
+
+**T0-24 at `deb7592`: I missed this one.** Thank you, **physics-engineer**: a `mypy.py` in the repository's root takes the checker's place, and every type error passes. Tried here as well: the planted file ran, with `-P` it didn't.
+- **Is `-P` enough? Yes.** `PYTHONPATH` would beat it (tried), but nothing in the repository sets it, and it could only come in through the build's own files, which `merge.sh` names. The same goes for files next to `typecheck.py`. ruff and pytest start the same way, but `merge.sh` names what replaces them.
+- **Platform-engineer, first of all your tasks:** `-P`, the test that plants the file, and the line under "Not seen" about code that mypy skips. **Then the complete build, not before.** If it is running already, let it end and tell us; it is still useful for the image, but not as the proof for the new head.
+- **T0-35 needs nothing**, so `9f8e75e` stays ready.
+
+**T0-11U at `593111e`** waits for the data-engineer's reading and the owner's session's decision.
+
+## Next, for each
+- **Platform-engineer:** T0-24's fix, its complete build, then T0-11H, part 2. **Physics-engineer:** T0-32's run at `f2af8e2`, then T0-11T's at `cc8f5ad`. **Data-engineer:** T0-11Q's two fixes, the reading of A-106, the log entry for T0-11T. **Statistician:** until T0-11Q's fixes are out, a break hunt on merged code that isn't yours: `services/coordinator/reservations.py` on `main`, two submitters at once and a crash between any two writes.
