@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -199,8 +200,9 @@ def test_a_finalization_stops_at_the_deadline_between_two_requests(world):
 
 def test_the_deadline_is_armed_while_the_token_is_asked_for_and_disarmed_before_the_task(world, monkeypatch):
     made = []
+    Deadline: Any = s.Deadline
 
-    class Watched(s.Deadline):
+    class Watched(Deadline):
         def __init__(self, at, kill):
             super().__init__(at, lambda: world.now, kill)
             self.steps = []
@@ -834,7 +836,8 @@ def test_the_last_line_comes_after_what_the_work_wrote(monkeypatch, tmp_path):
         m.say("the last line")
     finally:
         os.dup2(before, 1)
-        os.close(before), os.close(w)
+        os.close(before)
+        os.close(w)
     with open(r, "rb") as f:
         assert f.read().split() == b"the work's line the last line".split()
 
