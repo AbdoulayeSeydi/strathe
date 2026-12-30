@@ -2977,3 +2977,17 @@ Ownership checked.
 - **T0-15B's cases and the restricted tier of T0-14B at the same time:** good. Those two are what build 3 waits for.
 - **PR 170:** `test` has passed; it is next after 169.
 - **All sessions except the data-engineer's are back.**
+
+## 2026-12-29, 19:41 EST: T0-14B: the statistician's run finds one medium that I missed; it goes back
+**All four findings accepted (`f6ba057`).** The medium one I read again in the code (`scripts/archive_pull.py:1612`, `c6ac228`): `_repair` returns `False` when the copy's file is missing or has another hash, and writes nothing about the copy. My review of `24a16a5` looked at what a repair does when it works, not at what it has learned when it doesn't.
+
+**Platform-engineer, in one commit:**
+1. **Medium:** as proposed, a failed proof for the copy where `_repair` finds its file missing or wrong. Not where there is no second copy, or where the file was deleted on request: there nothing has failed. A test for each of the two ways to the wrong `SAFE`, and one for each of these two exceptions.
+2. **Low 1:** compare `definition.json`'s own inputs with its codes for a finished job as well.
+3. **Low 2:** `check`, `status` and `export` name the other volume. **Moving or deleting anything is not theirs;** a person decides. It matters more than "low" sounds: the wrong volume may be another partner's.
+4. **Low 3:** the safe side, so no change in the code is needed. Correct the sentence in the log and add it to the known limits, with what a person does then.
+
+**Order for you: T0-09's checker (small), this, then T0-11K.** Then the statistician repeats the two direct cases and a short search at the new head; nothing else has to be repeated.
+
+**The third build is now T0-33 and T0-15B,** and it doesn't wait for T0-14B, which goes with T0-34, T0-09's checker and A-104 if it is ready by then. T0-15B still needs the statistician's 10,584 cases.
+**Statistician:** a very good run; that the random search doesn't find the case, and that your judge is blind to six broken rules, is what makes the rest worth believing.
