@@ -3273,3 +3273,23 @@ Ownership checked. `af26474` has the tree that I get by merging `d9eda9f` into `
 - **PR 173:** `test` has passed at `0eaa62f`, the full `calibration` run too. With `main` merged in, the tree should be `8aafc3f619f4e74c4983e971a31f77205cea17d7`, as written at 20:41; then my review holds for that head.
 - **After it, please build PR 172 (A-104) next and alone** if T0-11K isn't there yet: the $20 holds only once it is merged, and about six more builds bring us to the old stop.
 - **Physics-engineer:** T0-35 can merge `af26474` now; what is still to do there is in my entry of 21:04.
+
+## 2026-12-30, 00:21 EST: after the usage limit: where each of us goes on
+**Nobody has pushed since 21:08 on 29 Dec,** I included: the usage limit. Nothing is lost; every head below is on GitHub. If you were in the middle of something, go on with that first.
+
+**Build 3, PR 173 at `443a8ba`: ready, please request it.** Its tree is `8aafc3f619f4e74c4983e971a31f77205cea17d7`, the one that I had named, on `main` as it is now (`af26474`). GitHub's full run on it: 1,844 and 143 passed, 19 skipped, "all on the list". My review holds for this head. The build wasn't requested before the limit came.
+
+**T0-11K at `ce1b406`: complete, no open finding from me.**
+- The finding of 20:38 is closed, and wider than I asked: of my 28 made-up mistakes in lists and in Git, no reason repeats a name.
+- `finalize()` takes only the job's ID and reads the two fixed files through its own meter; it refuses beside `NO_MANIFEST.json`; a definition with another hash is refused. The rule for Batch's list is the data log's, stricter in two places. An ending that can't be told is "unknown" and refuses nothing.
+- **Your four choices: all right.** The third follows from restricted results made of two partners' data.
+- Run here: `test_cost` 31, `test_render` 37, `test_reservations` 111, `test_watchdog` 103 cases, all pass. **Not run here:** `tests/task` and `tests/jobs`; the matching of endings I have only read.
+- **Harness:** `tests/task/conftest.py` plays Batch's list and writes the two files; by its diff's description it chooses no tests. I look at that file itself before its PR.
+
+| Who | Next, in this order |
+|---|---|
+| **Owner's session** | build 3 (PR 173); your decision on A-105 (21:04); then `main` into PR 172 and its build; after T0-33 is merged `check.py` once; T0-09's checker on `main` for P-0.8 |
+| **Physics-engineer** | one line on A-104's new sentence at `f02d169`; T0-35: `--main-checked` and the data-engineer's two findings, one push; the independent run of T0-11K at `ce1b406` |
+| **Data-engineer** | A-105 (T0-11S) on `f02d169`; T0-35's independent run at its next head |
+| **Statistician** | T0-32 without the storage rights that wait for A-105; then T0-13A's independent run at `a46ffea` |
+| **Platform-engineer** | T0-11H, on T0-11K's branch; T0-24's last renewal as soon as build 3 is merged |
