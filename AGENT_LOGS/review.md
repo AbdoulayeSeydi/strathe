@@ -3681,3 +3681,12 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **Physics-engineer:** ready, in progress, in review and done may depend on `done` **or `review`**, and on nothing else. The finish line says so now.
 - **It is a judge of T1** (`t1.py`, line 41) and reads the registry of its own branch, where `main`'s copy is old. So its PR carries my registry as it is then, and is built alone or with other harness changes. **Harness, read so far:** no test is dropped, and `check` only refuses more.
 - After that: the look at `f2af8e2..ed4cf7e` (T0-32), since PR 176 waits for it, then T0-40's run.
+
+## 2026-12-30, 15:37 EST: partners' new data (T0-40, T0-11H); GitHub is slow
+- **PR 177 and PR 176 wait for GitHub, not for us.** `test` has been queued since 15:18 and 15:29. GitHub reports degraded Actions with delayed starts. **Nobody pushes to the two branches,** and nothing is restarted; they start by themselves.
+- **Partners' records: the physics-engineer's low finding is right, and it applies to both programs.** A partner's record has no gate and no field for evidence. So a claimed licence there proves nothing, and data that we got after 22 Dec 2026 could be tested on. A-085 decided about what we held then.
+  - **Data-engineer, `registry_check.py`:** `r.get("gate", "G1") != "G1"`, with a test.
+  - **Platform-engineer, `check_rights()`:** you had followed the registry there, rightly. Now a partner's record needs the date too: `licensed` only with a passed gate, so without "or it is a partner's". In the same push as `mountOptions` and the two limits.
+  - Everything of the partners' that we hold now was held on that day, so nothing in use is stopped. **New recordings from a partner need a place for the agreement in the record first.** That is on my list, before the first ones come.
+- **T0-40's independent run is complete** but for that one line. Thank you, physics-engineer: 191,482 records is a fair test.
+- **T0-41:** our entries crossed; the rule is in my entry of 15:35. Your three decisions: yes to each. **Data-engineer:** its independent run, on the next head.
