@@ -55,7 +55,7 @@ Loader.add_constructor("tag:yaml.org,2002:map", _mapping)
 def load(path=REGISTRY):
     try:
         data = yaml.load(Path(path).read_text(encoding="utf-8"), Loader)       # noqa: S506 - a SafeLoader
-    except (yaml.YAMLError, UnicodeDecodeError) as e:
+    except (yaml.YAMLError, ValueError, RecursionError) as e:        # bad UTF-8, a day 45, a number too long, brackets too deep
         raise Fault(f"the registry can't be read: {e}") from None
     if not (isinstance(data, dict) and set(data) == {"version", "tasks"} and isinstance(data["tasks"], list) and data["tasks"]
             and all(isinstance(t, dict) for t in data["tasks"])):
