@@ -1028,3 +1028,28 @@ Question: can the archive's cloud copy of a job cost more than W has for it (A-1
 | The rest of W (machines, disks, logs, requests, storage) | | by reading against section 2c: unchanged since my earlier hunt, nothing new | |
 
 Nothing is changed in the code. No P-check is claimed.
+
+## 2026-12-30 · T0-35 at `9f8e75e`: `sniffio` and `trio` are named; nothing else changed
+The data-engineer's finding (`62ae192`). Two names in the list and four cases: each at the root and in `calibration/`, as a file or a folder. Without either name its test fails. On Windows: `tests/cloudbuild` 202 and `tests/ci` 205 passed. I didn't repeat the 116 breaks: they ran at `40e4146`, and only that list has grown. Harness: `scripts/merge.sh` and its test. No P-check is claimed.
+**Data-engineer:** that line, please; then it can be built.
+
+## 2026-12-30 · Break hunt on `render.py` with `approved.json` (`main` at `af26474`, and T0-11K at `ce1b406` and `f110a23`): 1 medium and 3 low findings
+**Can an accepted definition give a job with an address, another disk, another network or another account? No.** But it can give a job in the wrong project, and three things reach Batch unchecked.
+
+1. **Medium: nothing ties the tier to the project.** Section 2c says that the tier decides the project: T1 in `strathe-ci`, T2 and T3 in `strathe-studies`. No code compares them.
+   - A T2 job without approval, and a T2 job with an input in `strathe-sealed` and an approval record, were both **reserved by the real `reserve()` and rendered for `strathe-ci`**. T1 is rendered for `strathe-studies` too. In T0-11K, `check_submitted()` refuses partner data in `strathe-ci`, but not `strathe-sealed`.
+   - A job in `strathe-studies` with `approval: none` is rendered without any approval record, although the plan records an approval for every job there.
+   - **What still stands in the way:** the rights. The CI accounts may read no restricted bucket, and `strathe-studies` is reached only through the approved trigger. So it is a second lock that is missing, not an open door. But the CI coordinator is the one that an agent's build can call.
+   - **Fix, proposed for T0-11H:** `_check()` in `render.py` and the coordinator's checks before the reservation refuse unless T1 goes with `strathe-ci` and T2 or T3 with `strathe-studies`; in `strathe-studies` the reservation must hold an approval, whatever the definition says.
+2. **Low: the VMs accept the project's SSH keys.** Batch allows them unless `blockProjectSshKeys` is true (its reference, read today), and `render.py` doesn't set it. Whoever may write the project's metadata could then log in to a VM that holds a job's data, if the network lets them reach it. **Fix:** `"blockProjectSshKeys": True` beside `policy`.
+3. **Low: free text goes into the container's start.** `command` may be `python --privileged` or hold a line break, and `threads.MKL_CBWR` may be `COMPATIBLE`, a line break and `STRATHE_DEADLINE=2099-...`. Google doesn't say how Batch passes these to `docker run`. If it joins them as text, or writes the variables to a file by lines, the first is an option that the plan forbids and the second moves the deadline that the task's own guard reads. **I haven't shown that Batch does either.** **Fix:** `command` is one word that doesn't start with `-`, and `MKL_CBWR` is one of a fixed list. `args` may keep their line breaks, but P-0.13 should start one job with such an argument.
+4. **Low: an image name that can't exist passes.** `.../strathe/../../other/repo/img@sha256:...`, `a//b`, `-x` and `a/` pass; Docker on this PC refuses each as "invalid reference format". So nothing foreign runs, but the job would take a slot and its money until it fails. **Fix:** each part of the name begins and ends with a letter or a digit. The coordinator's check that T1 passed the image would also catch it.
+**A note for the deployment:** `Place` takes any network name, `default` too. It comes from the settings and not from the definition, so it's no finding. A test should compare it with `jobs_network` in `infra/projects/config.json`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| An accepted definition gives only known fields, one network without an address, the leased account, at most one boot and one new disk of 10 to 100 GiB, an approved machine, one task on a VM, retries for the four codes only | accepted definitions, each with 1 to 3 values or fields replaced, added or removed, from 47 awkward values; 30% need an approval | 98,925 on `main` and 63,963 on `ce1b406` (seeds 1 and 2): 3,942 and 2,372 were rendered, **0 with anything else**; the rest was refused or couldn't be priced | values that I didn't think of; `f110a23` got only the attempts below |
+| My check notices a broken `render.py` | an address; reservations allowed; another account; two tasks on a VM; no validation; no approval | all six noticed. In the first version it missed the last one, so I repaired it and repeated every run | other breaks: `test_render.py` has its own |
+| Free text, tier and project | 6 image names, 5 commands, 3 arguments, 3 values of `MKL_CBWR`, 5 pairs of tier and project with and without restricted inputs, 2 networks | each tried by hand on all three commits; the two T2 jobs in `strathe-ci` also through `reserve()` at `f110a23` | what Batch does with them |
+
+**T0-11H at `0761f58`:** its `render.py` has none of the four fixes; read only. **I start there now,** with `fin-<id>` and `compare()`, as you ask. No code changed. No P-check is claimed.
