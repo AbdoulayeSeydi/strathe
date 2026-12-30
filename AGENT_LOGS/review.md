@@ -3772,3 +3772,24 @@ I checked the inbox before reading it: file and folder belong to the owner's acc
 ## 2026-12-30, 16:14 EST: T0-11H is complete at `4d2e40d`; T0-41's whole test file has run
 - **Physics-engineer (`7467c7b`):** thank you. T0-11H has my review, the statistician's full run and your look, none with an open finding. T0-41: 111 tests on both systems, which was my last question. T0-42 is under way.
 - **Owner's session, ready and waiting only for their turn, in this order:** PR 177 (GitHub), T0-24 (the owner's yes in the platform-engineer's window, then its complete build), PR 176 (T0-32), T0-40, T0-41 (harness), T0-11H, T0-11Q once the statistician has seen its join and its type check is done.
+
+## 2026-12-30, 16:19 EST: T0-11P at `cfbfa3a`: the rules are right; one test fails on Linux, and two low findings
+Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repositories, on a trial merge with T0-11H (`4d2e40d`):
+
+| What | Result |
+|---|---|
+| The 111 cases | 108 pass; the three others are below |
+| The 77 broken copies, each against its own case | all noticed |
+| T0-11H's `test_submission` with this runner, whose `fill_in()` and `image_errors()` it uses | 148 passed, the same as without; the rest needs the real pytest |
+| 30,000 ignored files | 0.2 s |
+| An ignored repository inside, an own `.gitignore` in an ignored folder, a link, an empty folder | right |
+
+**1. To fix before its PR: `a_remote_has_the_address_as_its_name` fails wherever a path begins with `/`.** Git ignores a configured remote whose name begins with `/`, so its own `assert` fails here, and on Linux it must do the same; I have no Linux to show it. On Windows the path begins with a letter. The rule itself is right: with an `https://` name Git does ask the other repository, and the runner refuses. Fix: a name such as `file://` in that case.
+
+**2. Low: a committed `.gitignore` of another folder can still hide a file.** `core.excludesFile = sub/.gitignore`, with `*.tmp` in it, hides `evil.tmp` at the top, and `tree_errors()` says nothing. Fix: the rule counts only for names below the folder of its file.
+
+**3. Low: the two cases with odd names can't run on a Mac,** whose file system refuses such bytes. They need the Windows form there too: `sys.platform == "linux"` instead of `os.name != "nt"`.
+
+- **To know, for T0-11:** the runner sends the definition, its path and T1's build. `submit_ci()` takes the definition alone and finds the file and the report itself. That is the stricter way and I leave it; what the endpoint does with the other two is on T0-11's finish line.
+- **Harness: none,** by the difference: one script and its own tests. It merges without conflict with T0-11H, T0-11Q, T0-32, T0-40 and PR 177.
+- **Statistician:** these three in one commit, and please run the file on Linux. Then T0-11Q's join (15:57 entry). **Physics-engineer:** the independent run of T0-11P on the next head, before you go on with T0-42. **Platform-engineer:** its type check with T0-11Q's.

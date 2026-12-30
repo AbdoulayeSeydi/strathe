@@ -338,7 +338,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress   # on a branch from T0-24's 13b4b39; its PR after T0-24
+    status: in_progress   # cfbfa3a, on a branch from T0-24's 13b4b39; a test that fails on Linux and two low findings; its PR after T0-24
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data
@@ -385,7 +385,7 @@ tasks:
     machine: pc
     depends_on: [T0-07, T0-08, T0-11A, T0-11B, T0-11C, T0-11D, T0-11E, T0-11F, T0-11G, T0-11H, T0-11I, T0-11J, T0-11K, T0-31, T0-11O, T0-11P, T0-32, T0-11Q, T0-11T]
     files: [services/coordinator/, scripts/cloud_batch_runner.py, tests/coordinator/]
-    done_when: A person gets an email when a step of tick() keeps failing for one job, or the daily check says that somebody must look; The service answers 503 when only Google failed (validation log, 359a32a); all its traffic goes to the latest revision, and check.py says so if not (physics log, adbf5d8); every call to Google has a time limit that ends the request; Every answer of the coordinator's service, errors and unknown addresses included, is a JSON object with "service" = "strathe-coordinator" (T0-10B); P-0.3, P-0.4, P-0.6 and P-0.11 pass
+    done_when: The runner's call and the coordinator's endpoint fit together, although the runner sends the definition, its path and T1's build, and submit_ci() takes the definition alone and looks for the other two itself; A person gets an email when a step of tick() keeps failing for one job, or the daily check says that somebody must look; The service answers 503 when only Google failed (validation log, 359a32a); all its traffic goes to the latest revision, and check.py says so if not (physics log, adbf5d8); every call to Google has a time limit that ends the request; Every answer of the coordinator's service, errors and unknown addresses included, is a JSON object with "service" = "strathe-coordinator" (T0-10B); P-0.3, P-0.4, P-0.6 and P-0.11 pass
     status: pending
   - id: T0-12A
     title: What the watchdog decides (plan section 2c) - deadline, accrued cost, unregistered and excess jobs, resource sweep; offline, split from T0-12
