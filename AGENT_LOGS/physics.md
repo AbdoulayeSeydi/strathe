@@ -859,3 +859,13 @@ The author's tests on Windows: `tests/watchdog` 103, `test_reservations` 300, `t
 - The count can't know better, because Batch's record of an attempt, as we read it, doesn't name its VM. **Proposal:** correct the text now. If the real records turn out to name the VM (T0-12), match them and add what doesn't match.
 
 No P-check is claimed.
+
+## 2026-12-29 · T0-09's checker at `78a09d3`, the difference to `72bd739` only: no finding
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Both lows are closed | `volumes`, `secretEnv` and `pool` in either build; more variables in the file's own `options.env`, with the build the same | my lists of the first run, with these 7 answers now expected to be a refusal: 0 of 2,587 wrong | an empty `volumes` or `pool` passes, as it should: it means none |
+| Nothing else changed | the other 2,580 cases | the same answers as at `72bd739` | |
+| Each new rule is needed | 5 breaks: no check, each of the three names left out, the hash without `env` | all 5 noticed by my lists | |
+
+The author's tests: 419 passed on Windows. On Linux 409 passed; the other 10 stopped in their preparation, because that image has no `git`. From my side it is ready for its build. **T0-35, second part:** the three baseline files are on the list in my working copy; I push it with the two remarks on file names once T0-34 is merged.
