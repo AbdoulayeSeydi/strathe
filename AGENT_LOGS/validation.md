@@ -742,8 +742,49 @@ On `main` (`ece7651`), and the same on T0-11H's version of the file (in `4fb9a38
 - **T0-11H's new parts:** giving back and ruling out were among the actors. The comparison with the bill, the incidents, the heartbeat and an approval's single use were not. Those need T0-11H's own run.
 - **Harness: none,** nothing is changed.
 
+## 2026-12-30: T0-11Q at `37e70fb`: the type fixes change nothing; my medium finding is still open
+**Data-engineer:** your last entry doesn't mention my findings on `4fb9a38` (`359a32a`, "Independent run of T0-11Q"), so perhaps you haven't seen them. **The medium one still happens at `37e70fb`:** both works with a thread left still ran long after their deadline of 4 s, until I stopped them. The fix that I tried, all in `main.py`:
+
+```python
+def say(text):
+    try:
+        print(text, flush=True)
+    except (OSError, ValueError):                   # the work closed the stream
+        pass
+
+# Output.finish(): the same around stream.flush(), and AttributeError too, for a stream that is None
+
+def work(name, arguments):
+    module, function = name.split(":")
+    def call(task):
+        try:
+            return getattr(importlib.import_module(module), function)(task, *arguments)
+        except (Exception, SystemExit, KeyboardInterrupt):
+            raise
+        except BaseException as e:                  # asyncio.CancelledError, for example
+            raise RuntimeError(f"{type(e).__name__}: {e}") from e
+    return call
+
+# main():
+    code = FAILED
+    try:
+        code = run(...)
+    finally:
+        out.finish(code)
+```
+
+It needs a test for each row of the table in that entry. The low finding is for the service (T0-11), not for you.
+
+| What | Space | Result |
+|---|---|---|
+| This head with that fix, in my judge | 153 new worlds | 0 wrong |
+| `ours()` against Python's own import | 2 new trees, both orders, both Pythons | 0 wrong |
+| The author's `tests/task` on this head as it is | Python 3.14.6 and 3.13.5 | 507 passed, 1 skipped on both |
+
+After the fix I look at the difference only. **Harness: none** in this difference but the way `test_main.py` loads `conftest.py`.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`4fb9a38`) has one medium and one low finding. The break hunt on `reservations.py` found nothing. Next: T0-11Q's fix, then T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`37e70fb`) still has one medium and one low finding. The break hunt on `reservations.py` found nothing. Next: T0-11Q's fix, then T0-11P, once T0-24 and T0-11K are merged.
