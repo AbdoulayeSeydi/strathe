@@ -1,5 +1,6 @@
-"""One submission, from a definition in Git to one Batch job (plan section 2c, "Submission"; P-0.3; A-055, A-101, A-103). Offline: GitHub,
-the registry, Cloud Build, Cloud Storage, Firestore and Batch are interfaces, and their adapters come with T0-11.
+"""One submission, from a definition in Git to one Batch job (plan section 2c, "Submission"; P-0.3; A-055, A-101, A-103), and at the end of
+this file what follows the job's end: tick(). Offline: GitHub, the registry, Cloud Build, Cloud Storage, Firestore, Batch, its logs and the
+bill are interfaces, and their adapters come with T0-11.
 
     the definition as the commit has it -> the commit, T1 and the image -> the private list, merged -> every rule of the definition
     -> data rights -> quota -> an empty folder -> reserve() -> a trial rendering -> definition.json -> submit() -> ledger/spend/<job_id>.json
@@ -15,15 +16,18 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-from dataclasses import dataclass
-from typing import Any, Mapping, Protocol
+from dataclasses import dataclass, field
+from fractions import Fraction
+from typing import Any, Callable, Iterable, Mapping, Protocol
 
 from jobs.schema import limits, validate
 from scripts.cloud_batch_runner import check_errors, fill_in, image_errors
+from services.coordinator import cost
 from services.coordinator import reservations as rs
 from services.coordinator.cost import Prices, Refused, Storage
 from services.coordinator.tokens import boundary, results_bucket
-from services.task.storage import Exists, Item, Missing
+from services.task.storage import Exists, Item, Missing, hashes
+from services.watchdog.watchdog import accrued
 
 LEDGER = "strathe-results"                              # of both projects: ledger/ and results/ci/ (plan section 2c, "The audit copy")
 CODES = "registry-codes"                                # the metadata field that a deletion looks for (A-101, T0-15B)
@@ -141,6 +145,14 @@ def passed_images(bucket: Bucket, sha: str) -> set:
 def check_image(registry: Registry, image: str, sha: str) -> None:
     wrong = _look("the image", lambda: image_errors(registry.labels(image), sha))
     _need(not wrong, "; ".join(wrong))
+
+
+def lock_sha256(github: GitHub, sha: str) -> str:
+    """Of the commit's uv.lock, which the manifest names."""
+    try:
+        return hashes(_look("uv.lock", github.file, sha, "uv.lock"))["sha256"]
+    except Missing:
+        raise Refused("uv.lock: the commit has none, so the job could never get a manifest") from None
 
 
 # ---------------------------------------------------------------- the two ways to ask for a job
@@ -312,6 +324,7 @@ def _submit(c: Coordinator, d: dict, approval: dict | None) -> Outcome:
     d = merged(c, d)
     boundary(d, project)                                # it could never get a token otherwise. It also ties the tier to the project
     _need(project == validate.CI or approval, "approval: a study needs a person's approval")
+    lock_sha256(c.github, d["git_sha"])
     codes = registry_codes(c.bucket, d)
     check_rights(c.github, d, codes)
     vcpus = d["parallelism"] * d["machine"]["vcpu"]        # never above task_count: validate.py refuses that
@@ -380,3 +393,366 @@ def submit_ci(c: Coordinator, sent: dict) -> Outcome:
 def submit_study(c: Coordinator, build_id: str) -> Outcome:
     """A job in strathe-studies, asked for by an approved build. Safe to repeat while the build runs."""
     return _asked(c, validate.STUDIES, lambda: from_build(c, build_id))
+
+
+# ---------------------------------------------------------------- after the end: the timer's call, every 5 minutes (A-103)
+
+LOG, FINALIZATION_LOG = "logs/batch.jsonl", "logs/finalization.jsonl"
+BATCH_LOGS = ("batch_task_logs", "batch_agent_logs")    # https://docs.cloud.google.com/batch/docs/analyze-job-using-logs, read 30 Dec 2026
+# The bill of a job comes "about a day later" (plan section 2c). Google's page on the export states no time (read 30 Dec 2026). What comes later
+# still is found by the daily check.
+BILL_WAIT = dt.timedelta(hours=24)
+LOG_PATIENCE = dt.timedelta(hours=24)                   # a choice: how long a log export is tried again, and the job's cost isn't known earlier
+COMPARE_EVERY = dt.timedelta(hours=12)                  # a choice: the plan says at least daily, so one call that fails isn't yet too late
+# Who is billed for a bucket: infra/projects/config.json; a test compares them
+BILLED = {"strathe-results": validate.CI, "strathe-checkpoints-ci": validate.CI, "strathe-results-restricted": validate.STUDIES, "strathe-checkpoints": validate.STUDIES}
+
+
+class Logs(Protocol):
+    """Batch's two logs in this project, through our log view."""
+    def entries(self, job_uid: str) -> Iterable[dict]: ...      # Google's LogEntry, those with labels.job_uid, by time
+    def written(self, job_uid: str) -> int: ...                 # bytes that Google charges for, from its ingestion metric
+
+
+class Tasks(Protocol):
+    """Batch's record of each task."""
+    def events(self, name: str, task_count: int) -> list: ...   # its status events for each task in order; [] where there are none
+    def attempts(self, job: rs.Job) -> list: ...                # as the watchdog gets them
+
+
+class Billing(Protocol):
+    def read(self) -> tuple[rs.Bill, dt.datetime]: ...          # and until when the newest usage lasted that the export shows
+
+
+@dataclass(frozen=True)
+class Endings:
+    c: Coordinator
+    logs: Logs
+    tasks: Tasks
+    billing: Billing
+    definitions: dict = field(default_factory=dict)             # by SHA-256, so that a job's definition isn't read at every call
+
+
+def _z(iso: str | None) -> str | None:
+    """Our time as the manifest writes it."""
+    return f"{dt.datetime.fromisoformat(iso).astimezone(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}" if iso else None
+
+
+def _saved(c: Coordinator, rid: str) -> tuple[dict, list, dict, dict | None]:
+    """(the reservation, its cancellations, its VMs, what close() found)"""
+    def read(tx):
+        r = tx.get(f"reservations/{rid}")
+        found = [tx.get(f"cancellations/{x}") for x in (r["uid"], r["fin_uid"]) if x]
+        return r, [x for x in found if x], tx.get(f"vms/{rid}") or {}, tx.get(f"closing/{rid}")
+    return c.store.run(read)
+
+
+def _definition(e: Endings, r: dict) -> tuple[dict, list]:
+    """The definition that was reserved, and the codes beside it."""
+    sha256 = r["definition_sha256"]
+    if sha256 not in e.definitions:
+        name = f"results/{r['job_id']}/definition.json"
+        for where in ("strathe-results", "strathe-results-restricted")[:1 if e.c.settings.project == validate.CI else 2]:
+            try:
+                d = validate.read_manifest(e.c.bucket.get(where, name))
+            except Missing:
+                continue
+            _need(rs.definition_sha256(d) == sha256, "definition.json isn't the one that was reserved")
+            e.definitions[sha256] = d, sorted(_codes_of(e.c.bucket, where, name, "definition.json"))
+            break
+        else:
+            raise Refused("definition.json isn't there")
+    return e.definitions[sha256]
+
+
+def _folder(c: Coordinator, d: dict) -> dict[str, Item]:
+    prefix = f"results/{d['labels']['job_id']}/"
+    return {x.name[len(prefix):]: x for x in c.bucket.list(results_bucket(d), prefix)}
+
+
+def _committed(d: dict, there: Mapping[str, Item]) -> list:
+    return [i for i in range(d["task_count"]) if f"tasks/{i}/COMPLETE.json" in there]
+
+
+def log_file(project: str, uid: str, entries: Iterable[dict], limit: int) -> bytes:
+    """One Batch job's log as JSON lines, at most `limit` bytes. The last line says how many entries it holds and whether it was cut."""
+    allowed = {f"projects/{project}/logs/{x}": x for x in BATCH_LOGS}
+
+    def end(n, cut):
+        return limits.encode({"batch_job_uid": uid, "entries": n, "cut": cut})
+    out, room, cut = [], limit - len(end(10**12, False)), False
+    for x in entries:
+        labels = _in(x, "labels") or {}
+        if labels.get("job_uid") != uid or x.get("logName") not in allowed:
+            raise rs.Broken("the log view gave an entry of another job or log")
+        line = limits.encode({**{k: v for k, v in x.items() if k not in ("logName", "resource", "receiveTimestamp", "insertId")},
+                              "log": allowed[x["logName"]], "labels": {k: v for k, v in labels.items() if k != "job_uid"}})
+        if cut := len(line) > room:
+            break
+        room -= len(line)
+        out.append(line)
+    return b"".join(out) + end(len(out), cut)
+
+
+def _export(e: Endings, d: dict, there: Mapping[str, Item], path: str, uid: str, limit: int) -> dict:
+    """The log's entry for the manifest. It is exported once: what is in the bucket stays, whatever has arrived since."""
+    where, name = results_bucket(d), f"results/{d['labels']['job_id']}/{path}"
+    if path not in there:
+        raw = log_file(e.c.settings.project, uid, e.logs.entries(uid), limit)
+        try:
+            e.c.bucket.create(where, name, raw, {})
+            return {"path": path, **hashes(raw)}
+        except Exists:
+            pass
+    return {"path": path, **hashes(e.c.bucket.get(where, name))}
+
+
+def _export_or_say(e: Endings, d: dict, there: Mapping[str, Item], path: str, uid: str | None, limit: int) -> dict:
+    """As _export(). If it still fails LOG_PATIENCE after it failed first, the record says so instead. That time is kept in the store: counted from
+    the job's end, one failure after a day without any call would be enough."""
+    if uid is None:
+        return {"missing": "Batch never named this job"}
+    try:
+        return _export(e, d, there, path, uid, limit)
+    except Exception as why:
+        now = rs._time(e.c.clock)
+
+        def first(tx):
+            if known := tx.get(f"unlogged/{uid}"):
+                return known["since"]
+            tx.set(f"unlogged/{uid}", {"since": now.isoformat()})
+            return now.isoformat()
+        if now < rs._when(e.c.store.run(first)) + LOG_PATIENCE:
+            raise
+        return {"missing": f"it couldn't be exported ({type(why).__name__})"}
+
+
+def _facts(e: Endings, r: dict, d: dict, codes: list, cancelled: list, vms: dict, log: dict, events: list, attempts: list) -> bytes:
+    """facts.json, what the bucket can't show the finalization. No definition says yet which class of plan section 2d its files have. So they all
+    count as B, which a partner's deletion request always deletes, as the plan has it for what follows the data closely."""
+    c, a = e.c, r["approval"]
+    terms = cost.worst_case_cost(d, c.prices, c.keep, r["l_watch_s"]).terms
+    w_wall = min(cost.money(cost.round_up(cost.money(terms["vms"]) + cost.money(terms["disks"]))), cost.money(r["w"]))      # the prices may have changed since
+    spent = accrued(r, attempts, c.prices, rs._when(r["job_gone_at"]), list(vms.values()))
+    stop = cancelled[0] if cancelled else None          # of the first job: there is no finalization yet
+    return limits.facts_file(d, {
+        "project": c.settings.project, "job_definition_sha256": r["definition_sha256"], "uv_lock_sha256": lock_sha256(c.github, d["git_sha"]),
+        "approval": a and {"account": a["approver"], "at": a["time"], "build_id": a["build_id"]},
+        "cancellation": stop and {"at": _z(stop["asked_at"] or stop["crossed"]), "reason": stop["reason"], "uid": stop["uid"]},
+        "logs": [log], "classes": {f: "B" for f in d["outputs"]["files"]}, "registry_codes": codes,
+        "cost": {"e_usd": r["e"], "w_usd": r["w"], "w_wall_usd": str(cost.round_up(w_wall)), "deadline": _z(r["deadline"]),
+                 "accrued_usd": str(cost.round_up(spent)), "actual_usd": None}}, events)
+
+
+def _finalize(e: Endings, rid: str, r: dict, cancelled: list, vms: dict) -> str | None:
+    """Start the finalization, or say that none will come: then None."""
+    c = e.c
+    if rs._time(c.clock) >= rs._when(r["deadline"]):
+        return "too late for a finalization"            # follow() says when none can start any more
+    d, codes = _definition(e, r)
+    if not r["fin_requests"]:                           # else its facts are there already
+        _need(spend_record(c, rid), "ledger/spend/ holds another record of this job_id")
+        there = _folder(c, d)
+        if len(_committed(d, there)) < d["task_count"]:
+            return None if rs.rule_out_finalization(c.store, rid) else "waits"
+        name = rs.job_name(rid)                         # what can fail is asked before anything is written
+        events, attempts = e.tasks.events(name, d["task_count"]), e.tasks.attempts(rs.Job(name, r["uid"], r["batch_state"]))
+        if "facts.json" not in there:                   # one that is there was made by an earlier call, and it doesn't change
+            log = _export(e, d, there, LOG, r["uid"], limits.job_log_bytes(d))
+            c.bucket.create(results_bucket(d), f"results/{r['job_id']}/facts.json", _facts(e, r, d, codes, cancelled, vms, log, events, attempts), {})
+    return f"finalization: {rs.start_finalization(c.store, c.batch, rid, d, c.settings, c.prices, c.keep, c.clock)}"
+
+
+def no_manifest(d: dict, r: dict, cancelled: list, committed: list, log: dict, now: dt.datetime) -> bytes:
+    """NO_MANIFEST.json (A-101). Never above limits.record_bytes(d): a long reason is cut."""
+    done = len(committed) == d["task_count"]
+    late = r["fin_ended_at"] is None or rs._when(r["fin_ended_at"]) >= rs._when(r["deadline"])      # without one, follow() waited for the deadline
+    if cancelled:
+        outcome, reason = "cancelled", cancelled[0]["reason"]
+    elif not done:
+        outcome, reason = "failed", f"{d['task_count'] - len(committed)} of {d['task_count']} tasks have no committed result; Batch's state of the job: {r['batch_state']}"
+    elif late:
+        outcome, reason = "out of time", "every task is committed, but no finalization was over before the deadline"
+    else:
+        outcome, reason = "failed", f"every task is committed, but the finalization made no manifest; Batch's state of it: {r['fin_batch_state']}"
+    record = {"job_id": r["job_id"], "definition_sha256": r["definition_sha256"], "outcome": outcome, "reason": reason, "committed": committed,
+              "times": {"reserved": _z(r["reserved_at"]), "deadline": _z(r["deadline"]), "ended": _z(r["job_ended_at"]), "gone": _z(r["job_gone_at"]),
+                        "finalization_ended": _z(r["fin_ended_at"]), "cancelled": _z((cancelled[0]["asked_at"] or cancelled[0]["crossed"]) if cancelled else None),
+                        "written": _z(now.isoformat())},
+              "e_usd": r["e"], "w_usd": r["w"], "actual_cost": f"ledger/actual/{r['job_id']}.json", "log": log, "batch_job_uid": r["uid"]}
+    keep = min(len(reason), limits.REASON)
+    while len(raw := limits.encode({**record, "reason": reason if keep == len(reason) else reason[:keep] + "..."})) > limits.record_bytes(d):
+        _need(keep, "NO_MANIFEST.json: too long without its reason")
+        keep //= 2
+    return raw
+
+
+def _named(raw: bytes, r: dict) -> list:
+    """The UIDs whose cancellation the job's manifest names."""
+    m = validate.read_manifest(raw)
+    wrong = validate.check_manifest(m, r["job_id"])
+    if wrong or m["job_definition_sha256"] != r["definition_sha256"]:
+        raise rs.Broken("manifest.json isn't a manifest of this job")
+    return [m["cancellation"]["uid"]] if m["cancellation"] else []
+
+
+def _covers(closing: dict | None, cancelled: list) -> bool:
+    return closing is not None and (closing["record"] == "NO_MANIFEST.json" or {x["uid"] for x in cancelled} <= set(closing["named"]))
+
+
+def close(e: Endings, rid: str, r: dict, cancelled: list) -> str | None:
+    """Once everything of the job is gone: its record, its finalization's log, and what its storage costs depend on. Kept in the store, so that
+    the bucket isn't listed at every call until the bill comes. None once that is done."""
+    if not rs.all_gone(r):
+        return "its VMs or disks aren't gone yet"
+    c = e.c
+    d, _ = _definition(e, r)
+    where, folder, there = results_bucket(d), f"results/{r['job_id']}/", _folder(c, d)
+    _need(spend_record(c, rid), "ledger/spend/ holds another record of this job_id")
+    m, named, record = None, [], "NO_MANIFEST.json"
+    if "manifest.json" in there:
+        raw = c.bucket.get(where, folder + "manifest.json")
+        m, named = validate.read_manifest(raw), _named(raw, r)
+    if "NO_MANIFEST.json" in there:
+        pass                                            # by an earlier call
+    elif m and {x["uid"] for x in cancelled} <= set(named):
+        record = "manifest.json"
+    else:
+        log = _export_or_say(e, d, there, LOG, r["uid"], limits.job_log_bytes(d))
+        try:
+            c.bucket.create(where, folder + "NO_MANIFEST.json", no_manifest(d, r, cancelled, _committed(d, there), log, rs._time(c.clock)), {})
+        except Exists:
+            pass
+    second = _export_or_say(e, d, there, FINALIZATION_LOG, r["fin_uid"], limits.finalize_log_bytes(d)) if r["fin_requests"] else None
+    there = _folder(c, d)
+    points = c.bucket.list(limits.checkpoint_bucket(d["tier"]), f"checkpoints/{r['job_id']}/") if d["checkpoint"] else []
+    a, b = (m["requests"][k] if m else d[f"max_{k}"] for k in ("class_a_ops", "class_b_ops"))
+    found = {"record": record, "named": named, "finalization_log": second, "bucket": where, "objects": len(there), "bytes": sum(x.size for x in there.values()),
+             "folders": limits.folders(d), "checkpoint_bucket": limits.checkpoint_bucket(d["tier"]), "checkpoint_bytes": sum(x.size for x in points),
+             "class_a": a, "class_b": b}
+    c.store.run(lambda tx: tx.set(f"closing/{rid}", found))
+    return None
+
+
+def actual_cost(c: Coordinator, r: dict, k: dict, compute: str, logged: int) -> tuple[list, str, str]:
+    """(the lines per service, their total, the part that this project's bill shows) (A-062, A-103 e). The VMs and disks are the bill's rows of the
+    job. All else is metered, with the terms of W: Google's rows for it don't name a job. The requests go to several projects' buckets, so none
+    of them counts as this project's: the daily check then charges them once more, which is the safe side."""
+    p, gib = c.prices, cost.GIB
+    size, stored = Fraction(k["bytes"], gib), BILLED[k["bucket"]]
+    requests = Fraction(k["class_a"], 1000) * p.of("class_a") + Fraction(k["class_b"] + k["objects"], 1000) * p.of("class_b")       # one read of each object by the export
+    copy = cost.archive_copy(k["bytes"], k["objects"], k["folders"], p)
+    lines: list[tuple[str, Fraction, str | None]] = [
+        ("VMs and disks", cost.money(compute, "the bill's rows of the job"), c.settings.project),
+        ("logging", Fraction(logged, gib) * p.of("logging"), c.settings.project),
+        ("results storage", cost._gib_months(k["bytes"], c.keep.results_days) * p.of("storage"), stored),
+        ("export", size * p.of("egress"), stored),
+        ("checkpoint storage", cost._gib_months(k["checkpoint_bytes"], cost.CHECKPOINT_DAYS + c.keep.checkpoint_soft_delete_days) * p.of("storage"), BILLED[k["checkpoint_bucket"]]),
+        ("storage requests", requests, None),
+        ("archive copy", sum(copy.values(), Fraction(0)), "strathe-store")]
+    total = sum((x for _, x, _ in lines), Fraction(0))
+    here = sum((x for _, x, who in lines if who == c.settings.project), Fraction(0))
+    return ([{"service": name, "usd": str(cost.round_up(x, 6)), "billed_to": who} for name, x, who in lines], str(cost.round_up(total)),
+            str(min(cost.round_up(here), cost.round_up(total))))
+
+
+def _reconcile(c: Coordinator, rid: str, k: dict, raw: bytes) -> str:
+    """Close the reservation with what is in ledger/actual/. It can't change there, so an earlier call's numbers count."""
+    x = validate.read_manifest(raw)
+    if x.get("reservation_id") != rid:
+        raise rs.Broken("ledger/actual/ holds another reservation's cost")
+    above = rs.reconcile(c.store, rid, x["total_usd"], k["record"], tuple(k["named"]), x["in_project_usd"], rs._when(x["bill_read_at"]), settled=True)
+    return f"closed with ${x['total_usd']}" + (f", above its W of ${x['w_usd']}: the bound is wrong" if above else "")
+
+
+def _settle(e: Endings, rid: str, bill: rs.Bill, newest: dt.datetime) -> str:
+    c = e.c
+    r, _, vms, k = _saved(c, rid)
+    if newest < rs._when(r["fin_gone_at"] or r["job_gone_at"]):
+        return "the bill doesn't show the job's end yet"
+    compute = bill.jobs.get(r["job_id"], "0.00")
+    if vms and cost.money(compute) == 0:
+        raise rs.Broken("the job had VMs, and the bill shows no cost of them")
+    assert k is not None
+    logged = sum(e.logs.written(x) for x in (r["uid"], r["fin_uid"]) if x)
+    lines, total, here = actual_cost(c, r, k, compute, logged)
+    raw = limits.encode({"job_id": r["job_id"], "reservation_id": rid, "services": lines, "total_usd": total, "in_project_usd": here, "w_usd": r["w"],
+                         "bill_read_at": bill.read_at.isoformat(), "record": k["record"], "finalization_log": k["finalization_log"]})
+    name = f"ledger/actual/{r['job_id']}.json"
+    try:
+        c.bucket.create(LEDGER, name, raw, {})
+    except Exists:                                      # another call was faster
+        raw = c.bucket.get(LEDGER, name)
+    return _reconcile(c, rid, k, raw)
+
+
+def _follow_up(e: Endings, rid: str) -> str | None:
+    """The next steps of one reservation, or None if only its cost is missing."""
+    r, cancelled, vms, closing = _saved(e.c, rid)
+    if r["state"] == rs.SUBMITTED:
+        if r["job_gone_at"] is None or r["fin_uid"]:
+            return "running"
+        if answer := _finalize(e, rid, r, cancelled, vms):
+            return answer
+        r, cancelled, vms, closing = _saved(e.c, rid)
+    if r["state"] != rs.ENDED:
+        return r["state"]
+    if not _covers(closing, cancelled) and (answer := close(e, rid, r, cancelled)):
+        return answer
+    if rs._time(e.c.clock) < rs._when(r["fin_gone_at"] or r["job_gone_at"]) + BILL_WAIT:
+        return "waits for the bill"
+    return None
+
+
+def _try(act: Callable[[], str | None]) -> str | None:
+    """What came of it. A step that fails is tried again by the next call, and keeps nothing else waiting."""
+    try:
+        return act()
+    except rs.Contention:
+        return "busy"
+    except (rs.Broken, rs.OldBill, Refused) as why:
+        return f"failed: {why}"
+    except Exception as why:                            # its text could name an address
+        return f"failed: {type(why).__name__}"
+
+
+def _old_cost(c: Coordinator, rid: str) -> str | None:
+    """Close it with the cost that an earlier call has saved, if one has."""
+    r, _, _, k = _saved(c, rid)
+    try:
+        raw = c.bucket.get(LEDGER, f"ledger/actual/{r['job_id']}.json")
+    except Missing:
+        return None
+    assert k is not None
+    return _reconcile(c, rid, k, raw)
+
+
+def tick(e: Endings) -> dict:
+    """One call by the timer: {job_id: what came of it, "bill": the project-level check}. It takes no input, and each step can be repeated.
+    Every reservation is read at each call. With 100 jobs that is 28,800 documents a day.
+
+    The bill is read when a job waits for it, or when the last check is too old. The check comes first and then each job's cost, both by the same
+    bill, so what the check took off for a job is what its cost holds."""
+    c, out, waiting = e.c, {}, {}
+    for path, r in sorted(c.store.run(lambda tx: tx.list("reservations")).items()):
+        if r["state"] in (rs.SUBMITTED, rs.ENDED):
+            rid = path.split("/", 1)[1]
+            answer = _try(lambda: _follow_up(e, rid) or _old_cost(c, rid))
+            if answer is None:
+                waiting[rid] = r["job_id"]
+            else:
+                out[r["job_id"]] = answer
+    last = c.store.run(lambda tx: rs._budget(tx))["bill_read_at"]
+    if not waiting and last and rs._time(c.clock) < rs._when(last) + COMPARE_EVERY:
+        return out
+
+    def check():
+        bill, newest = e.billing.read()
+        remainder, look = rs.compare(c.store, bill, c.settings)
+        seen.append((bill, newest))
+        return f"${remainder} belongs to no job" + (": a person must look at it" if look else "")
+    seen: list = []
+    out["bill"] = _try(check)
+    for rid, job_id in waiting.items():
+        out[job_id] = _try(lambda: _settle(e, rid, *seen[0])) if seen else "waits for the bill"
+    return out
