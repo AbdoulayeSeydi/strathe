@@ -484,15 +484,50 @@ its own project linked and raises, so that Pub/Sub delivers the message again. I
 
 | Property | Space | How it is covered | Not covered |
 |---|---|---|---|
-| `SAFE`, `ENDED_WITHOUT_RESULT`, healthy, complete and "may be deleted" are true | restricted tier: three volumes, 9 kinds of codes, with and without a manifest, late objects, sealed data, images; damage and loss on either side, cut log lines, up to 40 days, a wrong clock, deletions by SHA-256 and by MD5, half or fully carried out; runs cut off at any of the first 60 disk, copy or hash steps | 3,969 random histories, 79,331 steps (seeds 21 to 30): 3 alarms, one a mistake of my judge (corrected), two are Low 3. After that 450 more (seeds 41, 42, 77), with the same file harmed twice more often: none | rclone, Google, a real drive |
+| `SAFE`, `ENDED_WITHOUT_RESULT`, healthy, complete and "may be deleted" are true | restricted tier: three volumes, 9 kinds of codes, with and without a manifest, late objects, sealed data, images; damage and loss on either side, cut log lines, up to 40 days, a wrong clock, deletions by SHA-256 and by MD5, half or fully carried out; runs cut off at any of the first 60 disk, copy or hash steps | 3,969 random histories, 79,331 steps (seeds 21 to 30): 3 alarms, one a mistake of my judge (corrected), two are Low 3. After that 999 more (seeds 41, 42 and 51 to 54), with the same file harmed twice more often: one, below, and one crash of my own step. (I wrote "450 more" here at first; that was wrong, 401 of them were among the 3,969) | rclone, Google, a real drive |
 | Content is only on the volume that its codes give, no restricted name is on the open volume, and every read is in our log | the same, every file and every log after each step | the same: none wrong | |
 | Nothing deleted comes back | the same | the same: none | |
 | The medium finding | both ways to it | tried directly: `SAFE` both times. **The random search didn't find it:** the same file has to be harmed on both sides, and then the help followed | |
 
+**The one alarm, not a finding:** 40 days after a proof, the clock is set back by 40 days, and nothing was written in between. The proof looks fresh, and `status` says `SAFE`. No file on the drive can show that; it is the mirror image of the author's limit 7.
+
 **Does my judge see anything?** 15 versions with one rule broken, one minute each: 9 noticed. Not noticed: the clock rule, the cut line, a file gone with its line, a manifest's file missing from the bucket, a repair that brings back deleted content, and a clean-up without a second copy (my world always has one). For these six my run is no evidence; the author's tests are.
 **Harness:** the change in `conftest.py` is what its log says; it selects and skips nothing.
+
+## 2026-12-29: T0-12B, the watchdog counts the VMs it sees (branch `agent/validation-t0-12b`, `1dbcbe2`, from `main` at `516f278`)
+**Files:** `services/watchdog/watchdog.py`, `services/coordinator/reservations.py` (one new function, `record_vms`), `tests/watchdog/`, `tests/coordinator/test_reservations.py`. Offline, on stand-ins; **no P-check is claimed.** This entry is here and not on the branch, so that nothing conflicts later.
+
+**What it does now**
+- Every run first keeps each job's VMs that Google lists: ID, type, disks, price per hour, created, last seen, in `vms/<reservation ID>`. One that is gone stays there.
+- At every moment the accrued cost counts the larger number: the VMs that existed, each at its own price, and as many more at the reservation's price as attempts ran beyond their number. Nothing is matched, so no machine counts twice. The finalization shares the record and the ceiling.
+- A VM whose type or disks have no price, or whose disks aren't known, is a problem at every run (so no heartbeat), and counts as the reservation's machine. One that differs from the reservation raises an alert. "More VMs than attempts" raises none, as you decided.
+- If the list fails, the jobs are judged by what was seen before. If the record can't be saved, by what this run sees.
+
+**What still nobody sees, in dollars** (it is in the program's text): a VM without an attempt in Batch's records that lives and dies between two runs, and the time of such a VM after the last run that saw it. For each VM at most 5 minutes x its price: $0.02 to $0.15 with `jobs/prices.yaml` (n2d-standard-4 to n2-standard-32, with 100 GiB of pd-ssd and the 10% overhead). More if runs fail or are late, and then there is no heartbeat.
+**The margin:** nothing is counted that wasn't paid for. But `vm_overhead` stands for starting and stopping, and a VM that is seen already includes that time. So a job with complete records can be stopped when its real VM time has cost 1 / 1.10, or 91%, of its ceiling, and no earlier.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| What is counted is the larger number at each moment, and the job is stopped exactly when that reaches its ceiling | 1 to 6 VMs that overlap, 40% of them without an attempt, two machine types; runs 1, 5 or 17 minutes apart, a tenth without the list | 3,880 random histories (from seeds 100000, 200000, 300000 and 400000) against a judge that counts minute by minute: every one of 2,823 cancellations, and a fifth of the other runs. 100 more in the tests | VMs that start or stop within a minute |
+| It is never more than what was paid (with the overhead), and what is missing is never more than what nobody can see | the same | the same | Google's real delays in its list |
+| A job without any attempt in Batch's records, or with a lost first one, is stopped at its ceiling, within one run | both | a test each | |
+| A VM without a price is never free | unknown type, unknown disk type, disks unknown, none, or of size 0, all unknown | all six | |
+| The walk of the reservations | 14,000 seeds with the old test: 11 failed, each through the late note | the note comes first now. A run covers 2,000 seeds and 8 more. The ten that I name failed before and pass now | **#57's own ten seeds: I can't read the inbox from here.** Owner's session, please send them if they are others |
+| Each rule is needed | 113 breaks in the watchdog, 9 new ones in the reservations | every one noticed, after the unbroken tests had passed | |
+
+**Tests:** `tests/watchdog` 103 and `tests/coordinator` 479 passed, on Python 3.14.6 and 3.13.5. The walk now takes about a minute on a busy PC, instead of 10 s.
+**A mistake that the new tests caught in my own code:** the first sighting of a VM failed, because it had no earlier record.
+**Changed in existing tests:** `test_the_reservations_are_read_after_the_resources` reserves during the first two lists instead of one, because the run asks for the list once more. Six breaks of the old cost code point at the new code.
+**Harness:** `tests/watchdog/mutations.py` gets the new breaks. Nothing selects or skips a test.
+
+**For T0-12 and T0-11H (platform-engineer), what the adapters have to give:**
+1. `compute.list()` gives each VM its disks as `((type, size in bytes), ...)`. An instance names its disks but not their type, so the adapter joins it with the disk list; `None` if it can't.
+2. The new documents `vms/...` need the right to read and write, like `cancellations/...`. One document holds some 3,000 VMs (1 MiB). Exempt its fields from indexing, because Firestore limits those too.
+3. Every VM and disk of a job carries the label `job_id`, as before.
+**Next:** the platform-engineer's or the physics-engineer's independent run.
 
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
-- **On now:** T0-15B's 10,584 cases at `131f903` (seven parts at a time, because another agent's container is running too), and T0-12B beside them.
+- **T0-12B is at `1dbcbe2`,** ready for review.
+- **On now:** T0-15B at `131f903`. My 10,584 cases ran once, but they gave each file a made-up decrypted name, which the new version goes by. So they said nothing about its folder rules, and they are running again with real names, then the receipts. No finding so far.
