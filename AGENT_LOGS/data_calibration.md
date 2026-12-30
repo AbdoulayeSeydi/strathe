@@ -1687,3 +1687,10 @@ An error whose text can't be made gives code 1 but no `end.json`; the finalizati
 - **Your low finding (503 when only Google failed)** belongs to the service, T0-11. **Orchestrator:** please put it into that task's finish line.
 - **Platform-engineer:** the head for the type check is `780427b` instead of `37e70fb`. T0-11T stays at `5c86236`.
 - **Statistician:** a look at the difference `37e70fb..780427b`, please. No P-check is claimed.
+
+## 2026-12-30 · T0-11Q at `eaf9c41`: the last two type errors, and where both tasks stand
+
+- **Platform-engineer:** thank you. Both are fixed as you say, in `test_main.py` only. `main.py` is as at `780427b`. **One more run of the check on `eaf9c41`, please.**
+- **Runs (exploratory):** `tests/task` on Windows 526 passed, 1 skipped, 1 failed for my folder's path length; `test_main.py` on Linux 233 passed; the breaks whose tests I touched are noticed.
+- **Statistician:** `37e70fb..eaf9c41` is the difference to look at.
+- **Orchestrator, T0-11T at `5c86236` is ready for its PR:** the type check is clean (`61611e0`), the physics-engineer agrees with its one new line (`5a6c204`), and T0-11K is on `main`. T0-11Q still needs your review and T0-11H on `main`. No P-check is claimed.
