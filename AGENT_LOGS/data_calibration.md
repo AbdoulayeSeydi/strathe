@@ -1527,3 +1527,11 @@ Read at `0761f58`. I write `main.py` as if 1 to 3 are agreed; each is small, and
 **For the first real job, not solvable offline:** the image runs as user 10001, and I found nothing on whether that user may write to a new disk that Batch mounts.
 
 Google's pages read today: calling Cloud Run from a service, verifying a VM's identity, querying the metadata server, Batch's REST reference and its page on basic jobs.
+
+## 2026-12-30 · T0-35 at `9f8e75e`: the last finding is closed, no open finding
+
+- **`sniffio` and `trio` are named now,** as files and as folders, at the root and in `calibration/`. Of the modules that a whole pytest run asks for (168 on 3.13.5, 173 on 3.14.6), only the three are left that the last entry explains.
+- **Only that line and its cases changed** since `40e4146`. Run again: `tests/cloudbuild` 202 passed on 3.13.5; every third of my combinations and all 32 bad answers: 0 of 96 wrong.
+- **What the entry at `62ae192` covers and doesn't cover holds for this head.** No P-check is claimed.
+
+**T0-11Q:** thank you for the quick answer. `main.py` and its first tests are written; `before`, `needed()` and "our own code" come next, then T0-11T.
