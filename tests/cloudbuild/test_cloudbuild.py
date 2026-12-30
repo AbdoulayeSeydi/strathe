@@ -322,6 +322,7 @@ def test_t1_runs_what_githubs_check_runs():
 GH = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$LOG"
 case "$*" in
+"api -X GET --paginate repos/AbdoulayeSeydi/strathe/pulls/137/files -F per_page=100") [ -z "$FILES_FAIL" ] || exit 1; cat "$DIR/files.json" ;;
 "api repos/AbdoulayeSeydi/strathe/pulls/137") [ -z "$PR_FAILS" ] || exit 1; cat "$DIR/pr.json" ;;
 *check-runs*check_name=test*) [ "$RUNS_FAIL" != test ] || exit 1; cat "$DIR/test.json" ;;
 *check-runs*check_name=strathe-t1*) [ "$RUNS_FAIL" != t1 ] || exit 1; cat "$DIR/t1.json" ;;
@@ -331,21 +332,29 @@ esac
 """
 CHECK = {"name": "strathe-t1 (strathe-ci)", "head_sha": SHA, "status": "completed", "conclusion": "success", "app": {"id": 10529}}
 TEST = {**CHECK, "name": "test", "app": {"id": 15368}}
-OPEN = {"state": "open", "draft": False, "base": {"ref": "main"}, "head": {"sha": SHA, "repo": {"full_name": "AbdoulayeSeydi/strathe"}}}
+OPEN = {"state": "open", "draft": False, "changed_files": 1, "base": {"ref": "main"}, "head": {"sha": SHA, "repo": {"full_name": "AbdoulayeSeydi/strathe"}}}
 MERGED = f"pr merge 137 --repo AbdoulayeSeydi/strathe --merge --match-head-commit {SHA}"
 
 
-def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0, **env):
+def changed(*names):
+    return [{"filename": n, "status": "modified"} for n in names]
+
+
+def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0, pages=(changed("a.md"),), **env):
+    """`pages` is what GitHub lists as changed. A pull request without a number of its own says that there are as many."""
     if not BASH or not Path(BASH).exists():
         pytest.skip("needs bash")
     (tmp_path / "gh").write_text(GH, newline="\n")
     (tmp_path / "gh").chmod(0o755)
+    if pr is OPEN:
+        pr = {**OPEN, "changed_files": sum(map(len, pages))}
     (tmp_path / "pr.json").write_text(json.dumps(pr))
+    (tmp_path / "files.json").write_text("".join(json.dumps(p, ensure_ascii=False) for p in pages), encoding="utf-8")
     for name, listed in (("t1", runs), ("test", test)):
         (tmp_path / f"{name}.json").write_text(json.dumps({"total_count": len(listed) + extra * (name == env.get("HIDE")), "check_runs": list(listed)}))
     log = tmp_path / "calls"
     script = (ROOT / "scripts/merge.sh").read_text(encoding="utf-8")
-    env = {**os.environ, "PR_FAILS": "", "RUNS_FAIL": "", "PYTHON": Path(sys.executable).as_posix(), "DIR": tmp_path.as_posix(),
+    env = {**os.environ, "PR_FAILS": "", "RUNS_FAIL": "", "FILES_FAIL": "", "PYTHON": Path(sys.executable).as_posix(), "DIR": tmp_path.as_posix(),
            "LOG": log.as_posix(), "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"], **env}
     run = subprocess.run([BASH, "-c", script, "merge.sh", *args], env=env, capture_output=True, text=True)
     calls = log.read_text().splitlines() if log.exists() else []
@@ -355,7 +364,7 @@ def merge(tmp_path, args=("137",), pr=OPEN, runs=(CHECK,), test=(TEST,), extra=0
 def test_a_pr_with_a_passing_check_on_its_head_is_merged_at_that_head(tmp_path):
     code, error, calls, _ = merge(tmp_path)
     assert (code, error) == (0, "") and calls[-1] == MERGED
-    assert len(calls) == 4 and all(f"commits/{SHA}/check-runs" in c for c in calls[1:3])
+    assert len(calls) == 5 and all(f"commits/{SHA}/check-runs" in c for c in calls[1:3])
     assert "app_id=10529" in calls[1] and "check_name=strathe-t1 (strathe-ci)" in calls[1]
     assert "app_id=15368" in calls[2] and "check_name=test " in calls[2]
 
@@ -390,13 +399,125 @@ def test_a_pr_that_cannot_go_into_main_is_refused(tmp_path, change):
     assert code == 1 and error.startswith("refused: it") and len(calls) == 1 and not merged
 
 
-@pytest.mark.parametrize("env", [{"PR_FAILS": "1"}, {"RUNS_FAIL": "t1"}, {"RUNS_FAIL": "test"}])
+@pytest.mark.parametrize("env", [{"PR_FAILS": "1"}, {"RUNS_FAIL": "t1"}, {"RUNS_FAIL": "test"}, {"FILES_FAIL": "1"}])
 def test_an_answer_that_cannot_be_read_is_a_refusal(tmp_path, env):
     code, error, _, merged = merge(tmp_path, **env)
     assert code == 1 and "can't read" in error and not merged
 
 
-@pytest.mark.parametrize("args", [(), ("",), ("0",), ("137x",), ("-1",), ("137", "138"), ("--force", "137"), ("--check",)])
+@pytest.mark.parametrize("args", [(), ("",), ("0",), ("137x",), ("-1",), ("137", "138"), ("--force", "137"), ("--check",),
+                                  ("--harness-reviewed", "137"), ("--harness-reviewed", SHA), ("--harness-reviewed",), ("--harness-reviewed", "", "137"),
+                                  ("--harness-reviewed", SHA[:12], "137"), ("--harness-reviewed", SHA.upper(), "137"), ("--harness-reviewed", "HEAD", "137")])
 def test_a_wrong_command_line_is_refused(tmp_path, args):
     code, error, calls, _ = merge(tmp_path, args)
     assert code == 2 and "usage" in error and calls == []
+
+
+# ---- a pull request that brings its own judge (T0-35) ----
+
+HARNESS = [
+    ".github/workflows/tests.yml", ".github/actions/x/action.yml", "tests/cloudbuild/t1.py", "tests/cloudbuild/new.txt", "tests/ci/test_ci_select.py",
+    "cloudbuild.yaml", "Dockerfile", "services/watchdog/Dockerfile", "infra/Dockerfile.gpu", "x/gpu.dockerfile", ".dockerignore", "Dockerfile.dockerignore",
+    "scripts/merge.sh", "scripts/ci_select.py", "conftest.py", "tests/task/conftest.py", "infra/new/conftest.py", "pyproject.toml", "infra/pyproject.toml",
+    "pytest.ini", ".pytest.ini", "tests/pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "setup.py", "uv.lock", "uv.toml", "toolchain.lock", ".python-version",
+    "requirements.txt", "infra/billing_stop/requirements.txt", "requirements-dev.in", "dev-requirements.txt", ".gitattributes", "tests/.gitattributes",
+    "pytest.py", "_pytest/python.py", "calibration/pytest/__init__.py", "pluggy.py", "xdist/__init__.py", "sitecustomize.py", "x/usercustomize.py", "x/evil.pth",
+    "Tests/CloudBuild/t1.py", "tests/CONFTEST.PY", "DOCKERFILE",        # the same file on a Mac or on Windows
+    "tests/cloudbuild", ".github"]                                      # the folder replaced by a link or a submodule
+ORDINARY = ["AGENT_LOGS/physics.md", "tests/task/test_attempt.py", "tests/conftest_notes.md", "calibration/objective.py", "scripts/merge.sh.md", "docs/cloudbuild.yaml.md",
+            "scripts/ci_select.pyi", "tests/cloudbuild2/x.py", "x.github/a", "services/task/finalize.py", "requirements.md", "calibration/simulators/DOCKER.md",
+            "tests/test_pytest_use.py", "infra/projects/config.json", "proofs/LEDGER.md", "a.lock"]
+
+
+def test_every_entry_of_the_list_is_named_and_nothing_else(tmp_path):
+    code, error, _, merged = merge(tmp_path, pages=(changed(*ORDINARY, *HARNESS),))
+    assert code == 1 and not merged
+    assert sorted(line for line in error.splitlines() if line.startswith("'")) == sorted(map(repr, HARNESS))
+
+
+@pytest.mark.parametrize("path", ["conftest.py", ".github/workflows/tests.yml", "scripts/merge.sh", "infra/Dockerfile"])
+def test_a_change_to_the_harness_is_named_and_refused_until_that_head_was_reviewed(tmp_path, path):
+    pages = (changed("a.md", path),)
+    code, error, _, merged = merge(tmp_path, pages=pages)
+    assert code == 1 and not merged and repr(path) in error and f"--harness-reviewed {SHA}" in error and "a.md" not in error
+    code, error, _, merged = merge(tmp_path, ("--harness-reviewed", SHA, "137"), pages=pages)
+    assert code == 0 and merged and repr(path) in error             # still named
+
+
+def test_ordinary_files_need_no_review(tmp_path):
+    code, error, _, merged = merge(tmp_path, pages=(changed(*ORDINARY),))
+    assert (code, error, merged) == (0, "", True)
+
+
+def test_every_harness_file_of_this_repository_is_on_the_list(tmp_path):
+    """Whatever tests/ci calls a reason to run the full suite wherever it is, and every file that pytest or the build reads by its name."""
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8")
+    files = [f for f in out.split("\0") if f]
+    names = ("conftest.py", "pyproject.toml", "uv.lock", "toolchain.lock", "cloudbuild.yaml", ".dockerignore", "merge.sh", "ci_select.py", "requirements.txt", "Dockerfile")
+    expected = [f for f in files if f.rsplit("/", 1)[-1] in names or f.startswith((".github/", "tests/cloudbuild/", "tests/ci/"))]
+    assert len(expected) > 15
+    _, error, _, _ = merge(tmp_path, pages=(changed(*expected),))
+    assert [f for f in expected if repr(f) not in error] == []
+
+
+@pytest.mark.parametrize("reviewed, passes", [(SHA, True), ("f" * 40, False)])
+@pytest.mark.parametrize("path", ["conftest.py", "a.md"])
+@pytest.mark.parametrize("check", [(), ("--check",)])
+def test_only_the_reviewed_head_counts(tmp_path, reviewed, passes, path, check):
+    """A review of an older head is refused even if nothing on the list has changed: something moved since."""
+    code, error, _, merged = merge(tmp_path, (*check, "--harness-reviewed", reviewed, "137"), pages=(changed(path),))
+    assert (code == 0) is passes and merged is (passes and not check)
+    assert passes or error.startswith(f"refused: the harness was reviewed at {reviewed}")
+
+
+def test_a_review_replaces_neither_check(tmp_path):
+    for which, good in (("runs", CHECK), ("test", TEST)):
+        code, _, _, merged = merge(tmp_path, ("--harness-reviewed", SHA, "137"), pages=(changed("conftest.py"),), **{which: ({**good, "conclusion": "failure"},)})
+        assert code == 1 and not merged
+
+
+@pytest.mark.parametrize("old, new", [("tests/task/conftest.py", "notes.md"), ("notes.md", "tests/task/conftest.py")])
+def test_a_renamed_file_counts_under_both_names(tmp_path, old, new):
+    code, error, _, merged = merge(tmp_path, pages=([{"filename": new, "previous_filename": old, "status": "renamed"}],))
+    assert code == 1 and "'tests/task/conftest.py'" in error and not merged
+
+
+@pytest.mark.parametrize("joined", [False, True])               # older versions of gh print one list for each page
+@pytest.mark.parametrize("bad", [None, 0, 99, 100, 250])
+def test_every_page_is_read(tmp_path, joined, bad):
+    names = [f"docs/{i}.md" for i in range(251)]
+    if bad is not None:
+        names[bad] = "x/conftest.py"
+    pages = [changed(*names[i:i + 100]) for i in range(0, 251, 100)]
+    code, error, _, merged = merge(tmp_path, pages=[sum(pages, [])] if joined else pages)
+    assert merged is (bad is None) and ("x/conftest.py" in error) is (bad is not None)
+
+
+@pytest.mark.parametrize("pages, count", [
+    ([changed("a.md")], 2), ([changed("a.md", "b.md")], 1), ([changed("a.md", "a.md")], 2), ([changed("a.md", "a.md")], 1),
+    ([[]], 0), ([[]], 1), ([], 0), ([changed("a.md")], None), ([changed("a.md")], "x"), ([changed("a.md")], True),
+    ([[{"filename": "a.md", "status": "renamed"}]], 1)],
+    ids=["one missing", "one too many", "one twice", "one twice, counted once", "none", "none of one", "nothing at all", "no number", "not a number", "true", "no old name"])
+@pytest.mark.parametrize("args", [("137",), ("--harness-reviewed", SHA, "137")])
+def test_a_list_that_isnt_complete_is_refused(tmp_path, pages, count, args):
+    code, error, _, merged = merge(tmp_path, args, pr={**OPEN, "changed_files": count}, pages=pages)
+    assert code == 1 and "refused: GitHub" in error and not merged
+
+
+@pytest.mark.parametrize("text", ["{}", "[1]", "[{}]", "not json", '[{"filename": "a.md"}]'])
+def test_an_answer_of_another_form_is_never_a_yes(tmp_path, text):
+    script = GH.replace('cat "$DIR/files.json"', f"echo '{text}'")
+    with pytest.MonkeyPatch.context() as m:
+        m.setitem(globals(), "GH", script)
+        code, _, _, merged = merge(tmp_path, ("--harness-reviewed", SHA, "137"))
+    assert code == 1 and not merged
+
+
+def test_odd_names_are_shown_escaped_and_still_found(tmp_path):
+    code, error, _, _ = merge(tmp_path, pages=(changed("é/conftest.py", "x\nrefused: no/conftest.py", "日本.md"),))
+    assert code == 1 and "'\\xe9/conftest.py'" in error and "'x\\nrefused: no/conftest.py'" in error and "u65e5" not in error
+
+
+def test_the_script_says_to_run_mains_copy():
+    text = (ROOT / "scripts/merge.sh").read_text(encoding="utf-8")
+    assert "git show origin/main:scripts/merge.sh" in text and "Run main's copy" in text

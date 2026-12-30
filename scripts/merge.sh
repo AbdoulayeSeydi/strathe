@@ -2,13 +2,24 @@
 # Merge a pull request, only if Cloud Build's strathe-t1 and GitHub's test both passed on its exact head (plan §2 rule 6, decision #9).
 #   scripts/merge.sh --check 137    say whether it may be merged, and change nothing
 #   scripts/merge.sh 137            the same, then merge
+#   scripts/merge.sh --harness-reviewed <head> 137      for a pull request that changes how pull requests are judged (T0-35)
+# Such a pull request brings its own judge, so its green checks prove less. It is refused, and the files are named, unless you give the
+# full commit whose changes to those files were reviewed separately. A newer push needs a new review.
+# Run main's copy, never the pull request's, which could have been changed as well:
+#   git fetch origin && bash <(git show origin/main:scripts/merge.sh) --check 137
 # For the owner: agents never merge. It is a procedure, not enforcement: GitHub's own button still works.
 # Needs gh (logged in) and python3.
 set -euo pipefail
 repo=AbdoulayeSeydi/strathe
-check=0
+check=0 reviewed=
+usage() { echo "usage: scripts/merge.sh [--check] [--harness-reviewed <full commit>] <pull request number>" >&2; exit 2; }
 if [ "${1:-}" = --check ]; then check=1; shift; fi
-if [ $# -ne 1 ] || ! [[ $1 =~ ^[1-9][0-9]*$ ]]; then echo "usage: scripts/merge.sh [--check] <pull request number>" >&2; exit 2; fi
+if [ "${1:-}" = --harness-reviewed ]; then
+  reviewed=${2:-}
+  [[ $reviewed =~ ^[0-9a-f]{40}$ ]] || usage
+  shift 2
+fi
+if [ $# -ne 1 ] || ! [[ $1 =~ ^[1-9][0-9]*$ ]]; then usage; fi
 no() { echo "refused: $1" >&2; exit 1; }
 # Reads JSON on standard input; the program is the first argument.
 py() { "${PYTHON:-python3}" -c "$@"; }
@@ -40,6 +51,42 @@ if bad:
 }
 passed "strathe-t1 (strathe-ci)" 10529    # Google Cloud Build (https://api.github.com/apps/google-cloud-build)
 passed test 15368                         # GitHub Actions (https://api.github.com/apps/github-actions): it has the datasets
+
+# Does it change its own judge? GitHub lists at most 3,000 files, in pages; the pull request itself says how many there are.
+[ -z "$reviewed" ] || [ "$reviewed" = "$sha" ] || no "the harness was reviewed at $reviewed, but the head is $sha"
+files=$(gh api -X GET --paginate "repos/$repo/pulls/$1/files" -F per_page=100) || no "can't read the files of pull request $1"
+count=$(printf %s "$pr" | py 'import json, sys; print(json.load(sys.stdin).get("changed_files"))') || no "can't read how many files it changes"
+harness=$(printf %s "$files" | py '
+import json, re, sys
+FOLDERS = (".github/", "tests/cloudbuild/", "tests/ci/")
+FILES = ("cloudbuild.yaml", ".dockerignore", "scripts/merge.sh", "scripts/ci_select.py")
+# Wherever they are: what sets pytest up, what is installed, and what Python would load in place of pytest or before it
+NAMES = re.compile(r"conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.(cfg|py)|pyproject\.toml|uv\.(lock|toml)|toolchain\.lock|\.python-version"
+                   r"|.*requirements.*\.(txt|in)|(.*\.)?dockerfile(\..*)?|\.gitattributes|.*\.pth")
+MODULES = re.compile(r"(_?pytest|pluggy|xdist|execnet|iniconfig|sitecustomize|usercustomize)(\.py)?")
+
+def harness(path):
+    low = path.casefold()
+    parts = low.split("/")
+    return ((low + "/").startswith(FOLDERS) or low in FILES or NAMES.fullmatch(parts[-1]) is not None
+            or any(MODULES.fullmatch(p) for p in parts))
+
+text, files, at = sys.stdin.buffer.read().decode("utf-8").strip(), [], 0
+while at < len(text):           # one list for each page, or one for all, depending on the version of gh
+    page, at = json.JSONDecoder().raw_decode(text, at)
+    files += page
+    at += len(text[at:]) - len(text[at:].lstrip())
+names = {f["filename"] for f in files}
+if not files or not len(names) == len(files) == (int(sys.argv[1]) if sys.argv[1].isdigit() else -1):
+    sys.exit(f"refused: GitHub listed {len(names)} changed files, but says that there are {sys.argv[1]}")
+if any(f["status"] == "renamed" and not f.get("previous_filename") for f in files):
+    sys.exit("refused: GitHub gave no old name for a renamed file")
+names |= {f["previous_filename"] for f in files if f.get("previous_filename")}
+print("\n".join(sorted(ascii(n) for n in names if harness(n))))' "$count") || exit 1
+if [ -n "$harness" ]; then
+  printf 'it changes how pull requests are judged:\n%s\n' "$harness" >&2
+  [ "$reviewed" = "$sha" ] || no "review those files separately, then give --harness-reviewed $sha"
+fi
 
 echo "strathe-t1 and test passed on $sha"
 [ $check = 1 ] || gh pr merge "$1" --repo "$repo" --merge --match-head-commit "$sha"
