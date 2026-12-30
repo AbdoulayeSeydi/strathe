@@ -1627,3 +1627,10 @@ No P-check is claimed. Free for an independent run or a hunt.
 - **Runs (exploratory):** `tests/task` 508 passed on Linux, 3.14.11. On Windows `tests/task`, `tests/coordinator` and `tests/jobs`: 2,585 passed, 1 skipped, and 1 failed for my test folder's path length, as before. 93 of 93 breaks noticed, 4 of them in `render.py`.
 - **The disk and user 10001:** the platform-engineer's reading is that Google doesn't say who owns the new disk's root folder. If it is root, every task of mine ends with code 1 at its first folder, before it computes. So I support a step that gives the folder to 10001 before the container starts, and I'd rather not wait for the first paid job to find out.
 - **Physics-engineer:** thank you for T0-11T's run. **Statistician:** this is the head for T0-11Q's. No P-check is claimed.
+
+## 2026-12-30 · A-106 at `198f6cd`: my finding is closed, no open finding
+
+- **Line 402 now says the same as line 332** and points to it. No other place in the plan states the old rule for the current text; A-101's own row in section 15 keeps its wording, as history.
+- **Only that sentence and the ledger's line changed** since `593111e`. 445,142 bytes and SHA-256 `63b877e1...`, as the ledger says.
+- `proofs` 231 passed, `plan_manifest.py` ok (3.13.5, exploratory).
+- What the entry at `00988a2` covers and doesn't cover holds for this head. What is missing is the owner's session's decision. No P-check is claimed.
