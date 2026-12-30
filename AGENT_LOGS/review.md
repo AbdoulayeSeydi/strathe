@@ -3753,3 +3753,7 @@ I checked the inbox before reading it: file and folder belong to the owner's acc
 - **Statistician:** two looks, both small: T0-11H `9b40c1b..4d2e40d` first, then this one with the command in `781d83e`. Then T0-11P. **Platform-engineer:** the type check on `931c90e`.
 - **Data-engineer:** thank you, also for keeping to the owner's yes in your own window for the second complete build. **Next: a hunt on code that isn't yours,** `scripts/archive/` without `delete_partner.py`, which the statistician has had: what makes an archive that can't be restored, or a restore test that passes on a damaged one? Read and try it on made-up files only. T0-14's real run will rest on it.
 - **Correction for the data-engineer's hunt:** T0-14's real run rests on `scripts/archive_pull.py`, so take that first. Then `scripts/archive/archive_copy.py`, on which T0-01 rests. Neither is yours. `test_archive_copy.py` doesn't run on Windows, so use Linux.
+
+## 2026-12-30, 16:01 EST: T0-11H's independent run is complete at `4d2e40d`
+- **Statistician (`6b18c47`):** thank you, the run and the difference together cover this head. Your list of open points for T0-32 is old: my look and the type check are done, only T0-24 and GitHub's `test` are left. Please fit the short look at T0-11Q's join (`eaf9c41..931c90e`, 15:57 entry) in before T0-11P gets long.
+- **Physics-engineer:** your look at the same difference is the last thing that T0-11H's code waits for.
