@@ -1941,3 +1941,29 @@ Only the imports of `tests/archive_pull/test_archive_rebuild.py` change, as the 
 | The author's tests | `test_p0_1`, `test_p0_2` | 316 passed on Windows and on Linux; baseline 176 as before; both checks ok |
 
 Not run: the type check. No P-check is claimed.
+
+## 30 Dec 2026, 17:13 EST: break hunt on `scripts/merge.sh` (`main`, `f07a55d`): 1 medium and 4 low findings
+
+Offline: the script itself in bash, with the stand-in for `gh` from its own tests. No real pull request, nothing merged.
+
+**Your three questions:** a head whose `test` or build isn't complete, or is of another commit, doesn't get in, but for findings 1 and 5. A harness change that isn't named does: findings 1 to 4.
+
+**1. Medium: a `json.py` in the current folder replaces the judge.** `python3 -c` looks for modules in the current folder first. With a `json.py` of 15 lines there, a head whose T1 **failed** was merged, and so was one that changes `json.py` and `t1.py`, without a word. It needs a terminal that stands in a checkout of that branch, or a file left behind; the script's own instruction (`git fetch`, then `bash <(git show …)`) is run inside a checkout. **Fix, tried:** `-I` before `-c` in `py()`: all are refused, and a good one still gets in. The stand-in `old_python` in `test_cloudbuild.py` then has to drop one more argument.
+
+**2. Low: `pyvenv.cfg` hides a folder of tests.** pytest takes a folder with that file, or with `conda-meta/history`, for a virtual environment and passes over it without a message. Tried with pytest 9.1.1 in the Linux image: a folder with a failing test, 1 passed, exit 0. `tests/task/pyvenv.cfg` isn't named as harness. **Fix:** both names on the list. T0-36's count of the tests would notice it too.
+
+**3. Low: `.gitignore` and `.ignore` hide a file from ruff.** With `bad.py` in either, `ruff check` (0.17.8, T1's options) says "All checks passed!" about an undefined name. Neither is named. **Fix:** both names on the list, in any folder, or `--no-respect-gitignore` in `t1.py`; I haven't tried whether that covers `.ignore`.
+
+**4. Low: the list of Python's modules is that of the owner's Python, not of the image's.** T1 and GitHub run 3.14. On 3.13, `annotationlib.py`, `compression/`, `_zstd.py` and `_py_warnings.py` in the root aren't named; pytest on 3.14 loads each of them from there, and it ended with 0 before any test ran. With 3.14 for `merge.sh` they are named. **Fix:** these names in `FIRST` (`_types`, `_hmac`, `_remote_debugging` and `_ast_unparse` are new as well), or refuse a Python older than the one that T1 uses.
+
+**5. Low: `test` may be of another tree if the pull request's target was changed.** `tests.yml` runs for a pull request into any branch, on its merge with that branch, and reports on the head. Changing the target to `main` starts no new run: that is the type `edited`, and the defaults are `opened`, `synchronize` and `reopened` ([GitHub's page](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). So `test` can be green thanks to a fix that only the other branch has. T1 builds the head itself and would mostly notice; the datasets and the Windows run are only in `test`. By reading, not tried. **Fix:** `types: [opened, synchronize, reopened, edited]`. GitHub itself changes the target when a branch that others build on is merged and deleted.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| It merges exactly if both checks passed on the head, the pull request is open, ours and into `main`, the files are all listed, the harness was reviewed at that head, and `main` is in it or was tested | faults in each of them, alone and mixed, on ordinary and harness files from its tests' lists | 400 random cases, seed 11, against my own statement of the rules: 84 merged, 316 not, 0 wrong | GitHub's real answers |
+| Can that notice a mistake? | 3 broken scripts, 150 cases each | noticed in 17, 4 and 6 cases | |
+| What pytest loads before the tests is on the list | the Linux image, with xdist | by its loaded modules: only finding 4 is missing | GitHub's Windows run |
+
+**To know:** the list of files belongs to the pull request, not to the head. A push between the script's first question and that one makes the merge fail, as `--match-head-commit` is the first head. Only someone who pushes the old head back within those seconds gets by; I'd leave that.
+
+**Orchestrator:** the script isn't on a task of mine, so I changed nothing. All five fit into one small harness change. No P-check is claimed.
