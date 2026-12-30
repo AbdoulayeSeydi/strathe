@@ -16,6 +16,8 @@ object, and nothing is ever overwritten on the drive or in the cloud.
     reads --gcs-log F --since D --until D    our read log against Cloud Storage's own (P-0.14 a3)
     cleanup --job J --retention-days N       which cloud objects may be deleted. It lists them; it deletes nothing
     scan                         look for keys, tokens and credentials (P-0.14 f)
+    rebuild --group G --dest DIR a lost drive, or a trial of it: one volume from the second copy into an empty folder. Every
+                                 file is named as good, damaged, missing or not listed; --manifest-only brings only that file
   python scripts/archive_pull.py restore --root DIR [--open-root DIR] --job J --dest DIR    from the drive alone: no
                                  config, no cloud. A restricted job's image is on the open volume: --open-root
 
@@ -56,6 +58,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import dataclasses
 import datetime as dt
 import getpass
 import hashlib
@@ -104,6 +107,7 @@ REMIND_DAYS, DEADLINE_DAYS = 7, 14                      # plan 2d
 MAX_AGE = dt.timedelta(days=31)                         # a proof counts this long: 2d's check is monthly, a month has 31 days
 RECORD, DEFINITION = "NO_MANIFEST.json", "definition.json"            # in a job's folder (A-101, A-103)
 CODES = "registry-codes"          # the metadata field of definition.json (A-101): a JSON list, [] for none
+GONE = "GONE"                                           # neither in the bucket nor on the volume that its receipt names
 SAFE, ONE_COPY, PENDING, OVERDUE, ENDED = "SAFE", "ONE_COPY", "ARCHIVE_PENDING", "CHECK OVERDUE", "ENDED_WITHOUT_RESULT"
 CHUNK = 1 << 20
 READBACK_BATCH = 4 << 30                                # second copy: read back this much at a time
@@ -151,6 +155,15 @@ def flush_folder(path: Path) -> None:
             os.fsync(fd)
         finally:
             os.close(fd)
+
+
+def read_manifest(path: Path) -> dict[str, str]:
+    try:
+        return parse_manifest(path.read_text(encoding="utf-8"))
+    except (Refused, UnicodeDecodeError) as e:
+        why = e if isinstance(e, Refused) else f"{MANIFEST} is damaged: it isn't UTF-8"
+        raise Refused(f"{why}. The second copy holds earlier states of this file: rebuild --manifest-only brings the "
+                      "newest one") from None
 
 
 def disk_hashes(path: Path, *algorithms: str) -> list[str]:
@@ -638,12 +651,21 @@ class RcloneCopy:
 
     def compare(self, group: str, root: Path, rels) -> dict[str, str]:
         """{path: "same" | "missing" | "differs"}, against files on the drive that were just verified. Open data are
-        compared by MD5 from the listing; encrypted data with cryptcheck, because Google only knows the ciphertext."""
+        compared by MD5 from the listing; encrypted data with cryptcheck, because Google only knows the ciphertext.
+        rclone reports a file whose object has no hash as the same if only the sizes agree, and says how many it did so
+        for; -vv names them. They count as different, and so does every file if the names don't add up to that number."""
         with self._list_file(rels) as f:
-            r = self._run(group, ["check" if group == OPEN else "cryptcheck", str(root), self._remote(group),
-                                  "--files-from-raw", f, "--one-way", "--combined", "-"], ok=(0, 1))
+            args = ["check" if group == OPEN else "cryptcheck", str(root), self._remote(group),
+                    "--files-from-raw", f, "--one-way", "--combined", "-"]
+            r, unproven = self._run(group, args, ok=(0, 1)), set[str]()
+            if m := re.search(r"(\d+) hashes could not be checked", r.stderr):
+                again = self._run(group, [*args, "-vv"], ok=(0, 1)).stderr
+                unproven = {x for x in re.findall(r"DEBUG *: (.+): OK - could not check hash", again) if x in set(rels)}
+                if len(unproven) != int(m[1]):
+                    unproven = set(rels)
         states = {line[2:]: {"=": "same", "+": "missing"}.get(line[0], "differs")
                   for line in r.stdout.split("\n") if len(line) > 2}
+        states |= {rel: "differs" for rel in unproven if states.get(rel) == "same"}
         return {rel: states.get(rel, "differs") for rel in rels}         # not reported at all: not proven, so not same
 
     def uris(self, group: str, rels) -> list[str]:
@@ -654,6 +676,18 @@ class RcloneCopy:
         r = self._run(group, ["lsjson", "-R", "--files-only", "--encrypted", self._remote(group)], ok=(0, 3))
         names = {o["Path"]: o["EncryptedPath"] for o in json.loads(r.stdout or "[]")} if r.returncode == 0 else {}
         return [f"gs://{COPY_RESTRICTED}/{group}/{names[x]}" for x in rels if x in names]
+
+    def objects(self, group: str, store) -> tuple[dict[str, Obj], int]:
+        """({path: its object, with its full address as the name}, how many objects nobody can put a path to). The time and
+        the size are Google's own: rclone gives the time of the uploading computer."""
+        bucket, prefix = (COPY_OPEN, f"{COPY_OPEN_PREFIX}/") if group == OPEN else (COPY_RESTRICTED, f"{group}/")
+        there = {(u := f"gs://{bucket}/{o.name}"): dataclasses.replace(o, name=u)
+                 for o in store.list(bucket, prefix) if not o.name.endswith("/")}
+        rels = sorted(self.listing(group))
+        uris = self.uris(group, rels)
+        if len(uris) != len(rels) or not set(uris) <= set(there):
+            raise Refused("the second copy changed while it was listed; run this again")
+        return {r: there[u] for r, u in zip(rels, uris)}, len(there) - len(rels)
 
 
 # ---------------------------------------------------------------- the job manifest
@@ -867,7 +901,7 @@ class Archive:
     @staticmethod
     def manifest(vol: Volume) -> dict[str, str]:
         p = vol.root / MANIFEST
-        return parse_manifest(p.read_text(encoding="utf-8")) if p.exists() else {}
+        return read_manifest(p) if p.exists() else {}
 
     def _manifest_add(self, vol: Volume, entries: dict[str, str]) -> None:
         have = self.manifest(vol)
@@ -938,6 +972,9 @@ class Archive:
         folder = vol.root / INCOMING / unit
         partial, ready = folder / "partial", folder / "ready"
         self._recover(vol)
+        if not (vol.root / MANIFEST).exists() and (found := self._unlisted(vol, {})):
+            raise Refused(f"the {vol.group} volume holds files, such as {found[0]}, but no {MANIFEST}: put that back first. "
+                          "A new one would list only what is exported now. rebuild --manifest-only brings the newest one")
         self._no_case_clash(vol, [f"{base}/{i.rel}" for i in items])
         ready.mkdir(parents=True, exist_ok=True)
         have = {i.rel for i in items if (ready / i.rel).is_file()}
@@ -970,6 +1007,9 @@ class Archive:
         for p in extra:                                                         # left by an earlier, different run
             p.unlink()
         self.check_drive(vol)                                                   # still the same drive, before anything
+        for rel, sha in entries.items():            # before commit.json: with it, every later run would stop here too
+            if (vol.root / rel).exists() and not self._is(vol, rel, sha):
+                raise Refused(f"{rel} is already on the drive with other content; nothing is overwritten")
         md5 = {f"{base}/{i.rel}": i.md5 for i in items if i.md5}
         write_whole(folder / "commit.json",
                     json.dumps({"base": base, "whole": whole, "entries": entries, "md5": md5}).encode())
@@ -1007,7 +1047,10 @@ class Archive:
             for rel in entries:
                 if staged(rel).exists():
                     if (vol.root / rel).exists():
-                        raise Refused(f"{rel} is already on the drive; nothing is overwritten")
+                        if not self._is(vol, rel, entries[rel]):
+                            raise Refused(f"{rel} is already on the drive; nothing is overwritten")
+                        staged(rel).unlink()
+                        continue
                     (vol.root / rel).parent.mkdir(parents=True, exist_ok=True)
                     os.rename(staged(rel), vol.root / rel)
                     flush_folder((vol.root / rel).parent)
@@ -1017,6 +1060,10 @@ class Archive:
         self._manifest_add(vol, entries)
         shutil.rmtree(folder)
         return entries
+
+    @staticmethod
+    def _is(vol: Volume, rel: str, sha: str) -> bool:
+        return (vol.root / rel).is_file() and disk_hash(vol.root / rel) == sha
 
     def _recover(self, vol: Volume) -> None:
         for p in sorted((vol.root / INCOMING).glob("*/commit.json")):
@@ -1164,8 +1211,7 @@ class Archive:
     def _others(self, vol: Volume, job_id: str, receipts=()) -> list[str]:
         """The other restricted volumes that hold something of this job, for example because its codes were corrected after
         its first export. A volume that isn't attached is known only from the names of the job's receipts."""
-        base, out = f"04_cloud/results/{job_id}", []
-        named = {o.name.rpartition("/")[2].split(".")[0] for o in receipts}
+        base, out, named = f"04_cloud/results/{job_id}", [], self._named(receipts)
         for v in self.cfg.volumes.values():
             if v.tier != RESTRICTED or v.group == vol.group:
                 continue
@@ -1178,6 +1224,11 @@ class Archive:
             if there:
                 out.append(v.group)
         return out
+
+    @staticmethod
+    def _named(receipts) -> set[str]:
+        """The IDs of the volumes that a job was exported to."""
+        return {o.name.rpartition("/")[2].split(".")[0] for o in receipts}
 
     @staticmethod
     def _on_two(groups: list[str]) -> str:
@@ -1529,7 +1580,8 @@ class Archive:
 
     def status(self, tier: str) -> dict[str, State]:
         """Works without the drive: then a receipt that is newer than all of a job's objects shows that it was exported, and
-        it counts as ONE_COPY."""
+        it counts as ONE_COPY. If every volume that its receipts name is attached and has nothing of it, it is gone from
+        there: ARCHIVE_PENDING if the bucket still has it, else GONE. The second copy isn't asked."""
         store, bucket, out, late, unfinished = self.stores[tier], RESULTS[tier], {}, 0, 0
         today, when = self.now(), dt.datetime.fromisoformat
         attached = [v for v in self.cfg.volumes.values() if v.tier == tier and v.root.is_dir()]
@@ -1547,17 +1599,23 @@ class Archive:
             volume, listed = holders[0] if holders else None, store.list(bucket, f"{RECEIPTS}/{j}/")
             receipts = [when(o.created) for o in listed]
             newest = max(when(o.created) for o in objs.values())
+            lost = not holders and self._lost(j, attached, listed)
             states = [self.job_state(v, j, objs.values(), dead) for v in holders] or \
-                [State(ONE_COPY if receipts and max(receipts) >= newest else PENDING)]
+                [State(ONE_COPY if receipts and max(receipts) >= newest and not lost else PENDING)]
             out[j] = next((s for s in states if s not in (SAFE, ENDED, "DELETED")), states[0])      # the least good one
             if volume and tier == RESTRICTED and (others := self._others(volume, j, listed)):
                 self.out(f"{j}: {self._on_two([volume.group, *others])}")
             since = newest if volume or receipts else when(made.created)
             if out[j] == PENDING and (today - since).days >= REMIND_DAYS:
                 late += 1
+        finalised = len(out)
+        for j in sorted(set(store.level(bucket, f"{RECEIPTS}/")[0]) - set(self._jobs(store, tier))):
+            if not any(self._under(self.manifest(v), f"04_cloud/results/{j}") for v in attached) and \
+                    self._lost(j, attached, store.list(bucket, f"{RECEIPTS}/{j}/")):
+                out[j] = State(GONE)
         for j, s in out.items():
             self.out(f"{j}: {s.line()}")
-        self.out(f"{len(out)} finalised jobs at gs://{bucket}/{JOBS}, and {unfinished} without a manifest.json")
+        self.out(f"{finalised} finalised jobs at gs://{bucket}/{JOBS}, and {unfinished} without a manifest.json")
         if late:
             self.out(f"REMINDER: {late} results have waited {REMIND_DAYS} days or more. Attach the drive and export")
         left = (self.cfg.trial_end - dt.timedelta(days=DEADLINE_DAYS) - today.date()).days
@@ -1566,6 +1624,140 @@ class Archive:
             self.out(f"DEADLINE: {waiting} results aren't known to be in two copies, and the export deadline is "
                      + (f"in {left} days" if left >= 0 else f"{-left} days past: start no new jobs"))
         return out
+
+    def _lost(self, job_id: str, attached: list[Volume], receipts) -> bool:
+        """No attached volume lists anything of this job. Do its receipts say that one of them should, and no other one?"""
+        here, named = {v.uuid.upper(): v.group for v in attached}, self._named(receipts)
+        if not named or named - set(here):
+            return False
+        self.out(f"{job_id}: its receipt says that it was exported to the {', '.join(sorted(here[u] for u in named))} volume, "
+                 "which is attached and lists nothing of it. The second copy may still have it: run the check")
+        return True
+
+    # ---- a lost drive
+
+    def rebuild(self, group: str, dest: Path, pick: str | None = None, only_manifest: bool = False) -> bool:
+        """One volume from the second copy alone, into a new or empty folder. Every file there is compared with the newest
+        stored manifest, or the one whose hash begins with `pick`, and named: good, damaged, missing, not listed, or deleted
+        on request. True only if all that the manifest lists is good, but for what was deleted on request and is gone, and
+        the copy holds nothing else. Good files go to their places, and MANIFEST.sha256 is written last, so a rebuild that
+        was cut off never looks like an archive. The others wait under 04_cloud/archive_runs/rebuild/, for a person."""
+        if self.copy is None:
+            raise Refused("there is no second copy to rebuild from")
+        if group not in self.cfg.volumes:
+            raise Refused(f"the config has no volume {group}")
+        tier, dead = self.cfg.volumes[group].tier, self.tombstones()
+        asked = dict(dead), dict(dead.md5s)
+        real = free_folder(dest, [Path(os.path.realpath(v.root)) for v in self.cfg.volumes.values() if (v.root / MANIFEST).is_file()])
+        stored, strange = self.copy.objects(group, self.stores[tier])
+        name = self._newest(group, stored, pick)
+        files = {r: o for r, o in stored.items() if not r.startswith(MANIFESTS_DIR + "/")}
+        real.mkdir(mode=0o700, parents=True, exist_ok=True)
+        d, need = self.drive(real), stored[name].size if only_manifest else sum(o.size for o in files.values())
+        if tier == RESTRICTED and not (d.encrypted and d.ownership):
+            raise Refused(f"{real} isn't on an encrypted volume with ownership on: restricted data don't go there")
+        if not d.writable or d.free * 10 < need * 11:
+            raise Refused(f"{real} is read-only, or has less than {need:,} bytes plus 10% free")
+        new, aside = Volume(group, "", real), real / RUNS / "rebuild"
+        (real / INCOMING).mkdir()
+        log = self._rebuild_log(tier, new)
+        with self._scratch(new) as tmp:
+            with log.reading([stored[name].name]):
+                self.copy.fetch(group, [name], tmp)
+            raw = (tmp / name).read_bytes() if (tmp / name).is_file() else b""
+        if hashlib.sha256(raw).hexdigest()[:16] != name[-23:-7]:
+            raise Refused(f"{name} in the second copy is damaged: its content doesn't have the hash in its name. Choose an "
+                          "earlier one with --manifest, and an empty folder")
+        manifest = parse_manifest(raw.decode("utf-8"))
+        self.out(f"{group}: {name}, stored {stored[name].created}, lists {len(manifest)} files")
+        if only_manifest:
+            write_whole(real / MANIFEST, raw)
+            return True
+        found, placed, there = dict[str, str](), dict[str, Path](), "deleted on request, but still in the second copy"
+        for batch in self._batches(files):
+            with self._scratch(new) as tmp, log.reading([files[r].name for r in batch]):
+                self.copy.fetch(group, batch, tmp)
+                for r in batch:
+                    p, want = tmp / r, manifest.get(r)
+                    sha = None
+                    if p.is_file():
+                        with open(p, "r+b") as f:
+                            flush_to_disk(f)                    # so that the hash is of what is on the disk
+                        sha = disk_hash(p)
+                    if want in dead or sha and dead.holds(sha, p):
+                        found[r] = there
+                        continue
+                    ours = r.startswith((RUNS + "/", INCOMING + "/"))               # never archived; it could replace our log
+                    found[r] = "not listed" if want is None or ours else "good" if sha == want else "damaged"
+                    if sha:
+                        to = real / r if found[r] == "good" else aside / found[r].replace(" ", "_") / r
+                        to.parent.mkdir(parents=True, exist_ok=True)
+                        os.rename(p, to)
+                        os.chmod(to, 0o444)
+                        placed[r] = to
+        dead = self.tombstones()                                # a request may have arrived during the download
+        if (dict(dead), dead.md5s) != asked:
+            for r, to in placed.items():
+                if dead.holds(disk_hash(to), to):
+                    os.chmod(to, 0o600)
+                    to.unlink()
+                    found[r] = there
+        gone = [r for r in manifest if r not in found]
+        found |= {r: "deleted on request" if manifest[r] in dead else "missing" for r in gone}
+        shutil.rmtree(real / INCOMING)
+        write_whole(real / MANIFEST, raw)
+        for r, state in sorted(found.items()):
+            if state != "good":
+                self.out(f"  {state.upper()}: {r}")
+        for state in ("good", "damaged", "missing", "not listed", *sorted({s for s in found.values() if s.startswith("del")})):
+            self.out(f"{group}: {sum(s == state for s in found.values())} {state}")
+        if strange:
+            self.out(f"{group}: {strange} objects of the second copy have a name that can't be read")
+        if aside.is_dir():
+            self.out(f"What was downloaded but isn't good is in {aside}")
+        self.out("If this is the new drive: give its volume ID and folder in the config, run the check, and export again")
+        return "good" in found.values() and set(found.values()) <= {"good", "deleted on request"} and not strange
+
+    @staticmethod
+    def _newest(group: str, stored: dict[str, Obj], pick: str | None) -> str:
+        """The stored manifest to use. One of T0-01's that has a CLASSES file beside it lists the files of all groups, so it
+        can't serve here."""
+        def hashes(rx):
+            return {m[1]: r for r in stored if (m := re.fullmatch(MANIFESTS_DIR + "/" + rx, r))}
+        whole = hashes(r"CLASSES\.([0-9a-f]{16})\.[0-9a-f]{16}\.json")
+        ours = {h: r for h, r in hashes(r"MANIFEST\.(?:open\.)?([0-9a-f]{16})\.sha256").items() if h not in whole}
+        if not ours:
+            raise Refused(f"the second copy holds no manifest of the {group} volume alone. If only T0-01 has written to it, use "
+                          "scripts/archive/archive_copy.py restore")
+        when = {h: dt.datetime.fromisoformat(stored[r].created) for h, r in ours.items()}
+        if pick is not None:
+            chosen = [h for h in ours if h.startswith(pick)]
+        else:
+            chosen = [h for h in ours if when[h] == max(when.values())]
+        if len(chosen) != 1:
+            raise Refused(f"{len(chosen)} stored manifests fit. Choose one with --manifest: "
+                          + ", ".join(f"{h} ({when[h]:%Y-%m-%d %H:%M:%S})" for h in sorted(ours, key=when.__getitem__)))
+        return ours[chosen[0]]
+
+    def _rebuild_log(self, tier: str, new: Volume) -> ReadLog:
+        """The usual read log if its volume is attached, else one in the rebuilt folder."""
+        if self._log_path(tier).parent.parent.parent.is_dir():
+            return self._read_log(tier)
+        path = new.root / RUNS / "reads.jsonl"
+        self.out(f"The volume with our read log isn't attached. These reads are logged in {path}: give it to reads with --log")
+        return ReadLog(path, self.cfg.accounts[tier], self.now)
+
+    @staticmethod
+    def _batches(files: dict[str, Obj]):
+        batch, size = list[str](), 0
+        for r, o in files.items():
+            if batch and (size + o.size > READBACK_BATCH or len(batch) >= 1000):
+                yield batch
+                batch, size = [], 0
+            batch.append(r)
+            size += o.size
+        if batch:
+            yield batch
 
     # ---- the monthly check
 
@@ -1818,6 +2010,19 @@ def verify_image(tar_path: Path, digest: str) -> None:
 # ---------------------------------------------------------------- restore, from the drive alone
 
 
+def free_folder(dest: Path, volumes: list[Path]) -> Path:
+    """A folder that a restore may fill: new or empty, outside these archives and outside Git."""
+    real = Path(os.path.realpath(dest))
+    if real.exists() and (not real.is_dir() or any(real.iterdir())):
+        raise Refused("the restore folder isn't empty")
+    near = next(p for p in (real, *real.parents) if p.exists())
+    if any(os.path.samefile(p, v) for p in (near, *near.parents) for v in volumes):
+        raise Refused("the restore folder is inside the archive")
+    if any((p / ".git").exists() for p in (near, *near.parents)):
+        raise Refused("the restore folder is inside a Git working tree (A-082)")
+    return real
+
+
 def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print, open_root: Path | None = None) -> bool:
     """Copies a job and its image from the drive into a new folder, and proves every file against the drive's manifest and
     the job's own. `open_root` is the open volume, for the image of a restricted job. Uses no cloud and no config. True only
@@ -1825,22 +2030,16 @@ def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print, open_
     doesn't name was once there: the monthly check and status look for those."""
     if not JOB_ID.fullmatch(job_id):
         raise Refused(f"{job_id!r} isn't a job ID")
-    real, drive = Path(os.path.realpath(dest)), Path(os.path.realpath(root))
+    drive = Path(os.path.realpath(root))
     if not drive.is_dir():
         raise DriveGone(f"no archive at {root}")
-    if real.exists() and (not real.is_dir() or any(real.iterdir())):
-        raise Refused("the restore folder isn't empty")
-    near = next(p for p in (real, *real.parents) if p.exists())
     volumes = [drive]
     if open_root is not None:
         volumes.append(Path(os.path.realpath(open_root)))
         if not (volumes[1] / MANIFEST).is_file():
             raise DriveGone(f"no archive at {open_root}")
-    if any(os.path.samefile(p, v) for p in (near, *near.parents) for v in volumes):
-        raise Refused("the restore folder is inside the archive")
-    if any((p / ".git").exists() for p in (near, *near.parents)):
-        raise Refused("the restore folder is inside a Git working tree (A-082)")
-    manifest = parse_manifest((drive / MANIFEST).read_text(encoding="utf-8"))
+    real = free_folder(dest, volumes)
+    manifest = read_manifest(drive / MANIFEST)
     base = f"04_cloud/results/{job_id}/"
     todo = {r: s for r, s in manifest.items() if r.startswith(base)}
     if not todo:
@@ -1884,7 +2083,7 @@ def restore(root: Path, job_id: str, dest: Path, dead: Deleted, out=print, open_
         digest = image.rpartition("@sha256:")[2]                    # parse_job_manifest() takes no image without one
         folder, before = f"06_images/sha256-{digest}/", len(bad)
         for volume in volumes:
-            layers = {r: s for r, s in parse_manifest((volume / MANIFEST).read_text(encoding="utf-8")).items()
+            layers = {r: s for r, s in read_manifest(volume / MANIFEST).items()
                       if r.startswith(folder)}
             if layers:
                 bring(layers, folder, real / "image", volume)
@@ -1992,7 +2191,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--gcs-log", type=Path, required=True)
     s.add_argument("--since", type=_day, required=True)
     s.add_argument("--until", type=_day, required=True)
+    s.add_argument("--log", type=Path, action="append", default=[], help="another of our read logs, such as a rebuild's")
     sub.add_parser("scan").add_argument("--group", default=OPEN)
+    s = sub.add_parser("rebuild")
+    s.add_argument("--group", required=True, help="the volume to rebuild: open, or a restricted group")
+    s.add_argument("--dest", type=Path, required=True, help="a new or empty folder; for restricted data on an encrypted volume")
+    s.add_argument("--manifest", help="the first hex digits of the stored manifest to use (default: the newest)")
+    s.add_argument("--manifest-only", action="store_true", help="bring only MANIFEST.sha256, if the drive's is damaged")
     s = sub.add_parser("restore")
     s.add_argument("--root", type=Path, required=True)
     s.add_argument("--open-root", type=Path, help="the open volume, which holds the image of a restricted job")
@@ -2036,7 +2241,8 @@ def run(args, out=print) -> int:
         return 1 if found else 0
     if args.cmd == "reads":
         a = Archive(cfg, args.registry, {}, out=out)
-        unseen, unknown = compare_reads(read_lines(a._log_path(args.tier)), json.loads(args.gcs_log.read_text("utf-8")),
+        ours = [e for p in (a._log_path(args.tier), *args.log) for e in read_lines(p)]
+        unseen, unknown = compare_reads(ours, json.loads(args.gcs_log.read_text("utf-8")),
                                         cfg.accounts[args.tier], args.since, args.until)
         for title, xs in (("only in our log", unseen), ("only in Google's log", unknown)):
             out(f"{len(xs)} reads {title}")
@@ -2053,12 +2259,18 @@ def run(args, out=print) -> int:
         attached = [g for g in attached if g == args.group]
     restricted = args.cmd in ("sealed", "check") or \
         args.cmd in ("export", "cleanup") and args.tier == RESTRICTED
+    if args.cmd == "rebuild" and copy and args.group != OPEN:
+        if args.group not in cfg.volumes or copy.is_empty(args.group):
+            raise Refused(f"nothing is stored for {args.group}, or the config has no such volume")
+        unlock_groups(copy, [args.group])
     if copy and restricted:
         unlock_groups(copy, [g for g in attached if g != OPEN])
 
     if args.cmd == "status":
         archive.status(args.tier)
         return 0
+    if args.cmd == "rebuild":
+        return 0 if archive.rebuild(args.group, args.dest, args.manifest, args.manifest_only) else 1
     if args.cmd == "export":
         return 1 if archive.export_all(args.tier, args.job) else 0
     if args.cmd == "weekly":
@@ -2088,7 +2300,10 @@ def run(args, out=print) -> int:
         return 1 if why else 0
     if not attached:
         raise DriveGone("no volume is attached")
-    healthy = True
+    missing = [] if args.group else [g for g in cfg.volumes if g not in attached]
+    for g in missing:
+        out(f"{g}: NOT CHECKED, its volume isn't attached. --group checks one volume alone")
+    healthy = not missing
     for g in attached:                                              # check
         seed = random.SystemRandom().randrange(2**32)
         rep = archive.check(cfg.volumes[g], args.sample, seed)

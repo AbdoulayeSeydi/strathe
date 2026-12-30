@@ -131,7 +131,7 @@ class Copy:
     """The second copy: create-only, and every group but the open one is stored scrambled."""
 
     def __init__(self):
-        self.files, self.fetched = {}, []
+        self.files, self.fetched, self.times = {}, [], dict[tuple[str, str], str]()
 
     @staticmethod
     def _flip(group, b):
@@ -144,6 +144,7 @@ class Copy:
         for r in rels:
             assert (group, r) not in self.files, "the archive accounts can't overwrite"
             self.files[group, r] = self._flip(group, (Path(root) / r).read_bytes())
+            self.times[group, r] = (T0 + dt.timedelta(minutes=len(self.times))).isoformat()        # Google's own clock
 
     def fetch(self, group, rels, dest):
         for r in rels:
@@ -156,6 +157,10 @@ class Copy:
     def compare(self, group, root, rels):
         return {r: "same" if self._flip(group, self.files[group, r]) == (Path(root) / r).read_bytes() else "differs"
                 for r in rels}
+
+    def objects(self, group, store):
+        return {r: ap.Obj(f"gs://copy/{g}/{r}", len(b), created=self.times.get((g, r), "2026-12-20T00:00:00Z"))
+                for (g, r), b in self.files.items() if g == group}, 0
 
     def uris(self, group, rels):
         return [f"gs://copy/{group}/{r}" for r in rels if (group, r) in self.files]
@@ -172,6 +177,7 @@ class World:
         self.roots = {g: tmp / "drive" / g / "Strathe_Data" for g in UUIDS}
         for r in self.roots.values():
             r.mkdir(parents=True)
+        self.spare = dict(volume_uuid="EEEE-5", encrypted=True, ownership=True, writable=True, free=10**9)      # a new drive
         self.info = {g: dict(volume_uuid=u, encrypted=True, ownership=True, writable=True, free=10**9)
                      for g, u in UUIDS.items()}
         self.raw = {"volumes": {g: {"uuid": UUIDS[g], "root": str(r)} for g, r in self.roots.items()},
@@ -191,7 +197,7 @@ class World:
         return self.time
 
     def drive(self, root):
-        return ap.DriveInfo(**self.info[next(g for g, r in self.roots.items() if r == root)])
+        return ap.DriveInfo(**next((self.info[g] for g, r in self.roots.items() if r == root), self.spare))
 
     def vol(self, group="open"):
         return self.cfg.volumes[group]

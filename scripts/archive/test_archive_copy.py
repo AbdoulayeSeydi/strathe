@@ -675,6 +675,84 @@ def test_changed_classes_file_can_still_be_restored_without_the_drive():
         shutil.rmtree(tmp)
 
 
+def _restored(cloud, listed, fails=False):
+    """What `restore --group open` says and returns, with a stand-in for rclone that brings `cloud` ({path: bytes})."""
+    tmp = tempfile.mkdtemp()
+    old, said = ac.Rclone.run, list[str]()
+    try:
+        root = os.path.join(tmp, "Strathe_Data")
+        os.makedirs(root)
+        _write_manifest(root, listed)
+        classes = os.path.join(tmp, "classes.json")
+        with open(classes, "w") as f:
+            json.dump({"open": ["01/"], "restricted": {"owner_private": ["MANIFEST.sha256"]}}, f)
+
+        def run(self, args, stdin=None, check=True):
+            assert args[0] == "copy", args
+            for rel, data in cloud.items():
+                p = os.path.join(args[2], rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "wb") as f:
+                    f.write(data)
+            if fails:
+                raise ac.Refused("rclone copy failed (exit 1): 01/b can't be read")
+        ac.Rclone.run = run
+        return ac.cmd_restore(types.SimpleNamespace(root=root, classes=classes, group="open", rclone="rclone",
+                                                    dest=os.path.join(tmp, "out")), said.append), "\n".join(said)
+    finally:
+        ac.Rclone.run = old
+        shutil.rmtree(tmp)
+
+
+@_no_agents
+def test_restore_says_what_it_did_not_compare():
+    """archive_pull.py adds files that T0-01's manifest doesn't list. A damaged one came back without a word."""
+    both = {"01/a": b"a", "01/b": b"b"}
+    manifests = {"_manifests/MANIFEST.open.0.sha256": b"x", "_manifests/MANIFEST.1.sha256": b"y"}
+    code, said = _restored({**both, **manifests}, both)
+    assert code == 0 and "2 of 2 files match" in said and "NOT COMPARED" not in said
+    code, said = _restored({**both, **manifests, "04_cloud/later": b"rot", "01/.x": b"", "01/_manifests/y": b""}, both)
+    assert code == 1 and "2 of 2 files match" in said and "NOT COMPARED: 3 more files" in said and "rebuild" in said
+    code, said = _restored({"01/a": b"a", "01/b": b"c"}, both)
+    assert code == 1 and "1 of 2 files match" in said
+
+
+@_no_agents
+def test_restore_compares_the_others_if_one_object_cant_be_read():
+    both = {"01/a": b"a", "01/b": b"b"}
+    code, said = _restored({"01/a": b"a"}, both, fails=True)
+    assert code == 1 and "wasn't complete" in said and "1 of 2 files match" in said
+    code, said = _restored(both, both, fails=True)                      # rclone failed: that alone isn't a success
+    assert code == 1 and "2 of 2 files match" in said
+
+
+def test_a_file_without_a_hash_in_the_cloud_is_not_identical():
+    """rclone reports it with "=" and says in a notice how many there are (fs/operations/check.go)."""
+    tmp = tempfile.mkdtemp()
+    try:
+        for notice, bad in (("", 0), ("NOTICE: x: 2 hashes could not be checked\n", 2), ("NOTICE: x: 12 hashes could not be checked\n", 3)):
+            def run(args, check=True, notice=notice):
+                with open(args[args.index("--combined") + 1], "w") as f:
+                    f.write("= a\n= b\n= c\n")
+                return subprocess.CompletedProcess(args, 0, "", notice)
+            ctx = types.SimpleNamespace(root=tmp, work=tmp, classes={"open": ["a", "b", "c"]}, rclone=types.SimpleNamespace(run=run))
+            assert ac.cloud_check(ctx, "open", {})["cloud_not_identical"] == bad
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_files_that_are_not_copied_are_counted_whatever_their_name():
+    tmp = tempfile.mkdtemp()
+    try:
+        for rel in ("MANIFEST.sha256", "a/listed", "a/plain", "a/.hidden", ".results/run.csv", ".results/deep/b",          # 4 of ours
+                    ".DS_Store", "a/._x", ".Trashes/1", ".Spotlight-V100/y/z", "incoming/.lock"):                         # macOS's own, and a lock
+            os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
+            open(os.path.join(tmp, rel), "w").close()
+        assert ac.unlisted_files(tmp, {"a/listed": ""}) == 4
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     failed = skipped = 0
     for name, fn in sorted((n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)):
