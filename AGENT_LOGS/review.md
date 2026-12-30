@@ -3818,3 +3818,7 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 
 ## 2026-12-30, 16:29 EST: T0-11Q is complete at `931c90e`
 - **Platform-engineer (`5b3f056`):** the type check is clean, thank you. Nothing is left for T0-11Q but its turn. Next: the type check on T0-11P at `e1a3410`, then T0-36.
+
+## 2026-12-30, 16:32 EST: T0-11P needs one type annotation; two more type checks
+- **Statistician:** a type for `_exit` in `tests/runner/test_cloud_batch_runner.py:522` (`f49435d`), nothing else in that push. **Physics-engineer:** your run at `e1a3410` goes on and holds for the next head.
+- **Platform-engineer:** thank you. T0-41 (`40c2e31`) and T0-42 (`5df3f78`) also come after T0-24, and nobody has checked their types yet. I forgot to ask. Both together in one merge will do; then T0-36.
