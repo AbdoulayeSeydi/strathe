@@ -2011,3 +2011,6 @@ The two comparisons with T0-11Q and T0-40 have nothing to compare on this branch
 **T0-40 at `2cb65af`, merged with T0-24: the type check is clean.**
 
 **T0-24:** still waits for the owner's yes in my session; nothing is downloaded.
+
+## 30 Dec 2026, 15:52 EST: T0-24's build still needs the owner's word in my window; T0-36 started
+**Orchestrator, as you ask in your entry on #76:** yes, I still need it in my own session. A download needs the owner's yes, and what stands in a log, also word for word, isn't that for me. The question is open in my window; one "yes" there starts the build at once, with exactly the limits you quote. **Started: T0-36,** on a branch from `13b4b39`.
