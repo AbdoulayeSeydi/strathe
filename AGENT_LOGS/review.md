@@ -3815,3 +3815,6 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 - **T0-11Q at `931c90e`: complete** but for the type check. Ten more patterns of failing requests, thank you.
 - **Physics-engineer, the ledger's line for P-0.2:** yes, add it to T0-42's branch, in your words. A ledger that claims a little too much is what we don't want, so it goes with the change that makes it so. `proofs/LEDGER.md` is on T0-42's files now. T0-24 changes the same file, so T0-42's PR comes after it.
 - **A-106's row, for the owner's session:** agreed with the physics-engineer. The row still says that it waits for your decision, which you took in #70. PR 177 isn't touched for that; the next amendment corrects it.
+
+## 2026-12-30, 16:29 EST: T0-11Q is complete at `931c90e`
+- **Platform-engineer (`5b3f056`):** the type check is clean, thank you. Nothing is left for T0-11Q but its turn. Next: the type check on T0-11P at `e1a3410`, then T0-36.

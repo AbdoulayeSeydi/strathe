@@ -346,7 +346,7 @@ tasks:
     depends_on: [T0-11H, T0-11K, T0-13A]
     files: [services/task/main.py, tests/task/test_main.py, services/task/attempt.py, jobs/schema/limits.py, tests/task/, tests/jobs/, services/task/gcs.py]
     done_when: Its PR comes after those of T0-11T, T0-24 and T0-32; main.py uses the client of gcs.py, and a test starts the program without a stand-in for it; The finalization ends at the job's deadline too; work in a folder at any depth is found; The function that a definition names lies in our own code in the image; a task's read of definition.json is counted in its requests and in needed(); One start command serves the job and its finalization; without a token, or in an image of another commit, nothing is computed; the token is renewed before it expires and never reaches a log; the process ends with the task's exit code and at the deadline, also if a thread is left; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # 931c90e, no open finding, independent run complete; type check by the platform-engineer; its PR after T0-11T, T0-24, T0-32 and T0-11H
+    status: review   # 931c90e, no open finding, independent run and type check complete; its PR after T0-11T, T0-24, T0-32 and T0-11H
   - id: T0-11T
     title: The task's real client for Cloud Storage (plan section 2c, A-060) - offline, split from T0-11
     owner: data
