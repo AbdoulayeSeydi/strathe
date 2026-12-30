@@ -463,7 +463,7 @@ def test_an_answer_about_main_of_another_form_is_never_a_yes(tmp_path, which, te
 # ---- a pull request that brings its own judge (T0-35) ----
 
 HARNESS = [
-    ".github/workflows/tests.yml", ".github/actions/x/action.yml", "tests/cloudbuild/t1.py", "tests/cloudbuild/new.txt", "tests/ci/test_ci_select.py",
+    ".github/workflows/tests.yml", ".github/actions/x/action.yml", "tests/cloudbuild/t1.py", "tests/cloudbuild/typecheck.py", "tests/cloudbuild/new.txt", "tests/ci/test_ci_select.py",
     "cloudbuild.yaml", "Dockerfile", "services/watchdog/Dockerfile", "infra/Dockerfile.gpu", "x/gpu.dockerfile", ".dockerignore", "Dockerfile.dockerignore",
     "scripts/merge.sh", "scripts/ci_select.py", "lint_baseline.txt", "stats_scope.txt", "typecheck_baseline.txt",
     "conftest.py", "tests/task/conftest.py", "infra/new/conftest.py", "pyproject.toml", "infra/pyproject.toml",
