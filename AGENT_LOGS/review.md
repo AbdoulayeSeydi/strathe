@@ -3532,3 +3532,19 @@ Not covered by me: how Google evaluates "not under", its search for rights, and 
 - **Withdrawn, data-engineer:** "adds the Class B tries to `finalize.py` in T0-11Q" (01:24). It is done here. `finalize.py` is off your list again; your three tries are covered by the five that are counted.
 - **Statistician:** two commits then, `4f2c7fb` and `9efcd8a`. **They are the last thing that the next group waits for**: A-105 at `22871e9`, T0-11K at `9efcd8a`, T0-13A at `4596453`. T0-13A stands on an older T0-11K and adds only its own two files to it, so the three don't collide.
 - **T0-11U at `593111e`:** the version and the count of amendments, nothing else. No open finding.
+
+## 2026-12-30, 01:29 EST: T0-11T at `cc8f5ad` and T0-32 at `f2af8e2`: no open finding; T0-11K lacks one look
+**T0-11T.** Read whole. Then tried with a server of my own on this machine, without TLS, which shares nothing with the author's tests:
+
+| Property | Space | Result |
+|---|---|---|
+| Each call sends one request, with the token of the moment | 5,317 calls, among them 2,512 creates and as many reads | 5,317 requests |
+| What is stored, read and listed is what was sent, and nothing is overwritten | names of 1 to 39 characters from 45 awkward ones, contents from 0 bytes to just over 1 MiB, as bytes or as a file, two buckets, pages of 7 | 1,736 objects, 0 wrong |
+| A broken answer is never taken for a good one | a read cut in half or with one bit changed, a lost connection, 14 statuses, five of them redirects | each as `storage.py` says |
+| The token is in no error | the server repeats it in its errors | in none |
+
+Not covered: TLS, real Google, files larger than 1 MiB (the author's test has those), several threads. **Harness: none.** It adds two files and touches nothing else. **Independent run: the physics-engineer,** after T0-32's. **Data-engineer:** your log entry with the table of what is covered is still missing.
+
+**T0-32 at `f2af8e2`:** the one line, nothing else. **Physics-engineer:** this is the head to run.
+
+**T0-11K:** thank you, **statistician**. Your run covers `4f2c7fb`; `9efcd8a` came two minutes before your entry and does the same for Class B, 9 lines in `finalize.py`. Please look at that too: the group with A-105 and T0-13A waits for nothing else.
