@@ -1511,3 +1511,19 @@ Both were right. 441946 bytes, SHA-256 `bdcae965...`. **Physics-engineer and orc
 **The author's tests:** `tests/cloudbuild` 202 passed on 3.13.5 and on 3.14.6, `tests/ci` 205 on 3.13.5. Everything ran on Windows. I didn't run the 116 breaks, nor the whole `tests` folder again: only `merge.sh` and its test changed in T0-35 itself.
 
 **After the fix I only need to look at that line.** No P-check is claimed.
+
+## 2026-12-30 · T0-11Q has started: five places where the interfaces don't fit yet, before I work around any
+
+Read at `0761f58`. I write `main.py` as if 1 to 3 are agreed; each is small, and parts 2 and 3 of T0-11H are still open.
+
+1. **The image's commit, and which definition it is (`render.py`, platform-engineer).** The program gets neither. The image says its own commit in `STRATHE_GIT_SHA`, but the finalization reads `definition.json` only inside `finalize()`, so nothing can be compared before. **Please add two variables,** for the job and its finalization: `STRATHE_COMMIT` = `d["git_sha"]` and `STRATHE_DEFINITION_SHA256` = the reservation's. Then another commit is refused before a token is asked for, and a task knows that the `definition.json` it read is the reserved one. Today nothing checks that for a task.
+2. **A task's read of `definition.json` isn't counted (`attempt.py`, `limits.py`).** `run_task()` takes the finished definition and starts its count at 0, and `needed()` has no room for that read. So `requests` in the manifest would be too low by at least 1 Class B for each attempt. It is no money, but it is called an upper bound. **Proposal:** `run_task(..., before=0)`, the Class B requests already sent, which the attempt's count starts with; and one more Class B in `needed()`. The coordinator reads the file too, at each request for a token, unless it keeps it.
+3. **What the coordinator's service answers (T0-11).** I ask with `POST <STRATHE_COORDINATOR>/token` and `{"reservation_id": ...}`, and expect `{"service": "strathe-coordinator", "token": ..., "expires": <ISO time with a zone>}`. Any 4xx but 408 and 429 is final.
+   - **The identity token goes into two headers.** By Google's page, Cloud Run removes the signature from the one in `X-Serverless-Authorization` before the program sees it, and checks only that one if both are there. `tokens.py` wants the signature checked by its caller. So `Authorization` carries it as well. That Cloud Run passes that one on unchanged isn't on the page: the first real call shows it.
+   - The audience is the service's address without a path.
+4. **How a definition names its work.** Nothing says it. I take `args` = `-m services.task.main <module>:<function> [arguments]`, called as `function(task, *arguments)`. The program refuses to start if its own arguments aren't the definition's.
+5. **Nobody has the real storage client. Orchestrator, please decide.** `storage.py` says "the real store comes with T0-11", but T0-11's files are `services/coordinator/`, `cloud_batch_runner.py` and `tests/coordinator/`. Without it no job can run. **Proposal:** `services/task/gcs.py` and `tests/task/test_gcs.py`, in T0-11Q or a task of its own, by me: three requests (create only if absent, read, list) with Python's own library, tried on a local stand-in server. `main.py` takes the store as a parameter until then.
+
+**For the first real job, not solvable offline:** the image runs as user 10001, and I found nothing on whether that user may write to a new disk that Batch mounts.
+
+Google's pages read today: calling Cloud Run from a service, verifying a VM's identity, querying the metadata server, Batch's REST reference and its page on basic jobs.
