@@ -391,7 +391,7 @@ class _Run:
         delete = r.kind == "disk" and bool(job_id) and r.users == ()
         self.alert(f"unaccounted: {r.kind} {r.id}", f"{name}, created {r.created.isoformat()}, job {job_id}, {price}: no live reservation accounts for it. "
                    + ("It will be deleted" if delete else "Please decide what to do with it"))      # first, so that no failure is silent
-        rs.record_resource(self.store, r.id, f"{r.kind} {r.name}", r.created, rate)     # the coordinator charges it to the allowance
+        rs.record_resource(self.store, r.id, f"{r.kind} {r.name}", r.created, rate, job_id or "")     # the coordinator charges it to the allowance
         if not delete:
             return
         try:

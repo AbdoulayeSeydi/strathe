@@ -1858,11 +1858,19 @@ def test_an_older_bill_never_replaces_a_newer_one():
     assert world.store.docs == before
     assert r.compare(world.store, bill("11.00", START + 3 * HOUR), world.settings) == ("1.00", False)       # 10 of the 12 are in this project
     world.reserve("other")
-    for path, d in list(world.store.docs.items()):                      # a job that is settled by an older bill doesn't turn the time back
+    for path, d in list(world.store.docs.items()):                      # nor is a job settled by one: the check took off what its own bill shows
         if d.get("job_id") == "other":
             world.submit(path[13:])
             world.end(path[13:])
-            r.reconcile(world.store, path[13:], "1.00", "manifest.json", in_project_usd="1.00", read_at=START + HOUR)
+            before = copy.deepcopy(world.store.docs)
+            for how in ({"in_project_usd": "1.00", "read_at": START + 3 * HOUR - SECOND}, {"read_at": START + HOUR}, {}):
+                with pytest.raises(r.OldBill):
+                    r.reconcile(world.store, path[13:], "1.00", "manifest.json", **how)
+            for how in ({"in_project_usd": "1.00"}, {"in_project_usd": "1.00", "read_at": (START + 9 * HOUR).replace(tzinfo=None)}):
+                with pytest.raises(ValueError):
+                    r.reconcile(world.store, path[13:], "1.00", "manifest.json", **how)
+            assert world.store.docs == before
+            r.reconcile(world.store, path[13:], "1.00", "manifest.json", in_project_usd="1.00", read_at=START + 3 * HOUR)
     assert world.store.docs["budget/current"]["bill_read_at"] == (START + 3 * HOUR).isoformat()
     with pytest.raises(ValueError):
         r.compare(world.store, bill("1.00", START.replace(tzinfo=None)), world.settings)
@@ -1873,11 +1881,45 @@ def test_an_older_bill_never_replaces_a_newer_one():
             r.compare(world.store, bill("1.00", a=bad), world.settings)
 
 
+def test_what_is_held_is_never_less_than_the_last_checks_bill_whenever_jobs_are_closed():
+    """2,000 random months of up to three jobs and six bills that only grow, with checks and closings in any order and by any bill, old ones too
+    (the orchestrator's finding of 30 Dec 2026: closing by an older bill held up to $10.45 too little)."""
+    rng, old, closed = random.Random(1230), 0, 0
+    for _ in range(2000):
+        n, bills = rng.randint(1, 3), []
+        rows, rest = [Fraction(0)] * n, Fraction(0)
+        for at in range(6):
+            rows = [x + Fraction(rng.randrange(600), 100) for x in rows]
+            rest += Fraction(rng.randrange(300), 100)
+            bills.append((START + at * HOUR, list(rows), sum(rows) + rest))
+        world, last = month([(f"j{i}", "40.00", "ENDED", None) for i in range(n)]), None
+        for i in range(n):
+            world.store.docs[f"reservations/{i:032x}"].update(uid=f"u{i}", fin_uid=None, incidents_usd="0.00")
+        world.store.docs["budget/current"]["committed"] = f"{40 * n}.00"
+        for _ in range(8):
+            at, seen_rows, total = rng.choice(bills)
+            try:
+                if rng.random() < 0.5:
+                    r.compare(world.store, bill(str(cost.round_up(total)), at, **{f"j{i}": str(cost.round_up(x)) for i, x in enumerate(seen_rows)}), world.settings)
+                    last = total
+                else:
+                    i, inside = rng.randrange(n), None
+                    inside = str(cost.round_up(seen_rows[i]))
+                    if world.store.docs[f"reservations/{i:032x}"]["state"] == "ENDED":
+                        r.reconcile(world.store, f"{i:032x}", inside, "manifest.json", in_project_usd=inside, read_at=at)
+                        closed += 1
+            except r.OldBill:
+                old += 1
+            b = world.store.docs["budget/current"]
+            assert last is None or Fraction(b["committed"]) + Fraction(b["remainder"]) >= last
+    assert old > 2000 and closed > 1000
+
+
 def test_the_part_of_the_cost_in_this_project_is_never_above_the_whole():
     world, rid = running()
     world.end(rid)
-    with pytest.raises(ValueError):
-        r.reconcile(world.store, rid, "1.00", "manifest.json", in_project_usd="1.01")
+    with pytest.raises(ValueError, match="above the whole"):
+        r.reconcile(world.store, rid, "1.00", "manifest.json", in_project_usd="1.01", read_at=START)
     r.reconcile(world.store, rid, "1.00", "manifest.json")
     assert r.compare(world.store, bill("1.00"), world.settings)[0] == "1.00"           # it wasn't said, so it isn't taken off
 
@@ -1891,7 +1933,7 @@ def test_a_job_that_is_settled_during_the_check_is_taken_off_once():
     def round_up(*args):
         if not first:
             first.append(1)
-            r.reconcile(world.store, rid, "30.00", "manifest.json", in_project_usd="30.00")
+            r.reconcile(world.store, rid, "30.00", "manifest.json", in_project_usd="30.00", read_at=START)
         return real(*args)
     r.cost.round_up = round_up
     try:
@@ -2045,7 +2087,7 @@ def walk(seed, more=False):
             named = {u for u in (world.doc(rid)["uid"], world.doc(rid)["fin_uid"]) if u and rng.random() < 0.5}
             world.named[rid] = named            # first: the process may be killed right after the commit
             try:
-                r.reconcile(world.store, rid, rng.choice(["0", "7.77", "42.94"]), rng.choice(r.RECORDS), tuple(named))
+                r.reconcile(world.store, rid, rng.choice(["0", "7.77", "42.94"]), rng.choice(r.RECORDS), tuple(named), read_at=world.now)
             except r.Broken as why:             # it isn't the time for it, or a cancellation isn't named
                 assert "NO_MANIFEST" in str(why) or "no manifest" in str(why)
 
@@ -2132,6 +2174,7 @@ def FREE():
 KEPT, READERS = test_what_an_open_incident_will_still_cost_is_kept_back, test_the_examples_of_the_plans_readers
 ARRIVES, LOOK = test_a_charge_that_arrives_after_the_job_was_settled_is_in_the_next_remainder_once, test_a_large_remainder_stops_studies_until_a_person_has_looked
 OLD, BEAT = test_an_older_bill_never_replaces_a_newer_one, test_a_stale_heartbeat_stops_every_reservation
+CLOSINGS = test_what_is_held_is_never_less_than_the_last_checks_bill_whenever_jobs_are_closed
 GIVE, RULE = test_a_reservation_is_given_back_only_if_nothing_was_ever_sent, test_a_finalization_is_ruled_out_only_when_all_is_gone_and_none_was_asked_for
 
 
@@ -2347,8 +2390,9 @@ BREAKS = [
     ("> min(LOOK_USD, total * LOOK_SHARE)", ">= min(LOOK_USD, total * LOOK_SHARE)", LOOK), ("> min(LOOK_USD, total * LOOK_SHARE)", "> LOOK_USD", LOOK), ("> min(LOOK_USD, total * LOOK_SHARE)", "> total * LOOK_SHARE", LOOK),
     ('settings.project == STUDIES and b["look"]', 'b["look"]', LOOK), ('and b["look"] and cost.money', "and False and cost.money", LOOK),
     ('cost.money(b["remainder"]) > cost.money(settings.explained)', "True", LOOK), ('cost.money(b["remainder"]) > cost.money(settings.explained)', 'cost.money(b["remainder"]) >= cost.money(settings.explained)', LOOK),
-    ('if b["bill_read_at"] and bill.read_at <', "if False and bill.read_at <", OLD), ('and bill.read_at < _when', "and bill.read_at <= _when", OLD), ('"bill_read_at": newest and newest.isoformat()', '"bill_read_at": b["bill_read_at"]', OLD),
-    ('"bill_read_at": newest and newest.isoformat()', '"bill_read_at": read_at and read_at.isoformat()', OLD), ("    if bill.read_at.tzinfo is None:", "    if False:", OLD),
+    ('if b["bill_read_at"] and bill.read_at <', "if False and bill.read_at <", OLD), ('and bill.read_at < _when', "and bill.read_at <= _when", OLD), ('"bill_read_at": read_at and read_at.isoformat()', '"bill_read_at": b["bill_read_at"]', OLD),
+    ("(read_at is None or read_at < _when", "(read_at and read_at < _when", OLD), ("(read_at is None or read_at < _when", "(read_at is None or read_at <= _when", OLD), ('if b["bill_read_at"] and (read_at', 'if False and (read_at', OLD),
+    ('if b["bill_read_at"] and (read_at', 'if False and (read_at', CLOSINGS), ("read_at is None and cost.money(inside) > 0 or", "", OLD), ("or read_at and read_at.tzinfo is None:", ":", OLD), ("    if bill.read_at.tzinfo is None:", "    if False:", OLD),
     ("    if cost.money(inside) > cost.money(actual):", "    if False:", test_the_part_of_the_cost_in_this_project_is_never_above_the_whole), ('"in_project_usd": inside', '"in_project_usd": actual', test_the_part_of_the_cost_in_this_project_is_never_above_the_whole),
     ('for name in ("committed", "remainder"):', 'for name in ("committed",):', lambda: test_a_budget_without_a_good_remainder_stops_everything({"remainder": "-0.01"})),
     ('        for name in ("overhead", "explained"):\n            cost.money(getattr(self, name), name)\n', "", SETTINGS),

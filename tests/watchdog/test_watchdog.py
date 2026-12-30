@@ -993,6 +993,18 @@ def test_a_forgotten_resource_is_recorded_and_charged_until_it_is_gone(world):
     assert 0 <= world.budget()[0] - standins.W - paid < Fraction("0.01") and world.store.docs["sweep/open"] == {"resources": []}
 
 
+def test_the_label_arrives_in_the_comparison_with_the_bill(world):
+    """A disk that a job left behind, one without a label and one with an empty label. What was charged for them is taken off the bill once, so
+    nothing is left over (A-104)."""
+    ids = [world.add(name, users=("vm-1",), age=10 * HOUR, labels=labels) for name, labels in (("a", {"job_id": "left"}), ("b", {}), ("c", {"job_id": ""}))]
+    world.run()
+    assert [world.store.docs[f"incidents/{x}"]["job_id"] for x in ids] == ["left", "", ""]
+    assert world.reserve("a").reservation_id                            # this charges them
+    charged = [cost.round_up(Fraction(world.store.docs[f"incidents/{x}"]["cost_usd"])) for x in ids]
+    assert min(charged) > 0
+    assert rs.compare(world.store, rs.Bill(str(sum(charged)), {"left": str(charged[0])}, world.now), world.settings) == ("0.00", False)
+
+
 def test_a_resource_without_a_price_stops_new_jobs(world):
     for changes in ({"size": 0}, {"size": -1}, {"type": "pd-new"}, {"kind": "snapshot"}):
         world = World()

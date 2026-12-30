@@ -825,12 +825,16 @@ def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, n
     `named` holds the UIDs of the jobs whose cancellation the manifest names. With any other cancellation of the job or of its finalization,
     the manifest doesn't close the reservation: a NO_MANIFEST.json must say that it was cancelled (A-102 d).
     `in_project_usd` is the part of the cost that this project is billed for, so all but the archive's copy, and `read_at` is when the bill was
-    read. compare() takes that part off. If it isn't given, the job's cost is charged twice, which is the safe side."""
+    read. compare() takes that part off. If it isn't given, the job's cost is charged twice, which is the safe side.
+    The bill must be at least as new as the last one that compare() used, or this raises OldBill: that check took off what its bill shows of
+    the job, and an older one can show less, so too little would be held until the next check."""
     if record not in RECORDS:
         raise ValueError("a reservation is closed only once its job has a manifest.json or a NO_MANIFEST.json")
     actual, inside = (str(cost.round_up(cost.money(x, name))) for x, name in ((actual_usd, "actual_usd"), (in_project_usd, "in_project_usd")))
     if cost.money(inside) > cost.money(actual):
         raise ValueError("the part of the cost that this project is billed for is above the whole")
+    if read_at is None and cost.money(inside) > 0 or read_at and read_at.tzinfo is None:
+        raise ValueError("a cost from the bill needs the time when the bill was read, with a time zone")
 
     def change(tx):
         r = _reservation(tx, reservation_id)
@@ -845,8 +849,9 @@ def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, n
         if record == "manifest.json" and not set(cancelled) <= set(named):
             raise Broken(f"reservation {reservation_id}: its manifest doesn't name a cancellation, so it needs a NO_MANIFEST.json")
         b = _budget(tx)
-        newest = max((x for x in (b["bill_read_at"] and _when(b["bill_read_at"]), read_at) if x), default=None)
-        tx.set(BUDGET, {**b, "committed": _swap(b, _held(r), actual), "bill_read_at": newest and newest.isoformat()})
+        if b["bill_read_at"] and (read_at is None or read_at < _when(b["bill_read_at"])):
+            raise OldBill(f"reservation {reservation_id}: its cost must come from a bill read at {b['bill_read_at']} or later")
+        tx.set(BUDGET, {**b, "committed": _swap(b, _held(r), actual), "bill_read_at": read_at and read_at.isoformat()})
         tx.set(_path(reservation_id), {**r, "state": RECONCILED, "actual": actual, "in_project_usd": inside, "above_w": above, "record": record})
         return above
     return store.run(change)
