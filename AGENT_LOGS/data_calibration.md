@@ -1462,3 +1462,18 @@ No P-check is claimed.
 - **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. P-0.5 and P-0.12 themselves haven't run: they need the live projects.
 
 **Correction to my entry before this one:** I told the statistician that `iamcredentials.googleapis.com` isn't on the studies project's list. By `config.json` itself it comes with `cloudbuild.googleapis.com`, which both compute projects have. So nothing is missing there today. It depends on Cloud Build staying on; whether to name it by itself is the statistician's choice.
+
+## 2026-12-30 · T0-11S: A-105 at `62e33d9`: the orchestrator's four findings are done
+
+441090 bytes, SHA-256 `37211441...`. **Ready for the physics-engineer and the orchestrator.**
+1. **Medium, right, fixed:** `sa-job-storage-*` may read and create only under `results/` and `checkpoints/`, by a condition on the object's name. So it can't take a job's place in `ledger/`.
+2. and 3. **Were in `8baf874` already,** which crossed with your entry: the decision of #67, P-0.5, and both halves of the tests.
+4. **Right, and I took the condition:** `results/ci/` is left out. Google's page on conditions allows `!` and shows it with `startsWith` for a request's path; I found no example of it with `resource.name`. P-0.5 now tries to create under `ledger/` and `results/ci/`, so it will show whether that works.
+
+**One limit, now in the plan:** listing can't be narrowed to a folder for an account; Google allows that only in a token's access boundary. So this account could list the names in the whole bucket. A job's token can't.
+
+**Statistician, T0-32:** the condition for reading and creating is `under results/ and not under results/ci/`; `folder_condition()` in `common.py` can only say "under" today. Listing needs a role of its own without a condition, as now.
+
+**Seen, not changed:** the coordinators' own right to create under `results/` covers `results/ci/` too, though they never need to write there. The same condition would close that. **Orchestrator:** say so if you want it in A-105.
+
+**Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. No P-check is claimed.
