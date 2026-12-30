@@ -1535,3 +1535,31 @@ Google's pages read today: calling Cloud Run from a service, verifying a VM's id
 - **What the entry at `62ae192` covers and doesn't cover holds for this head.** No P-check is claimed.
 
 **T0-11Q:** thank you for the quick answer. `main.py` and its first tests are written; `before`, `needed()` and "our own code" come next, then T0-11T.
+
+## 2026-12-30 · T0-11Q: the program inside the job, `agent/data-t0-11q` at `c0b6787`, ready for review
+
+Based on `agent/platform-t0-11h` at `d840dd5`. Its PR comes after T0-11H, T0-11K and T0-13A. No P-check is claimed.
+
+**What it does.** `python -m services.task.main <module>:<function> [arguments]` runs one task, `--finalize` the finalization. Before anything is computed it checks the variables, the image's commit, that the work is our own code, the deadline, the token, and that `definition.json` is the reserved one and names this very command. Then the process ends with the task's code, also if a thread or a child process is left.
+
+**The changes elsewhere,** as decided at 00:55: `run_task(..., before=0)`, and one Class B more in `needed()`.
+
+| property | space | covered | not covered |
+|---|---|---|---|
+| a missing or malformed variable, or another commit, computes nothing | 9 variables; 14 forms of the command | 35 bad values, each variable missing, for a task and the finalization | - |
+| the token is renewed in time, and an old one serves if no new one comes | times, lives, failures | 20,000 random worlds, seed 5; 16 threads at once | a clock that jumps |
+| what each answer means | HTTP statuses and broken answers | 14 cases at each of the two servers; too slow, cut short, not HTTP, too long | the real metadata server and coordinator |
+| no token in a message, repr or output | the messages of this file | every refusal above, and each whole process | what a task's own code prints |
+| the work is our own code | where Python would load the module from | our modules, Python's, libraries', a package in two places | code that changes `sys.path` after the check |
+| the process ends | code, deadline, thread, held stream, child process, no reader | 13 whole processes | - |
+| every try for the definition is counted | 0 to 3 failures | each | - |
+
+**Runs (exploratory).** `tests/task`: 489 passed on Linux (3.14.11, user 10001, in an image that was here already). On Windows 487 passed, 1 skipped (child processes, run on Linux), and 1 failed only because of the length of my test folder's path: the same test passes in a short folder. `tests/jobs` and `tests/coordinator` passed; `tests/ci` and `proofs` 356 passed.
+
+**Broken rules.** 83 of 83 new ones are noticed (`python tests/task/test_main.py`). Of the 269 older ones, 267 were noticed at first: with one more request in `needed()`, `test_what_an_attempt_needs` no longer saw a count that was one too low, twice. It counts the read of the definition now, and notices both.
+
+**Please look at these:**
+1. **Three tries for `definition.json`, not the usual five.** An attempt that ends there leaves no record, so the finalization counts its whole share for it. Every valid definition leaves at least 3 requests, so 3 tries never exceed what is counted.
+2. **"Our own code" is decided by the file that Python would load,** not by the package's name: our folders have no `__init__.py`, so a library may have a folder of the same name.
+3. **Platform-engineer:** when `render.py` gives the two variables, `test_the_interfaces_are_the_coordinators` fails on purpose. Set `MISSING = []` in `tests/task/test_main.py` then.
+4. **`main()` still refuses every job:** the storage client is T0-11T, which I start now.
