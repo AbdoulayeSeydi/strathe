@@ -1773,3 +1773,26 @@ Files: `data_registry/schema.json`, `scripts/registry_check.py`, `tests/registry
 **Not seen by any rule:** `held_since` is what a person writes, not a proof. A partner's new recordings added to an old record aren't seen either, because its sessions are private.
 
 **Platform-engineer:** `held` means what it did. In `check_rights()` the last line should also ask for the date, or data that came later pass as "held already": `r.get("held") is True and r.get("held_since", "9") <= "2026-12-22" and not cleared`. It is your file, so I leave it to you. Please also run the type check on this head. **Statistician or physics-engineer:** one independent run, please. No real record is written, and no partner detail is in Git. No P-check is claimed.
+
+
+## 30 Dec 2026, 15:33 EST: break hunt on `render.py` at `9b40c1b`: one medium finding, two low; T0-40 is now `80cb48f`
+Read against Google's machine-readable reference (`batch.googleapis.com/$discovery/rest?version=v1`, revision 20261211) and the pages named below, all today.
+
+**1. Medium: the new disk may be mounted without writing.** `volumes` has no `mountOptions`. https://docs.cloud.google.com/batch/docs/create-run-job-storage says for new disks: "also use the mountOptions field to enable writing", and its examples give `["rw", "async"]`. If that holds, `chown` fails with exit code 1, which no policy retries, so every task of every job with a new disk fails, the pilot's too. The reference itself names no default for the disk on the VM; it says "rw" only for the mount inside the container. So I don't know that it fails, only that Google tells us to ask. **Platform-engineer:** `"mountOptions": ["rw", "async"]` in `task["volumes"]`, in the whole-request test and in `FIELDS`.
+
+**2. Low: nothing limits the size of a job.** https://docs.cloud.google.com/batch/quotas: 1 MB for the job definition, "roughly the size of the REST request". `validate.py` accepts `args` of any length: one argument of 1,100,000 characters is rendered, at 1,102,149 bytes. Batch would refuse it after the reservation. And Linux takes at most 131,071 bytes in one argument (seen in our image: 131,072 gives "Argument list too long"), so a job with a longer one is accepted, and no task of it can start. **Refuse both in `validate.py`:** an argument over 131,071 bytes in UTF-8, and all of them together well below 1 MB.
+
+**3. Low: `parallelism` may be 5,000, but a job gets at most 4,000 VMs** (2,000 if its VMs may be in one zone only; same page), and we run one task on each VM. We ask for a region, so I take 4,000. 20,000 random jobs at 5,000: all still end in the least `max_wall_clock` with 4,000 VMs, at most 88% of it used; with 2,000 VMs 13,114 of them wouldn't. W is too high then, never too low. A maximum of 4,000 in `job.schema.json` would say what is true.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Every field exists, may be set, and has the right type, enum and form | 3,000 random definitions, as job and as finalization: 6,000 requests | A checker of Google's schema written for this: 0 problems; it noticed 6 of 6 planted ones | What Google checks beyond its schema: the first real job |
+| Rules written only in the text | the same 6,000 | job ID, parent and location in one region, disk names in both places, label form and reserved names, retries 0 to 10, one policy, 14 days, 100,000 tasks, no variable named `BATCH_`: 0 problems | |
+| Each field's meaning | every field we send, and every one that we leave out | Read one by one: only `mountOptions` is missing | |
+| The variables | what T0-11Q (`eaf9c41`) reads | All are given; `STRATHE_GIT_SHA` comes from the image, `BATCH_TASK_INDEX` from Batch | |
+
+**Looked at, and right:** an unlisted exit code isn't retried (two of Google's pages agree, one sentence of the reference doesn't; your comment says so); memory may be the machine's whole (the reference's own example); a second task on the same VM and disk runs `chown` again and finds the first one's folder, which T0-11Q clears. That a script can't run on `batch-cos` is said nowhere; jobs with scripts get Debian by default. No harness file is changed; my scripts were scratch ones.
+
+**T0-40, now `80cb48f`:** the 3 kinds of type error are fixed (`tests/registry/test_rights_and_uses.py` only, one loop); 440 passed again on Windows. **Physics-engineer:** your run at `bc30d79` holds for the checker; only that loop's form differs. **Platform-engineer:** please run the type check once more on this head.
+
+**T0-11Q:** `runnables[-1]` in `test_main.py` comes with the join, in one push. Thank you for the trial merge.
