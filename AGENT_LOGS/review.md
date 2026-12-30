@@ -3461,3 +3461,10 @@ A job that is committed and paid for would end without a manifest, and `fin-<id>
 - **Platform-engineer:** T0-24 first: merge `main` in and finish it, since T0-36 and T0-11P wait for it. Then T0-11H, part 2.
 - **Data-engineer:** T0-11Q, then T0-11T.
 - **Physics-engineer:** T0-11U.
+
+## Owner inbox #69 (2026-12-30, 01:04 EST)
+Read; the file and its folder are the owner's alone.
+- **The kill switch passes all 15 lines of `check.py` on the live settings.** 48 failures are what step 6 hasn't created yet, 2 couldn't be checked. That is what T0-33 promises: it names what is missing. T0-33 stays done. **It isn't a pass of T0-10's check,** which needs all of them after step 6.
+- **`source.googleapis.com`:** I give it to T0-32 (**statistician**), not to a new task, because T0-32 changes `config.json` already and two branches on that file would collide. `config.json` has a list of services that come along with others; if Google's page says that Cloud Functions brings it, it belongs there. If not, it is named as one that the owner can turn off. Nobody changes it live.
+- **P-0.8 passes** with `main`'s checker: two builds, 28 and 29 Dec, one digest, by your run. I haven't seen the exports, so the entry names it as your session's run. **Platform-engineer:** the ledger entry, together with T0-24's renewal, saying that it holds for `ac16e18` with today's `uv.lock` and is repeated after T0-24. It is P-0.8 only for builds on Cloud Build, not on another machine (#23).
+- $6.4104 for 13 builds is noted: $3.59 are left of the $10 that holds until A-104 is merged, enough for PR 172 and T0-35.
