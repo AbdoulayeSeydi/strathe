@@ -23,6 +23,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 import threading
@@ -68,6 +69,13 @@ def task_seed(d: dict, index: int, rules=None) -> int:
 
 def stamp(t: dt.datetime) -> str:
     return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def batch_attempt(d: dict, environ) -> int | None:
+    """How often Batch tried this task before, 0 for the first: https://docs.cloud.google.com/batch/docs/automate-task-retries, read 27 Dec 2026.
+    None if it doesn't say so in the form expected. The work goes on either way; it only helps to tell later how a lost attempt ended."""
+    text = environ.get("BATCH_TASK_RETRY_ATTEMPT", "")
+    return int(text) if re.fullmatch(r"0|[1-9]\d?", text, re.ASCII) and int(text) <= d["max_retry_count"] else None
 
 
 def new_attempt_id(now: dt.datetime) -> str:
@@ -341,7 +349,7 @@ def _attempt(io, d, index, seed, reservation, bucket, attempt_id, folder, work, 
 
 
 def run_task(d: dict, index: int, *, reservation: str, store, bucket: str, deadline: Deadline, folder: Path, work, seed_rules=None,
-             cpu=cpu_model, new_id=new_attempt_id, sleep=time.sleep, say=print) -> int:
+             cpu=cpu_model, new_id=new_attempt_id, sleep=time.sleep, say=print, environ=os.environ) -> int:
     """`bucket` is the results bucket that the coordinator chose. `folder` is on the task's own disk. Returns the exit code."""
     io = start = None
     try:
@@ -362,7 +370,7 @@ def run_task(d: dict, index: int, *, reservation: str, store, bucket: str, deadl
         attempt_id = new_id(began)
         io = Metered(store, share, deadline, RESERVE, sleep)
         own = f"{task_folder(d, index)}attempts/{attempt_id}/{OWN}/"
-        io.create(bucket, own + "start.json", encode({"started_at": stamp(began), "cpu_model": cpu()}))
+        io.create(bucket, own + "start.json", encode({"started_at": stamp(began), "cpu_model": cpu(), "batch_attempt": batch_attempt(d, environ)}))
         start = own
         disk = _disk(Path(folder) / f"task-{index}", attempt_id, say)
         code, why = OK, _attempt(io, d, index, seed, reservation, bucket, attempt_id, disk, work, deadline)

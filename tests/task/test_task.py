@@ -656,18 +656,21 @@ def test_the_attempt_id_is_the_one_the_manifest_wants():
 
 # ---------------------------------------------------------------- the finalization
 
-def finished(job, first=1):
-    """Task 0: a lost attempt, the job's `first`, and then a commit. Task 1: a commit, and a retry after it."""
+CANCELLED = {"at": "2027-01-10T12:00:30Z", "reason": "deadline", "uid": "uid-1"}
+NONE_LEFT = {"events": [], "dropped": 0, "shortened": 0}
+
+
+def finished(job):
+    """Task 0: a lost attempt, and then a commit. Task 1: a commit, and a retry after it."""
     kill_at(job, "create", "trace.bin")
     with pytest.raises(Killed):
         job.run()
     assert [job.run(), job.run(1), job.run(1)] == [s.OK] * 3
-    return {job.attempt(first): {"ended_at": None, "exit_code": 50001, "preempted": True}}
 
 
 def test_the_manifest_is_accepted_and_the_archive_script_reads_it(job):
-    vanished = finished(job)
-    m = job.finalize(vanished=vanished)
+    finished(job)
+    m = job.finalize()
     raw = job.store.objects[RESULTS, "results/pilot-1/manifest.json"]
     assert f.schema.check_manifest(f.schema.read_manifest(raw), "pilot-1") == [] and json.loads(raw) == m
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -678,8 +681,10 @@ def test_the_manifest_is_accepted_and_the_archive_script_reads_it(job):
     lost = job.attempt(1)
     assert sorted(set(there) - set(read.files)) == [f"tasks/0/attempts/{lost}/{x}" for x in FILES[:3]]      # the orphan's outputs only
 
-    assert [[(x["attempt_id"][-1], x["outcome"], x["exit_code"], x["preempted"]) for x in t["attempts"]] for t in m["tasks"]] == [
-        [("1", "orphaned", 50001, True), ("2", "committed", 0, False)], [("3", "committed", 0, False), ("4", "orphaned", 0, False)]]
+    assert [[(x["attempt_id"][-1], x["outcome"], x["exit_code"], x["preempted"], x["ending"]) for x in t["attempts"]] for t in m["tasks"]] == [
+        [("1", "orphaned", 50001, True, "batch"), ("2", "committed", 0, False, "attempt")],
+        [("3", "committed", 0, False, "attempt"), ("4", "orphaned", 0, False, "attempt")]]
+    assert m["tasks"][0]["attempts"][0]["ended_at"] == "2027-01-10T12:00:01Z" and [t["differing"] for t in m["tasks"]] == [[], []]
     assert [t["seed"] for t in m["tasks"]] == [7000, 7001] and m["machine"]["cpu_models"] == ["Test CPU @ 2 GHz"]
     assert [x["sha256"] for x in m["inputs"]] == [sha(b"5,6"), sha(b"1,2"), sha(b"3,4")] and m["data_use_entries"] == ["use-1"]
     assert {x["path"].split("/")[-1]: x["class"] for x in m["outputs"]}["fit.json"] == "C"
@@ -691,8 +696,10 @@ def test_the_requests_in_the_manifest_are_never_too_low(job):
     kill_at(job, "create", "start.json")
     with pytest.raises(Killed):
         job.run()
-    vanished = finished(job, 2)
-    refused(job)                                                              # it sends requests, and then finds no word on attempt 2
+    finished(job)
+    job.put("results/pilot-1/notes.txt", b"x", RESULTS)
+    refused(job)                                                              # it sends requests, and then finds what isn't the job's
+    del job.store.objects[RESULTS, "results/pilot-1/notes.txt"]
     left = [3]
 
     def hook(op, name, done):
@@ -700,21 +707,24 @@ def test_the_requests_in_the_manifest_are_never_too_low(job):
             left[0] -= 1
             raise s.Transient("503")
     job.store.hook = hook
-    m, (class_a, class_b), share = job.finalize(vanished=vanished), a.limits.finalize_requests(job.d), a.shares(job.d)
+    m, (class_a, class_b), share = job.finalize(), a.limits.finalize_requests(job.d), a.shares(job.d)
     assert left == [0] and len(job.store.names("start.json")) == job.n - 1
     ends = [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
-    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 2 * share.class_a + 4 * class_a + 14,
-                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 2 * share.class_b + 4 * class_b + 14}
+    # Whole shares: attempt 1 left nothing and 2 no end.json. Batch's list of task 1 has an attempt after a success, so it counts 4, 2 of them unseen
+    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 4 * share.class_a + 4 * class_a + 14,
+                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 4 * share.class_b + 4 * class_b + 14}
     assert job.store.count("create", "list") + 1 <= m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"]
     assert job.store.count("get") <= m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
 
 
-def test_what_batch_counted_must_fit_what_is_there(job):
+def test_more_requests_than_the_job_may_send_are_refused(job):
     job.run()
     job.run(1)
-    assert "facts.attempts" in refused(job, attempts=1) and "facts.attempts" in refused(job, attempts=2.0)
-    assert "finalize_runs" in refused(job, finalize_runs=1)                   # no longer a fact: a run can't know how many came before it
-    message = refused(job, s.LIMIT, attempts=99)
+    assert "finalize_runs" in refused(job, finalize_runs=1)                   # not a fact: a run can't know how many came before it
+    key = (RESULTS, job.store.names("end.json")[0])
+    end = json.loads(job.store.objects[key])
+    job.store.objects[key] = a.encode({**end, "class_a_ops": 1000, "class_b_ops": 1000})
+    message = refused(job, s.LIMIT)
     assert "over its own limits" in message and "max_class_a_ops" in message and "max_class_b_ops" in message
 
 
@@ -728,26 +738,369 @@ def refused(job, code=s.REFUSED, **facts):
 def test_no_manifest_for_an_incomplete_job(job):
     job.run()
     assert "task 1 isn't complete" in refused(job)
-    m = job.finalize(cancellation={"at": "2027-01-10T12:00:30Z", "reason": "deadline"})
-    assert [len(t["attempts"]) for t in m["tasks"]] == [1, 0]
+    m = job.finalize(cancellation=CANCELLED)
+    assert m["cancellation"] == CANCELLED and [len(t["attempts"]) for t in m["tasks"]] == [1, 0]
 
 
 def test_no_manifest_when_a_committed_file_is_damaged(job):
-    vanished = finished(job)
+    finished(job)
     job.store.objects[RESULTS, f"results/pilot-1/tasks/0/attempts/{job.attempt(2)}/fit.json"] = b"rot"
     # the lost attempt's fit.json was right, but the damage is found first
-    assert "doesn't match the SHA-256" in refused(job, vanished=vanished)
+    assert "doesn't match the SHA-256" in refused(job)
 
 
 def test_no_manifest_when_a_lost_attempt_had_other_results(job):
-    vanished = finished(job)
-    job.store.objects[RESULTS, f"results/pilot-1/tasks/0/attempts/{job.attempt(1)}/fit.json"] = b"another"
-    assert "determinism failure" in refused(job, s.DISAGREE, vanished=vanished)
-
-
-def test_how_a_lost_attempt_ended_is_never_guessed(job):
     finished(job)
-    assert "facts.vanished" in refused(job)
+    job.store.objects[RESULTS, f"results/pilot-1/tasks/0/attempts/{job.attempt(1)}/fit.json"] = b"another"
+    assert "determinism failure" in refused(job, s.DISAGREE)
+    m = job.finalize(cancellation=CANCELLED)                                  # never citable, so it names the difference (platform log, a6de3c2)
+    assert [t["differing"] for t in m["tasks"]] == [["fit.json"], []]
+
+
+def test_a_cancelled_job_names_the_difference_of_a_task_without_a_commit(job):
+    job.run(1)
+    for value in (b"1", b"2"):
+        kill_at(job, "create", "COMPLETE.json")
+        with pytest.raises(Killed):
+            job.run()
+        job.store.objects[RESULTS, f"results/pilot-1/tasks/0/attempts/{job.attempt(job.n)}/trace.bin"] = value
+    assert "isn't complete" in refused(job)
+    m = job.finalize(cancellation=CANCELLED)
+    assert m["tasks"][0]["differing"] == ["trace.bin"] and {x["outcome"] for x in m["tasks"][0]["attempts"]} == {"orphaned"}
+
+
+# ---------------------------------------------------------------- Batch's list (data log of 27 Dec 2026, 7483dcc)
+
+def ending(job, **facts):
+    """What the manifest says of task 0's first attempt, which left no end.json, and the manifest."""
+    job.store.objects.pop((RESULTS, "results/pilot-1/manifest.json"), None)
+    m = job.finalize(**facts)
+    x = m["tasks"][0]["attempts"][0]
+    return (x["ending"], x["ended_at"], x["exit_code"], x["preempted"]), m
+
+
+LOST, NOBODY = ("batch", "2027-01-10T12:00:01Z", 50001, True), ("unknown", None, None, None)
+
+
+def lost_and_done(job):
+    """Task 0: a lost attempt, one that failed on its own account, and a commit. Task 1: a commit. Every ending is in Batch's list."""
+    kill_at(job, "create", "trace.bin")
+    with pytest.raises(Killed):
+        job.run()
+    job.now += dt.timedelta(seconds=200)
+    assert job.run(work=lambda t: 1 / 0) == s.FAILED
+    job.now += dt.timedelta(seconds=200)
+    assert [job.run(), job.run(1)] == [s.OK] * 2
+
+
+def moved(e, seconds):
+    at = dt.datetime.strptime(e["eventTime"][:19], "%Y-%m-%dT%H:%M:%S") + dt.timedelta(seconds=seconds)
+    return {**e, "eventTime": f"{at:%Y-%m-%dT%H:%M:%S}{e['eventTime'][19:]}"}
+
+
+def exits(e, code):
+    return {**e, "taskExecution": {"exitCode": code}}
+
+
+# Task 0's list has ASSIGNED, RUNNING and an end for each of its three attempts: places 0 to 8. Each case gives another list, and whether it is used
+LISTS = {
+    "as it is": (lambda x: x, True),
+    "nothing at all": (lambda x: [], False),
+    "without ASSIGNED": (lambda x: [e for e in x if e["taskState"] != "ASSIGNED"], True),
+    "a state that says nothing of an end": (lambda x: [{**x[0], "taskState": "PENDING"}, *x], True),
+    "an event without a state": (lambda x: [{k: v for k, v in x[0].items() if k != "taskState"}, *x], True),
+    "a success with its 0 written out": (lambda x: [*x[:8], exits(x[8], 0)], True),
+    "times without decimals": (lambda x: [{**e, "eventTime": e["eventTime"][:19] + "Z"} for e in x], True),
+    "the decimals count": (lambda x: [*x[:7], {**x[7], "eventTime": x[7]["eventTime"][:19] + ".5Z"}, x[8]], False),
+    "out of order": (lambda x: [x[1], x[0], *x[3:6], x[2], *x[6:]], False),
+    "something after the success": (lambda x: [*x, x[0] | {"eventTime": x[8]["eventTime"]}], False),
+    "a success with another code": (lambda x: [*x[:8], exits(x[8], 1)], False),
+    "a success with 50001": (lambda x: [*x[:2], {**x[2], "taskState": "SUCCEEDED"}, *x[3:]], False),
+    "the last failed, without a code": (lambda x: [*x[:8], {**x[8], "taskState": "FAILED"}], False),
+    "a failure with 0": (lambda x: [*x[:2], exits(x[2], 0), *x[3:]], False),
+    "a failure without a code": (lambda x: [*x[:2], {k: v for k, v in x[2].items() if k != "taskExecution"}, *x[3:]], False),
+    "a code that is text": (lambda x: [*x[:2], exits(x[2], "50001"), *x[3:]], False),
+    "a code that is true": (lambda x: [*x[:2], exits(x[2], True), *x[3:]], False),
+    "an execution that is a list": (lambda x: [*x[:2], {**x[2], "taskExecution": []}, *x[3:]], False),
+    "an event that is text": (lambda x: ["RUNNING", *x], False),
+    "a time that isn't one": (lambda x: [{**x[0], "eventTime": "today"}, *x[1:]], False),
+    "a time that is a number": (lambda x: [{**x[0], "eventTime": 5}, *x[1:]], False),
+    "a day that isn't one": (lambda x: [{**x[0], "eventTime": "2027-02-30T12:00:00Z"}, *x[1:]], False),
+    "an end is missing": (lambda x: [*x[:2], *x[3:]], False),
+    "the last end is missing": (lambda x: x[:8], False),
+    "a RUNNING is missing": (lambda x: [x[0], *x[2:]], False),
+    "a RUNNING twice": (lambda x: [*x[:2], *x[1:]], False),
+    "an end twice": (lambda x: [*x[:3], *x[2:]], False),
+    "too many ends": (lambda x: [*x[:3] * 3, *x[3:]], False),
+    "another code than the attempt's own": (lambda x: [*x[:5], exits(x[5], 7), *x[6:]], False),
+    "the VM was lost after the attempt's own end": (lambda x: [*x[:5], exits(x[5], 50006), *x[6:]], True),
+    "50000 isn't Batch's own": (lambda x: [*x[:5], exits(x[5], 50000), *x[6:]], False),
+    "50007 isn't Batch's own": (lambda x: [*x[:5], exits(x[5], 50007), *x[6:]], False),
+    "ended 60 s before our start": (lambda x: [moved(e, -60) if i < 3 else e for i, e in enumerate(x)], True),
+    "ended 61 s before our start": (lambda x: [moved(e, -61) if i < 3 else e for i, e in enumerate(x)], False),
+    "ended 60 s after the next start": (lambda x: [*x[:2], moved(x[2], 261), *(moved(e, 200) for e in x[3:])], True),
+    "ended 61 s after the next start": (lambda x: [*x[:2], moved(x[2], 262), *(moved(e, 200) for e in x[3:])], False),
+}
+
+
+@pytest.mark.parametrize("name", LISTS)
+def test_batchs_list_is_used_only_if_it_holds_together(job, name):
+    """Otherwise the ending is unknown, the finished work stays, and the count of attempts is the most that the job allows."""
+    lost_and_done(job)
+    change, used = LISTS[name]
+    events = {**job.events, 0: change(job.events[0])}
+    job.now += dt.timedelta(seconds=300)
+    said, m = ending(job, events=events)
+    assert said[0] == ("batch" if used else "unknown") and (said[2:] == LOST[2:] if used else said == NOBODY)
+    assert [x["ending"] for x in m["tasks"][0]["attempts"][1:]] == ["attempt"] * 2 and m["tasks"][0]["attempts"][1]["exit_code"] == s.FAILED
+    assert len([x for x in m["outputs"] if x["path"].endswith("COMPLETE.json")]) == 2
+    right = job.finalize_again()["requests"]
+    share = a.shares(job.d)
+    assert m["requests"]["class_a_ops"] - right["class_a_ops"] == (0 if used else share.class_a)            # 4 may have run, and 3 are known
+    assert m["requests"]["class_b_ops"] - right["class_b_ops"] == (0 if used else share.class_b)
+
+
+def history(rng):
+    """A made-up task: the true end of each attempt, Batch's list of it, and what the bucket shows of the attempts that left a start.json."""
+    now, true, events, ours = T0, [], [], []
+    for k in range(rng.randint(1, 4)):
+        now += dt.timedelta(seconds=rng.randint(1, 400))
+        begin = now + dt.timedelta(seconds=rng.randint(-25, 25))              # our clock isn't Batch's
+        events.append({"eventTime": f"{now:%Y-%m-%dT%H:%M:%SZ}", "taskState": "RUNNING"})
+        now += dt.timedelta(seconds=rng.randint(30, 3000))
+        code = rng.choice([0, 1, 43, 50001, 50001, 50002])
+        events.append({"eventTime": f"{now:%Y-%m-%dT%H:%M:%SZ}", "taskState": "FAILED" if code else "SUCCEEDED"} | ({"taskExecution": {"exitCode": code}} if code else {}))
+        true.append((now.replace(tzinfo=None), code))
+        if rng.random() < .85:
+            ours.append({"started_at": f"{begin:%Y-%m-%dT%H:%M:%SZ}", "batch_attempt": k, "exit_code": code if code < 50000 and rng.random() < .8 else None})
+        if code == 0:
+            break
+    return true, events, ours, (now + dt.timedelta(seconds=60)).replace(tzinfo=None)
+
+
+def test_a_whole_list_always_gives_the_true_endings():
+    """2,000 made-up tasks (seed 5), whose true endings are known."""
+    rng, d = random.Random(5), definition()
+    for _ in range(2000):
+        true, events, ours, now = history(rng)
+        assert f._ends(d, {"events": events, "dropped": 0}, ours, now) == (true, len(true))
+
+
+def test_batchs_last_end_isnt_after_the_finalization(job):
+    lost_and_done(job)
+    done = job.now + dt.timedelta(seconds=60)                                 # finalize() moves the clock by 60 s, and task 0 ended 1 s before now
+    for late, used in ((60, True), (61, False)):
+        job.now = done - dt.timedelta(seconds=60)
+        events = {**job.events, 0: [*job.events[0][:8], moved(job.events[0][8], 61 + late)]}
+        assert (ending(job, events=events)[0] == LOST) == used
+
+
+def test_a_list_with_events_left_out_isnt_used(job):
+    lost_and_done(job)
+    facts = job.facts()
+    facts["batch"][0]["dropped"] = 1
+    job.now += dt.timedelta(seconds=60)
+    job.fixed(facts)
+    assert job.last()["tasks"][0]["attempts"][0]["ending"] == "unknown"
+
+
+@pytest.mark.parametrize("numbers, used", [((0, 1, 2), True), ((None, 1, 2), False), ((0, None, 2), True), ((0, 1, None), True), ((None,) * 3, False), ((0, 0, 1), False),
+                                           ((0, 1, 1), False), ((1, 0, 2), False), ((0, 1, 3), False), ((0, 2, 1), False)])
+def test_an_attempt_is_matched_by_batchs_number_only(job, numbers, used):
+    """`used`: the lost attempt gets its ending. A number that is there twice, or beyond the list, spoils the list for the whole task."""
+    lost_and_done(job)
+    for n, number in enumerate(numbers, 1):
+        key = (RESULTS, f"results/pilot-1/tasks/0/attempts/{job.attempt(n)}/_attempt/start.json")
+        job.store.objects[key] = a.encode({**json.loads(job.store.objects[key]), "batch_attempt": number})
+    assert ending(job)[0] == (LOST if used else NOBODY)
+
+
+def test_an_attempt_that_left_nothing_is_counted_from_batchs_list(job):
+    kill_at(job, "create", "start.json")
+    with pytest.raises(Killed):
+        job.run()
+    assert [job.run(), job.run(1)] == [s.OK] * 2
+    m, share = job.finalize(), a.shares(job.d)
+    ends = [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
+    class_a, _ = a.limits.finalize_requests(job.d)
+    assert m["requests"]["class_a_ops"] == sum(e["class_a_ops"] for e in ends) + share.class_a + 4 * class_a + 14 and len(m["tasks"][0]["attempts"]) == 1
+
+
+def test_a_list_shorter_than_what_we_saw_isnt_used(job):
+    """The attempts have no numbers, so only their count tells that Batch's list lacks one."""
+    lost_and_done(job)
+    for n in (1, 2, 3):
+        key = (RESULTS, f"results/pilot-1/tasks/0/attempts/{job.attempt(n)}/_attempt/start.json")
+        job.store.objects[key] = a.encode({**json.loads(job.store.objects[key]), "batch_attempt": None})
+    whole = ending(job)[1]["requests"]
+    short = ending(job, events={**job.events, 0: job.events[0][3:]})[1]["requests"]
+    share = a.shares(job.d)                                                   # the whole list counts 3 attempts, the short one can't, so it counts 4
+    assert (short["class_a_ops"] - whole["class_a_ops"], short["class_b_ops"] - whole["class_b_ops"]) == (share.class_a, share.class_b)
+
+
+def lost(job, times, number=None):
+    """Task 1 is done, and task 0 lost this many attempts, a second apart. With `number`, each says that it is this one."""
+    job.run(1)
+    for _ in range(times):
+        kill_at(job, "create", "trace.bin")
+        with pytest.raises(Killed):
+            job.run(environ={} if number is None else {"BATCH_TASK_RETRY_ATTEMPT": str(number)})
+
+
+def test_two_attempts_with_one_number_spoil_the_list(job):
+    """So close together that no time tells them apart."""
+    lost(job, 2, number=0)
+    assert ending(job, cancellation=CANCELLED)[0] == NOBODY
+
+
+@pytest.mark.parametrize("apart, used", [(0, False), (1, True)])
+def test_an_end_that_is_listed_twice_spoils_the_list(job, apart, used):
+    """Attempt 2 was lost before its start.json, so nothing else tells that its end in the list is attempt 1's again."""
+    lost(job, 1, number=0)
+    first = [moved(e, -30) for e in job.events[0]]
+    extra = moved(first[2], apart)
+    assert (ending(job, cancellation=CANCELLED, events={**job.events, 0: [*first, extra]})[0][0] == "batch") == used
+
+
+@pytest.mark.parametrize("more, used", [(0, True), (3, True), (4, False)])
+def test_a_list_with_more_ends_than_attempts_are_allowed_isnt_used(job, more, used):
+    """3 retries, so 4 ends at most. The others left nothing in the bucket."""
+    lost(job, 1, number=0)
+    said, _ = ending(job, cancellation=CANCELLED, events={**job.events, 0: job.events[0] * (1 + more)})
+    assert said[0] == ("batch" if used else "unknown")
+
+
+@pytest.mark.parametrize("runs, used", [(0, True), (1, True), (2, False)])
+def test_an_attempt_that_we_didnt_see_has_no_two_runs_either(job, runs, used):
+    lost(job, 1, number=0)
+    _, run, end = job.events[0]
+    assert (ending(job, cancellation=CANCELLED, events={**job.events, 0: [*job.events[0], *[run] * runs, moved(end, 1)]})[0][0] == "batch") == used
+
+
+def test_a_run_that_stops_at_running_counts_as_started(job):
+    """One attempt was lost, and a second is listed as RUNNING without an end, and left nothing in the bucket."""
+    kill_at(job, "create", "trace.bin")
+    with pytest.raises(Killed):
+        job.run()
+    job.run(1)
+    m = job.finalize(cancellation=CANCELLED)
+    job.event(0, "RUNNING")
+    n = job.finalize_again(cancellation=CANCELLED)
+    assert n["requests"]["class_a_ops"] - m["requests"]["class_a_ops"] == a.shares(job.d).class_a
+    assert n["tasks"][0]["attempts"][0]["ending"] == "batch"
+
+
+def test_an_attempt_that_batch_never_saw_the_end_of_is_unknown(job):
+    """The job was cancelled, and the list of the last attempt stops at RUNNING. It counts as started."""
+    job.run(1)
+    kill_at(job, "create", "trace.bin")
+    with pytest.raises(Killed):
+        job.run()
+    job.events[0].pop()
+    said, m = ending(job, cancellation=CANCELLED)
+    assert said == NOBODY and m["tasks"][1]["attempts"][0]["ending"] == "attempt"
+
+
+@pytest.mark.parametrize("value, number", [("0", 0), ("3", 3), ("4", None), ("-1", None), ("", None), ("01", None), ("1.0", None), (" 1", None), ("\u0661", None), ("1\n", None), (None, None)])
+def test_the_start_record_has_batchs_number(job, value, number):
+    """The example allows 3 retries. Without a usable number the work goes on all the same."""
+    assert job.run(environ={} if value is None else {"BATCH_TASK_RETRY_ATTEMPT": value}) == s.OK
+    record = json.loads(job.store.objects[RESULTS, job.store.names("start.json")[0]])
+    assert record["batch_attempt"] == number and set(record) == {"started_at", "cpu_model", "batch_attempt"}
+
+
+def test_the_start_record_fits_in_what_is_kept_back():
+    name = "\U0001f600" * 16                                                  # 64 bytes, which is all that Linux keeps, at their longest in JSON
+    assert len(a.encode({"started_at": "2027-01-10T12:00:01Z", "cpu_model": name, "batch_attempt": 10})) <= a.limits.START_RECORD
+
+
+def test_the_facts_never_take_more_than_is_kept_back(job):
+    """The longest events, more of them than there is room for, and the longest reason."""
+    d, m = job.d, a.limits
+    long = {"type": "STATUS_CHANGED", "description": "\U0001f600" * 5000, "eventTime": "2027-01-10T12:00:01.123456789Z", "taskState": "FAILED", "taskExecution": {"exitCode": 50001}}
+    facts = {**job.facts(cancellation={**CANCELLED, "reason": "\U0001f600" * 5000}), "registry_codes": ["partner_a_" + "x" * 50] * 20}
+    del facts["batch"]
+    raw = m.facts_file(d, facts, [[long] * 40] * 2)
+    got = json.loads(raw)
+    assert len(raw) <= m.facts_bytes(d) and len(got["cancellation"]["reason"]) == 1000 and got["cancellation"]["reason"].endswith("...")
+    for x in got["batch"]:
+        assert (len(x["events"]), x["dropped"], x["shortened"]) == (32, 8, 32)
+        for e in x["events"]:
+            assert 1024 - 12 < len(m.encode(e)) <= 1024 and {**e, "description": 0} == {**long, "description": 0} and long["description"].startswith(e["description"])
+    whole = [{**long, "description": "short", "more": 1}]
+    assert m.batch_events(d, whole) == {"events": whole, "dropped": 0, "shortened": 0}      # as it is, with what we don't know
+    assert m.batch_events(d, [{**long, "taskState": "x" * 2000}]) == {"events": [], "dropped": 1, "shortened": 0}
+    assert m.batch_events(d, [{**whole[0], "more": "x" * 2000}])["events"] == [{**long, "description": "short"}]
+    for events, more in (([[]], {}), ([[]] * 3, {}), ([[]] * 2, {"uv_lock_sha256": "x" * 100000})):
+        with pytest.raises(ValueError):
+            m.facts_file(d, {**facts, **more}, events)
+
+
+def test_the_codes_of_our_own_earlier_results_are_in_the_manifest(job):
+    """A finished job never names fewer partners than its definition's codes. An input of open data alone can't bring one."""
+    job.run()
+    job.run(1)
+    assert "data_rights_record_ids" in refused(job, registry_codes=["partner_b_pool"])
+    job.d["inputs"][0]["rights_record"] = "partner_a_flights"
+    assert job.finalize(registry_codes=["partner_b_pool", "partner_a_flights"])["data_rights_record_ids"] == ["ntnu_ariel", "partner_a_flights", "partner_b_pool"]
+
+
+# ---------------------------------------------------------------- the two fixed files
+
+def ready(job):
+    job.run()
+    job.run(1)
+    job.now += dt.timedelta(seconds=60)
+    job.fixed(job.facts())
+
+
+def stopped(job, code=s.REFUSED, **more):
+    with pytest.raises(s.Stop) as e:
+        job.last(**more)
+    assert e.value.code == code and not job.store.names("/manifest.json")
+    return str(e.value)
+
+
+@pytest.mark.parametrize("name", ["definition.json", "facts.json"])
+def test_a_fixed_file_that_is_missing_or_unreadable_is_refused(job, name):
+    ready(job)
+    key = (RESULTS, f"results/pilot-1/{name}")
+    good = job.store.objects.pop(key)
+    assert f"{name} isn't there" in stopped(job)
+    for bad in (b"", b"[]", b"{", good[:-3], b'{"a": 1, "a": 1}', b"\xff"):
+        job.store.objects[key] = bad
+        assert name in stopped(job), bad
+    job.store.objects[key] = good
+    m = job.last()
+    assert {x["path"]: (x["sha256"], x["class"]) for x in m["outputs"] if x["path"] == name} == {name: (sha(good), "B")}
+
+
+def test_the_definition_is_the_jobs_own_and_the_one_of_the_facts(job):
+    ready(job)
+    key = (RESULTS, "results/pilot-1/definition.json")
+    good = job.store.objects[key]
+    for change, why in (({"purpose": "Another"}, "facts.job_definition_sha256"), ({"task_count": 0}, "task_count"), ({"more": 1}, "more"),
+                        ({"labels": {**job.d["labels"], "job_id": "pilot-2"}}, "another job's"), ({"outputs": {**job.d["outputs"], "prefix": "results/pilot-2/"}}, "another job's")):
+        job.store.objects[key] = a.encode({**job.d, **change})
+        assert why in stopped(job)
+    job.store.objects[key] = json.dumps(job.d, indent=1).encode()             # another layout is the same definition
+    job.last()
+    sys.path.insert(0, str(ROOT))
+    from services.coordinator.reservations import definition_sha256
+    assert definition_sha256(job.d) == json.loads(job.store.objects[RESULTS, "results/pilot-1/facts.json"])["job_definition_sha256"]
+    assert good == a.encode(job.d)
+
+
+def test_nothing_is_finalized_beside_the_record_of_no_manifest(job):
+    ready(job)
+    job.last()
+    job.put("results/pilot-1/NO_MANIFEST.json", b"{}", RESULTS)
+    for _ in range(2):                                                        # with a manifest beside it (A-102 d), and without
+        with pytest.raises(s.Stop) as e:
+            job.last()
+        assert e.value.code == s.REFUSED and "NO_MANIFEST.json says" in str(e.value)
+        job.store.objects.pop((RESULTS, "results/pilot-1/manifest.json"), None)
+    assert not job.store.names("/manifest.json")
 
 
 def test_no_manifest_for_what_shouldnt_be_there(job):
@@ -778,9 +1131,9 @@ def test_no_manifest_that_the_validator_refuses(job):
 def test_no_manifest_for_a_job_over_its_own_limits(job):
     job.run()
     job.run(1)
-    at = len(job.store.names("results/")) + 1                                 # the log export's object is added by facts()
+    at = len(job.store.names("results/")) + 3                                 # the log export, and the two fixed files, are added by finalize()
     job.d["max_objects"] = at + 2                                             # manifest.json, and what may still come: a log and a record
-    assert "over its own limits" in refused(job, s.LIMIT)
+    assert "max_objects" in refused(job, s.LIMIT)
     job.d["max_objects"] = 400
     size = sum(len(v) for (b, _), v in job.store.objects.items() if b == RESULTS)
     job.d["max_output_bytes"] = size + 2**20 + a.limits.record_bytes(job.d)   # and manifest.json has no room
@@ -885,7 +1238,7 @@ def test_the_finalization_fits_in_what_is_kept_back_for_it(job):
     job.finalize()
     ops = [op for op, _ in job.store.log[at:]]
     class_a, class_b = a.limits.finalize_requests(job.d)
-    assert ops.count("get") == class_b - 2 - a.limits.SPARE and len(ops) - ops.count("get") <= class_a - a.limits.SPARE
+    assert ops.count("get") == class_b - a.limits.SPARE and len(ops) - ops.count("get") <= class_a - a.limits.SPARE
     assert len(job.store.objects[RESULTS, "results/pilot-1/manifest.json"]) <= a.limits.manifest_bytes(job.d)
 
 
@@ -1111,7 +1464,7 @@ def test_the_room_for_the_manifest_grows_with_the_inputs(job, n, name, output):
     for i in (0, 1):
         for k in range(4):                                                    # the records that four attempts leave, without the inputs
             at = f"results/pilot-1/tasks/{i}/attempts/{job.new_id(T0)}/"
-            job.put(at + "_attempt/start.json", a.encode({"started_at": "2027-01-10T12:00:00Z", "cpu_model": f"CPU {i}{k}" * 10}), RESULTS)
+            job.put(at + "_attempt/start.json", a.encode({"started_at": "2027-01-10T12:00:00Z", "cpu_model": f"CPU {i}{k}" * 10, "batch_attempt": k}), RESULTS)
             job.put(at + "_attempt/end.json", a.encode({"ended_at": "2027-01-10T12:00:02Z", "exit_code": 0, "class_a_ops": 9, "class_b_ops": 9}), RESULTS)
         job.put(at + output, b"x", RESULTS)
         job.put(job.commit(i), a.encode({"job_id": "pilot-1", "reservation_id": job.reservation, "task_index": i, "attempt_id": at.split("/")[5], "seed": 7000 + i, "files": {output: s.hashes(b"x")}}), RESULTS)
@@ -1129,23 +1482,19 @@ def test_the_room_for_the_manifest_grows_with_the_inputs(job, n, name, output):
 def test_a_manifest_of_another_definition_isnt_returned(job, change):
     job.run()
     job.run(1)
-    job.finalize()
-    raw = job.store.objects[RESULTS, "results/pilot-1/manifest.json"]
-    facts = {}
-    if change == "the commit":
-        job.d["git_sha"] = "2" * 40
-    elif change == "the image":
-        job.d["image"] = job.d["image"].replace("a" * 64, "d" * 64)
-    else:
-        facts["job_definition_sha256"] = "d" * 64
+    m = job.finalize()
+    key = (RESULTS, "results/pilot-1/manifest.json")
+    m.update({"the commit": {"git_sha": "2" * 40}, "the image": {"image": m["image"].replace("a" * 64, "d" * 64)},
+              "the definition": {"job_definition_sha256": "d" * 64}}[change])
+    raw = job.store.objects[key] = a.encode(m)
     for late in (False, True):                                                # there at the start, or created a moment earlier by another run
         if late:
-            del job.store.objects[RESULTS, "results/pilot-1/manifest.json"]
+            del job.store.objects[key]
             job.store.hook = lambda op, name, done: job.put(name, raw, RESULTS) if op == "create" and not done else None
         with pytest.raises(s.Stop) as e:
-            job.finalize(**facts)
+            job.finalize()
         assert e.value.code == s.REFUSED and "but this job's is" in str(e.value)
-    assert job.store.objects[RESULTS, "results/pilot-1/manifest.json"] == raw
+    assert job.store.objects[key] == raw
 
 
 @pytest.mark.parametrize("change", [{"size_bytes": 4}, {"md5": "0" * 32}, {"path": "logs/other.jsonl"}])
@@ -1172,8 +1521,9 @@ def only_log(job, log):
     facts = job.facts(logs=[log])
     del job.store.objects[RESULTS, "results/pilot-1/logs/batch.jsonl"]
     with pytest.raises(s.Stop) as e:
-        f.finalize(job.d, facts, reservation=job.reservation, store=job.store, bucket=RESULTS, seed_rules=RULES, now=lambda: job.now)
-    assert e.value.code == s.REFUSED and not job.store.names("manifest.json")
+        job.fixed(facts)
+        job.last()
+    assert e.value.code == s.REFUSED and not job.store.names("/manifest.json")
     return str(e.value)
 
 
@@ -1207,11 +1557,12 @@ def test_a_negative_count_of_requests_is_refused(job, field):
 
 
 @pytest.mark.parametrize("fact, value", [
-    ("vanished", None), ("vanished", []), ("vanished", {"x": None}), ("vanished", {"x": {}}), ("vanished", {"x": {"ended_at": None, "exit_code": 1}}),
-    ("vanished", {"x": {"ended_at": None, "exit_code": "1", "preempted": True}}), ("vanished", {"x": {"ended_at": "today", "exit_code": 1, "preempted": True}}),
-    ("vanished", {"x": {"ended_at": None, "exit_code": 1, "preempted": None}}), ("vanished", {"x": {"ended_at": None, "exit_code": 1, "preempted": True, "more": 1}}),
+    ("batch", None), ("batch", {}), ("batch", []), ("batch", [NONE_LEFT]), ("batch", [NONE_LEFT] * 3), ("batch", [NONE_LEFT, None]),
+    ("batch", [NONE_LEFT, {"events": []}]), ("batch", [NONE_LEFT, {**NONE_LEFT, "more": 1}]), ("batch", [NONE_LEFT, {**NONE_LEFT, "events": {}}]),
+    ("batch", [NONE_LEFT, {**NONE_LEFT, "dropped": -1}]), ("batch", [NONE_LEFT, {**NONE_LEFT, "shortened": None}]),
+    ("registry_codes", None), ("registry_codes", ["ntnu_ariel"]), ("cancellation", {"at": "2027-01-10T12:00:30Z", "reason": "deadline"}),
     ("logs", None), ("logs", [{}]), ("logs", [None]), ("cancellation", {}), ("cost", None), ("approval", 1), ("project", None), ("classes", None),
-    ("job_definition_sha256", "x"), ("uv_lock_sha256", None), ("attempts", None), ("attempts", True)])
+    ("job_definition_sha256", "x"), ("uv_lock_sha256", None)])
 def test_a_fact_in_another_form_is_refused_and_doesnt_crash(job, fact, value):
     job.run()
     job.run(1)

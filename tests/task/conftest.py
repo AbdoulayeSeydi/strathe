@@ -129,6 +129,7 @@ class Job:
         self.log = b"{}\n"                                                   # the exported log
         self.reservation = "e" * 32
         self.end, self.lock, self.n, self.slept = T0 + dt.timedelta(seconds=4500), threading.Lock(), 0, []
+        self.events, self.tries = {}, {}                                     # Batch's own list and count of attempts, by task
         self.put("ntnu/run1.csv", b"5,6")
         self.put("pool/one.csv", b"1,2")
         self.put("pool/deep/two.csv", b"3,4")
@@ -145,9 +146,27 @@ class Job:
             self.n += 1
             return f"{now:%Y%m%dT%H%M%SZ}-01234567-89ab-4cde-8f01-{self.n:012x}"
 
+    def event(self, index, state, code=None):
+        """Batch notes a change of a task's state, in the form of its StatusEvent."""
+        with self.lock:
+            e = {"type": "STATUS_CHANGED", "description": f"Task state is {state}", "eventTime": f"{self.now:%Y-%m-%dT%H:%M:%S.123456789Z}", "taskState": state}
+            self.events.setdefault(index, []).append(e | ({"taskExecution": {"exitCode": code}} if code else {}))
+
     def run(self, index=0, work=study, **more):
         with self.lock:
             self.now += dt.timedelta(seconds=1)
+            again = self.tries.get(index, 0)
+            self.tries[index] = again + 1
+        self.event(index, "ASSIGNED")
+        self.event(index, "RUNNING")
+        code = 50001                                                         # what Batch says if the VM is gone
+        try:
+            code = self._run(index, work, {"environ": {"BATCH_TASK_RETRY_ATTEMPT": str(again)}, **more})
+            return code
+        finally:
+            self.event(index, "FAILED" if code else "SUCCEEDED", code)
+
+    def _run(self, index, work, more):
         options = {"reservation": self.reservation, "store": self.store, "bucket": RESULTS, "deadline": self.deadline(), "folder": self.tmp / "disk", "work": work,
                    "seed_rules": RULES, "cpu": lambda: "Test CPU @ 2 GHz", "new_id": self.new_id, "sleep": self.slept.append,
                    "say": self.said.append, **more}
@@ -164,18 +183,35 @@ class Job:
         return {f: self.store.objects.get((RESULTS, at + f)) for f in FILES}
 
     def facts(self, **more):
+        """All that the coordinator knows, and the log export. `events` may be given instead of Batch's own."""
+        events = more.pop("events", self.events)
         self.put("results/pilot-1/logs/batch.jsonl", self.log, RESULTS)
         log = {"path": "logs/batch.jsonl", **s.hashes(self.log)}
-        return {"project": "strathe-ci", "job_definition_sha256": "b" * 64, "uv_lock_sha256": "c" * 64, "approval": None, "cancellation": None,
-                "logs": [log], "classes": {"fit.json": "C", "tables/a.csv": "B", "tables/b.csv": "B", "trace.bin": "B"}, "vanished": {},
-                "attempts": self.n,
+        return {"project": "strathe-ci", "job_definition_sha256": sha(a.encode(self.d)[:-1]), "uv_lock_sha256": "c" * 64, "approval": None, "cancellation": None,
+                "logs": [log], "classes": {"fit.json": "C", "tables/a.csv": "B", "tables/b.csv": "B", "trace.bin": "B"}, "registry_codes": [],
+                "batch": [a.limits.batch_events(self.d, events.get(i, [])) for i in range(self.d["task_count"])],
                 "cost": {"e_usd": "2.10", "w_usd": "8.70", "w_wall_usd": "8.00", "deadline": "2027-01-10T13:15:00Z", "accrued_usd": "1.02",
                          "actual_usd": None}, **more}
 
     def finalize(self, **more):
         self.now += dt.timedelta(seconds=60)
-        return f.finalize(self.d, self.facts(**more), reservation=self.reservation, store=self.store, bucket=RESULTS, seed_rules=RULES,
-                          now=lambda: self.now, sleep=self.slept.append)
+        self.fixed(self.facts(**more))
+        return self.last(reservation=self.reservation)
+
+    def finalize_again(self, **more):
+        """The manifest with Batch's own list, at the same moment."""
+        del self.store.objects[RESULTS, "results/pilot-1/manifest.json"]
+        self.now -= dt.timedelta(seconds=60)
+        return self.finalize(**more)
+
+    def fixed(self, facts):
+        """What the coordinator puts into the job's folder. Create-only there; a test may finalize again with other facts."""
+        self.put("results/pilot-1/definition.json", a.encode(self.d), RESULTS)
+        self.put("results/pilot-1/facts.json", a.encode(facts), RESULTS)
+
+    def last(self, **more):
+        return f.finalize("pilot-1", **{"reservation": self.reservation, "store": self.store, "bucket": RESULTS, "seed_rules": RULES,
+                                        "now": lambda: self.now, "sleep": self.slept.append, **more})
 
 
 @pytest.fixture

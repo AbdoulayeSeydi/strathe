@@ -22,6 +22,9 @@ the private list says and checks the result in full. The list is one JSON object
   {"job_id": "...", "inputs": [{"registry_code", "uri", "sha256" or "files", "data_use_entry"}, ...]}
 It names exactly the definition's codes, each at least once. An entry's rights_record is its code.
 
+Reasons go to logs and public records, and a list written by hand has mistakes. So no reason about the list, or about anything in `inputs`,
+repeats what was written there: it says where, and which rule.
+
 limits.py says how the job's limits are divided. A definition that leaves an attempt less than it needs is refused here, by its functions.
 
 Not checked here, because it needs a network or the coordinator's records: that the image, commit, inputs and rights records exist and
@@ -59,6 +62,7 @@ NOT_JOBS = {"ci", "ledger", "results"}   # other folders in the results bucket; 
 PREEMPTED = 50001                                                       # Batch's exit code for a preempted Spot VM (job.schema.json)
 OWN = "_attempt"                         # each attempt's own two records are below it (services/task/attempt.py; a test compares them)
 RECORDS = {f"{OWN}/start.json", f"{OWN}/end.json"}
+FIXED = ("definition.json", "facts.json")  # what the coordinator writes into the job's folder for the finalization (A-103)
 DISAGREE = 43                            # an attempt whose files differ from the committed ones (services/task/storage.py)
 ATTEMPT_ID_LENGTH = 53                   # 20270110T120001Z-, and a UUID of 36
 MAX_NAME = 1024                          # bytes of an object's whole name: https://docs.cloud.google.com/storage/docs/objects, 27 Dec 2026
@@ -74,11 +78,14 @@ class Loader(yaml.SafeLoader):
     """YAML without its surprises: a repeated key is an error, 6:00 isn't 360, 010 isn't 8, `no` isn't false, a date is text."""
 
 
+TWICE = "a key appears twice"
+
+
 def _mapping(loader, node, deep=False):
     keys = [loader.construct_object(k, deep=True) for k, _ in node.value]
     for k in keys:
         if keys.count(k) > 1:
-            raise yaml.constructor.ConstructorError(None, None, f"{k!r} appears twice", node.start_mark)
+            raise yaml.constructor.ConstructorError(None, None, TWICE, node.start_mark)
     return yaml.SafeLoader.construct_mapping(loader, node, deep=True)
 
 
@@ -90,11 +97,12 @@ for _tag, _pattern, _first in (("bool", r"true|false", "tf"), ("null", r"null|~|
 
 
 def read_definition(text):
-    """A job definition from YAML text. Raises ValueError if it can't be read one way only."""
+    """A job definition from YAML text. Raises ValueError if it can't be read one way only, without the text around the mistake."""
     try:
         return yaml.load(text, Loader)
     except (yaml.YAMLError, RecursionError, TypeError) as e:
-        raise ValueError(f"not readable as YAML: {e}") from None
+        mark, why = getattr(e, "problem_mark", None), TWICE if getattr(e, "problem", None) == TWICE else type(e).__name__
+        raise ValueError(f"not readable as YAML: {why}" + (f", line {mark.line + 1}, column {mark.column + 1}" if mark else "")) from None
 
 
 def _unique(pairs):
@@ -169,18 +177,20 @@ def sendable(text):
     return "\0" not in text and not any("\ud800" <= c <= "\udfff" for c in text)
 
 
-def field_errors(value, schema, where=""):
-    at, kinds = where or "the document", _kinds(schema)
+def field_errors(value, schema, where="", quiet=False):
+    """quiet: name the place and the rule, but neither the value nor an unknown field. Always so in `inputs`."""
+    at, kinds, quiet = where or "the document", _kinds(schema), quiet or where == "inputs" or where.startswith("inputs[")
+    seen = "this value" if quiet else show(value)
     if value is None and "null" in kinds:
         return []
     if value is None or (isinstance(value, str) and not value.strip()):
         return [f"{at}: blank"]
     if not any(_is(value, k) for k in kinds):
-        return [f"{at}: {show(value)} should be {' or '.join(kinds)}"]
+        return [f"{at}: {seen} should be {' or '.join(kinds)}"]
     if "enum" in schema and value not in schema["enum"]:
-        return [f"{at}: {show(value)} is not one of {', '.join(str(v) for v in schema['enum'])}"]
+        return [f"{at}: {seen} is not one of {', '.join(str(v) for v in schema['enum'])}"]
     if isinstance(value, str) and not sendable(value):
-        return [f"{at}: {show(value)} holds a NUL, or half a character, which can't be sent as UTF-8"]
+        return [f"{at}: {seen} holds a NUL, or half a character, which can't be sent as UTF-8"]
     out = []
     if isinstance(value, dict):
         here = f"{where}." if where else ""
@@ -188,7 +198,9 @@ def field_errors(value, schema, where=""):
         for k, v in value.items():
             name = k if isinstance(k, str) else show(k)
             if isinstance(k, str) and k in schema["properties"]:
-                out += field_errors(v, schema["properties"][k], here + name)
+                out += field_errors(v, schema["properties"][k], here + name, quiet)
+            elif quiet:
+                out.append(f"{at}: has a field that isn't known here")
             else:
                 out.append(f"{here}{name}: not a known field")
     elif isinstance(value, list):
@@ -199,14 +211,14 @@ def field_errors(value, schema, where=""):
         if schema.get("uniqueItems") and any(v in value[:i] for i, v in enumerate(value)):
             out.append(f"{at}: names the same thing twice")
         for i, v in enumerate(value):
-            out += field_errors(v, schema["items"], f"{where}[{i}]")
+            out += field_errors(v, schema["items"], f"{where}[{i}]", quiet)
     elif isinstance(value, str):
         if "pattern" in schema and not matches(schema["pattern"], value):
-            out.append(f"{at}: {show(value)} doesn't match {schema['pattern']}")
+            out.append(f"{at}: {seen} doesn't match {schema['pattern']}")
     elif isinstance(value, float) and not math.isfinite(value):
-        out.append(f"{at}: {show(value)} isn't a finite number")
+        out.append(f"{at}: {seen} isn't a finite number")
     elif value < schema.get("minimum", -math.inf) or value > schema.get("maximum", math.inf):
-        out.append(f"{at}: {show(value)} is outside {schema.get('minimum', 'any')} to {schema.get('maximum', 'any')}")
+        out.append(f"{at}: {seen} is outside {schema.get('minimum', 'any')} to {schema.get('maximum', 'any')}")
     return out
 
 
@@ -337,13 +349,13 @@ def _definition_rules(d, approved):
         paths = [f["path"] for f in x.get("files", [])]
         seen, within = set(), folders(paths)
         for j, p in enumerate(paths):
-            need(plain(p), f"{at}.files[{j}].path: {show(p)} isn't a plain relative path")
+            need(plain(p), f"{at}.files[{j}].path: isn't a plain relative path")
             need(p not in seen, f"{at}.files[{j}].path: appears twice")
-            need(p not in within, f"{at}.files[{j}].path: {show(p)} is also a folder, and no disk can hold both")
+            need(p not in within, f"{at}.files[{j}].path: is also a folder, and no disk can hold both")
             need(not long_part(p) and size(name + p) <= MAX_NAME,
                  f"{at}.files[{j}].path: over {MAX_PART} bytes in one part, or {MAX_NAME} in all")
             seen.add(p)
-        need(bucket in OPEN_BUCKETS | RESTRICTED_BUCKETS, f"{at}.uri: {bucket} isn't a data or results bucket")
+        need(bucket in OPEN_BUCKETS | RESTRICTED_BUCKETS, f"{at}.uri: isn't in a data or results bucket")
         if bucket in RESTRICTED_BUCKETS:
             need(d["tier"] != "T1", f"{at}.uri: a T1 job may read the open tier only")
             need(d["approval"] == "human", "approval: must be human for a job that reads partner, restricted or sealed data")
@@ -428,13 +440,15 @@ def merge(d, private, project, approved=None):
         return None, wrong
     lists = {x["registry_code"]: [] for x in coded.values()}
     if private is not None:
-        wrong = [f"the private list: {e}" for e in field_errors(private, _list_schema())]
+        wrong = [f"the private list: {e}" for e in field_errors(private, _list_schema(), quiet=True)]
         if not wrong:
             named = {x["registry_code"] for x in private["inputs"]}
             if private["job_id"] != d["labels"]["job_id"]:
                 wrong.append("the private list: it is another job's")
-            if named != set(lists):
-                wrong.append(f"the private list: only one of the two names {', '.join(sorted(named ^ set(lists)))}")
+            if missing := sorted(set(lists) - named):
+                wrong.append(f"the private list: doesn't name {', '.join(missing)}, but the definition does")
+            if more := len(named - set(lists)):
+                wrong.append(f"the private list: names {more} codes that the definition doesn't")
             wrong += [f"the private list: inputs[{i}].uri: isn't in a restricted bucket" for i, x in enumerate(private["inputs"])
                       if x["uri"][5:].split("/", 1)[0] not in RESTRICTED_BUCKETS]
         if wrong:
@@ -468,12 +482,12 @@ def _manifest_rules(m, job_id):
         if not ok:
             out.append(message)
 
-    def span(where, start, end):
-        """Both times exist, and end isn't before start."""
+    def span(where, start, end, apart=datetime.timedelta(0)):
+        """Both times exist, and end isn't before start, but for how far the clocks may be apart if there were two."""
         times = {k: _time(v) for k, v in ((start[0], start[1]), (end[0], end[1])) if v is not None}
         bad = [k for k, t in times.items() if t is None]
         out.extend(f"{where}{k}: isn't a real time" for k in bad)
-        if not bad and len(times) == 2 and times[end[0]] < times[start[0]]:
+        if not bad and len(times) == 2 and times[start[0]] - times[end[0]] > apart:
             out.append(f"{where}{end[0]}: before {start[0]}")
 
     need(job_id in (None, m["job_id"]), f"job_id: this manifest is another job's, not {job_id}'s")
@@ -490,10 +504,12 @@ def _manifest_rules(m, job_id):
              f"inputs[{i}].rights_record: isn't in data_rights_record_ids")
     need(m["data_use_entries"] or all(x["rights_record"] is None for x in m["inputs"]), "data_use_entries: reading a dataset is a use, so one is needed")
 
-    # An own result without a record may pass on the records of its inputs, so then a record that no input names is right
+    # An own result without a record may pass on the records of its inputs, so then a record that no input names is right. One made from two
+    # partners' data has the record of one, and passes on the other's too
     named = {x["rights_record"] for x in m["inputs"]}
     for i, x in enumerate(m["data_rights_record_ids"]):
-        need(x in named or None in named, f"data_rights_record_ids[{i}]: no input has it")
+        inherited = None in named or matches(CODE, x) and any(matches(CODE, y) for y in named if y)
+        need(x in named or inherited, f"data_rights_record_ids[{i}]: no input has it")
 
     files = [(f"{k}[{i}].path", x["path"]) for k in ("outputs", "logs") for i, x in enumerate(m[k])]
     out += _paths(*zip(*files))
@@ -511,11 +527,17 @@ def _manifest_rules(m, job_id):
             at = f"tasks[{i}].attempts[{j}]."
             need(x["attempt_id"] not in ids, f"{at}attempt_id: appears twice")
             ids.add(x["attempt_id"])
-            span(at, ("started_at", x["started_at"]), ("ended_at", x["ended_at"]))
+            span(at, ("started_at", x["started_at"]), ("ended_at", x["ended_at"]), CLOCKS if x["ending"] == "batch" else datetime.timedelta(0))
+            blank = [k for k in ("ended_at", "exit_code", "preempted") if x[k] is None]
+            need(len(blank) == (3 if x["ending"] == "unknown" else 0), f"{at}ending: {x['ending']}, but {', '.join(blank) or 'nothing'} is null")
+            need(x["ending"] != "attempt" or x["preempted"] is not True, f"{at}preempted: it wrote its own end.json")
+            need(x["ending"] != "batch" or x["preempted"] == (x["exit_code"] == PREEMPTED), f"{at}preempted: Batch's exit code for that is {PREEMPTED}")
             need(x["attempt_id"][:16] == re.sub("[-:]", "", x["started_at"]), f"{at}attempt_id: its time isn't started_at")
             stop = x["ended_at"] and _time(x["ended_at"])
             need(not (stop and end) or stop - end <= CLOCKS, f"{at}ended_at: after the job's ended_at")
             need((x["outcome"], x["exit_code"]) != ("committed", DISAGREE), f"{at}exit_code: {DISAGREE} says that another attempt was committed")
+        need(not t["differing"] or m["cancellation"] and len(t["attempts"]) > 1,
+             f"tasks[{i}].differing: only a cancelled job's manifest may name a difference, between two attempts or more")
         committed = sum(x["outcome"] == "committed" for x in t["attempts"])
         need(committed <= 1, f"tasks[{i}].attempts: only one attempt can be the committed one")
         need(committed or m["cancellation"], f"tasks[{i}].attempts: none was committed, and the job wasn't cancelled")
@@ -537,12 +559,16 @@ def _manifest_rules(m, job_id):
 
 
 def _files_of_attempts(m):
-    """`outputs` holds the files of the manifest's own attempts and nothing else, and none of them is missing."""
-    out, has = [], {(str(t["index"]), x["attempt_id"]): set() for t in m["tasks"] for x in t["attempts"]}
+    """`outputs` holds the two fixed files, the files of the manifest's own attempts and nothing else, and none of them is missing."""
+    paths = {x["path"] for x in m["outputs"]}
+    out, has = [f"outputs: {x} isn't there" for x in FIXED if x not in paths], {(str(t["index"]), x["attempt_id"]): set() for t in m["tasks"] for x in t["attempts"]}
     indices = {str(t["index"]) for t in m["tasks"]}                      # a cancelled task may have no attempt
     done = {(str(t["index"]), x["attempt_id"]) for t in m["tasks"] for x in t["attempts"] if x["outcome"] == "committed"}
+    own_word = {(str(t["index"]), x["attempt_id"]) for t in m["tasks"] for x in t["attempts"] if x["ending"] == "attempt"}
     for i, x in enumerate(m["outputs"]):
         parts = x["path"].split("/", 4)
+        if x["path"] in FIXED:
+            continue
         if len(parts) == 3 and parts[0] == "tasks" and parts[2] == "COMPLETE.json" and parts[1] in indices:
             continue                                                     # whether it must be there is checked with the task
         key = (parts[1], parts[3]) if len(parts) == 5 and (parts[0], parts[2]) == ("tasks", "attempts") else None
@@ -557,6 +583,8 @@ def _files_of_attempts(m):
         at = f"outputs: the attempt {key[1]} of task {key[0]}"
         if f"{OWN}/start.json" not in files:
             out.append(f"{at} has no {OWN}/start.json")
+        if (f"{OWN}/end.json" in files) != (key in own_word):
+            out.append(f"{at} must have an {OWN}/end.json if and only if its ending is its own word")
         if key in done:
             results = files - RECORDS
             first = results if first is None else first

@@ -20,6 +20,9 @@ END_RECORD = 1024           # bytes kept back in each attempt for end.json: RESE
 START_RECORD = 512          # bytes for start.json: a time and the CPU's name, which Linux cuts at 64 (x86_model_id in struct cpuinfo_x86)
 EVENTS = 8                  # events of Batch's list that facts.json has room for, for each attempt. Batch knows 7 states of a task:
 #                             https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks
+EVENT_BYTES = 1024          # bytes of one event in facts.json, with its comma. A choice: only the description is long, and is shortened to fit
+EVENT = ("type", "description", "eventTime", "taskExecution", "taskState")  # the fields of a StatusEvent, on the same page
+REASON = 1000               # characters of a cancellation's reason in facts.json and the manifest. A choice
 FINALIZE_LOG = 2**16        # bytes that one run of the finalization may log. A choice: it says one line, or a refusal and its reason
 LOG_LEAST = 2**13           # bytes of log that an attempt needs. A choice: its last line, a reason, and the note that the log was cut
 CHECKPOINT_LEAST = 148      # bytes of a checkpoint without any state: the line with its fingerprint (83) and its .sha256 (65); a test compares
@@ -53,15 +56,49 @@ def finalize_requests(d: dict) -> tuple[int, int]:
 
 def manifest_bytes(d: dict) -> int:
     """An upper estimate of manifest.json's size: a fixed part, one entry for each output file, one for each attempt with its two records,
-    and the entry of each input file. A character of a file's name takes at most 12 bytes in JSON."""
+    and the entry of each input file. An output's name can come twice, with a cancelled job's differing files, and a character of it takes at
+    most 12 bytes in JSON."""
     inputs = sum(len(encode({"sha256": "0" * 64, "rights_record": x["rights_record"]})) * len(x.get("files", [0]))
                  + len(encode([x["rights_record"], x["data_use_entry"]])) for x in d["inputs"])
-    return 65536 + d["task_count"] * (300 + sum(400 + 12 * len(f) for f in d["outputs"]["files"])) + 1200 * attempts_of(d) + inputs
+    return 65536 + d["task_count"] * (300 + sum(404 + 24 * len(f) for f in d["outputs"]["files"])) + 1200 * attempts_of(d) + inputs
 
 
 def facts_bytes(d: dict) -> int:
-    """An upper bound on facts.json: a fixed part, the class of each output file, and Batch's events of every attempt."""
-    return 16384 + sum(len(encode(f)) + 8 for f in d["outputs"]["files"]) + 128 * EVENTS * attempts_of(d)
+    """An upper bound on facts.json, which facts_file() keeps to: a fixed part, the class of each output file, and Batch's events of every task."""
+    return 16384 + sum(len(encode(f)) + 8 for f in d["outputs"]["files"]) + 64 * d["task_count"] + EVENT_BYTES * EVENTS * attempts_of(d)
+
+
+def _event(e: dict) -> dict | None:
+    """The event as it is, or with its description shortened to EVENT_BYTES, or None if the rest alone is longer."""
+    if len(encode(e)) <= EVENT_BYTES:
+        return e
+    text, e = e.get("description"), {k: e[k] for k in EVENT if k in e and k != "description"}
+    room, n = EVENT_BYTES - len(encode({**e, "description": ""})), 0
+    for c in text if isinstance(text, str) else "":
+        room -= len(json.dumps(c)) - 2
+        if room < 0:
+            break
+        n += 1
+    return {**e, "description": text[:n]} if n else e if len(encode(e)) <= EVENT_BYTES else None
+
+
+def batch_events(d: dict, events: list[dict]) -> dict:
+    """What facts.json says of one task: Batch's events as they are and in their order, how many were left out, and how many shortened."""
+    fit = [(e, _event(e)) for e in events]
+    kept = [(old, new) for old, new in fit if new is not None][:EVENTS * (d["max_retry_count"] + 1)]
+    return {"events": [new for _, new in kept], "dropped": len(events) - len(kept), "shortened": sum(old is not new for old, new in kept)}
+
+
+def facts_file(d: dict, facts: dict, events: list[list[dict]]) -> bytes:
+    """facts.json, never above facts_bytes(d). facts: all but `batch`. events: Batch's list for each task in order, [] if it isn't known.
+    A long reason of a cancellation is cut. What is then still too long is a mistake of the caller's, and raises ValueError."""
+    c = facts["cancellation"]
+    if c and len(c["reason"]) > REASON:
+        facts = {**facts, "cancellation": {**c, "reason": c["reason"][:REASON - 3] + "..."}}
+    raw = encode({**facts, "batch": [batch_events(d, x) for x in events]})
+    if len(events) != d["task_count"] or len(raw) > facts_bytes(d):
+        raise ValueError(f"facts.json: {len(events)} tasks and {len(raw)} bytes, but the job has {d['task_count']} and keeps back {facts_bytes(d)}")
+    return raw
 
 
 def record_bytes(d: dict) -> int:

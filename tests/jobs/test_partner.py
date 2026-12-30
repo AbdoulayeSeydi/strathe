@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import random
+import re
 import sys
 import types
 
@@ -60,7 +61,7 @@ def test_a_code_with_anything_else_is_refused():
     """The repository is public: no address, hash, size or number of files."""
     for name, value in {"uri": ONE["uri"], "sha256": A, "files": TWO["files"], "size_bytes": 5, "rights_record": "partner_a_flights",
                         "data_use_entry": USE, "count": 3}.items():
-        assert check(submitted({**FLIGHTS, name: value})) == [f"inputs[0].{name}: not a known field"]
+        assert check(submitted({**FLIGHTS, name: value})) == ["inputs[0]: has a field that isn't known here"]
     for bad in ("partner_a", "Partner_a_flights", "partner_a_", "a_flights", "partner_a_flights/x", "partner_a_flights\n", "", None, 7, ["x"]):
         errors = check(submitted({"registry_code": bad}))
         assert len(errors) == 1 and errors[0].startswith("inputs[0].registry_code: "), (bad, errors)
@@ -108,20 +109,75 @@ def test_the_merged_definition():
 
 def test_the_list_and_the_definition_name_the_same_codes():
     refused("there is none", submitted(), None)
-    refused("only one of the two names partner_b_pool2", submitted(), private(ONE, THREE))
-    refused("only one of the two names partner_b_pool2", submitted(FLIGHTS, POOL), private(ONE))
-    refused("only one of the two names partner_a_flights", {**definition(), "inputs": [INPUT]}, private(ONE))
+    refused("names 1 codes that the definition doesn't", submitted(), private(ONE, THREE))
+    refused("doesn't name partner_b_pool2, but", submitted(FLIGHTS, POOL), private(ONE))
+    refused("names 1 codes that the definition doesn't", {**definition(), "inputs": [INPUT]}, private(ONE))
     refused("another job's", submitted(), private(ONE, job_id="pilot-2"))
 
 
 def test_a_list_in_another_form_is_refused():
-    for bad, why in [([], "should be object"), ({}, None), (private(), "at least 1"), ({**private(ONE), "note": "x"}, "note: not a known field"),
-                     (private({**ONE, "rights_record": "x"}), "rights_record: not a known field"), (private({**ONE, "registry_code": "x"}), "match"),
+    for bad, why in [([], "should be object"), ({}, None), (private(), "at least 1"), ({**private(ONE), "note": "x"}, "a field that isn't known"),
+                     (private({**ONE, "rights_record": "x"}), "inputs[0]: has a field that isn't known"), (private({**ONE, "registry_code": "x"}), "match"),
                      (private({k: x for k, x in ONE.items() if k != "data_use_entry"}), "data_use_entry: missing"),
                      (private({**ONE, "data_use_entry": None}), "data_use_entry: blank"), (private({**ONE, "sha256": "x"}), "sha256"),
                      (private({**ONE, "uri": "gs://strathe-data-open/a"}), "isn't in a restricted bucket")]:
         merged, errors = v.merge(submitted(), bad, "strathe-studies")
         assert merged is None and errors and all(e.startswith("the private list: ") for e in errors) and (why or "missing") in errors[0], (bad, errors)
+
+
+MARK, CASES = "zq7secret", 3000
+
+
+def spoilt(x, rng):
+    """x with one place changed in a random way that shows, if a reason repeats it: each new text, key and number holds MARK or 778899."""
+    x = copy.deepcopy(x)
+    places = []
+
+    def walk(y):
+        for k, z in list(y.items() if isinstance(y, dict) else enumerate(y)):
+            places.append((y, k))
+            if isinstance(z, (dict, list)):
+                walk(z)
+    walk(x)
+    y, k = rng.choice(places)
+    bad = rng.choice([MARK, f"gs://strathe-data-partner/{MARK} /x", f"strathe-data-partner/{MARK}", f"gs://{MARK}/a", f"gs://strathe-data-partner/{MARK}/../a",
+                      f"gs://strathe-data-partner/{MARK}/", f"gs://strathe-data-partner/{MARK}" + "x" * 300, f"{MARK}\0", f"{MARK}\ud800", f"../{MARK}", 778899, 778899.5,
+                      float("inf"), [MARK], {MARK: MARK}, None, True, "", [{"path": f"{MARK}/a", "sha256": A}, {"path": f"{MARK}/a/b", "sha256": A}],
+                      [{"path": MARK, "sha256": A}] * 2, [{"path": f"/{MARK}", "sha256": A}], "partner_z_" + MARK])
+    if isinstance(y, dict) and rng.random() < .3:
+        y[rng.choice([MARK, f"{MARK} key", 778899])] = bad
+    else:
+        y[k] = bad
+    return x
+
+
+def test_no_reason_repeats_what_the_list_or_an_input_says():
+    """1,500 lists and 1,500 entries in Git (seed 17), each with 1 to 3 random mistakes."""
+    rng, refusals, kinds = random.Random(17), 0, set()
+    start = private({**ONE, "uri": f"gs://strathe-data-partner/{MARK}.csv"}, {**TWO, "uri": f"gs://strathe-data-partner/{MARK}/", "files": [{"path": f"{MARK}.csv", "sha256": B}]})
+    whole = {"uri": f"gs://strathe-data-partner/{MARK}.csv", "sha256": A, "rights_record": "partner_a_flights", "data_use_entry": MARK}
+    for n in range(CASES):
+        if n % 2:
+            listing = start
+            for _ in range(rng.randint(1, 3)):
+                listing = spoilt(listing, rng)
+            errors = v.merge(submitted(), listing, "strathe-studies")[1]
+        else:
+            inputs = [dict(FLIGHTS), copy.deepcopy(whole), copy.deepcopy(INPUT)]
+            for _ in range(rng.randint(1, 3)):
+                inputs = spoilt(inputs, rng)
+            errors = v.merge(submitted(*inputs), None, "strathe-studies")[1]
+        refusals += bool(errors)
+        kinds |= {re.sub(r"\d+", "0", e) for e in errors}
+        assert not [e for e in errors if MARK in e or "778899" in e], errors
+    assert refusals > .85 * CASES and len(kinds) > 30
+
+
+def test_a_file_that_isnt_yaml_isnt_quoted():
+    for text in (f"inputs: [{{registry_code: {MARK}", f"a: {MARK}: {MARK}", f"{MARK}: 1\n{MARK}: 2", f"a: *{MARK}", f"a: !{MARK} x", f"a: '{MARK}", f"? [{MARK}]\n: x"):
+        with pytest.raises(ValueError, match="not readable as YAML") as e:
+            v.read_definition(text)
+        assert MARK not in str(e.value), text
 
 
 def test_the_merged_definition_is_checked_in_full():
@@ -204,10 +260,18 @@ BREAKS = [
     ("    return out + check_definition(d, approved)", "    return out", test_a_job_on_partner_data_needs_a_person_and_isnt_t1),
     ("    wrong = check_submitted(d, project, approved)", "    wrong = []", test_strathe_ci_takes_no_partner_code),
     ("if not wrong and coded and private is None:", "if False:", test_the_list_and_the_definition_name_the_same_codes),
-    ("            if named != set(lists):", "            if named - set(lists):", test_the_list_and_the_definition_name_the_same_codes),
-    ("            if named != set(lists):", "            if set(lists) - named:", test_the_list_and_the_definition_name_the_same_codes),
+    ("if missing := sorted(set(lists) - named):", "if missing := []:", test_the_list_and_the_definition_name_the_same_codes),
+    ("if more := len(named - set(lists)):", "if more := 0:", test_the_list_and_the_definition_name_the_same_codes),
+    ('quiet or where == "inputs" or where.startswith("inputs[")', "quiet", test_no_reason_repeats_what_the_list_or_an_input_says),
+    ("_list_schema(), quiet=True)", "_list_schema())", test_no_reason_repeats_what_the_list_or_an_input_says),
+    ("            elif quiet:", "            elif False:", test_no_reason_repeats_what_the_list_or_an_input_says),
+    ("here + name, quiet)", "here + name)", test_no_reason_repeats_what_the_list_or_an_input_says),
+    (".path: isn't a plain relative path", ".path: {p} isn't a plain relative path", test_no_reason_repeats_what_the_list_or_an_input_says),
+    (".path: is also a folder, and", ".path: {p} is also a folder, and", test_no_reason_repeats_what_the_list_or_an_input_says),
+    ("{at}.uri: isn't in a data or results", "{at}.uri: {bucket} isn't in a data or results", test_no_reason_repeats_what_the_list_or_an_input_says),
+    ('else type(e).__name__\n', 'else str(e)\n', test_a_file_that_isnt_yaml_isnt_quoted),
     ('if private["job_id"] != d["labels"]["job_id"]:', "if False:", test_the_list_and_the_definition_name_the_same_codes),
-    ("for e in field_errors(private, _list_schema())]", "for e in []]", test_a_list_in_another_form_is_refused),
+    ("for e in field_errors(private, _list_schema(), quiet=True)]", "for e in []]", test_a_list_in_another_form_is_refused),
     ('entry["properties"]["data_use_entry"] = {"type": "string"}', "pass", test_a_list_in_another_form_is_refused),
     ('if x["uri"][5:].split("/", 1)[0] not in RESTRICTED_BUCKETS]', "if False]", test_a_list_in_another_form_is_refused),
     ('for e in check_definition(whole, approved)]', "for e in []]", test_the_merged_definition_is_checked_in_full),

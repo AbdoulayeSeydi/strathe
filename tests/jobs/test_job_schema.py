@@ -55,7 +55,7 @@ def definition():
 
 def attempt(n, outcome="committed", code=0):
     return {"attempt_id": attempt_id(n), "started_at": "2026-12-26T12:00:00Z", "ended_at": "2026-12-26T12:10:00Z",
-            "exit_code": code, "preempted": code == 50001, "outcome": outcome}
+            "exit_code": code, "preempted": code == 50001, "outcome": outcome, "ending": "batch" if code == 50001 else "attempt"}
 
 
 def file(path, sha, **more):
@@ -67,7 +67,8 @@ def attempt_id(n):
 
 
 def manifest():
-    paths = [f"tasks/{i}/attempts/{attempt_id(n)}/_attempt/{x}.json" for i, n in ((0, 0), (0, 1), (1, 2)) for x in ("start", "end")]
+    paths = [f"tasks/{i}/attempts/{attempt_id(n)}/_attempt/{x}.json" for i, n, both in ((0, 0, 0), (0, 1, 1), (1, 2, 1)) for x in ("start", "end")[:1 + both]]
+    paths += ["definition.json", "facts.json"]
     return {
         "job_id": "pilot-1", "project": "strathe-studies", "git_sha": "1" * 40,
         "image": f"us-central1-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:{A}", "job_definition_sha256": A, "uv_lock_sha256": B,
@@ -77,7 +78,7 @@ def manifest():
                     "threads": {"OMP_NUM_THREADS": 1, "OPENBLAS_NUM_THREADS": 1, "OPENBLAS_CORETYPE": "Haswell", "MKL_CBWR": "COMPATIBLE"}},
         "seeds": {"job_seed": 7, "task_seed_rule": "philox-6c"},
         "started_at": "2026-12-26T12:00:00Z", "ended_at": "2026-12-26T12:30:00Z",
-        "tasks": [{"index": 0, "seed": 11, "attempts": [attempt(0, "orphaned", 50001), attempt(1)]}, {"index": 1, "seed": 12, "attempts": [attempt(2)]}],
+        "tasks": [{"index": 0, "seed": 11, "attempts": [attempt(0, "orphaned", 50001), attempt(1)], "differing": []}, {"index": 1, "seed": 12, "attempts": [attempt(2)], "differing": []}],
         "cancellation": None, "approval": {"account": "owner", "at": "2026-12-26T11:00:00Z", "build_id": "b-1"},
         "outputs": [file("tasks/0/COMPLETE.json", "d" * 64, **{"class": "B"}), file("tasks/1/COMPLETE.json", "e" * 64, **{"class": "B"}),
                     file(f"tasks/0/attempts/{attempt_id(1)}/summary.json", C, **{"class": "C"}), file(f"tasks/1/attempts/{attempt_id(2)}/summary.json", "9" * 64, **{"class": "C"}),
@@ -122,8 +123,8 @@ def fields(schema, doc, path=""):
 
 
 def cancelled():
-    m = change(manifest(), "cancellation", {"at": "2026-12-26T12:20:00Z", "reason": "deadline"})
-    return change(change(m, "tasks.1.attempts", []), "outputs", [x for x in m["outputs"] if x["path"].startswith("tasks/0/")])
+    m = change(manifest(), "cancellation", {"at": "2026-12-26T12:20:00Z", "reason": "deadline", "uid": "uid-1"})
+    return change(change(m, "tasks.1.attempts", []), "outputs", [x for x in m["outputs"] if not x["path"].startswith("tasks/1/")])
 
 
 FOLDER = {"uri": "gs://strathe-data-open/dives/", "files": [{"path": "s1.csv", "sha256": A}, {"path": "s1.CSV", "sha256": B}, {"path": "more/s1.csv", "sha256": A}],
@@ -307,7 +308,9 @@ def test_unknown_fields_are_refused_in_every_object(kind):
     places += [f"{p}.0." for _, p, s, _ in (f for f in FIELDS if f[0] == kind) if "array" in s["type"] and s["items"]["type"] == "object"]
     assert len(places) == {"definition": 11, "manifest": 13, "cancelled": 2, "folder": 2}[kind]          # every object of the two schemas
     for place in places:
-        assert run(change(make(), f"{place}extra", 1)) == [f"{named(place + 'extra')}: not a known field"]
+        quiet = place.startswith("inputs.")                                   # there no reason repeats what was written (test_partner.py)
+        assert run(change(make(), f"{place}extra", 1)) == [f"{named(place[:-1])}: has a field that isn't known here" if quiet else
+                                                           f"{named(place + 'extra')}: not a known field"]
 
 
 def test_raw_batch_json_is_refused():
@@ -328,7 +331,7 @@ def test_something_else_than_an_object_is_refused(value):
 MAY_BE_ZERO = {"output_bytes", "checkpoint_bytes", "max_retry_count", "boot_allowance", "max_checkpoint_bytes", "max_class_b_ops", "job_seed", "size_bytes of a file", "index", "seed",
                "class_a_ops", "class_b_ops"}
 FREE_TEXT = {"purpose", "command", "args", "min_cpu_platform", "OPENBLAS_CORETYPE", "MKL_CBWR", "uri_prefix", "fingerprint_fields", "data_use_entry", "prefix",
-             "files", "data_use_entries", "cpu_models", "reason", "account", "build_id", "path", "service"}
+             "files", "data_use_entries", "cpu_models", "reason", "account", "build_id", "path", "service", "uid", "differing"}
 MAY_REPEAT = {"args", "files", "inputs", "disks", "outputs", "logs", "tasks", "attempts", "actual_usd"}
 
 
@@ -345,6 +348,7 @@ def _kind(schema):
 def test_each_field_refuses_values_it_doesnt_allow(kind, path, schema, required):
     _, make, run = DOCS[kind]
     name, of = _name(path), _kind(schema)
+    shown = "this value doesn't match" if path.startswith("inputs.") else "?!"
 
     def refused(at, value, why):
         errors = run(change(make(), at, value))
@@ -357,7 +361,7 @@ def test_each_field_refuses_values_it_doesnt_allow(kind, path, schema, required)
     elif of == "number":
         refused(path, -0.5, "is outside")
     elif of == "string" and name not in FREE_TEXT:
-        refused(path, "?!", "?!")
+        refused(path, "?!", shown)
     elif of == "array":
         items = schema["items"]
         first = make()
@@ -366,7 +370,7 @@ def test_each_field_refuses_values_it_doesnt_allow(kind, path, schema, required)
         if _kind(items) == "string" and name not in FREE_TEXT:
             refused(f"{path}.0", "?!", "?!")
         if name not in MAY_REPEAT:
-            refused(path, [*first, first[0]], "names the same thing twice")
+            refused(path, [*first, first[0]] if first else ["x", "x"], "names the same thing twice")
 
 
 # ---------------------------------------------------------------- the definition's rules. (field, its new value, the refusal's field)
@@ -517,7 +521,7 @@ MANIFEST_REFUSED = [
     ("tasks.1.attempts.0.attempt_id", f"20261226T120000Z-{UUID}1", "tasks[1].attempts[0].attempt_id"), ("tasks.1.attempts.0.attempt_id", "1", "tasks[1].attempts[0].attempt_id"),
     ("tasks.1.attempts.0.ended_at", "2026-12-26T11:00:00Z", "tasks[1].attempts[0].ended_at"), ("tasks.1.attempts.0.started_at", "2026-13-26T11:00:00Z", "tasks[1].attempts[0].started_at"),
     ("tasks.0.attempts.0.outcome", "committed", "tasks[0].attempts"), ("tasks.1.attempts.0.outcome", "orphaned", "tasks[1].attempts"), ("tasks.1.attempts", [], "tasks[1].attempts"),
-    ("outputs.1.path", "tasks/1/other.json", "outputs"), ("cancellation", {"at": "2026-12-26T25:00:00Z", "reason": "x"}, "cancellation.at"), ("approval.at", "2026-12-32T00:00:00Z", "approval.at"),
+    ("outputs.1.path", "tasks/1/other.json", "outputs"), ("cancellation", {"at": "2026-12-26T25:00:00Z", "reason": "x", "uid": "u"}, "cancellation.at"), ("approval.at", "2026-12-32T00:00:00Z", "approval.at"),
     ("cost.actual_usd", [], "cost.actual_usd"), ("cost.actual_usd.1.service", "Compute Engine", "cost.actual_usd"), ("cost.w_usd", "8.7", "cost.w_usd"),
 ]
 
@@ -531,7 +535,7 @@ def test_what_a_manifest_may_say():
     assert v.check_manifest(cancelled()) == []
     assert v.check_manifest(change(manifest(), "cost.actual_usd", None)) == []                      # the billing export comes later
     assert v.check_manifest(change(manifest(), "tasks.1.attempts.0.exit_code", 50001)) == []        # preempted after its commit
-    vanished = change(change(manifest(), "tasks.0.attempts.0.ended_at", None), "tasks.0.attempts.0.exit_code", None)
+    vanished = change(manifest(), "tasks.0.attempts.0", {**manifest()["tasks"][0]["attempts"][0], "ending": "unknown", "ended_at": None, "exit_code": None, "preempted": None})
     assert v.check_manifest(vanished) == []
     ci = change(change(manifest(), "project", "strathe-ci"), "approval", None)
     assert v.check_manifest(ci) == []
