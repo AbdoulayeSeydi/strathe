@@ -1628,3 +1628,22 @@ From T0-24's `13b4b39`; its PR comes after T0-36. **Harness: yes.** Files: `scri
 ## 2026-12-30, 17:49 EST · The last row of the hunt on `t1.py`: `calibration` changes no committed file
 
 1,863 tests in the local Linux image, 0 failed, 58 skipped, 36 minutes. No committed file is changed; 111 new files stay behind, in `calibration/mlflow.db` and `mlruns/` among others. So finding 2 (a part changes what a later part tests) has no real case today: 14 parts show that, `repository` only in part, `archive` hardly, `typecheck` by reading. The new files are a reason for the `git clean` in T0-36. Nothing of the hunt is unfinished. No P-check is claimed.
+
+## 2026-12-30, 18:21 EST · T0-36 at `8f6e075`, independent run: 1 medium, 1 low; and T0-44's low finding is fixed (`ce5d81d`)
+
+**T0-44, now `ce5d81d`:** after a changed target the message says that only a new commit helps. Only that message and its test changed; the 34 tests about the target pass, the others weren't run again. The rule stays strict: it lets nothing through.
+
+**T0-36:** all five findings of my hunt are closed. I read the difference in `t1.py` and the plugin, not every line of the list. Two new ones, each shown with a T1 that ends with 0:
+
+1. **Medium: a part can still change what the next one tests, if it also touches Git's own folder.** `tidy` compares with the index in the copy, and tests can write to that. A test rewrites `test_y.py` (failing) and runs `git add`: nothing is "changed", nothing is put back, and the next part passes. The same with a new `conftest.py` that is staged, with `git update-index --skip-worktree`, and with `core.worktree` set elsewhere. **Fix, tried:** copy `.git` out of the copy after `git add`, and give `tidy` that one (`--git-dir`, `--work-tree`, `core.autocrlf=false`, and `-e /.git` for `clean`). All four then fail as they should, and the controls and the cases of an earlier part stay right. A deleted `.git` then no longer fails by itself; a test that needs it does.
+2. **Low, only on purpose: a `t1_seen.py` in the root replaces the plugin.** `python -m pytest` looks in the current folder before `PYTHONPATH`. The false one writes "all ran", and a new skip passes. `merge.sh` doesn't call such a file harness either, in the root or in `calibration/` (tried on T0-44). **Fix:** T1 fails if the folder it starts from has a `t1_seen` (file or folder). That is enough; `merge.sh` needn't change.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| T1 ends with 0 exactly if nothing failed or disappeared | random projects, 1 or 2 parts, 13 kinds of tests and files, right and wrong lists | 251 projects against my own reading, seeds 1 to 5, 21, 31 to 33: 0 wrong | two processes: not in my cases (no xdist on this Windows, no `git` in my Linux image) |
+| my cases notice a mistake | 6 broken copies of `t1.py` | all noticed. Five of them only when each project had one flaw; "deselected" in 1 of 5 runs, so it is rare in my cases | |
+| the tricks of my hunt, and 10 new ones | 34 cases with controls | right but for the five above and "a test file with another name", which is known: pytest never collects it | |
+
+**The author's `test_t1_list.py` on Windows, Python 3.14:** 89 passed, 1 skipped (xdist), 1 failed: `PermissionError` on a read-only file of Git, in the test's own body. T1 runs only on Linux, so that is no finding. **Not run by me:** the whole T1, the type check, a real build. **Harness: yes, all of it.** Exploratory; no P-check is claimed.
+
+**Platform-engineer:** both in one commit, please, each with a test. **Unfinished on my side:** only the look at that commit.
