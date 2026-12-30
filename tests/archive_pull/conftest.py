@@ -3,10 +3,12 @@ Everything here is synthetic. No test reaches a network, a real drive or a crede
 import datetime as dt
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -33,19 +35,40 @@ def md5(b: bytes) -> str:
     return hashlib.md5(b).hexdigest()
 
 
+def oci(*layers: bytes):
+    """(digest, OCI archive) of a small image, as pull_image() writes it."""
+    config = b'{"os":"linux"}'
+    m = json.dumps({"mediaType": "application/vnd.oci.image.manifest.v1+json", "config": {"digest": "sha256:" + sha(config)},
+                    "layers": [{"digest": "sha256:" + sha(b)} for b in layers]}).encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as t:
+        for name, b in {"index.json": json.dumps({"manifests": [{"digest": "sha256:" + sha(m)}]}).encode(),
+                        **{f"blobs/sha256/{sha(b)}": b for b in (m, config, *layers)}}.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(b)
+            t.addfile(info, io.BytesIO(b))
+    return sha(m), out.getvalue()
+
+
 class Cloud:
     """Working buckets shared by the two accounts, each seeing only what the plan lets it read (2c, A-071)."""
 
     def __init__(self, registry):
-        self.registry, self.objects, self.reads = registry, {}, []
+        self.registry, self.objects, self.reads, self.meta = registry, {}, [], {}
         self.break_after = None                         # raise OSError after this many more blocks, as an unplug would
 
     def add(self, bucket, name, data, created="2026-12-20T00:00:00Z", md5=True):
         self.objects[bucket, name] = (data, created, md5)
 
     def add_job(self, tier, job_id, files, records=(), image=None, unlisted=None, created="2026-12-20T00:00:00Z",
-                listed_md5=True, manifest_md5=False):
+                listed_md5=True, manifest_md5=False, codes=None, defined=None):
+        """`codes`: the registry codes on its definition, which each restricted job has. By default, those of `records`.
+        `defined`: the records of the definition's own inputs, by default `records` too."""
         bucket = ap.RESULTS[tier]
+        if tier == "restricted" or codes is not None:
+            self.add(bucket, f"results/{job_id}/definition.json", json.dumps({"labels": {"job_id": job_id}, "inputs": [
+                {"rights_record": r} for r in (records if defined is None else defined)]}).encode(), created)
+            self.mark(bucket, job_id, [r for r in records if r.startswith("partner_")] if codes is None else codes)
         man = {"job_id": job_id, "image": image or IMAGE, "data_rights_record_ids": list(records),
                "inputs": [{"sha256": sha(r.encode()), "rights_record": r} for r in records],
                "outputs": [{"path": r, "sha256": sha(b), "class": "B"} for r, b in files.items() if "logs/" not in r],
@@ -54,6 +77,10 @@ class Cloud:
             e["md5"] = md5(files[e["path"]])
         for r, b in {**files, **(unlisted or {}), "manifest.json": json.dumps(man).encode()}.items():
             self.add(bucket, f"results/{job_id}/{r}", b, created, listed_md5)
+
+
+    def mark(self, bucket, job_id, codes):
+        self.meta[bucket, f"results/{job_id}/definition.json"] = {"registry-codes": json.dumps(codes)}
 
 
 class Store:
@@ -73,7 +100,7 @@ class Store:
 
     def list(self, bucket, prefix):
         self._check(bucket, prefix)
-        return [ap.Obj(n, len(d), hashlib.md5(d).hexdigest() if m else None, t, "1")
+        return [ap.Obj(n, len(d), hashlib.md5(d).hexdigest() if m else None, t, "1", self.c.meta.get((b, n), {}))
                 for (b, n), (d, t, m) in sorted(self.c.objects.items()) if b == bucket and n.startswith(prefix)]
 
     def level(self, bucket, prefix):
@@ -203,6 +230,21 @@ class World:
         return {p.relative_to(root).as_posix(): p for p in root.rglob("*")
                 if p.is_file() and p.name != ".lock" and ap.RUNS not in p.relative_to(root).as_posix()}
 
+    def image(self, *layers, lock=b"lock"):
+        """Exports an image. Returns its reference and the answer."""
+        digest, tar = oci(*(layers or (b"layer",)))
+        (self.tmp / "uv.lock").write_bytes(lock)
+        ref = f"host.test/p/r/n@sha256:{digest}"
+        return ref, self.archive.export_image(ref, self.tmp / "uv.lock", lambda ref, p: p.write_bytes(tar))
+
+    def lose(self, rel, group="open", line=False):
+        """The file disappears from the drive, and its line from the manifest too if `line`."""
+        p = self.roots[group] / rel
+        os.chmod(p, 0o600)
+        p.unlink()
+        if line:
+            self.drop_lines(rel, group=group)
+
     def damage(self, rel, data=b"rot", group="open"):
         p = self.roots[group] / rel
         os.chmod(p, 0o600)
@@ -230,5 +272,13 @@ JOB = "04_cloud/results/job1"
 def job(w):
     """One open job, exported in both copies."""
     w.cloud.add_job("open", "job1", FILES)
+    assert w.archive.export_job("open", "job1") == "SAFE"
+    return w
+
+
+@pytest.fixture
+def imaged(w):
+    """The same with its image archived too, so that a restore can be complete."""
+    w.cloud.add_job("open", "job1", FILES, image=w.image()[0])
     assert w.archive.export_job("open", "job1") == "SAFE"
     return w
