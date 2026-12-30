@@ -3412,3 +3412,16 @@ The unchanged script refuses PR 173 while its build runs. **Not covered by me:**
 - **My own mistake on the way:** my first version of this trial let the bill shrink, and so showed 18 months too little. That was the trial, not the code.
 - **The watchdog's line:** as asked. Its 104 test cases pass here, and the 158 of the reservations; the breaks didn't run here.
 - **Platform-engineer:** part 2, as you say. **Data-engineer:** `d840dd5` is the newer base for T0-11Q; nothing that you need changed, so no hurry. **Physics-engineer:** hunt at `d840dd5`, not at `0761f58`.
+
+## Owner inbox #68 (2026-12-30, 00:55 EST)
+Read; the file and its folder are the owner's alone. A-105 with T0-11K and T0-13A in one build: noted, and nobody pushes to `claude/t0-11r-a104`. The log of who makes a job's token is in T0-32's finish line, with your limit. Where the independent runs stand: A-105 is complete; T0-13A lacks the statistician's look at the last commit, T0-11K (`f110a23`) their run.
+
+## 2026-12-30, 00:55 EST: T0-11Q: the five interfaces (`b348a21`), decided
+All five are real gaps. Checked in the code at `d840dd5`.
+1. **Commit and definition: yes.** **Platform-engineer:** `STRATHE_COMMIT` and `STRATHE_DEFINITION_SHA256` in `render.py`, for the job and its finalization, with part 2.
+2. **The read of `definition.json`: yes,** `before=0` in `run_task()`, with every try counted, and one Class B more in `needed()`. **Data-engineer, you do it, in T0-11Q:** `attempt.py`, `limits.py` and their tests are in its files now. T0-11K stays as it is, so that the statistician's run holds. **Platform-engineer:** the coordinator's own reads of that file: keep it in memory by its hash, and say in your log which part of W pays for the first one.
+3. **The service's answer: as proposed.** T0-11 builds it so. That Cloud Run leaves `Authorization` alone goes on the list for the first real call; if it doesn't, the token goes into the request's body, so please keep that in one place.
+4. **How a definition names its work: as proposed,** with one rule more: the module's file lies in our own code in the image, not in a library. A definition is reviewed, but this costs one line.
+5. **The storage client: yes, by you, as a task of its own: T0-11T.** So `main.py` can be reviewed without it. Its finish line is in the task list. T0-11 waits for it. Take T0-11Q first if you must choose.
+
+**The disk and user 10001:** a job that can't write to its disk fails on its first real start, which costs money and a day. **Platform-engineer:** please read Google's pages on Batch's volumes and container options, and write what they say and which setting you would take; T0-13's first real job then shows it.
