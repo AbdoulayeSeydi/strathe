@@ -269,6 +269,42 @@ def test_a_request_that_arrives_during_the_download_is_honoured(w, monkeypatch, 
     assert not any(b == b"2" for b in tree(w.tmp / "new").values()) and list(named(w)) == ["b"]
 
 
+def test_a_damaged_copy_of_a_deleted_file_goes_too_if_the_request_arrives_late(w, monkeypatch):
+    """Statistician's finding, 30 Dec 2026, 17:15: its content isn't the deleted one, but its line in the manifest says what it was."""
+    store(w, {"a": b"1", "b": b"3"}, lines=manifest({"a": b"1", "b": b"2"}))
+    real = w.copy.fetch
+
+    def fetch(group, rels, d):
+        real(group, rels, d)
+        w.tombstone(b"2")
+    monkeypatch.setattr(w.copy, "fetch", fetch)
+    assert w.archive.rebuild("open", w.tmp / "new") is False
+    assert named(w) == {"b": "deleted on request, but still in the second copy"} and b"3" not in tree(w.tmp / "new").values()
+
+
+NO_MANIFEST = ["_manifests/job.csv", "_manifests/MANIFEST.sha256", "_manifests/MANIFEST.0123.sha256", f"_manifests/x/MANIFEST.{'0' * 16}.sha256",
+               f"_manifests/MANIFEST.{'0' * 16}.sha256.csv", f"_manifests/MANIFEST.{'G' * 16}.sha256", f"_manifests/CLASSES.{'0' * 16}.json"]
+
+
+@pytest.mark.parametrize("name", NO_MANIFEST)
+def test_a_file_among_the_manifests_that_is_none_is_named(w, name):
+    store(w, {"a": b"1"})
+    w.copy.files["open", name] = b"data"
+    assert w.archive.rebuild("open", w.tmp / "new") is False and named(w) == {name: "not listed"}
+    assert (w.tmp / "new/04_cloud/archive_runs/rebuild/not_listed" / name).read_bytes() == b"data"
+
+
+def test_the_check_names_such_a_file_and_no_manifest(imaged):
+    whole = [f"_manifests/{x}" for x in (f"MANIFEST.{'0' * 16}.sha256", f"MANIFEST.open.{'1' * 16}.sha256", f"CLASSES.{'0' * 16}.{'2' * 16}.json")]
+    for name in [*NO_MANIFEST, *whole]:
+        imaged.copy.files["open", name] = b"data"
+    rep = imaged.archive.check(imaged.vol())
+    assert rep.copy_unlisted == sorted(NO_MANIFEST) and not rep.healthy()
+    for name in NO_MANIFEST:
+        del imaged.copy.files["open", name]
+    assert imaged.archive.check(imaged.vol()).healthy()
+
+
 def test_only_the_manifest(w):
     name = store(w, {"a": b"1"})
     assert w.archive.rebuild("open", w.tmp / "new", only_manifest=True) is True

@@ -218,6 +218,11 @@ def safe_rel(name: str) -> str:
     return name
 
 
+def is_manifest(name: str) -> bool:
+    """A name that this script or T0-01's gives to a manifest or its classes in the second copy. Any other there is a file."""
+    return re.fullmatch(MANIFESTS_DIR + r"/(MANIFEST\.(open\.)?[0-9a-f]{16}\.sha256|CLASSES\.[0-9a-f]{16}\.[0-9a-f]{16}\.json)", name) is not None
+
+
 def is_safe(name: str) -> bool:
     try:
         return bool(safe_rel(name))
@@ -1659,7 +1664,7 @@ class Archive:
         stored, strange = self.copy.objects(group, self.stores[tier])
         name = self._newest(group, stored, pick)
         odd = [r for r in stored if not is_safe(r)]             # such as ../x: never fetched, as it could leave the folder
-        files = {r: o for r, o in stored.items() if not r.startswith(MANIFESTS_DIR + "/") and r not in odd}
+        files = {r: o for r, o in stored.items() if not is_manifest(r) and r not in odd}
         real.mkdir(mode=0o700, parents=True, exist_ok=True)
         d, need = self.drive(real), stored[name].size if only_manifest else sum(o.size for o in files.values())
         if tier == RESTRICTED and not (d.encrypted and d.ownership):
@@ -1706,7 +1711,7 @@ class Archive:
         dead = self.tombstones()                                # a request may have arrived during the download
         if (dict(dead), dead.md5s) != asked:
             for r, to in placed.items():
-                if dead.holds(disk_hash(to), to):
+                if manifest.get(r) in dead or dead.holds(disk_hash(to), to):
                     os.chmod(to, 0o600)
                     to.unlink()
                     found[r] = there
@@ -1891,7 +1896,7 @@ class Archive:
         if manifest:
             name, sha = self._copy_manifest(vol, stored)            # a deletion on request changes it (A-096)
             rep.copy_differs += self._read_back(vol, {name: sha})   # it is there to rebuild a lost drive
-        there = {r for r in stored if not r.startswith(MANIFESTS_DIR + "/")}
+        there = {r for r in stored if not is_manifest(r)}
         rep.copy_unlisted = sorted(there - set(manifest))
         rep.still_present += [f"second copy: {r}" for r in sorted(there) if manifest.get(r) in dead]
         rels = sorted(set(good) & there)
