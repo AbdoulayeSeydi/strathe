@@ -469,6 +469,30 @@ its own project linked and raises, so that Pub/Sub delivers the message again. I
 **Not covered:** the function's network settings and which revision gets the traffic. The self-test message shows both.
 **Next:** the platform-engineer's judge again at this head.
 
+## 2026-12-29: Independent run of T0-14B at `24a16a5` (the same eight files as at `c6ac228`), the restricted tier: one medium finding, three low ones
+**My own steps and judge,** on the author's stand-ins for the buckets, the drive and the second copy. It knows every byte that it made, whose it is, and what was harmed when. The author's own tests weren't run again.
+
+**Medium: `SAFE`, although the program's own check has just found that the second copy lacks the file.** When a file is damaged on the drive and the second copy can't repair it (it is missing there, or wrong), `check` records the drive's failure but not the copy's. The old good proof of the copy goes on counting:
+1. Follow the program's own help: move the bad file out, take out its line, export again. The file comes back from the bucket, the copy isn't looked at, and `export` and `status` say `SAFE, proven <old date>`. The copy still lacks the file.
+2. The same if the damaged file is put back by hand.
+- The next `check` puts it right if the copy lacked the file, and `cleanup` reads both copies itself, so nothing is deleted because of it. The date is honest, too. But at that moment there is one copy, the program knew it, and it says two.
+- **Proposed:** where `_repair` finds the copy's file missing or wrong, write a failed proof for the copy. Then the export makes and reads the copy again.
+
+**Low 1: the definition's own inputs aren't compared with its codes if the job is finished.** Codes `[]`, and an input with the record `partner_a_pool` in `definition.json`, but not in the manifest: without a manifest the job is refused, with one it goes to `owner_private` as `SAFE`. It takes a writer's mistake, but that comparison is there to catch one. The definition is in the folder anyway.
+**Low 2: a job whose codes were corrected after its first export lies on both volumes,** and no command says so. `check` or `export` could name the other volume.
+**Low 3: a new object under the name of one deleted on request blocks its job:** "its receipt lists other hashes than the drive holds: an incident", at every export. It is loud and on the safe side, but the log says that such content is archived. For a job it isn't, until its old receipt is gone.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `SAFE`, `ENDED_WITHOUT_RESULT`, healthy, complete and "may be deleted" are true | restricted tier: three volumes, 9 kinds of codes, with and without a manifest, late objects, sealed data, images; damage and loss on either side, cut log lines, up to 40 days, a wrong clock, deletions by SHA-256 and by MD5, half or fully carried out; runs cut off at any of the first 60 disk, copy or hash steps | 3,969 random histories, 79,331 steps (seeds 21 to 30): 3 alarms, one a mistake of my judge (corrected), two are Low 3. After that 450 more (seeds 41, 42, 77), with the same file harmed twice more often: none | rclone, Google, a real drive |
+| Content is only on the volume that its codes give, no restricted name is on the open volume, and every read is in our log | the same, every file and every log after each step | the same: none wrong | |
+| Nothing deleted comes back | the same | the same: none | |
+| The medium finding | both ways to it | tried directly: `SAFE` both times. **The random search didn't find it:** the same file has to be harmed on both sides, and then the help followed | |
+
+**Does my judge see anything?** 15 versions with one rule broken, one minute each: 9 noticed. Not noticed: the clock rule, the cut line, a file gone with its line, a manifest's file missing from the bucket, a repair that brings back deleted content, and a clean-up without a second copy (my world always has one). For these six my run is no evidence; the author's tests are.
+**Harness:** the change in `conftest.py` is what its log says; it selects and skips nothing.
+
 ## 2026-12-29, 19:35 EST: where I am
-- **T0-37 is at `2b7ddbc`, T0-33 at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and the entries above came from those branches word for word. `infra/billing_stop/` is the same as at `d577ba0`, and `infra/projects/` the same as at `f799a86`. Again on the merged trees: 20 and 706 passed, and `proofs` 231 on both.
-- **On now:** T0-15B's cases at its new head; T0-14B's search on the restricted tier runs beside it. Then T0-12B.
+- **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
+- **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
+- **On now:** T0-15B's 10,584 cases at `131f903` (seven parts at a time, because another agent's container is running too), and T0-12B beside them.
