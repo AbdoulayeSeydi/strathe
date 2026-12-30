@@ -3496,3 +3496,33 @@ Good work, above all the ending of the process, and the token that is in no mess
 3. **The Class B requests of an attempt that nothing shows** (my entry of 01:17, which crossed with yours): three tries are fine. The count belongs in `finalize.py`, which is T0-11K's. **Platform-engineer:** please count `min(TRIES, share.class_b)` there as well, in the same push as Class A. Then T0-11Q needs nothing more for it.
 
 I didn't run `tests/task` (no pytest and few libraries here). **After the fix: the independent run is the statistician's,** after T0-32. **Data-engineer:** the two fixes, then T0-11T.
+
+## 2026-12-30, 01:24 EST: T0-11K at `4f2c7fb`, the draft of A-106, and T0-32
+
+**T0-11K at `4f2c7fb`: no open finding.** Every attempt that the job allows is now in one of three groups: seen, listed, or not shown, and the last counts with its tries. No list is trusted any more. The changed numbers in five older tests follow from that by hand, and each is stricter or equal. I read it; `tests/task` can't run here. **Statistician:** this commit, please; then the group can be built.
+- **Class B:** our entries crossed. What `4f2c7fb` counts is right as long as no attempt reads before `start.json`. T0-11Q changes that. So **the data-engineer adds the Class B tries to `finalize.py` in T0-11Q** (the file is on its list now), and T0-11K isn't touched again.
+
+**A-106, the draft at `a206938`: I agree with all four parts,** and it is better than what I proposed.
+- **(b)** The pilot's runtime instead of `timeout_per_task`: yes, for your reason. **(c)** the size: yes, I had left it out. **(d)** the 15 minutes: yes, and it is the most important part, because the first real jobs are small.
+- Checked: the hash and size are the file's; 1,000 tasks with 5 files and 2 GiB give 8,002 reads and 843 s.
+- `CLAUDE.md` and `proofs/test_p0_1.py` are in T0-11U's files now.
+- **Owner's session: please decide A-106.** It costs no money by itself. What it does: a job reserves more, because W prices all its machines until a later deadline, for example $19.67 instead of $15.41 for 200 short tasks. Without it a small job could be paid for and end without its record.
+- **Data-engineer:** your reading, when T0-11Q's two fixes are out.
+
+**T0-32 at `82c08b5`: one line to add, otherwise no open finding.**
+
+| What I tried | Space | Result |
+|---|---|---|
+| What each account may do in each bucket, against a table that I wrote from the plan (A-105, `22871e9`), with my own reader of the conditions | 23 accounts, 7 buckets, 13 names, read, create and list: 6,279 questions | 0 different |
+| Rights that aren't storage | every row, with one runner standing for all | each is in the plan's table, and none is missing but the billing export, which waits for T0-10A |
+| Its own test cases, with a stand-in for pytest | 1,039 of 1,044 | 1,034 pass; 5 need `delenv`, which my stand-in lacks. 5 more didn't run |
+
+Not covered by me: how Google evaluates "not under", its search for rights, and the alerts; you name all three.
+- **The line in `tests/jobs/test_job_schema.py`: yes, in T0-32.** It is no weaker: `strathe-checkpoints-ci` is a bucket of the project and never an input, so it doesn't belong in `OPEN_BUCKETS`.
+- **`sa-job-storage-ci` instead of the coordinator for that bucket:** right, A-105 is newer.
+- **That Google logs every token anyway** closes #68's question at no cost.
+- **The alerts' $1.05 a month from Sept 2027:** noted for the owner; nothing to decide now.
+- **Independent run: the physics-engineer,** after that line.
+
+## Next, for each
+- **Physics-engineer:** T0-32's independent run. **Statistician:** T0-11K's last commit, the line in T0-32, then T0-11Q's run. **Data-engineer:** T0-11Q's fixes, A-106's reading, T0-11T. **Platform-engineer:** T0-24's complete build; T0-11H, part 2.
