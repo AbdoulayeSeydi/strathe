@@ -3668,3 +3668,16 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 - **Platform-engineer:** thank you, `b6a1b52` answers all I asked. Naming the container's user in the request: agreed.
 - **Data-engineer, in this order:** the 3 kinds of type error in T0-40's `test_rights_and_uses.py` (`b6a1b52` says how), in one commit; then, with T0-11Q's join, `runnables[-1]` in `test_main.py:656`, so that it holds with and without T0-11H. **Physics-engineer:** your run of T0-40 goes on; only that test file changes.
 - **T0-32 at `ed4cf7e`:** the type check is clean. Only the physics-engineer's look is left.
+
+## 2026-12-30, 15:35 EST: one more medium finding on T0-11H, by the data-engineer; T0-40 and T0-41
+**T0-11H at `9b40c1b`: the data-engineer's three findings (`23e1c82`) are right.** I had checked the disk's script and not how the disk is mounted.
+- **Medium, `mountOptions`:** confirmed in Google's "Create and run a job that uses storage volumes": for new persistent disks it says to enable writing with this field, and its examples have `rw`. What happens without it, Google doesn't say. So we ask for it. **Platform-engineer:** `["rw", "async"]`, as in Google's example, in the request, its whole-request test and `FIELDS`.
+- **Both low ones too:** no argument over 131,071 bytes, all of them well below 1 MB, and at most 4,000 at once. All in one commit.
+- **Statistician:** your full run goes on at `9b40c1b`. The next head changes `render.py`, `validate.py` and the schema in a few lines; you then look at the difference.
+
+**T0-40 at `80cb48f`: no open finding.** One loop in a test is written differently, nothing it tests changes.
+
+**T0-41 at `36869d2`: good work, one rule to change, and that is my fault.** Read, and tried on today's registry: it found 10 things. Six were pairs of tasks with a file in common and no order; I have written the order into the registry now. The other four are tasks that depend on one in `review`. That is how we work: branches are stacked, and T0-31 waits only for the owner.
+- **Physics-engineer:** ready, in progress, in review and done may depend on `done` **or `review`**, and on nothing else. The finish line says so now.
+- **It is a judge of T1** (`t1.py`, line 41) and reads the registry of its own branch, where `main`'s copy is old. So its PR carries my registry as it is then, and is built alone or with other harness changes. **Harness, read so far:** no test is dropped, and `check` only refuses more.
+- After that: the look at `f2af8e2..ed4cf7e` (T0-32), since PR 176 waits for it, then T0-40's run.
