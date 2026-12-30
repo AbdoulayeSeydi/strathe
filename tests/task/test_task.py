@@ -711,11 +711,12 @@ def test_the_requests_in_the_manifest_are_never_too_low(job):
     assert left == [0] and len(job.store.names("start.json")) == job.n - 1
     ends = [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
     # Whole shares: attempt 1 left nothing and 2 no end.json. Batch's list of task 1 has an attempt after a success, so it counts 4, 2 of them unseen,
-    # and with attempt 1 that makes 3. Each task may have 4 attempts, and those that neither the bucket nor a list shows may each have tried 5 times to store start.json
+    # and with attempt 1 that makes 3. Each task may have 4 attempts, and those that neither the bucket nor a list shows may each have tried 5 times to
+    # read definition.json, and 5 times to store start.json
     unshown = 4 * job.d["task_count"] - (job.n - 1) - 3
-    assert unshown > 0 and share.class_a > 5
+    assert unshown > 0 and min(share.class_a, share.class_b) > 5
     assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 4 * share.class_a + unshown * 5 + 4 * class_a + 14,
-                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 4 * share.class_b + 4 * class_b + 14}
+                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 4 * share.class_b + unshown * 5 + 4 * class_b + 14}
     assert job.store.count("create", "list") + 1 <= m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"]
     assert job.store.count("get") <= m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
 
@@ -860,7 +861,7 @@ def test_batchs_list_is_used_only_if_it_holds_together(job, name):
     right = job.finalize_again()["requests"]
     share = a.shares(job.d)
     assert m["requests"]["class_a_ops"] - right["class_a_ops"] == (0 if used else share.class_a - 5)        # 4 may have run, and 3 are known
-    assert m["requests"]["class_b_ops"] - right["class_b_ops"] == (0 if used else share.class_b)
+    assert m["requests"]["class_b_ops"] - right["class_b_ops"] == (0 if used else share.class_b - 5)
 
 
 def history(rng):
@@ -938,7 +939,7 @@ def test_a_list_shorter_than_what_we_saw_isnt_used(job):
     whole = ending(job)[1]["requests"]
     short = ending(job, events={**job.events, 0: job.events[0][3:]})[1]["requests"]
     share = a.shares(job.d)                                                   # the whole list counts 3 attempts, the short one can't, so it counts 4
-    assert (short["class_a_ops"] - whole["class_a_ops"], short["class_b_ops"] - whole["class_b_ops"]) == (share.class_a - 5, share.class_b)
+    assert (short["class_a_ops"] - whole["class_a_ops"], short["class_b_ops"] - whole["class_b_ops"]) == (share.class_a - 5, share.class_b - 5)
 
 
 @pytest.mark.parametrize("listed", ["whole", "without the last attempt", "empty"])
@@ -963,21 +964,24 @@ def test_no_list_hides_the_requests_of_attempts_that_left_nothing(job, listed, t
         job.store.hook = lambda *_: None
     assert job.store.count("create") - before == 4 * tries and len(job.store.names("start.json")) == 1
     events = {"whole": job.events[0], "without the last attempt": job.events[0][:-3], "empty": []}[listed]
-    m, share, (class_a, _) = job.finalize(cancellation=CANCELLED, events={**job.events, 0: events}), a.shares(job.d), a.limits.finalize_requests(job.d)
+    m, share, (class_a, class_b) = job.finalize(cancellation=CANCELLED, events={**job.events, 0: events}), a.shares(job.d), a.limits.finalize_requests(job.d)
+    end = json.loads(job.store.objects[RESULTS, job.store.names("end.json")[0]])
     shown = {"whole": 4, "without the last attempt": 3, "empty": 0}[listed]
     assert m["tasks"][0]["attempts"] == []
     assert m["requests"]["class_a_ops"] - 4 * class_a - 14 == known + shown * share.class_a + (4 - shown + 3) * 5 >= known + 4 * tries
-    assert m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"]
+    assert m["requests"]["class_b_ops"] - 4 * class_b - 14 == end["class_b_ops"] + shown * share.class_b + (4 - shown + 3) * 5
+    assert m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"] and m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
 
 
 def test_an_attempts_tries_stay_within_its_share(job, monkeypatch):
     """The meter stops an attempt at its share, so where a share is smaller than the tries it is what counts. Then every attempt counts whole."""
     job.run(1)
-    whole = job.finalize(cancellation=CANCELLED, events={**job.events, 0: []})["requests"]["class_a_ops"]
-    share = a.shares(job.d).class_a
-    for tries, each in ((share - 1, share - 1), (share, share), (share + 1, share), (10**6, share)):
-        monkeypatch.setattr(f, "TRIES", tries)
-        assert job.finalize_again(cancellation=CANCELLED, events={**job.events, 0: []})["requests"]["class_a_ops"] - whole == 7 * (each - 5)
+    whole = job.finalize(cancellation=CANCELLED, events={**job.events, 0: []})["requests"]
+    for kind in ("class_a", "class_b"):
+        share = getattr(a.shares(job.d), kind)
+        for tries, each in ((share - 1, share - 1), (share, share), (share + 1, share), (10**6, share)):
+            monkeypatch.setattr(f, "TRIES", tries)
+            assert job.finalize_again(cancellation=CANCELLED, events={**job.events, 0: []})["requests"][f"{kind}_ops"] - whole[f"{kind}_ops"] == 7 * (each - 5)
 
 
 def lost(job, times, number=None):
