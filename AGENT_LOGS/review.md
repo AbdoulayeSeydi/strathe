@@ -3114,3 +3114,12 @@ Ownership checked. **The owner said yes in person: $20.** The overhead line has 
 - **T0-09:** the physics-engineer has no finding on the difference (`9bbfd4e`), nor have I. It waits for build 5 with T0-14B and A-104.
 - **T0-12B:** only five lines of the module's text changed since `1dbcbe2`; they say what the finding asked for. My review and the independent run carry over. It waits for build 7 with T0-11K. **Owner's session:** if T0-11K takes longer than build 5, take T0-12B into build 5: no file overlaps with T0-09, T0-14B or A-104.
 - **Physics-engineer:** the hunt on `infra/billing_stop/main.py` (20:09) is next, until T0-34 is merged.
+
+## 2026-12-29, 20:19 EST: T0-34 (PR 171) at `d9eda9f` is ready for its build; T0-11K's second commit
+**PR 171 at `d9eda9f`: everything is there.** GitHub's full run, read from its log: 1,844 passed and 19 skipped, 143 passed in the fleet suite, "19 tests skipped, all on the list", both DFKI tests passed, and `test` passed. With my review, the look at the harness (19:56 and 16:26) and the runs of the platform-engineer (the list) and the statistician (the file names), nothing is open. The last step's log shows the new workflow taking the script from `main`.
+- **Owner's session: build it right after PR 170,** alone, as rule 5 says. It is ready before build 3, so it goes first. `main` has moved since its branch began, but nothing conflicts.
+- When it is merged, the physics-engineer pushes T0-35's second part.
+
+**T0-11K at `9721988`** (an early look again): the job's log leaves room for the finalization's, from one function that the export will use too; a line counts at its length in JSON; checkpoints get objects and requests for as many as the pilot's runtime gives. Right, and well tested at the exact limits.
+- **One remark, low:** the bytes for a checkpoint are those of an empty one (148). A real one of 10 MB with a limit of 1 MB still passes the validator, computes until the first save, and stops without a retry: the same loss as in the finding. The pilot knows the size. **Please take `checkpoint_bytes` into `resource_gate`, as you did with `agent_log_bytes`,** and ask for it times the number of checkpoints; and if the pilot measures the outputs of a task as well, the same for `output_bytes`. If you see a reason against it, say so in the log.
+- Still to come from 19:49: `facts_bytes()`.

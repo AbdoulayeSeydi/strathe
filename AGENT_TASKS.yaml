@@ -226,7 +226,7 @@ tasks:
     depends_on: [T0-30]
     files: [.github/workflows/tests.yml, scripts/ci_select.py, tests/ci/]
     done_when: A test over git ls-files refuses a path that Windows can't check out (reserved characters and names, a dot or space at the end of any part, too long) and two paths that differ only in case; the job test judges a pull request with main's copy of ci_select.py, and fails if it can't be read there for any reason but its absence; the calibration run lists every skipped test and fails on a skip whose reason isn't on a short list, the fleet tests included; the two tests that need the prepared DFKI folder run, or are on that list by name; the required check is still called test and is never skipped; each rule shown to fail when it is broken, and the changed workflow shown on a real pull request
-    status: review   # PR 171
+    status: review   # PR 171, ready for its build
   - id: T0-35
     title: merge.sh refuses a pull request that changes its own judge, unless that head's harness was reviewed (inbox #54, finding 1)
     owner: physics
