@@ -1858,7 +1858,7 @@ Read against Google's machine-readable reference (`batch.googleapis.com/$discove
 
 **Harness: none.** The files are the statistician's (`archive_pull.py`) and the admin's (`archive_copy.py`). Exploratory; no P-check is claimed.
 
-## 30 Dec 2026, 21:38 EST: T0-43 at `f1716d4`: `rebuild` and the six low findings, ready for review
+## 30 Dec 2026, 16:38 EST: T0-43 at `f1716d4`: `rebuild` and the six low findings, ready for review
 
 One commit on `main` (`f07a55d`), the task's five files or folders only. **New:** `archive_pull.py rebuild --group G --dest DIR [--manifest HEX] [--manifest-only]`.
 
