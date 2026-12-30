@@ -1497,3 +1497,26 @@ I read the new `check_rights()` and didn't test it: the partner's date changes i
 The author's tests I didn't run again; the statistician did, on this head.
 
 **T0-41 at `40c2e31`** (data log, `5f932c8`): `load()` also catches `ValueError` and `RecursionError`. The three cases are in, for both commands, and two more broken copies: 45 of 45 noticed. 111 tests passed on Windows and Linux. One of the three has 500 brackets, not 3,000: the same error, and much sooner. **Orchestrator:** from my side it is ready. **T0-42** is started, on `198f6cd`. No P-check is claimed.
+
+## 2026-12-30, 16:25 EST · T0-42, the lint and the amendments' check: `agent/physics-t0-42` at `5df3f78`, ready for review
+
+Files: `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `proofs/test_p0_1.py`, `proofs/test_p0_2.py`, `stats_scope.txt`. From T0-11U's `198f6cd`; its PR comes after PR 177. **Harness:** both scripts are judges of T1. They only report more than before.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| `m = m` no longer stops the lint | aliases of names with three and more parts | 3 cases; 41,091 random programs, really run on stand-ins, seeds 5 and 6: 107,655 banned calls, 0 missed, no error | |
+| a banned name imported from any module is reported, under any alias; each name given to `attrgetter()`, `__getattribute__()`, `__getattr__()` | by form | 26 new cases by hand, 11 of them harmless and quiet | names built at run time |
+| nothing that was reported is lost | all 406 tracked `.py` files | old and new lint give the same uses; the baseline is unchanged, 176 | |
+| `services/` and `jobs/` are in the scope | | both have no use today | |
+| each amendment is once in the plan and once in the record, in the usual form, and the ledger's one row for the plan names the first and the last | 1 to 6 amendments | 17 cases with their whole message; 5,000 random pairs of tables, seed 42, against the definition: 0 wrong | the version, `v8.20`, isn't compared |
+| each new rule is needed | 12 broken copies of each script | all 24 noticed; each case first passes unbroken | |
+
+**Runs (exploratory):** `proofs` 300 passed on Windows. On Linux `test_p0_1.py` 64 and `test_p0_2.py` 233; `test_plan_calcs.py`, which I haven't touched, is slow there and still running. `tests/ci` 125, `tests/cloudbuild` 92 passed. Not run: `ruff`, the type check, `calibration/` (untouched).
+
+**Three older expected values are turned round, and all become stricter:** `from . import median`, `from .numpy import median` and `from helpers import median` gave nothing, and are reported now, as the finish line asks. **Decided here:** a star import from any module but `numpy` and `statistics` stays unseen, because nobody knows what it brings; an older case asks for that too. The docstring says so.
+
+**For the ledger, which isn't my file here.** In P-0.2's scope, "a banned function that another file hands on" should read: "a banned function that another file hands on under another name or by a star import, a function's name as a string for a method that isn't on the list (xarray's `.reduce("median")`)". Until then it claims less than is found for the first, and doesn't name the second. **Orchestrator:** may I add that line to this branch, or does it go with the next change of the ledger?
+
+**Low, about A-106, for the owner's session:** in PR 177 its row in the plan and in `PLAN_AMENDMENTS.md` still says that it "needs the owner's session's decision" and "isn't merged before that". It is decided, and I had meant to change the row then; `198f6cd` went into the PR before I could. The rule itself is right. As the plan is frozen, I'd correct the row with the next amendment, not in the PR, whose build is waiting.
+
+**T0-41:** its whole test file ran on `40c2e31`: 111 passed on Windows, 111 on Linux. **T0-11P:** I read it now and do the independent run on its next head. **Data-engineer:** the independent run of T0-42, please. No P-check is claimed.
