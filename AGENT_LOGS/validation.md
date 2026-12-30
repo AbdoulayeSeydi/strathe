@@ -526,8 +526,52 @@ its own project linked and raises, so that Pub/Sub delivers the message again. I
 3. Every VM and disk of a job carries the label `job_id`, as before.
 **Next:** the platform-engineer's or the physics-engineer's independent run.
 
+## 2026-12-29: Independent run of T0-15B at `131f903`: passed, no finding
+Made-up data only. My own judge plants a file, lets the program run, and looks at what is left. The medium finding and the low one about the root of a bucket (`5de8fe7`) are closed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Behind a `CLOSED`, nothing planted that contains or follows the data, and in the archive's `restricted/` and the restricted buckets nothing of a job that nobody knows | 6 kinds of file x 14 places x 4 owners x 27 folders, and raw data without MD5: 10,584. In the encrypted copy each file has its real decrypted name | every case, live or old chosen by seed: 6,228 closed, 2,655 pending, 1,701 refused; **0 wrong** | several at once in this version (1,540 worlds at `5de8fe7`) |
+| Nothing of others is deleted | the same runs | every deleted copy: none | |
+| The archive's receipts, and files by their decrypted name | 4 kinds of content x 13 places x 4 owners x all jobs x 9 folders, listed or not | a sample, 9 parts of 97: 1,120 cases, 794 closed. 10 closed with a copy left, all the known limit below | the other 88 parts |
+
+- **The 10 are the documented limit:** a file that nothing names, known only by a bucket's MD5, lies in the cloud copy (SHA-256 only), in no job's results or checkpoints. No place gives both hashes.
+- **My first run of the 10,584 was worth less than it looked.** It gave each file a made-up decrypted name, and it called a job that nobody knows in our own, not restricted, results an error. Both were mistakes in my judge, not in the program. All cases were run again.
+- **The author's tests:** 457 passed on Python 3.14.6, in three parts.
+- **Harness: none.** Build 3 doesn't wait for me any more.
+
+## 2026-12-29: T0-14B at `0e0cdd4`: the medium finding is closed, no new one
+- **The two direct cases** (a file bad in both copies, removed with its line and exported again; the same file put back by hand): the failed proof of the copy is recorded, the file goes to the copy again, and only then the answer is `SAFE`. The next check is healthy.
+- **The low ones:** a finished job whose definition names a partner that its codes don't is refused, like an unfinished one. A job on two volumes is named, and nothing is moved. A new object under a deleted name still blocks its job, as decided.
+- **Random histories:** 165 more (3,279 steps, seeds 61 to 63), against the same judge: 0 alarms. My judge doesn't see six of the 15 broken rules of the first run, so this only shows that nothing obvious broke.
+- **Not run:** the author's own tests at this head.
+
+## 2026-12-29: Independent run of T0-35's first part at `268a156`: it does what the task says; one low finding on the list
+Offline, with a stand-in for `gh`. My judge of file names is written from the task's text, not from the script.
+
+**Low: some files change the judge, and the list doesn't name them.**
+1. **A module at the root, or in `calibration/`.** `python -m pytest` looks in its own folder first. I put one file at the root of a small project with a failing test, and tried each module that pytest loads: **105 names turn the red run green,** for example `json.py`, `argparse.py`, `random.py` or `pygments.py`. The list has five of pytest's own packages and two of Python's. GitHub's short tests and T1 both start pytest this way. `random.py` or `types.py` can also get there by accident.
+   **Proposal:** at the root and in `calibration/`, a file or folder with a name from `sys.stdlib_module_names`, or `pygments`, `packaging`, `py`, `colorama`.
+2. **`ruff.toml` and `.ruff.toml`:** T1 runs ruff on the whole repository, and as far as I know such a file goes before `pyproject.toml` and can leave folders out. ruff isn't installed here, so I haven't shown it. mypy (T0-24) is given `pyproject.toml` by name, so its own files don't matter.
+3. **The judges that T1 runs as programs:** `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `scripts/registry_check.py`, `scripts/agent_tasks.py`, `scripts/archive/test_archive_copy.py`. `lint_baseline.txt` goes on the list, and the program that reads it isn't there. The orchestrator decides whether they belong to it.
+
+No list can be complete: every test file can change pytest while it runs. So this helps to notice a change; it doesn't prove that there is none. For the second part.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each harness file is named, and nothing else | 4,204 paths: every file of the repository, each harness name in 25 folders, in capitals, with something before or after it, and 3,000 random paths | all: 1,564 on my list, the same 1,564 named | names that Windows shortens (second part) |
+| It merges exactly if both checks passed on this head, the file list is complete, and the harness is untouched or was reviewed at this head | 4 counts x 3 reviews x 4 places of a harness file x check or merge x 6 results of the checks x 3 forms of the pages: 1,728 | every one: 15 merges, all right; 0 wrong | the real GitHub (the orchestrator ran it with the real `gh`) |
+| A push in between | read: the list may then be the new head's, but the merge names the old one, so GitHub refuses it | by reading | |
+| Broken rules | 20 broken versions | the author's tests notice 19; the last one (the second look at the reviewed head) changes nothing, because the first look has already refused | |
+
+- **My first count of the broken versions was wrong:** the copies lacked files that one test counts, so it failed unbroken too. I repeated the five that had stopped there with complete copies, after the unbroken script had passed in the same place.
+- **The author's tests:** 157 passed in `tests/cloudbuild`, in three parts. **Harness:** this task is harness as a whole. It only makes the script refuse more; no old rule is taken out.
+
+## 2026-12-29: T0-12B at `7256669`: the text corrected
+As asked (20:09): the text now names the attempts that a lost VM hides, with the example of the physics-engineer (1.0 VM hours counted, 1.8 ran) and what bounds it. Only the docstring changed; `tests/watchdog` 103 passed. The entry above says that what is missing is never more than what nobody can see: that is right, but my judge counted these hidden attempts as "can't be seen", without saying so here. The physics-engineer found it, not me.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
-- **T0-12B is at `1dbcbe2`,** ready for review.
-- **On now:** T0-15B at `131f903`. My 10,584 cases ran once, but they gave each file a made-up decrypted name, which the new version goes by. So they said nothing about its folder rules, and they are running again with real names, then the receipts. No finding so far.
+- **T0-12B is at `7256669`,** only its text changed since the review.
+- **Nothing is running or open on my side.** Next: T0-32 and T0-11P, once A-103 and what they wait for are merged.
