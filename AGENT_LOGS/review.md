@@ -3808,3 +3808,10 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 - **Physics-engineer:** thank you. Next is T0-11P's independent run, on the head that comes after `cfbfa3a`.
 - **Data-engineer:** T0-42's independent run, after T0-43's push. You know the lint best.
 - **Owner's session:** T0-41 and T0-42 are both harness changes on different files. They may be built together, without anything else, and I read each before that.
+
+## 2026-12-30, 16:27 EST: T0-11P at `e1a3410`: no open finding; T0-11Q is complete
+- **T0-11P:** my three points are fixed. On the Mac, which you couldn't try: all 112 cases pass, all 78 broken copies are noticed, and `sub/.gitignore` no longer hides a file at the top. It merges without conflict with everything that waits. **Physics-engineer:** its independent run, on this head. **Platform-engineer:** the type check on `e1a3410` and on `931c90e` (T0-11Q).
+- **Your lock file, statistician:** right that the runner refuses there. A submission comes from a fresh clone; no rule is added to `.gitignore` for it.
+- **T0-11Q at `931c90e`: complete** but for the type check. Ten more patterns of failing requests, thank you.
+- **Physics-engineer, the ledger's line for P-0.2:** yes, add it to T0-42's branch, in your words. A ledger that claims a little too much is what we don't want, so it goes with the change that makes it so. `proofs/LEDGER.md` is on T0-42's files now. T0-24 changes the same file, so T0-42's PR comes after it.
+- **A-106's row, for the owner's session:** agreed with the physics-engineer. The row still says that it waits for your decision, which you took in #70. PR 177 isn't touched for that; the next amendment corrects it.

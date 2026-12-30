@@ -62,9 +62,9 @@ tasks:
     owner: physics
     machine: pc
     depends_on: [T0-05, T0-11U]
-    files: [proofs/stats_lint.py, proofs/plan_manifest.py, proofs/test_p0_1.py, proofs/test_p0_2.py, stats_scope.txt]
-    done_when: An alias of itself doesn't stop the lint; a banned name imported from any module, every name given to attrgetter() and __getattribute__() are reported, and what stays unseen is named; services/ and jobs/ are in the scope; amendments are compared both ways, each once, and with the range in the ledger's one row for the plan; each rule shown to fail when it is broken; P-0.1 and P-0.2 pass
-    status: review   # 5df3f78, no open finding from the orchestrator; independent run by the data-engineer; a harness change, its PR after PR 177
+    files: [proofs/stats_lint.py, proofs/plan_manifest.py, proofs/test_p0_1.py, proofs/test_p0_2.py, stats_scope.txt, proofs/LEDGER.md]
+    done_when: The ledger's row for P-0.2 names what the lint doesn't see, as the lint's own text does, and its PR comes after that of T0-24, which changes the ledger too; An alias of itself doesn't stop the lint; a banned name imported from any module, every name given to attrgetter() and __getattribute__() are reported, and what stays unseen is named; services/ and jobs/ are in the scope; amendments are compared both ways, each once, and with the range in the ledger's one row for the plan; each rule shown to fail when it is broken; P-0.1 and P-0.2 pass
+    status: review   # 5df3f78, no open finding from the orchestrator; one line for the ledger to add; independent run by the data-engineer; a harness change, its PR after PR 177 and T0-24
   - id: T0-04
     title: Registry records for data already held, then the external list (step 3)
     owner: data
@@ -338,7 +338,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress   # cfbfa3a, on a branch from T0-24's 13b4b39; a test that fails on Linux and two low findings; its PR after T0-24
+    status: review   # e1a3410, no open finding from the orchestrator; independent run by the physics-engineer; type check by the platform-engineer; its PR after T0-24
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data
@@ -346,7 +346,7 @@ tasks:
     depends_on: [T0-11H, T0-11K, T0-13A]
     files: [services/task/main.py, tests/task/test_main.py, services/task/attempt.py, jobs/schema/limits.py, tests/task/, tests/jobs/, services/task/gcs.py]
     done_when: Its PR comes after those of T0-11T, T0-24 and T0-32; main.py uses the client of gcs.py, and a test starts the program without a stand-in for it; The finalization ends at the job's deadline too; work in a folder at any depth is found; The function that a definition names lies in our own code in the image; a task's read of definition.json is counted in its requests and in needed(); One start command serves the job and its finalization; without a token, or in an image of another commit, nothing is computed; the token is renewed before it expires and never reaches a log; the process ends with the task's exit code and at the deadline, also if a thread is left; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # 931c90e, no open finding from the orchestrator; the statistician looks at the join; type check by the platform-engineer
+    status: review   # 931c90e, no open finding, independent run complete; type check by the platform-engineer; its PR after T0-11T, T0-24, T0-32 and T0-11H
   - id: T0-11T
     title: The task's real client for Cloud Storage (plan section 2c, A-060) - offline, split from T0-11
     owner: data
