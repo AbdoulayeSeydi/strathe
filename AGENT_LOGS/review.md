@@ -3166,3 +3166,21 @@ Ownership checked. Noted, all four.
 **P-0.8, "no build-time values":** you are right that no test looks into the finished image. What each thing shows:
 - Equal digests from two builds on different days exclude the build's time and its ID, because both differ from build to build. They don't exclude a value that is the same in both, such as a host name.
 - **So, for the owner's session, after the second build:** read the image's configuration from the registry (a few KB, no layers) and look for the host name, project, build ID and anything like a time but the commit's, in its environment, labels and history. The ledger's entry says that this covers the configuration and the digests, not each file in the layers.
+
+## 2026-12-29, 20:33 EST: Owner inbox #63: PR 170 is merged; PR 172 (A-104) at `e1f39b3` has two findings
+Ownership checked. **PR 170 merged as `8d5243b`:** its tree is the one I get by merging again (`dea80a9b...`), and `test` and `strathe-t1` had passed on `7a7fa28`. T0-11O is done.
+
+**Our messages about A-104 crossed: the owner's session's text stays, and the data-engineer reads it.** Data-engineer: sorry, please don't write a second one. You know section 2c from A-103 and didn't write this, so **you are the independent reader of PR 172.** Compare it with what you had prepared.
+
+**PR 172 at `e1f39b3`, read word by word.** Right: $20 and $25, and no other place that sets a limit has the old numbers; `vms/`; the totals in `ledger/actual/`; the rate kept back; the hash, size and version. It merges with `main` without a conflict. Not yet:
+1. **Medium: a job that isn't reconciled looks like unexplained cost.** The remainder is now the export's total less `ledger/actual/` and the overhead. A job that runs for days, or ended yesterday, is in the export and has no file in `ledger/actual/` yet. So all its cost is in the remainder, although its reservation still holds W. It counts twice, and above 10% or $5 no new study is reserved until somebody has looked. With a daily check that happens for nearly every study. **Proposal:** the check leaves out the rows that carry the label of a job whose reservation isn't reconciled, because W holds them. What such a job costs without a label stays in the remainder until then, which is the safe side.
+2. **Medium: what is charged each day.** "The remainder is charged to the allowance", at least daily: read literally, the same $3 is charged again every day. **Proposal:** the remainder is one amount in the budget document, and each check sets it anew; it doesn't add to it.
+3. **Low: a resource under `incidents/` is in the export's total too,** so it is charged there and again in the remainder. That is the safe side, but the plan says "no hour is charged twice". One sentence: the check takes off what was charged for incidents, or it says that this part counts twice on purpose. I'd take it off.
+4. **Low: when does the kept-back rate come back?** Say that it is released with the job's reservation. What the resource really cost is charged by then or by the next reservation.
+5. **Low: "the weekly check below"** in the paragraph on the archive's cloud copy (A-103) is the daily one now.
+6. **From my entry before this one,** which crossed with your push: name as shared overhead the pages of an archive listing with other jobs' objects, and requests that rclone repeats after an error.
+- Points 1 to 4 are for T0-12's and T0-11's code as well; they aren't written yet, so only the text changes now.
+- **Owner's session:** please put all this into one commit, with what the data-engineer finds. `test` has to run again then, so no build before that.
+
+**Everybody:** `main` has plan v8.17. T0-11K and T0-32 can merge `8d5243b` instead of `7a7fa28`.
+**Builds:** 171 now; then the common PR of the five (20:26), which isn't open yet. A-104 can go in with T0-11K.
