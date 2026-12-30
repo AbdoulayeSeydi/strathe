@@ -45,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
             i = int(q.get("pageToken", 0))
             page = {"items": [{"name": n, "size": str(len(s.objects[n])), "timeCreated": "2026-12-20T00:00:00.5Z",
                                "generation": "7", "md5Hash": base64.b64encode(hashlib.md5(s.objects[n]).digest()).decode()}
-                              for n in names[i:i + 2]]}
+                              | ({"metadata": s.metadata[n]} if n in s.metadata else {}) for n in names[i:i + 2]]}
             if i + 2 < len(names):
                 page["nextPageToken"] = str(i + 2)
             return self.reply(200, json.dumps(page if names else {}).encode())
@@ -74,7 +74,7 @@ def server():
 
     def make():
         s = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        s.objects, s.blobs, s.redirects, s.seen = {}, {}, {}, []
+        s.objects, s.blobs, s.redirects, s.seen, s.metadata = {}, {}, {}, [], {}
         s.url = f"http://127.0.0.1:{s.server_port}"
         threading.Thread(target=s.serve_forever, daemon=True).start()
         made.append(s)
@@ -103,6 +103,17 @@ def test_cloud_storage_calls(server):
         g.create("bkt", "ledger/r.json", b"2")
     assert s.objects["ledger/r.json"] == b"1"
     assert {a for _, _, a in s.seen} == {"Bearer tok"} and not any("tok" in p for _, p, _ in s.seen)
+
+
+def test_a_listing_brings_the_metadata_along(server):
+    """As Google's object resource gives it: https://docs.cloud.google.com/storage/docs/json_api/v1/objects (`metadata`,
+    "User-provided metadata, in key/value pairs"); it is left out if there is none."""
+    s = server()
+    s.objects, s.metadata = {"j/a": b"", "j/definition.json": b"{}"}, {"j/definition.json": {ap.CODES: '["partner_a_pool"]'}}
+    a, d = ap.GcsStore(lambda: "tok", s.url).list("bkt", "j/")
+    assert a.meta == {} and ap.registry_codes("j", d) == {"partner_a_pool"}
+    with pytest.raises(ap.Refused, match="doesn't say whose data"):
+        ap.registry_codes("j", a)
 
 
 def test_cloud_storage_errors_are_refusals(server):
@@ -370,5 +381,5 @@ def test_the_whole_export_through_rclone(w, tmp_path):
     assert a.export_job("restricted", "job2") == "SAFE"
     w.damage("04_cloud/results/job2/r.csv", group="partner_a")
     rep = a.check(w.vol("partner_a"), sample=5)
-    assert rep.repaired == ["04_cloud/results/job2/r.csv"] and rep.healthy() and rep.sample_ok == 2
+    assert rep.repaired == ["04_cloud/results/job2/r.csv"] and rep.healthy() and rep.sample_ok == 3
     assert not any(b"partner result" in p.read_bytes() for p in (tmp_path / "gcs").rglob("*") if p.is_file())

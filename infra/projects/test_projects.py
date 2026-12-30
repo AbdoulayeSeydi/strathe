@@ -13,6 +13,7 @@ ACCOUNT = "ABCDEF-012345-6789AB"
 CFG = c.load_config()
 KILL = CFG["kill_switch"]
 MEMBER = c.kill_member(CFG)
+HOST = KILL["project"]
 OWNER = "owner@example.com"
 
 
@@ -45,9 +46,33 @@ class FakeCloud:
         self.buckets, self.repos = {}, {}
         self.networks, self.subnets, self.rules, self.policies, self.addresses, self.routers, self.databases = [], [], [], [], [], [], []
         self.vms, self.hmac = [], []
+        self.said, self.logins, self.managed = "", [OWNER], []
+        # The kill switch's project as Google's pages describe one with a function. Only the owner can see the real one.
+        self.projects[host]["services"] |= {f"{s}.googleapis.com" for s in ("iam", "artifactregistry", "cloudfunctions", "run", "pubsub", "cloudbuild", "eventarc", "cloudbilling",
+                                                                              "containerregistry")}
+        for sa in ("sa-billing-stop", "sa-fn-build"):
+            self.accounts[c.account_email(host, sa)] = {"email": c.account_email(host, sa)}
+        for b in ("gcf-v2-sources-1-us-central1", "gcf-v2-uploads-1-us-central1.cloudfunctions.appspot.com"):
+            self.buckets[b] = {"name": b, "projectNumber": "1", "location": "US-CENTRAL1", "iamConfiguration": {"uniformBucketLevelAccess": {"enabled": True}}}
+            self.bucket_policy[b] = default_bucket_policy(host)
+        self.repos["gcf-artifacts"] = {"name": f"projects/{host}/locations/us-central1/repositories/gcf-artifacts", "project": host}
+        self.host_repo_policy, self.function_policy, self.service_policy = {}, {}, {}
+        self.pubsub = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
+            "serviceAccount:billing-budget-alert@system.gserviceaccount.com"]}]}, "subscriptions": {"eventarc-us-central1-billing-stop-1-sub-2": []}}
+        # The live one as the owner described it on 29 Dec 2026 (inbox #56)
+        self.subs = {"eventarc-us-central1-billing-stop-1-sub-2": {
+            "topic": f"projects/{host}/topics/{KILL['topic']}", "state": "ACTIVE", "expirationPolicy": {},
+            "pushConfig": {"pushEndpoint": "https://billing-stop-abc-uc.a.run.app?__GCP_CloudEventsMode=X",
+                           "oidcToken": {"serviceAccountEmail": KILL["service_account"], "audience": "https://billing-stop-abc-uc.a.run.app"}}}}
+        self.topic = {}
+        self.projects[host]["policy"].append({"role": "roles/run.invoker", "members": [MEMBER]})
+        self.run_services, self.run_jobs = ["billing-stop"], []
+        self.billing_policy = [{"role": "roles/billing.admin", "members": [f"user:{OWNER}"]}, {"role": "roles/billing.viewer", "members": [MEMBER]}]
         topic = f"projects/{host}/topics/{KILL['topic']}"
         self.function = {"state": "ACTIVE", "eventTrigger": {"pubsubTopic": topic, "retryPolicy": "RETRY_POLICY_RETRY"},
                          "serviceConfig": {
+            "service": f"projects/{host}/locations/us-central1/services/billing-stop",
+            "uri": "https://billing-stop-abc-uc.a.run.app",
             "serviceAccountEmail": KILL["service_account"],
             "environmentVariables": {"BILLING_ACCOUNT": f"billingAccounts/{ACCOUNT}", "GROSS_BUDGET_ID": "g-1",
                                      "NET_BUDGET_ID": "n-1", "HOST_PROJECT": host}}}
@@ -111,7 +136,7 @@ class FakeCloud:
             return None
         if cmd == "auth list":
             assert self.f("filter") == "status:ACTIVE"
-            return [{"account": OWNER, "status": "ACTIVE"}]
+            return [{"account": a, "status": "ACTIVE"} for a in self.logins]
         if cmd == "projects list":
             return [p for p in self.projects.values() if f"projectId={p['projectId']}" == self.f("filter")]
         if pos[:2] == ["projects", "create"]:
@@ -137,6 +162,9 @@ class FakeCloud:
         elif pos[:3] == ["billing", "projects", "link"]:
             assert self.f("billing-account") == ACCOUNT
             self.linked.add(pos[3])
+        elif pos[:3] == ["billing", "accounts", "get-iam-policy"]:
+            assert pos[3] == ACCOUNT
+            return {"etag": "ACAB", "bindings": self.billing_policy}
         elif cmd == "billing budgets list":
             self.f("billing-account"), self.f("billing-project")
             return self.budgets
@@ -194,6 +222,23 @@ class FakeCloud:
             if needs not in self.proj()["services"]:
                 raise c.GcloudError(f"API [{needs}] not enabled")
             return [r for r in rows if f"projects/{self.f('project')}/" in r.get("network", r.get("selfLink", r["name"]))]
+        elif pos[:3] == ["storage", "managed-folders", "list"]:
+            assert pos[3][5:] in self.buckets
+            return [m for m in self.managed if m["bucket"] == pos[3][5:]]
+        elif pos[0] == "pubsub" and self.f("project") == KILL["project"]:
+            if pos[2] == "list":
+                more = self.subs if pos[1] == "subscriptions" else {KILL["topic"]: self.topic}
+                return [{"name": f"projects/{KILL['project']}/{pos[1]}/{x}", **more.get(x, {})} for x in self.pubsub[pos[1]]]
+            assert pos[2] == "get-iam-policy"
+            return {"etag": "ACAB", "bindings": self.pubsub[pos[1]][pos[3]]}
+        elif cmd == "run services list" and self.f("project") == KILL["project"]:
+            return [{"metadata": {"name": s}} for s in self.run_services]
+        elif cmd == "run jobs list" and self.f("project") == KILL["project"]:
+            return [{"metadata": {"name": s}} for s in self.run_jobs]
+        elif cmd == "run services get-iam-policy billing-stop" and self.f("region") == "us-central1" and self.f("project") == KILL["project"]:
+            return {"etag": "ACAB", **self.service_policy}
+        elif cmd == "functions get-iam-policy billing-stop" and self.f("region") == "us-central1" and self.f("project") == KILL["project"]:
+            return {"etag": "ACAB", **self.function_policy}
         elif cmd == "storage hmac list":
             project = self.f("project")
             return [k for k in self.hmac if k["projectId"] == project]
@@ -262,17 +307,18 @@ class FakeCloud:
             self.f("versioning")
             self.buckets[pos[3][5:]]["versioning"] = {"enabled": True}
         elif cmd == "artifacts repositories list":
-            self.f("location")
-            p = self.f("project")
-            return [r for r in self.repos.values() if r["project"] == p]
+            p, where = self.f("project"), self.f("location")
+            if "artifactregistry.googleapis.com" not in self.projects[p]["services"]:
+                raise c.GcloudError("API [artifactregistry.googleapis.com] not enabled")
+            return [r for r in self.repos.values() if r["project"] == p and (where == "all" or f"/locations/{where}/" in r["name"])]
         elif pos[:3] == ["artifacts", "repositories", "create"]:
             self.f("repository-format")
             loc, p = self.f("location"), self.f("project")
             self.repos[pos[3]] = {"name": f"projects/{p}/locations/{loc}/repositories/{pos[3]}", "project": p,
                                   "format": "DOCKER", "dockerConfig": {"immutableTags": self.f("immutable-tags") == ""}}
         elif pos[:3] == ["artifacts", "repositories", "get-iam-policy"]:
-            self.f("location"), self.f("project")
-            return {"etag": "ACAB", **self.repo_policy}
+            assert f"/locations/{self.f('location')}/" in self.repos[pos[3]]["name"]
+            return {"etag": "ACAB", **(self.repo_policy if self.f("project") == "strathe-ci" else self.host_repo_policy)}
         elif pos[:3] == ["artifacts", "repositories", "describe"]:
             self.f("location"), self.f("project")
             return self.repos[pos[3]]
@@ -316,7 +362,7 @@ class FakeCloud:
             if "iam.googleapis.com" not in self.projects[p]["services"]:
                 raise c.GcloudError("API [iam.googleapis.com] not enabled")
             default = f"{self.projects[p]['projectNumber']}-compute@developer.gserviceaccount.com"
-            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p or a["email"] == default]
+            return [a for a in self.accounts.values() if a["email"].split("@")[1].split(".")[0] == p or a["email"] in (default, f"{p}@appspot.gserviceaccount.com")]
         elif pos[:3] == ["iam", "service-accounts", "create"]:
             email = f"{pos[3]}@{self.f('project')}.iam.gserviceaccount.com"
             assert email not in self.accounts
@@ -835,7 +881,7 @@ def test_two_members_of_one_role_can_both_be_listed(cloud):
     _policy(cloud, KILL["project"]).append({"role": "roles/editor", "members": [m.format(number=n) for m in TWO]})
     cfg = copy.deepcopy(CFG)
     for listed, missing in ((TWO, []), (TWO[:1], TWO[1:]), (TWO[1:], TWO[:1])):
-        cfg["kill_switch"]["other_roles"] = {"roles/editor": listed}
+        cfg["kill_switch"]["other_roles"] = {"roles/editor": listed, "roles/run.invoker": [MEMBER]}
         chk = check.Checker(cloud, c.validate(cfg), ACCOUNT)
         chk.all()
         assert [d for ok, _, _, d in chk.results if not ok] == [f"roles/editor: {m.format(number=n)}" for m in missing]
@@ -1380,7 +1426,8 @@ def test_every_account_of_the_plan_exists_and_no_other(cloud):
     want = {f"{a}@{CI}" for a in ("sa-build", "sa-ci-submit", "sa-coordinator-ci", "sa-watchdog")} | \
            {f"{a}@{STUDIES}" for a in ("sa-studies-submit", "sa-coordinator-studies", "sa-watchdog")} | \
            {f"sa-runner-{i:02}@{p}" for p, n in RUNNERS.items() for i in range(1, n + 1)}
-    assert set(cloud.accounts) == {f"{a}.iam.gserviceaccount.com" for a in want}
+    host = {c.account_email(HOST, a) for a in ("sa-billing-stop", "sa-fn-build")}       # made before, and not by apply.py
+    assert set(cloud.accounts) == {f"{a}.iam.gserviceaccount.com" for a in want} | host
 
 
 def test_no_account_can_delete_or_replace_an_object_or_change_access():
@@ -1447,7 +1494,7 @@ def test_apply_finishes_after_a_failure_at_any_new_step(stop):
 def _as_on_27_dec(cl):
     """The live projects before T0-31, with what the owner has applied: sa-build and strathe-ci's build starter."""
     cl.networks, cl.subnets, cl.databases, cl.account_policy = [n for n in cl.networks if n["name"] == "default"], [], [], {}
-    cl.accounts = {BUILD[15:]: cl.accounts[BUILD[15:]]}
+    cl.accounts = {a: v for a, v in cl.accounts.items() if a == BUILD[15:] or a.endswith(f"@{HOST}.iam.gserviceaccount.com")}
     cl.roles = {STARTER: cl.roles[STARTER]}
     for rows in (*[p["policy"] for p in cl.projects.values()], *cl.bucket_policy.values()):
         rows[:] = [b for b in rows if BUILD in b["members"] or b["role"] == STARTER or not (
@@ -1651,7 +1698,8 @@ def test_check_lists_who_holds_each_role(cloud, monkeypatch, capsys):
     assert f"HOLDS  {CI}: roles/viewer: user:other@example.com" in lines
     assert f"HOLDS  gs://strathe-results: {GETTER}: {SUBMIT} if {under('strathe-results', 'results/ci/')}" in lines
     assert f"HOLDS  {RUNNER[15:]}: projects/{CI}/roles/stratheRunnerUser: {COORD[CI]}" in lines
-    rows = [v["policy"] for v in cloud.projects.values()] + list(cloud.bucket_policy.values()) + list(cloud.account_policy.values()) + [cloud.repo_policy["bindings"]]
+    rows = [v["policy"] for v in cloud.projects.values()] + list(cloud.bucket_policy.values()) + list(cloud.account_policy.values()) + [
+        cloud.repo_policy["bindings"], cloud.billing_policy, *cloud.pubsub["topics"].values()]
     assert len(lines) == sum(len(c.bindings({"bindings": r})) for r in rows)
 
 
@@ -1696,3 +1744,284 @@ def test_config_refuses_access_outside_the_rules(change, message):
     with pytest.raises(SystemExit) as e:
         c.validate(cfg)
     assert message in str(e.value)
+
+
+# ---- T0-33: every place that can hold a right ----
+
+STRANGER = "user:x@example.com"
+STOP = MEMBER[15:]
+SOURCES = "gcf-v2-sources-1-us-central1"
+
+
+def _rights(role, member=STRANGER):
+    return {"bindings": [{"role": role, "members": [member]}]}
+
+
+def _account(email):
+    return lambda cl: cl.accounts.update({email: {"email": email}})
+
+
+def _repo(project, location, name):
+    return lambda cl: cl.repos.update({name: {"name": f"projects/{project}/locations/{location}/repositories/{name}", "project": project}})
+
+
+def _vm(*emails, project=CI):
+    return _in("vms", "v", networkInterfaces=[{}], serviceAccounts=[{"email": e} for e in emails], selfLink=f"https://x/projects/{project}/zones/z/instances/v")
+
+
+SUB = "eventarc-us-central1-billing-stop-1-sub-2"
+NO_MESSAGE = f"{HOST}: messages get to the function (no subscription brings the messages to the function: "
+
+
+def _sub(**fields):
+    return lambda cl: cl.subs[SUB].update(fields)
+
+
+def _push(**fields):
+    return lambda cl: cl.subs[SUB]["pushConfig"].update(fields)
+
+
+def _no_invoker(cl):
+    cl.projects[HOST]["policy"] = [b for b in cl.projects[HOST]["policy"] if b["role"] != "roles/run.invoker"]
+
+
+def _second_sub(good):
+    def go(cl):
+        cl.pubsub["subscriptions"]["more"], cl.subs["more"] = [], copy.deepcopy(cl.subs[SUB])
+        cl.subs[SUB if good else "more"]["state"] = "RESOURCE_ERROR"
+    return go
+
+
+def _compute(cl):
+    cl.projects[HOST]["services"].add("compute.googleapis.com")
+
+
+def _folder(bucket):
+    return lambda cl: cl.managed.append({"bucket": bucket, "name": "results/"})
+
+
+def _then(*changes):
+    def go(cl):
+        for f in changes:
+            f(cl)
+    return go
+
+
+# The eight states of the platform log of 29 Dec 2026 come first.
+PLACES = {
+    "1a a key of the kill switch's account": (lambda cl: cl.keys.update({STOP: [{"name": "k"}]}), f"{HOST}: service account sa-billing-stop (has a key"),
+    "1b a stranger acts as the kill switch": (lambda cl: _acts_as(STOP, STRANGER, "roles/iam.serviceAccountUser")(cl), f"{HOST}: service account sa-billing-stop (access"),
+    "1c an unknown account beside it": (_account(f"other@{HOST}.iam.gserviceaccount.com"), f"{HOST}: only known service accounts (not in config.json: other@"),
+    "1d an open bucket beside it": (_grant_bucket(SOURCES, "roles/storage.objectViewer", "allUsers"), f"{HOST}: buckets ({SOURCES}: access granted to"),
+    "2 a managed folder": (_folder("strathe-results"), f"{CI}: bucket strathe-results (has managed folders"),
+    "3 a second registry": (_repo(CI, "europe-west1", "other"), f"{CI}: only known registries (not in config.json: projects/{CI}/locations/europe-west1/repositories/other"),
+    "4 a stranger on the billing account": (lambda cl: cl.billing_policy.append({"role": "roles/billing.user", "members": [STRANGER]}), "billing account: only known members (access"),
+    "5 a parent": (lambda cl: cl.projects[CI].update(parent={"type": "organization", "id": "1"}), f"{CI}: nothing above it (has the parent"),
+    "6 a second login": (lambda cl: cl.logins.append("second@example.com"), f"account: exactly one login (active: {OWNER}, second@example.com"),
+    "7 a VM as a coordinator": (_vm(COORD[CI][15:]), f"{CI}: VMs run only as runners (v runs as sa-coordinator-ci@"),
+    # and what is next to them
+    "a key of the build account": (lambda cl: cl.keys.update({f"sa-fn-build@{HOST}.iam.gserviceaccount.com": [{"name": "k"}]}), f"{HOST}: service account sa-fn-build (has a key"),
+    "no build account": (lambda cl: cl.accounts.pop(f"sa-fn-build@{HOST}.iam.gserviceaccount.com"), f"{HOST}: service account sa-fn-build (not found"),
+    "the kill switch's account is off": (lambda cl: cl.accounts[STOP].update(disabled=True), f"{HOST}: service account sa-billing-stop (is disabled"),
+    "a key of its default Compute Engine account": (_then(_account("1-compute@developer.gserviceaccount.com"),
+                                                          lambda cl: cl.keys.update({"1-compute@developer.gserviceaccount.com": [{"name": "k"}]})),
+                                                    f"{HOST}: default Compute Engine account (has a key"),
+    "a stranger acts as its App Engine account": (_then(_account(f"{HOST}@appspot.gserviceaccount.com"),
+                                                        lambda cl: _acts_as(f"{HOST}@appspot.gserviceaccount.com", STRANGER, "roles/iam.serviceAccountUser")(cl)),
+                                                  f"{HOST}: default App Engine account (access"),
+    "an HMAC key beside it": (lambda cl: cl.hmac.append({"accessId": "GOOG1", "projectId": HOST, "serviceAccountEmail": STOP}), f"{HOST}: no HMAC keys (GOOG1 of"),
+    "a bucket with rights for each file": (lambda cl: cl.buckets[SOURCES]["iamConfiguration"]["uniformBucketLevelAccess"].update(enabled=False),
+                                           f"{HOST}: buckets ({SOURCES}: uniform bucket-level access is off"),
+    "a bucket that doesn't say it": (lambda cl: cl.buckets[SOURCES].pop("iamConfiguration"), f"{HOST}: buckets ({SOURCES}: uniform"),
+    "a managed folder in the function's code": (_folder(SOURCES), f"{HOST}: buckets ({SOURCES}: has managed folders"),
+    "a stranger publishes": (lambda cl: cl.pubsub["topics"][KILL["topic"]].append(_rights("roles/pubsub.publisher")["bindings"][0]), f"{HOST}: topics ({KILL['topic']}: access"),
+    "Cloud Billing can't publish": (lambda cl: cl.pubsub["topics"].update({KILL["topic"]: []}), f"{HOST}: topics ({KILL['topic']}: missing roles/pubsub.publisher"),
+    "no topic": (lambda cl: cl.pubsub.update(topics={}), f"{HOST}: topics ({KILL['topic']} not found"),
+    "a stranger on another topic": (lambda cl: cl.pubsub["topics"].update(more=_rights("roles/pubsub.editor")["bindings"]), f"{HOST}: topics (more: access"),
+    "Cloud Billing publishes elsewhere": (lambda cl: cl.pubsub["topics"].update(more=copy.deepcopy(cl.pubsub["topics"][KILL["topic"]])), f"{HOST}: topics (more: access"),
+    "a right on the function itself": (lambda cl: cl.function_policy.update(_rights("roles/run.invoker", MEMBER)), f"{HOST}: function (function: access"),
+    "a stranger takes the messages": (lambda cl: next(iter(cl.pubsub["subscriptions"].values())).append(_rights("roles/pubsub.subscriber")["bindings"][0]),
+                                      f"{HOST}: topics (eventarc-"),
+    "a stranger deploys the function": (lambda cl: cl.function_policy.update(_rights("roles/cloudfunctions.developer")), f"{HOST}: function (function: access"),
+    "a stranger deploys its service": (lambda cl: cl.service_policy.update(_rights("roles/run.developer")), f"{HOST}: function (Cloud Run service: access"),
+    "anyone calls its service": (lambda cl: cl.service_policy.update(_rights("roles/run.invoker", "allUsers")), f"{HOST}: function (Cloud Run service: access"),
+    "a second service": (lambda cl: cl.run_services.append("other"), f"{HOST}: function (must have exactly the Cloud Run service billing-stop, but has: billing-stop, other"),
+    "Compute Engine is on there": (_compute, f"{HOST}: only known services (not in config.json: compute.googleapis.com"),
+    "its own project has no billing": (lambda cl: cl.linked.discard(HOST), f"{HOST}: linked to this billing account (not linked, so the kill switch is off"),
+    "a Cloud Run job there": (lambda cl: cl.run_jobs.append("j"), f"{HOST}: nothing else runs (Cloud Run job j"),
+    "a service that could run something": (lambda cl: cl.projects[HOST]["services"].add("workflows.googleapis.com"),
+                                           f"{HOST}: only known services (not in config.json: workflows.googleapis.com"),
+    **{f"{s} is off there": (lambda cl, s=s: cl.projects[HOST]["services"].discard(s), f"{HOST}: services enabled (the kill switch can't work without: {s}")
+       for s in KILL["needed_services"]},
+    "nobody may call the service": (_no_invoker, f"{HOST}: function (sa-billing-stop may not call the service"),
+    "no subscription": (lambda cl: cl.pubsub["subscriptions"].clear(), NO_MESSAGE + "none"),
+    "a subscription of another topic only": (_sub(topic=f"projects/{HOST}/topics/other"), NO_MESSAGE + "none"),
+    "it lost its topic": (_sub(topic="_deleted-topic_"), NO_MESSAGE + "none"),
+    **{f"the subscription {what}": (change, NO_MESSAGE + f"{SUB} {why}") for what, change, why in (
+        ("has an error", _sub(state="RESOURCE_ERROR"), "isn't active"), ("doesn't say its state", lambda cl: cl.subs[SUB].pop("state"), "isn't active"),
+        ("is detached", _sub(detached=True), "isn't active"), ("has a filter", _sub(filter='attributes.x = "y"'), "has a filter"),
+        ("changes messages", _sub(messageTransforms=[{"javascriptUdf": {}}]), "changes its messages"),
+        ("expires", _sub(expirationPolicy={"ttl": "2678400s"}), "can expire"), ("doesn't say if it expires", lambda cl: cl.subs[SUB].pop("expirationPolicy"), "can expire"),
+        ("only waits to be asked", _sub(pushConfig={}), "doesn't push to"), ("pushes elsewhere", _push(pushEndpoint="https://example.com/x"), "doesn't push to"),
+        ("pushes to a name that starts the same", _push(pushEndpoint="https://billing-stop-abc-uc.a.run.app.example.com"), "doesn't push to"),
+        ("pushes to an old revision", _push(pushEndpoint="https://old---billing-stop-abc-uc.a.run.app"), "doesn't push to"),
+        ("pushes without encryption", _push(pushEndpoint="http://billing-stop-abc-uc.a.run.app"), "doesn't push to"),
+        ("pushes without the wrapper", _push(noWrapper={"writeMetadata": True}), "pushes without the wrapper"),
+        ("pushes as nobody", lambda cl: cl.subs[SUB]["pushConfig"].pop("oidcToken"), "doesn't push as"),
+        ("pushes as another account", _push(oidcToken={"serviceAccountEmail": "x@example.com"}), "doesn't push as"))},
+    "the topic changes messages": (lambda cl: cl.topic.update(messageTransforms=[{"javascriptUdf": {}}]), f"{HOST}: messages get to the function (the topic changes"),
+    "the function has no URL": (lambda cl: cl.function["serviceConfig"].update(uri=""), f"{HOST}: messages get to the function"),
+    "a stranger changes the function's image": (lambda cl: cl.host_repo_policy.update(_rights("roles/artifactregistry.writer")), f"{HOST}: image registries (us-central1/gcf-artifacts"),
+    "a second registry of the same name": (lambda cl: cl.repos.update(again={"name": f"projects/{CI}/locations/us/repositories/strathe", "project": CI}), f"{CI}: only known registries"),
+    "a registry where none belongs": (_then(lambda cl: cl.projects[STUDIES]["services"].add("artifactregistry.googleapis.com"), _repo(STUDIES, "us-central1", "x"),
+                                            lambda cl: _policy(cl, STUDIES)), f"{STUDIES}: only known "),
+    "the owner has another role on the billing account": (lambda cl: cl.billing_policy.append({"role": "roles/billing.user", "members": [f"user:{OWNER}"]}), "billing account: "),
+    "the kill switch can't list the projects": (lambda cl: cl.billing_policy.pop(), "billing account: only known members (missing roles/billing.viewer"),
+    "the kill switch administers the billing account": (lambda cl: cl.billing_policy.append({"role": "roles/billing.admin", "members": [MEMBER]}), "billing account: "),
+    "its role has a condition": (lambda cl: cl.billing_policy[1].update(condition={"expression": "true"}), "billing account: "),
+    "a folder above the kill switch": (lambda cl: cl.projects[HOST].update(parent={"type": "folder", "id": "1"}), f"{HOST}: nothing above it"),
+    "a VM as a runner of the other project": (_vm(RUNNER[15:].replace(CI, STUDIES)), f"{CI}: VMs run only"),
+    "a VM as the default account": (_vm("101-compute@developer.gserviceaccount.com"), f"{CI}: VMs run only"),
+    "a VM with a second account": (_vm(RUNNER[15:], COORD[CI][15:]), f"{CI}: VMs run only"),
+}
+
+
+@pytest.mark.parametrize("name", PLACES)
+def test_a_right_in_any_place_fails_there_and_nowhere_else(cloud, name):
+    change, expected = PLACES[name]
+    assert failures(cloud) == []
+    change(cloud)
+    bad = failures(cloud)
+    assert bad and all(line.startswith(expected) for line in bad) and (len(bad) == 1 or "none belongs" in name), bad
+
+
+def test_what_belongs_there_passes(cloud):
+    cloud.service_policy.update(_rights("roles/run.invoker", MEMBER))
+    _no_invoker(cloud)                          # on the service alone is enough
+    _account("1-compute@developer.gserviceaccount.com")(cloud)
+    _account(f"{HOST}@appspot.gserviceaccount.com")(cloud)
+    _vm(RUNNER[15:])(cloud)
+    _vm(project=STUDIES)(cloud)
+    cloud.pubsub["topics"]["more"] = []
+    assert failures(cloud) == []
+
+
+@pytest.mark.parametrize("account", [(), (STOP,)])
+def test_a_vm_beside_the_kill_switch_fails_whatever_its_account(cloud, account):
+    assert failures(cloud) == [] and not [a for a in cloud.log if a[:2] == ["compute", "instances"] and f"--project={HOST}" in a]
+    _compute(cloud)
+    _vm(*account, project=HOST)(cloud)
+    assert [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: only known services", f"{HOST}: nothing else runs"]
+
+
+def test_a_condition_on_the_right_to_call_the_service_isnt_enough(cloud):
+    _no_invoker(cloud)
+    cloud.projects[HOST]["policy"].append({"role": "roles/run.invoker", "members": [MEMBER], "condition": {"expression": "true"}})
+    assert [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: only allowed roles", f"{HOST}: function"]
+
+
+@pytest.mark.parametrize("good", [False, True])
+def test_one_good_subscription_is_enough(cloud, good):
+    _second_sub(good)(cloud)
+    assert failures(cloud) == []
+
+
+def test_after_a_stop_the_check_says_that_the_kill_switch_is_off(cloud):
+    """apply.py links the three projects again, but not the kill switch's: that must not look like "all is well"."""
+    cloud.linked.clear()
+    assert len(failures(cloud)) == 4
+    do_apply(cloud)
+    assert HOST not in cloud.linked and [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: linked to this billing account"]
+
+
+def test_managed_folders_are_looked_for_in_every_bucket(cloud):
+    _archive()(cloud)
+    assert len(cloud.buckets) == 10
+    for bucket in cloud.buckets:
+        cloud.managed = [{"bucket": bucket, "name": "x/"}]
+        bad = failures(cloud)
+        assert len(bad) == 1 and bucket in bad[0] and "has managed folders" in bad[0]
+
+
+# Every question that the check asks. None may be answered by an error, by nothing or by half a list and still pass.
+def _questions(cloud):
+    cloud.log.clear()
+    failures(cloud)
+    return sorted({tuple(a) for a in cloud.log})
+
+
+@pytest.mark.parametrize("nothing", [False, True])
+def test_a_place_that_cant_be_read_is_never_a_pass(cloud, nothing):
+    _archive()(cloud)
+    asked = _questions(cloud)
+    assert len(asked) >= 140 and failures(cloud) == []
+    real = cloud.run
+    for question in asked:
+        def run(args, question=question):
+            if tuple(args) != question:
+                return real(args)
+            if nothing:
+                return ""
+            raise c.GcloudError("PERMISSION_DENIED")
+        cloud.run = run
+        assert failures(cloud), question
+
+
+NEW_LISTS = ["auth list", "storage managed-folders list", "pubsub topics list", "pubsub subscriptions list", "run services list", "artifacts repositories list",
+             "iam service-accounts list", "compute instances list", "run jobs list", "services list"]
+
+
+@pytest.mark.parametrize("command", NEW_LISTS)
+@pytest.mark.parametrize("answer, said", [("", ""), ("{}", ""), ("null", ""), ("[", ""), (None, "WARNING: The following regions did not respond: us-east1."),
+                                          (None, "WARNING: Some locations are unreachable")])
+def test_a_list_that_isnt_whole_fails(cloud, command, answer, said):
+    real, asked = cloud.run, 0
+
+    def run(args):
+        nonlocal asked
+        out, cloud.said = real(args), ""
+        if " ".join(args).startswith(command) and "--format=json" in args:
+            asked += 1
+            cloud.said = said
+            return out if answer is None else answer
+        return out
+    cloud.run = run
+    assert failures(cloud) and asked
+
+
+def test_registries_arent_taken_for_none_if_the_services_cant_be_read(cloud):
+    real = cloud.run
+    cloud.run = lambda args: "" if args[:2] == ["services", "list"] else real(args)
+    places = {line.split(" (")[0] for line in failures(cloud)}
+    assert {f"{HOST}: image registries", *(f"{p}: only known registries" for p in CFG["projects"])} <= places
+
+
+def test_what_gcloud_always_says_is_no_warning(cloud):
+    cloud.said = "Listing items under project strathe-ci, across all locations.\n"
+    assert failures(cloud) == []
+
+
+def test_gcloud_keeps_what_it_said(monkeypatch):
+    monkeypatch.setattr(c.shutil, "which", lambda _: "gcloud")
+    g = c.Gcloud()
+    monkeypatch.setattr(c.subprocess, "run", lambda *a, **k: c.subprocess.CompletedProcess(a, 0, "[]", "WARNING: x did not respond"))
+    assert g.said == "" and g.read(["x"]) == [] and g.said == "WARNING: x did not respond"
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda k: k.update(accounts=[]), "accounts needs"), (lambda k: k.update(accounts="sa-billing-stop"), "accounts needs"),
+    (lambda k: k.update(accounts=["sa-fn-build"]), "accounts needs"), (lambda k: k["accounts"].append("sa-fn-build"), "accounts needs"),
+    (lambda k: k["accounts"].append(1), "accounts needs"),
+    *[(change, "needs two lists of different") for change in (
+        lambda k: k.update(needed_services=[]), lambda k: k.update(other_services="iam.googleapis.com"), lambda k: k["other_services"].append("iam"),
+        lambda k: k["other_services"].append("run.googleapis.com"), lambda k: k["other_services"].append("logging.googleapis.com"),
+        lambda k: k["needed_services"].append(None))],
+    (lambda k: k["topic_roles"].update({"roles/pubsub.editor": [MEMBER]}), "topic_roles roles/pubsub.editor has no entry in sources"),
+    (lambda k: k["billing_account_roles"].update({"roles/billing.admin": [MEMBER]}), "billing_account_roles roles/billing.admin has no entry"),
+    (lambda k: k["topic_roles"].update({"roles/pubsub.publisher": ["allUsers"]}), "needs a list of different members"),
+    (lambda k: k["billing_account_roles"].update({"roles/billing.viewer": []}), "needs a list of different members")])
+def test_config_refuses_unclear_rights_in_the_kill_switchs_project(change, message):
+    cfg = copy.deepcopy(CFG)
+    change(cfg["kill_switch"])
+    with pytest.raises(SystemExit, match=message):
+        c.validate(cfg)
