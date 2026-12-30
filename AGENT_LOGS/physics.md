@@ -839,3 +839,23 @@ The author's tests: `tests/task` 202 on Linux; `tests/jobs/test_job_schema.py` w
 3. **Low: a job with checkpoints is accepted although it can't save one.** `needed()` asks for 1 byte, and the smallest checkpoint takes 148 with its `.sha256`. Objects and requests have no room for one either. Such an attempt computes until its first checkpoint, then stops with 41, and Batch doesn't retry that: the money is spent and there is no result. The docstring says that no checkpoint is counted, so it isn't hidden. **Proposal:** the definition has the interval and the pilot's runtime, so ask for `runtime_per_task // interval` checkpoints, at least one: two objects, two Class A requests and 148 bytes each.
 
 **For the part with the finalization, not a finding yet:** `finalize()` refuses `definition.json` and `facts.json` in the job's folder as files that nobody creates. My jobs therefore count them without putting them there. No P-check is claimed.
+
+## 2026-12-29 · Independent run of T0-12B at `1dbcbe2`: the code is right; one low finding, on what the text promises
+
+**Whole jobs, run by run,** through the real `watchdog.run()` and `reservations.py`, with my own count of the dollars. Firestore and Batch are the stand-ins of the existing tests; everything is made up. VMs come and go at random, 60% of them with an attempt in Batch's records and 40% without, as if Batch had lost or replaced them.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A job is stopped in the first run after its count reaches the ceiling, never before, and the recorded moment is right | 8,381 jobs, 201,977 runs (seeds from 0): 1 to 6 VMs, 4 hours at most; the reservation's machine, one twice as dear, one without a price; other disks, unknown disks; six ceilings. 2,894 jobs were stopped | my own count in each run: 0 wrong; the moment agrees to a microsecond | a VM whose price changes while it exists; more than 8 VMs; the real services |
+| The finalization goes on with the first job's cost | 2,280 jobs with one, 200 stopped in it | the same count | |
+| A failure doesn't hide a cost that was seen, and leaves no heartbeat | half of the jobs: the list of VMs fails in 20% of the runs, saving the VMs in 15%, the attempts in 10%, and some runs come late | the same count, from what was seen before; the heartbeat is there exactly if nothing failed and every VM has a price | |
+| Nothing is counted that didn't run | the 72,178 runs in which every VM was the reservation's | the count is never above the real VM time with `vm_overhead` | |
+| My check would see a mistake | 14 rules broken, each in its own copy, 250 jobs | all 14 noticed; unbroken 0 wrong | the rule that a dearer price replaces a cheaper one |
+
+The author's tests on Windows: `tests/watchdog` 103, `test_reservations` 300, `test_render` and `test_cost` 92 and 87, all passed.
+
+**Low: what nobody sees can be more than the text says.** By the module's text, only a VM without an attempt is missed, for at most the 5 minutes between two runs. But a lost VM that every run sees can hide others: if short attempts run on VMs that live and die between two runs, there is one VM and one attempt at each moment, so one is counted, and two are paid for. My example: a lost VM for one hour and twelve attempts of 4 minutes, each on its own VM. Every run is complete, with a heartbeat; **1.0 VM hours are counted, 1.8 ran.** It goes on as long as the lost VM lives. In the random jobs the largest such gap was 463 seconds.
+- It needs a lost VM and attempts shorter than 5 minutes on VMs that aren't used again, so it is rare. The deadline still ends it.
+- The count can't know better, because Batch's record of an attempt, as we read it, doesn't name its VM. **Proposal:** correct the text now. If the real records turn out to name the VM (T0-12), match them and add what doesn't match.
+
+No P-check is claimed.
