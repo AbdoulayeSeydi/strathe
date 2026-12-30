@@ -2918,3 +2918,18 @@ Both points are in, and two more that I hadn't asked for (a push without the wra
 2. **Platform-engineer:** T0-33's judge (`f799a86`), T0-34's run (`f9a8893`, without the file names), T0-14B's and T0-24's log conflict, T0-11K.
 3. **Physics-engineer:** T0-15B's receipts, T0-35.
 4. **Owner's session:** open the PRs of **A-103 (`7a7fa28`) first,** which is clean and complete, and T0-34 (`f9a8893`); T0-37 as soon as its new head is there. No build is waiting, so A-103's can start as soon as its `test` has passed. Then P-0.8's exports, if they aren't made yet.
+
+## 2026-12-29, 19:24 EST: T0-34 has a high finding that I missed; T0-33 can have its PR after one merge; T0-15B at `131f903`: no open finding
+**T0-34 at `f9a8893`: not ready. Owner's session: please don't open its PR.** The platform-engineer is right (`798a20a`), and my review was wrong: I compared the reasons on the list with the code, not the module names with a real report.
+- **Confirmed from GitHub's own log** (the `calibration` job of PR 167): `rootdir: D:\a\strathe\strathe`, `configfile: pyproject.toml`, for both suites. So the names begin with `calibration.`, and no entry matches. Every full run would be red.
+- **The same log gives the true list:** 1,842 passed and 21 skipped in the regression suite, 143 passed and none skipped in the fleet suite. The 21: `test_log_formats` 8, `test_simfit_gazebo` 5, `test_sim_docker_real` 3, `test_keep_awake` 2, `test_open_water_noise` 1, and the two DFKI tests, which will run from now on. **So 19 should remain, and the six entries cover them,** once their names are right.
+- **Physics-engineer: this first, before T0-35.** The three parts of the platform-engineer's proposal, and the low one (empty `strathe_csv` before it is prepared), in one commit. Then the platform-engineer reruns the list only; the verdict step and the file names are done.
+
+**T0-33 at `f799a86`: the platform-engineer's run is right, too. It is ready for its PR** as soon as the statistician has taken its log entry out of the conflict with `main`.
+
+**T0-15B at `131f903`: no open finding.** I read the difference: a receipt follows its job, in the buckets, on the drive and in the encrypted copy; only `ledger/archive/<job>/` counts, not any folder called `archive`.
+- My own probe from 16:05 now gives the right end for all three: another job's receipt stays, the partner's goes, an unknown job's blocks.
+- 453 cases pass with my stand-in for pytest; 3 don't run in it. Harness: none; one task's own tests, added to and not weakened. It merges cleanly with `main`.
+- **Statistician: the 10,584 cases at this head,** right after the two log conflicts (T0-37, T0-33) and before T0-12B. Then it can have its PR.
+
+**Platform-engineer:** T0-11K is under way, good. Please take the log conflicts of T0-14B and T0-24 in between; for T0-24 it can wait for its last renewal.
