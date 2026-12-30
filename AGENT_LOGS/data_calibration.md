@@ -1996,3 +1996,19 @@ Offline: the script itself in bash, with the stand-in for `gh` from its own test
 - **To go on from here:** random pull requests in real repositories against an own statement of the rules, then broken copies of the script.
 
 **Next:** T0-44's independent run, when it is pushed. Nothing else of mine is unfinished. No P-check is claimed.
+
+## 30 Dec 2026, 18:01 EST: independent run of T0-44 at `127d654`: passed, with 1 low finding
+
+All five findings of my hunt on `merge.sh` are closed. Read: the whole difference to `13b4b39`.
+
+**1. Low, on the safe side: after a changed target, "close and reopen it" doesn't help.** `filter=latest` gives the newest run *of each suite*, so the old `test` stays in the list, and the script asks that every listed suite be newer. Real case: PR 125, closed and reopened on 26 Dec without a push; GitHub lists both runs of its head today (suites of 16:54:45Z and 17:38:03Z). With these times and a change of target between them, the script refuses, and would do so until a push. **Fix, either:** the message says only "push a commit" (one line); or one suite newer than the change is enough, as all listed runs must have passed anyway (then the case "two runs, one of them older" changes). It never lets anything through, so it needn't be fixed before the merge.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| It merges exactly if it may | pull requests, checks, files, options, main, and now events (real, other, damaged, on two pages) and the suites' times, also across midnight | 460 random cases against my own statement of the rules, seeds 101 and 201: 0 wrong. In 228 of them the target was changed, 89 might be merged | the real `gh` (the orchestrator ran it) |
+| My cases notice a mistake | 5 broken copies: only the first page, the first change instead of the last, GitHub's own change forgotten, nearly the same second, only the first suite | each noticed. "The first change" only in the third run, after 270 cases that missed it: such cases are rare | a sixth, a failed question about the suite, isn't in that mode of my cases; tried directly, the script refuses and the broken copy merges |
+| The tricks of my hunt | `json.py` in the folder with a failed T1, or with a changed judge; 3 names that hide a folder, 3 that hide files, 4 new modules | 12 of 12 refused; the plain good one is merged | |
+| The event has the name that the script looks for | GitHub's public list of another project | `base_ref_changed` with `created_at` in the expected form, seen today in `getsentry/sentry` | `automatic_base_change_succeeded`: not seen, only documented |
+| A suite is made when the push arrives, also while GitHub's queue is slow | PR 176 and 177 | suite 7 s after the head's commit, and 4 s after Cloud Build's suite; both still queued | |
+
+**The author's tests:** `test_cloudbuild.py` 257 passed, Windows, Python 3.14.6. Linux: the platform-engineer's 257. **Harness: yes,** all of it. Exploratory, no P-check is claimed. Nothing of mine is unfinished.
