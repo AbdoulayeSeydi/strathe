@@ -348,7 +348,8 @@ def compare(store: Store, bill: Bill, settings: Settings) -> tuple[str, bool]:
         raise ValueError("the bill's time must have a time zone")
 
     def change(tx):
-        b, off, open_jobs = _budget(tx), cost.money(settings.overhead), {}
+        b, off = _budget(tx), cost.money(settings.overhead)
+        open_jobs: dict[str, Fraction] = {}
         if b["bill_read_at"] and bill.read_at < _when(b["bill_read_at"]):
             raise OldBill(f"this bill was read at {bill.read_at.isoformat()}, and a newer one, of {b['bill_read_at']}, counts already")
         for r in tx.list("reservations").values():
@@ -421,7 +422,7 @@ def not_ours(state: str, r: dict, now: dt.datetime) -> dict:
 def _heartbeat(tx: Transaction) -> str | None:
     """Why no job may start now, or None. Both times are the server's: the watchdog has it written, and this is of the same read. So one
     from the future can only be a broken record (A-103)."""
-    beat, now = tx.get(HEARTBEAT), tx.time()
+    beat, now = tx.get(HEARTBEAT) or {}, tx.time()
     try:
         at = _when(beat["at"])
         age = now - at
@@ -464,8 +465,8 @@ def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Set
             return Answer(None, (silent,))
         if settings.project == STUDIES and b["look"] and cost.money(b["remainder"]) > cost.money(settings.explained):
             return Answer(None, (f"${b['remainder']} of the bill belongs to no job; a person must find out why, and say so in the coordinator's configuration",))
-        used = tx.get(f"approvals/{approval['build_id']}") if _approved(approval) else None
-        if used:
+        used = tx.get(f"approvals/{approval['build_id']}") if approval is not None and _approved(approval) else None
+        if approval is not None and used:
             return Answer(None, (f"the approval of build {approval['build_id']} was used already, by the reservation {used['reservation_id']}",))
         add, going, documents, unpriced = _charges(tx, settings, now)
         if unpriced:

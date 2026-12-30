@@ -11,6 +11,7 @@ import sys
 import types
 from pathlib import Path
 from types import SimpleNamespace as Bag
+from typing import Any
 
 import pytest
 import yaml
@@ -29,7 +30,7 @@ assert _spec and _spec.loader
 standins = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = standins
 _spec.loader.exec_module(standins)
-standins.r = rs                                         # the stand-ins raise the real module's exceptions
+vars(standins)["r"] = rs                                # the stand-ins raise the real module's exceptions
 
 SOURCE = (ROOT / "services" / "coordinator" / "submission.py").read_text(encoding="utf-8")
 PRICES = cost.load_prices((ROOT / "jobs" / "prices.yaml").read_text(encoding="utf-8"))
@@ -135,7 +136,10 @@ class Bucket:
             raise Transient
 
 
-class Batch(standins.FakeBatch):
+FakeBatch: Any = standins.FakeBatch
+
+
+class Batch(FakeBatch):
     def __init__(self, w):
         super().__init__(w.steps)
         self.w, self.specs = w, []
@@ -219,6 +223,11 @@ class World:
     def budget(self):
         b = self.store.docs["budget/current"]
         return b["committed"], b["holders"], b["runners"]
+
+
+def put_in(standin, **methods):
+    """Other methods for this one object."""
+    vars(standin).update(methods)
 
 
 def study(**changes):
@@ -367,7 +376,8 @@ def test_what_the_runner_sends_must_be_the_commits():
         w = World()
         change(w.sent)
         refused(w, "no jobs/NAME.yaml of its commit gives it")
-    for sent in (None, [], "x", {}, {"labels": []}, {"labels": {"job_id": "pilot-1"}}):
+    wrong: tuple = (None, [], "x", {}, {"labels": []}, {"labels": {"job_id": "pilot-1"}})
+    for sent in wrong:
         w = World()
         w.sent = sent
         refused(w, "the ")
@@ -513,7 +523,7 @@ def test_partner_data_never_in_ci():
     def get(bucket, name):
         assert "partner" not in bucket                  # it isn't even read
         return real(bucket, name)
-    w.bucket.get = get
+    put_in(w.bucket, get=get)
     refused(w, "strathe-ci runs no job on partner data")
     assert "metadata" not in w.calls
 
@@ -549,10 +559,11 @@ def test_our_own_earlier_results_bring_their_codes():
 @pytest.mark.parametrize("record", ["ntnu_ariel", A])
 def test_the_rights(record):
     path, partner = ("main", f"data_registry/sources/{record}.yaml"), record == A
-    for change, why in (({"state": "WITHDRAWN"}, "WITHDRAWN"), ({"state": "BLOCKED_RIGHTS"}, "BLOCKED_RIGHTS"), ({"state": None}, "it is"), ({"rights_status": "REFUSED"}, "REFUSED"), ({"rights_status": None}, "it is"),
+    wrong: tuple = (({"state": "WITHDRAWN"}, "WITHDRAWN"), ({"state": "BLOCKED_RIGHTS"}, "BLOCKED_RIGHTS"), ({"state": None}, "it is"), ({"rights_status": "REFUSED"}, "REFUSED"), ({"rights_status": None}, "it is"),
                         ({"source_id": "other"}, "it is another one"), ({"kind": "source" if partner else "partner_source"}, "of another kind"),
                         *(({"permissions": {"cloud_storage": x}, "internal_testing": {"permitted": not partner}}, "doesn't permit storage and processing in the cloud") for x in ("not_allowed", "unknown", None)),
-                        ({"permissions": "x", "internal_testing": "x"}, "doesn't permit"), ({"permissions": {}, "internal_testing": {}}, "doesn't permit"), ({"internal_testing": {"permitted": "yes"}, "permissions": {}}, "doesn't permit")):
+                        ({"permissions": "x", "internal_testing": "x"}, "doesn't permit"), ({"permissions": {}, "internal_testing": {}}, "doesn't permit"), ({"internal_testing": {"permitted": "yes"}, "permissions": {}}, "doesn't permit"))
+    for change, why in wrong:
         w = study()
         w.private(A)
         w.github.record(record, **change)
@@ -620,16 +631,16 @@ def test_another_definition_appears_meanwhile():
     def create(bucket, name, data, metadata):
         w.bucket.put(bucket, name, b"another one", [])
         return real(bucket, name, data, metadata)
-    w.bucket.create = create
+    put_in(w.bucket, create=create)
     got = w.submit()
     assert got.state is None and "holds another definition" in got.reasons[0] and w.budget() == ("0.00", [], {}) and w.batch.specs == []
     w = World()                                         # the same definition, but its metadata hide whose data it names
     real = w.bucket.create
 
-    def create(bucket, name, data, metadata):
+    def create_hidden(bucket, name, data, metadata):
         w.bucket.put(bucket, name, data, [A])
         return real(bucket, name, data, metadata)
-    w.bucket.create = create
+    put_in(w.bucket, create=create_hidden)
     assert w.submit().state is None and w.batch.specs == []
 
 
@@ -650,10 +661,16 @@ def test_asked_again_after_every_kind_of_lost_answer(project):
 
 def test_the_spend_record_is_made_up_for():
     w = World()
-    real, w.bucket.create = w.bucket.create, lambda b, n, *a: (_ for _ in ()).throw(Transient()) if n.startswith("ledger/") else real(b, n, *a)
+    real = w.bucket.create
+
+    def create(bucket, name, *rest):
+        if name.startswith("ledger/"):
+            raise Transient
+        return real(bucket, name, *rest)
+    put_in(w.bucket, create=create)
     got = w.submit()
     assert got.state == "SUBMITTED" and "the spend record isn't written yet (Transient)" in got.reasons[0]
-    w.bucket.create = real
+    put_in(w.bucket, create=real)
     accepted(w)
     assert w.order[-1] == "ledger/spend/pilot-1.json"
     w.bucket.all["strathe-results", "ledger/spend/pilot-1.json"] = b"{}"
@@ -732,7 +749,7 @@ def test_two_calls_at_once():
     results = set()
     for at in range(1, 60):
         w = World()
-        inner = []
+        inner: list = []
 
         def step():
             w.steps.seen += 1
@@ -741,7 +758,7 @@ def test_two_calls_at_once():
                 inner[0] = w.submit()
         w.steps = Bag(seen=0)
         w.store.steps = w.batch.steps = step
-        w.asked = lambda what: step()
+        put_in(w, asked=lambda what: step())
         w.bucket.w = w.github.w = Bag(asked=lambda what: step(), steps=step, order=w.order)
         outer = w.submit()
         if not inner:
@@ -808,7 +825,7 @@ def no_error_text():
 
     def create(*_):
         raise ConnectionError("secret-name")
-    w.bucket.create = create
+    put_in(w.bucket, create=create)
     got = w.submit()
     assert got.state == "RESERVED" and got.reasons == ("ConnectionError: ask again within the lease",)
 
@@ -826,7 +843,7 @@ def a_report_is_deleted_meanwhile():
     w = World()
     items = w.bucket.list("strathe-results", "results/ci/")
     w.bucket.all.clear()
-    w.bucket.list = lambda *_: items
+    put_in(w.bucket, list=lambda *_: items)
     refused(w, "what was just listed isn't there")
 
 
@@ -854,7 +871,7 @@ RENDER, TIERS, ANY = [test_a_request_that_cant_be_rendered_gives_everything_back
 BREAKS = [
     # the lookups and the commit
     ("    except Exception as e:\n        raise Refused(f\"{what}: the lookup", "    except ZeroDivisionError as e:\n        raise Refused(f\"{what}: the lookup", LOOKUPS),
-    ("({type(e).__name__})\") from None", "({e})\") from None", LOOKUPS), ("isinstance(sha, str) and SHA.fullmatch(sha)", "True", C("no SHA", "a short SHA")),
+    ("({type(e).__name__})\") from None", "({e})\") from None", LOOKUPS), ("isinstance(sha, str) and SHA.fullmatch(sha)", "isinstance(sha, str)", C("no SHA", "a short SHA")),
     ('in ("identical", "behind")', 'in ("identical", "behind", "diverged")', C("a fork's commit")), ('in ("identical", "behind")', 'in ("identical",)', ANY), ('in ("identical", "behind")', 'in ("behind",)', CI),
     ("    _need(any(_look(", "    _need(True or any(_look(", C("its branch is gone", "no branches")), ("for name in order)", "for name in order[:1])", ANY),
     ("check_errors(github.check_runs(sha), sha))\n    _need(not wrong,", "check_errors(github.check_runs(sha), sha))\n    _need(True,", C("T1 failed", "another app")),
@@ -865,7 +882,7 @@ BREAKS = [
     ("image_errors(registry.labels(image), sha))\n    _need(not wrong,", "image_errors(registry.labels(image), sha))\n    _need(True,", C("another label", "no label")),
     ('_need(image in passed_images(c.bucket, sha),', "_need(True,", C("no report")), ("    check_image(c.registry, image, sha)\n    return found", "    return found", C("another label")),
     ("    check_image(c.registry, image, sha)\n    try:", "    try:", C("another label")), ("_need(len(images) == 1,", "_need(images,", TWO), ("_need(len(images) == 1,", "_need(True,", C("no report")),
-    ("    check_commit(c.github, sha)\n    for name", "    for name", C("T1 failed")), ("    check_commit(c.github, sha)\n    images", "    images", C("T1 failed")),
+    ('check_commit(c.github, sent.get("git_sha"))', 'sent.get("git_sha")', C("T1 failed")), ("check_commit(c.github, _at(b, s.commit))", "_at(b, s.commit)", C("T1 failed")),
     # what the runner sends
     ('isinstance(sent, dict) and isinstance(sent.get("labels"), dict)', "True", SENT), ("if limits.encode(found) == limits.encode(sent):", "if True:", SENT), ("if limits.encode(found) == limits.encode(sent):", "if found == sent:", SENT),
     (r'r"[A-Za-z0-9_-]+\.yaml"', r'r".+\.yaml"', NAMES), (r'r"[A-Za-z0-9_-]+\.yaml"', r'r".+"', NAMES), ("except (ValueError, TypeError, RecursionError):             #", "except ZeroDivisionError:             #", NAMES),
@@ -878,7 +895,7 @@ BREAKS = [
     ('== "WORKING"', 'in ("WORKING", "QUEUED")', B_("status QUEUED")), ('_at(b, ("approval", "state")) == "APPROVED" == ', '"APPROVED" == ', B_("state PENDING")),
     ('"APPROVED" == _at(b, ("approval", "result", "decision"))', '"APPROVED"', B_("rejected", "no decision")), ('_need(_at(b, ("approval", "result", "approverAccount")) == s.approver,', "_need(True,", B_("somebody else", "nobody")),
     ("    _need(when,", "    when = when or ['', '2027-01-10T11:58:00']\n    _need(when,", B_("time yesterday", "time 2027-01-10T11:58:00")), ("TAG.fullmatch(", "TAG.match(", B_("tag study-pilot-1\n")), ("TAG.fullmatch(", "TAG.search(", B_("tag xstudy-pilot-1")),
-    ('    _need(tag,', '    tag = tag or ["", "pilot-1"]\n    _need(tag,', B_("tag pilot-1", "tag None")), ("{0,62})\")\nSHA", "{0,63})\")\nSHA", B_("tag study-" + "a" * 64)),
+    ('    if not tag:', '    tag = tag or ["", "pilot-1"]\n    if not tag:', B_("tag pilot-1", "tag None")), ("{0,62})\")\nSHA", "{0,63})\")\nSHA", B_("tag study-" + "a" * 64)),
     ("    except Missing:\n        raise Refused(f\"the definition: the commit", "    except ZeroDivisionError:\n        raise Refused(f\"the definition: the commit", NAMES),
     ("    except (ValueError, RecursionError) as e:", "    except ZeroDivisionError as e:", FILLED), ('"build_id": build_id}', '"build_id": tag[1]}', STUDY), ('"time": when[1] + "Z"', '"time": when[0]', STUDY),
     # the private list, the codes and the rights

@@ -1863,7 +1863,8 @@ def test_an_older_bill_never_replaces_a_newer_one():
             world.submit(path[13:])
             world.end(path[13:])
             before = copy.deepcopy(world.store.docs)
-            for how in ({"in_project_usd": "1.00", "read_at": START + 3 * HOUR - SECOND}, {"read_at": START + HOUR}, {}):
+            old: tuple = ({"in_project_usd": "1.00", "read_at": START + 3 * HOUR - SECOND}, {"read_at": START + HOUR}, {})
+            for how in old:
                 with pytest.raises(r.OldBill):
                     r.reconcile(world.store, path[13:], "1.00", "manifest.json", **how)
             for how in ({"in_project_usd": "1.00"}, {"in_project_usd": "1.00", "read_at": (START + 9 * HOUR).replace(tzinfo=None)}):
@@ -1888,10 +1889,10 @@ def test_what_is_held_is_never_less_than_the_last_checks_bill_whenever_jobs_are_
     for _ in range(2000):
         n, bills = rng.randint(1, 3), []
         rows, rest = [Fraction(0)] * n, Fraction(0)
-        for at in range(6):
+        for hour in range(6):
             rows = [x + Fraction(rng.randrange(600), 100) for x in rows]
             rest += Fraction(rng.randrange(300), 100)
-            bills.append((START + at * HOUR, list(rows), sum(rows) + rest))
+            bills.append((START + hour * HOUR, list(rows), sum(rows) + rest))
         world, last = month([(f"j{i}", "40.00", "ENDED", None) for i in range(n)]), None
         for i in range(n):
             world.store.docs[f"reservations/{i:032x}"].update(uid=f"u{i}", fin_uid=None, incidents_usd="0.00")
@@ -1928,7 +1929,8 @@ def test_a_job_that_is_settled_during_the_check_is_taken_off_once():
     """The check runs again, because what it read has changed."""
     world, rid = running()
     world.end(rid)
-    real, first = r.cost.round_up, []
+    first: list = []
+    real = r.cost.round_up
 
     def round_up(*args):
         if not first:
@@ -2011,7 +2013,8 @@ def test_a_request_beside_giving_back_never_leaves_a_job_without_money():
     """The request is counted between the reading and the writing of give_back(), so that runs again and finds it."""
     world = World()
     rid = world.reserve().reservation_id
-    real, first = r._release, []
+    first: list = []
+    real = r._release
 
     def release(*args):
         if not first:
@@ -2398,7 +2401,7 @@ BREAKS = [
     ('        for name in ("overhead", "explained"):\n            cost.money(getattr(self, name), name)\n', "", SETTINGS),
     ('"job_id": new["job_id"] if job_id is None else job_id}', '"job_id": job_id}', test_a_label_that_was_said_once_stays), ('"job_id": new["job_id"] if job_id is None else job_id}', '"job_id": new["job_id"]}', test_a_label_that_was_said_once_stays),
     # the heartbeat, the approval, and giving up
-    ("        if silent := _heartbeat(tx):\n            return Answer(None, (silent,))\n", "", BEAT), ("beat, now = tx.get(HEARTBEAT), tx.time()", "beat, now = tx.get(HEARTBEAT), dt.datetime.now(dt.timezone.utc)", BEAT),
+    ("        if silent := _heartbeat(tx):\n            return Answer(None, (silent,))\n", "", BEAT), ("beat, now = tx.get(HEARTBEAT) or {}, tx.time()", "beat, now = tx.get(HEARTBEAT) or {}, dt.datetime.now(dt.timezone.utc)", BEAT),
     ("if age > STALE else None", "if age >= STALE else None", BEAT), ("    if age < dt.timedelta(0):", "    if False:", BEAT), ("STALE = dt.timedelta(minutes=15)", "STALE = dt.timedelta(minutes=16)", BEAT),
     ("    except (KeyError, TypeError, ValueError):\n        return \"the", "    except (KeyError, TypeError):\n        return \"the", BEAT), ("    except (KeyError, TypeError, ValueError):\n        return \"the", "    except (KeyError, ValueError):\n        return \"the", BEAT),
     ("    except (KeyError, TypeError, ValueError):\n        return \"the", "    except (TypeError, ValueError):\n        return \"the", BEAT),

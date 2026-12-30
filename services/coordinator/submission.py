@@ -16,7 +16,7 @@ import datetime as dt
 import json
 import re
 from dataclasses import dataclass
-from typing import Mapping, Protocol
+from typing import Any, Mapping, Protocol
 
 from jobs.schema import limits, validate
 from scripts.cloud_batch_runner import check_errors, fill_in, image_errors
@@ -109,16 +109,18 @@ def _look(what, act, *args):
 
 # ---------------------------------------------------------------- the commit, T1 and the image
 
-def check_commit(github: GitHub, sha: str) -> None:
+def check_commit(github: GitHub, sha: object) -> str:
     """On a branch of this repository now, and strathe-t1 passed on it. To ask GitHub for the commit alone isn't enough: it also serves the
-    commits of forks under this repository's name."""
-    _need(isinstance(sha, str) and SHA.fullmatch(sha), "the commit: it isn't a full SHA")
+    commits of forks under this repository's name. Returns the SHA."""
+    if not (isinstance(sha, str) and SHA.fullmatch(sha)):
+        raise Refused("the commit: it isn't a full SHA")
     tips = _look("the commit", github.branches)
     order = sorted(tips, key=lambda name: (tips[name] != sha, name != MAIN, name))       # most often it is a tip, or on main
     _need(any(_look("the commit", github.compare, tips[name], sha) in ("identical", "behind") for name in order),
           f"the commit {sha} isn't on a branch of the repository")
     wrong = _look("strathe-t1", lambda: check_errors(github.check_runs(sha), sha))
     _need(not wrong, "; ".join(wrong))
+    return sha
 
 
 def passed_images(bucket: Bucket, sha: str) -> set:
@@ -146,8 +148,8 @@ def check_image(registry: Registry, image: str, sha: str) -> None:
 def from_ci(c: Coordinator, sent: dict) -> dict:
     """The definition that the runner sent, if a file of its commit gives exactly this one."""
     _need(isinstance(sent, dict) and isinstance(sent.get("labels"), dict), "the definition: it isn't one")
-    sha, image, job_id = sent.get("git_sha"), sent.get("image"), sent["labels"].get("job_id")
-    check_commit(c.github, sha)
+    image: Any = sent.get("image")                      # it must be one of passed_images()
+    sha, job_id = check_commit(c.github, sent.get("git_sha")), sent["labels"].get("job_id")
     for name in _look("the definition", c.github.folder, sha, "jobs"):
         if re.fullmatch(r"[A-Za-z0-9_-]+\.yaml", name):
             text = _look("the definition", c.github.file, sha, f"jobs/{name}")
@@ -190,9 +192,10 @@ def from_build(c: Coordinator, build_id: str) -> tuple[dict, dict]:
     _need(_at(b, ("approval", "result", "approverAccount")) == s.approver, "the build: another account approved it")
     when = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d{1,9})?Z", _at(b, ("approval", "result", "approvalTime")) or "", re.ASCII)
     _need(when, "the build: its approval has no time")
-    tag, sha = TAG.fullmatch(_at(b, s.tag) or ""), _at(b, s.commit)
-    _need(tag, "the build: its tag isn't study-<job_id>")
-    check_commit(c.github, sha)
+    tag = TAG.fullmatch(_at(b, s.tag) or "")
+    if not tag:
+        raise Refused("the build: its tag isn't study-<job_id>")
+    sha = check_commit(c.github, _at(b, s.commit))
     images = passed_images(c.bucket, sha)
     _need(len(images) == 1, f"the image: T1 passed {len(images)} images of the commit, and a study needs exactly one")
     image = images.pop()
