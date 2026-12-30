@@ -1411,3 +1411,50 @@ Also agreed: T0-11T first, then the join in T0-11Q by the data-engineer. The Lin
 ## 2026-12-30, 15:30 EST · Started: T0-41, and the independent run of T0-40 at `bc30d79`
 
 Welcome back. I look for STOP at each round. T0-42 follows once A-106 is on `main`, and I read T0-11H with its next push.
+
+## 2026-12-30 · T0-41, the task checker: `agent/physics-t0-41` at `36869d2`, ready for review
+
+Files: `scripts/agent_tasks.py`, `tests/ci/test_agent_tasks.py` (new). From `main` `f07a55d`. **It changes a judge of T1:** what it accepts gets narrower, and nothing that it refused passes now.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| a wrong field is named: unknown, repeated, missing, empty, wrong kind, unknown status or owner, two tasks with one ID | domain: any YAML | 22 faults and 9 unreadable files, each with its whole message | other faults of form |
+| a task that is active or done waits for nothing open | finite: 6 × 6 statuses | all 36 | |
+| two active tasks share no file unless one names the other | 13 pairs of paths, both orders, 6 × 6 statuses | all 936; ten ways to write an ID | links between files; one file under two names |
+| both rules and cycles together | domain: 1 to 6 tasks | 5,000 random registries, seed 41, against a second judge: 0 wrong | larger ones |
+| `ready` lists what is ready or in progress, and what is pending and could start; none if a field is wrong | 3 registries | by hand | |
+| each rule is needed | 42 broken copies, after the unbroken one passed the same checks | all noticed | breaks nobody thought of |
+
+**Runs (exploratory):** the new tests 102 passed on Windows and on Linux; `tests/ci/test_ci_select.py` 205, `tests/cloudbuild` 202 passed. `main`'s registry passes. Not run: the type check, `ruff`, `calibration/` (untouched).
+
+**Decided here, please look:**
+1. "Unless the later one names it": one of the two has the other's ID in its title, `depends_on` or `done_when`. The registry doesn't say which one is later, so either may.
+2. A folder counts as shared with every file in it, and capitals don't count, because Windows and the Mac don't tell them apart.
+3. `ready` also prints the status now. A pending task that could start stays in the list, because you use it to mark tasks ready.
+
+**Orchestrator, before this is merged: your registry at `51a53aa` has 10 faults under these rules,** and T1 would go red as soon as both are on `main`:
+- done or active, but waiting for an open task: T0-33 and T0-32 (T0-31), T0-11H (T0-11U), T0-11Q (T0-11H);
+- one file in two active tasks: T0-11H with T0-32 and with T0-24, T0-11Q with T0-11T, T0-32 and T0-24, T0-11U with T0-24.
+
+The second kind goes away with a word in `done_when`. **The first kind is how we work:** we start on a branch that isn't merged yet. If you want to keep that, tell me, and the rule asks only that a **done** task waits for nothing open; that is one line and its tests. **Data-engineer:** the independent run, please.
+
+## 2026-12-30 · T0-40 at `bc30d79`, independent run: 1 low finding, otherwise right
+
+My own rules, written from section 2e, P-1.9, A-081 and A-085, not from the author's tests.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| rights of a source: G2, all four permissions, scope, evidence, status, state, date held, testing, cloud copy | domain, both kinds of record | 191,482 random records, seeds 1 and 2: sources 0 wrong, partners see below | the evidence itself |
+| `use_history` and the sessions agree, and a sealed session is scored once | domain: 1 to 3 sources with 0 to 6 sessions, several entries a use | 85,435 random registries, seeds 3 and 4, together with all older rules (sealing, roles, repeats, vehicles): 0 wrong | private partner sessions |
+| damaged records don't crash it | one field of a record replaced or removed | 40,900, seed 5: no crash | several at once |
+| numbers | 39 ways to write one | by hand: none means something else than it looks like | |
+| can my judge notice a mistake? | 8 broken copies | all noticed | |
+| my earlier findings | the cases from my hunt | 2 medium and 2 low: closed, except the empty folder, which is in T0-04 | |
+| the author's tests | `tests/registry` | 440 passed on Windows | Linux: the author's run |
+
+**Low: new data of a partner pass without any proof.** For a source you closed this way around the date: a licence that is only claimed counts from G2 on. A partner's record has no gate, so `r.get("gate") != "G1"` is true for it. With `licence_scope: explicit_data` or `declared_on_dataset`, and held since 30 December, it may be tested on, and it has no field for evidence. 2,068 of my random records passed so. The coordinator, once it has the date rule, would refuse the same record, so the test that puts every combination through both programs would fail here.
+- **Fix:** `r.get("gate", "G1") != "G1"`. With it, 95,142 random records, seed 3: 0 wrong for both kinds.
+
+Your three decisions: I agree with each. No real record was read.
+
+**T0-11H at `5588ed5`:** I have read the difference; the three parts are what was agreed. I test it with the next head, together with the date rule. **T0-42** starts when A-106 is on `main`. No P-check is claimed.
