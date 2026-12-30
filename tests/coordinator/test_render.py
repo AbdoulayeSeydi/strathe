@@ -25,7 +25,8 @@ PRICES = cost.load_prices((ROOT / "jobs" / "prices.yaml").read_text(encoding="ut
 KEEP, L, GIB = cost.Storage(365, 0), 1800, 2**30
 RID = "0123456789abcdef" * 2
 START = dt.datetime(2027, 1, 10, 12, 0, 0, 999_999, tzinfo=dt.timezone.utc)
-AT = {"project": "strathe-ci", "runner": "sa-runner-03@strathe-ci.iam.gserviceaccount.com", "network": "jobs", "subnetwork": "jobs-1"}
+AT = {"project": "strathe-ci", "runner": "sa-runner-03@strathe-ci.iam.gserviceaccount.com", "network": "jobs", "subnetwork": "jobs-1",
+      "coordinator": "https://strathe-coordinator-abc123-uc.a.run.app"}
 
 
 def module(source):
@@ -56,8 +57,8 @@ def reservation(d, **changes):
             "deadline": (START + dt.timedelta(seconds=d["max_wall_clock"])).isoformat(), **changes}
 
 
-def render(d, r=None, rid=RID, **at):
-    return s.batch_request(d, rid, reservation(d) if r is None else r, s.Place(**{**AT, **at}), PRICES, KEEP)
+def render(d, r=None, rid=RID, finalization=False, **at):
+    return s.batch_request(d, rid, reservation(d) if r is None else r, s.Place(**{**AT, **at}), PRICES, KEEP, finalization)
 
 
 def refused(because, *args, **kw):
@@ -86,6 +87,7 @@ def test_the_whole_request():
                     "environment": {"variables": {
                         "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "OPENBLAS_CORETYPE": "Haswell",
                         "STRATHE_JOB_ID": "pilot-1", "STRATHE_RESERVATION_ID": RID, "STRATHE_WORK_DIR": "/mnt/disks/work",
+                        "STRATHE_RESULTS_BUCKET": "strathe-results", "STRATHE_COORDINATOR": "https://strathe-coordinator-abc123-uc.a.run.app",
                         "STRATHE_DEADLINE": "2027-01-10T13:15:00Z"}},           # 4,500 s = 1 h 15 min later, without the 0.999999 s
                     "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work"}]},
                 "taskCount": "10", "parallelism": "4", "taskCountPerNode": "1"}],
@@ -101,6 +103,37 @@ def test_the_whole_request():
                     "subnetwork": "projects/strathe-ci/regions/us-central1/subnetworks/jobs-1", "noExternalIpAddress": True}]}},
             "labels": labels, "logsPolicy": {"destination": "CLOUD_LOGGING"}}}
     assert d == before
+
+
+def test_the_finalization_is_one_task_of_our_program_on_the_same_machine():
+    """Written by hand, as the differences from the job: plan section 2c, "Where it runs (A-101)"."""
+    d = definition()
+    gone = {"state": "SUBMITTED", "job_gone_at": START.isoformat(), "no_finalization": False}
+    job, fin = render(d), render(d, r=reservation(d, **gone), finalization=True)
+    group, first = fin["job"]["taskGroups"][0], job["job"]["taskGroups"][0]
+    assert fin["jobId"] == f"fin-{RID}" and (group.pop("taskCount"), group.pop("parallelism")) == ("1", "1")
+    assert (int(first.pop("taskCount")), int(first.pop("parallelism"))) == (d["task_count"], d["parallelism"]) != (1, 1)
+    container = {"imageUri": d["image"], "entrypoint": "python", "commands": ["-m", "services.task.main", "--finalize"]}
+    assert group["taskSpec"].pop("runnables") == [{"container": container}] != first["taskSpec"].pop("runnables")
+    assert fin["job"] == job["job"]             # the machine, the disks, the account, the labels, the variables and the retries
+    for because, changes in [("not SUBMITTED", {"state": "RESERVED"}), ("not SUBMITTED", {"state": "ENDED"}), ("isn't gone", {"job_gone_at": None}),
+                             ("isn't gone", {"no_finalization": True}), ("isn't the one that was reserved", {"definition_sha256": "0" * 64}),
+                             ("isn't the one that is leased", {"runner": "sa-runner-04@strathe-ci.iam.gserviceaccount.com"})]:
+        refused(because, d, r=reservation(d, **{**gone, **changes}), finalization=True)
+    refused("missing", d, r="x", finalization=True)
+    assert render(d, r=reservation(d, **gone, w="0.01", l_watch_s=None), finalization=True)      # its W was checked when it was reserved
+
+
+def test_the_job_is_told_its_results_bucket():
+    """The most restrictive input decides (A-071): so a job on our own restricted results writes there."""
+    runner = "sa-runner-03@strathe-studies.iam.gserviceaccount.com"
+    open_one = {"uri": "gs://strathe-data-open/a.csv", "sha256": "1" * 64, "rights_record": "ooi", "data_use_entry": "x"}
+    ours = {"uri": "gs://strathe-results-restricted/results/a/b.csv", "sha256": "2" * 64, "rights_record": "partner_a_pool", "data_use_entry": "y"}
+    for inputs, expected in (([], "strathe-results"), ([open_one], "strathe-results"), ([open_one, ours], "strathe-results-restricted")):
+        d = small(inputs=inputs, approval="human")
+        r = reservation(d, runner=runner, approval={"approver": "a", "time": "t", "build_id": "b"})
+        got = render(d, r=r, project="strathe-studies", runner=runner)
+        assert got["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]["STRATHE_RESULTS_BUCKET"] == expected
 
 
 def test_a_small_job_asks_for_no_more():
@@ -297,7 +330,8 @@ def test_the_place_is_checked():
             ("runner", {"runner": "sa-runner-03@strathe-studies.iam.gserviceaccount.com"}),
             ("runner", {"runner": "sa-build@strathe-ci.iam.gserviceaccount.com"}), ("runner", {"runner": AT["runner"] + "\n"}),
             ("runner", {"runner": "123-compute@developer.gserviceaccount.com"}), ("^network", {"network": ""}),
-            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None})]
+            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None}),
+            *(("^coordinator", {"coordinator": x}) for x in ("", None, "http://a.run.app", "https://a", "https://a.run.app/x", "https://a.run.app\n"))]
     for because, at in places:
         refused(because, small(), r=reservation(small(), runner=at.get("runner", AT["runner"])), **at)     # even if it is the leased one
     assert [f.name for f in dataclasses.fields(s.Place)] == list(AT)    # nothing else can be passed in
@@ -322,14 +356,34 @@ def test_a_real_reservation_can_be_rendered():
     import test_reservations as t
     store, batch, d, sent = t.FakeStore(), t.FakeBatch(), definition(max_estimated_cost_usd="9.00"), []
     runners = tuple(f"sa-runner-{i:02}@strathe-ci.iam.gserviceaccount.com" for i in (3, 1, 2, 4))
-    settings = reservations.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN, runners)
-    t.r.open_budget(store)
-    rid = t.r.reserve(store, d, PRICES, KEEP, L, settings, lambda: START).reservation_id
+    r = t.module(t.SOURCE)                      # a copy whose _request() is no stand-in
+    settings = r.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN, runners, network=AT["network"], subnetwork=AT["subnetwork"],
+                          address=AT["coordinator"])
+    r.open_budget(store)
+    rid = r.reserve(store, d, PRICES, KEEP, L, settings, lambda: START).reservation_id
     request = render(d, r=store.docs[f"reservations/{rid}"], rid=rid)
     batch.create = lambda name, spec: sent.append((name, spec)) or "uid"
-    assert t.r.submit(store, batch, rid, request, lambda: START) == "SUBMITTED"
+    before = copy.deepcopy(store.docs)
+    for other in ({**d, "args": ["-m", "other"]}, {**d, "task_count": 0}):
+        with pytest.raises(cost.Refused):
+            r.submit(store, batch, rid, other, settings, PRICES, KEEP, lambda: START)
+    with pytest.raises(cost.Refused, match="network"):
+        r.submit(store, batch, rid, d, dataclasses.replace(settings, network=""), PRICES, KEEP, lambda: START)
+    assert sent == [] and store.docs == before          # so the reservation can still be given back
+    assert r.submit(store, batch, rid, d, settings, PRICES, KEEP, lambda: START) == "SUBMITTED"
     assert sent == [(request["jobId"], request)] and json.loads(json.dumps(request)) == request
     refused("not RESERVED", d, r=store.docs[f"reservations/{rid}"], rid=rid)
+
+    # and its finalization, days later, with a newer price table
+    dearer, sent[:] = dataclasses.replace(PRICES, price={k: 2 * v for k, v in PRICES.price.items()}), []
+    store.docs[f"reservations/{rid}"].update(job_ended_at=START.isoformat(), job_gone_at=START.isoformat())
+    before = copy.deepcopy(store.docs)
+    with pytest.raises(cost.Refused, match="isn't the one that was reserved"):
+        r.start_finalization(store, batch, rid, {**d, "args": ["-m", "other"]}, settings, dearer, KEEP, lambda: START)
+    assert sent == [] and store.docs == before
+    assert r.start_finalization(store, batch, rid, d, settings, dearer, KEEP, lambda: START) == "STARTED"
+    (name, fin), = sent
+    assert name == fin["jobId"] == f"fin-{rid}" and fin == render(d, r=before[f"reservations/{rid}"], rid=rid, finalization=True)
 
 
 # ---------------------------------------------------------------- each rule, broken on purpose
@@ -337,12 +391,21 @@ def test_a_real_reservation_can_be_rendered():
 W = test_the_whole_request
 MORE = test_a_request_never_asks_for_more_than_w_prices
 OURS = test_the_reservation_must_be_this_jobs_and_unused
+FIN = test_the_finalization_is_one_task_of_our_program_on_the_same_machine
 BREAKS = [
+    ("if finalization else (d[\"command\"], *d[\"args\"])", "if False else (d['command'], *d['args'])", FIN), ('FINALIZE = "--finalize"', 'FINALIZE = "--finalise"', FIN),
+    ('"taskCount": "1" if finalization else', '"taskCount": "1" if False else', FIN), ('"parallelism": "1" if finalization else', '"parallelism": "1" if False else', FIN),
+    ("(finalization_name if finalization else job_name)", "job_name", FIN), ("state = RESERVED if first else SUBMITTED", "state = r.get('state')", FIN),
+    ('or r.get("job_gone_at") and not r.get("no_finalization")', 'or r.get("job_gone_at")', FIN), ('or r.get("job_gone_at") and not r.get("no_finalization")', 'or not r.get("no_finalization")', FIN),
+    ("    if first:\n        w = cost", "    if True:\n        w = cost", FIN), ("if first or not isinstance(r, dict) or", "if first or", FIN),
+    ('"STRATHE_RESULTS_BUCKET": results_bucket(d)', '"STRATHE_RESULTS_BUCKET": "strathe-results"', test_the_job_is_told_its_results_bucket),
+    ('"STRATHE_COORDINATOR": at.coordinator', '"STRATHE_COORDINATOR": ""', test_the_whole_request), ('    _need(isinstance(at.coordinator, str) and', "    _need(True or", test_the_place_is_checked),
+    ('r"https://[a-z0-9-]+', 'r"https?://[a-z0-9-]+', test_the_place_is_checked),
     ("    _need(not wrong,", "    _need(True,", test_no_raw_batch_json_gets_in),
     ("    _need(not wrong,", "    _need(True,", test_a_boot_disk_that_batch_would_enlarge_is_refused),
     ("    _need(not wrong,", "    _need(True,", test_an_image_from_another_region_is_refused),
     ('r"[0-9a-f]{32}"', 'r"(?s).*"', OURS), ("    _need(isinstance(r, dict),", "    _need(True,", OURS),
-    ('r.get("state") == RESERVED,', "True,", OURS), ('r.get("job_id") == d["labels"]["job_id"],', "True,", OURS),
+    ('r.get("state") == state,', "True,", OURS), ('r.get("job_id") == d["labels"]["job_id"],', "True,", OURS),
     ('deadline - start == dt', "deadline - start <= dt", OURS), ('deadline - start == dt', "deadline - start >= dt", OURS),
     (" and t.tzinfo is not None", "", OURS), ('r.get("w") == str(w.total),', "True,", OURS),
     ('r.get("w") == str(w.total),', "True,", test_a_definition_that_grew_after_the_reservation_is_refused),
@@ -355,14 +418,14 @@ BREAKS = [
     ("sa-runner-[0-9]{{2}}@{at.project}", "sa-[a-z0-9-]+@{at.project}", test_the_place_is_checked),
     ("re.fullmatch(NAME, getattr(at, name))", "True", test_the_place_is_checked),
     ('("network", "subnetwork"):', '("network",):', test_the_place_is_checked),
-    ('"entrypoint": d["command"], ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
+    ('"entrypoint": program, ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
     ('m["vcpu"] * 1000', 'm["vcpu"] * 500', MORE), ('m["memory_bytes"] // MIB', 'm["memory_bytes"] // 10**6', MORE),
     ("{d['timeout_per_task']}s", "{d['max_wall_clock']}s", W), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
     ("    if retries:\n", "    if True:\n", test_a_small_job_asks_for_no_more), ("    if retries:\n", "    if False:\n", W),
     ('"RETRY_TASK"', '"FAIL_TASK"', W), ('"provisioningModel": d["provisioning"],', "", W), ('"minCpuPlatform": m["min_cpu_platform"], ', "", W),
     ('        "reservation": "NO_RESERVATION"}', "        }", MORE), ("    if new:", "    if False:", MORE),
     ('"taskCountPerNode": "1"', '"taskCountPerNode": "2"', MORE), ('                        "taskCountPerNode": "1"}],', "                        }],", MORE),
-    ('"parallelism": str(d["parallelism"])', '"parallelism": str(d["task_count"])', MORE),
+    ('else str(d["parallelism"])', 'else str(d["task_count"])', MORE),
     ("[f\"regions/{d['region']}\"]", '["regions/us-east1"]', W), ('            "serviceAccount": {"email": at.runner}, ', "            ", W),
     ('            "labels": dict(d["labels"]),    #', "            #", W), ('        "labels": dict(d["labels"]),        #', "        #", W),
     ('"noExternalIpAddress": True', '"noExternalIpAddress": False', MORE), ('"destination": "CLOUD_LOGGING"', '"destination": "PATH"', W),
@@ -372,7 +435,7 @@ BREAKS = [
     ("**{k: str(v) for k, v in d[\"threads\"].items()}", "**{}", test_threads_reach_the_task),
     ("**{k: str(v) for k", "**{k: v for k", test_threads_reach_the_task),
     ("_need(not SECRETS.search(json.dumps(job)),", "_need(True,", lambda: test_a_credential_is_refused_wherever_it_is("GOCSPX-x")),
-    ("job_name(reservation_id)", 'd["name"]', test_a_real_reservation_can_be_rendered),
+    ("(finalization_name if finalization else job_name)(reservation_id)", 'd["name"]', test_a_real_reservation_can_be_rendered),
 ]
 
 

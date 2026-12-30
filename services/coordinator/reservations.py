@@ -15,7 +15,12 @@ Whatever is uncertain keeps the money and the slot. Only two things release them
 ever sent for the reservation, or two confirmed absences. The runner account that is leased to the job (A-067) stays with it for longer:
 until its VMs and disks are gone and its last token has expired.
 
-It also charges the resources that nothing accounts for: the watchdog records them, and reserve() adds what they cost (A-068, A-101)."""
+It also charges the resources that nothing accounts for: the watchdog records them, and reserve() adds what they cost (A-068, A-101), and
+keeps back what those that aren't gone will still cost until the new job is over (A-104). compare() sets the remainder: what the bill
+shows and nothing here holds.
+
+What the coordinator and the watchdog share in the store, beside their own documents: watchdog/heartbeat, {"at": Firestore's server time
+as ISO text}, written by each complete run of the watchdog."""
 from __future__ import annotations
 
 import datetime as dt
@@ -38,8 +43,13 @@ FINAL = frozenset({"SUCCEEDED", "FAILED", "CANCELLED"})
 STOPPING = frozenset({"CANCELLATION_IN_PROGRESS", "DELETION_IN_PROGRESS"})
 TOKEN_LIFE = dt.timedelta(minutes=15)                   # a job's storage token lives at most this long (plan section 2c, A-067)
 RECORDS = ("manifest.json", "NO_MANIFEST.json")         # no reservation is closed before its job has one (A-101)
-# {"committed": "12.34", "holders": [IDs of the reservations with a slot], "runners": {leased runner account: ID of its reservation}}
+# {"committed": "12.34", "holders": [IDs of the reservations with a slot], "runners": {leased runner account: ID of its reservation},
+#  "remainder": "0.12", "look": whether a person has to look at it, "bill_read_at": when the newest bill was read that a sum here came from}
 BUDGET = "budget/current"
+HEARTBEAT = "watchdog/heartbeat"
+STALE = dt.timedelta(minutes=15)                        # plan section 2c, "If the watchdog itself fails" (A-103)
+LOOK_SHARE, LOOK_USD = Fraction(1, 10), 5               # above either, the remainder is investigated (section 2c, "Project-level check")
+STUDIES = "strathe-studies"
 OPEN = "sweep/open"                                     # {"resources": [Google's IDs of the incidents that aren't fully charged yet]}
 
 
@@ -63,9 +73,15 @@ class Unavailable(Exception):
     """Batch gave no usable answer: whether the request did anything is unknown."""
 
 
+class OldBill(Exception):
+    """The bill was read before one that a sum in the budget came from. Read it again."""
+
+
 class Transaction(Protocol):
     """Every read comes before the first write, as Firestore demands."""
     def get(self, path: str) -> dict | None: ...
+    def list(self, collection: str) -> dict: ...        # {path: document} of all of them, as part of what the transaction has read
+    def time(self) -> dt.datetime: ...                  # the server's own time of these reads, never this machine's
     def set(self, path: str, value: dict) -> None: ...
 
 
@@ -101,6 +117,11 @@ class Settings:
     grace: dt.timedelta                                 # between the two confirmed absences
     runners: tuple                                      # the project's runner accounts
     given_prices: Mapping[str, str] = field(default_factory=dict)      # {Google's ID of a resource without a price: dollars per hour}
+    overhead: str = "0.00"                              # this project's part of the shared-overhead line (decision #17). It is held back too
+    explained: str = "0.00"                             # a remainder up to here has been looked at by a person, so studies go on
+    network: str = ""                                   # of the jobs' VMs. Without these three no request can be rendered
+    subnetwork: str = ""
+    address: str = ""                                   # the coordinator's own, where a job asks for its token
 
     def __post_init__(self):
         if not dt.timedelta(0) < self.request_timeout < self.grace:
@@ -110,6 +131,8 @@ class Settings:
             raise ValueError("the runner accounts must be this project's, each named once")
         if len(self.runners) < 2 * self.max_concurrent_jobs:            # plan section 2c: an account comes back later than its slot
             raise ValueError("there must be at least twice as many runner accounts as job slots")
+        for name in ("overhead", "explained"):
+            cost.money(getattr(self, name), name)
         for resource_id, price in self.given_prices.items():
             _google_id(resource_id)
             cost.money(price, f"the price of {resource_id}")
@@ -154,12 +177,13 @@ def _budget(tx: Transaction) -> dict:
     b = tx.get(BUDGET)
     if b is None:
         raise Broken("the budget document is missing")
-    if (set(b) != {"committed", "holders", "runners"} or type(b["holders"]) is not list or len(set(b["holders"])) != len(b["holders"])
+    if (set(b) != {"committed", "holders", "runners", "remainder", "look", "bill_read_at"} or type(b["holders"]) is not list or len(set(b["holders"])) != len(b["holders"])
             or type(b["runners"]) is not dict or len(set(b["runners"].values())) != len(b["runners"])
             or not set(b["holders"]) <= set(b["runners"].values())):
         raise Broken("the budget document is malformed")
     try:
-        cost.money(b["committed"], "committed")
+        for name in ("committed", "remainder"):
+            cost.money(b[name], name)
     except cost.Refused as why:
         raise Broken(f"the budget document is malformed: {why}") from None
     return b
@@ -190,6 +214,11 @@ def _time(clock) -> dt.datetime:
     return now
 
 
+def _held(r: dict) -> str:
+    """What an open reservation holds: W, and what the open incidents may cost while its job lives (A-104)."""
+    return str(cost.round_up(cost.money(r["w"]) + cost.money(r["incidents_usd"])))
+
+
 def _swap(b: dict, old: str, new: str) -> str:
     """The committed total with one amount replaced by another."""
     left = cost.money(b["committed"]) - cost.money(old)
@@ -214,7 +243,7 @@ def _release(tx: Transaction, reservation_id: str, r: dict, why: str, no_job: bo
     """`no_job`: there is none and there can't be one. Otherwise the runner account waits for follow(), because a job that still appears
     would run under it."""
     b = _budget(tx)
-    tx.set(BUDGET, {"committed": _swap(b, r["w"], "0.00"), "holders": _without(b, reservation_id),
+    tx.set(BUDGET, {**b, "committed": _swap(b, _held(r), "0.00"), "holders": _without(b, reservation_id),
                     "runners": _without_runner(b, reservation_id, r) if no_job else b["runners"]})
     tx.set(_path(reservation_id), {**r, "state": RELEASED, "released_because": why, "runner_returned_at": now.isoformat() if no_job else None})
     return RELEASED
@@ -225,25 +254,27 @@ def open_budget(store: Store) -> None:
     def change(tx):
         if tx.get(BUDGET) is not None:
             raise Broken("there is a budget document already")
-        tx.set(BUDGET, {"committed": "0.00", "holders": [], "runners": {}})
+        tx.set(BUDGET, {"committed": "0.00", "holders": [], "runners": {}, "remainder": "0.00", "look": False, "bill_read_at": None})
         tx.set(OPEN, {"resources": []})
     store.run(change)
 
 
 # ---------------------------------------------------------------- resources that nothing accounts for
 
-def record_resource(store: Store, resource_id: str, what: str, created: dt.datetime, usd_per_hour: Fraction | None) -> None:
-    """The watchdog has seen it. A higher price than before replaces the old one; a lower one doesn't."""
+def record_resource(store: Store, resource_id: str, what: str, created: dt.datetime, usd_per_hour: Fraction | None, job_id: str | None = None) -> None:
+    """The watchdog has seen it. A higher price than before replaces the old one; a lower one doesn't. `job_id` is its label, "" if it has
+    none, and None if the caller didn't say: then compare() doesn't take its charge off, which is the safe side."""
     path, rate = f"incidents/{_google_id(resource_id)}", None if usd_per_hour is None else format(cost.round_up(usd_per_hour, 9), "f")
 
     def change(tx):
         ids, old = _open(tx), tx.get(path)
         new = old or {"kind": "a resource without a live reservation", "what": what, "created": created.isoformat(), "usd_per_hour": rate,
-                      "gone_at": None, "charged_until": None, "cost_usd": "0"}
+                      "job_id": None, "gone_at": None, "charged_until": None, "cost_usd": "0"}
         if (new.get("what"), new.get("created")) != (what, created.isoformat()):       # Google doesn't say that a disk and a VM never share an ID
             raise Broken(f"{path} is of something else")
         known = new["usd_per_hour"]
-        new = {**new, "gone_at": None, "usd_per_hour": rate if known is None or rate and cost.money(rate) > cost.money(known) else known}
+        new = {**new, "gone_at": None, "usd_per_hour": rate if known is None or rate and cost.money(rate) > cost.money(known) else known,
+               "job_id": new["job_id"] if job_id is None else job_id}
         if resource_id not in ids:
             tx.set(OPEN, {"resources": [*ids, resource_id]})
         if new != old:
@@ -264,10 +295,11 @@ def resources_gone(store: Store, listed: set, now: dt.datetime) -> dict:
     return {k: v for k, v in _each((x for x in store.run(_open) if x not in listed), one).items() if v}
 
 
-def _charges(tx: Transaction, settings: Settings, now: dt.datetime) -> tuple[Fraction, dict, tuple]:
-    """(dollars to add, {path: new document}, reasons to refuse). The hours of each resource since its last charge, or since it was made.
+def _charges(tx: Transaction, settings: Settings, now: dt.datetime) -> tuple[Fraction, Fraction, dict, tuple]:
+    """(dollars to add, dollars per hour of those that aren't gone, {path: new document}, reasons to refuse). It charges the hours of each
+    resource since its last charge, or since it was made.
     The sum in `cost_usd` is kept to 9 places, so that rounding up to a cent happens once and not at each reservation."""
-    add, documents, unpriced, still = Fraction(0), {}, [], []
+    add, going, documents, unpriced, still = Fraction(0), Fraction(0), {}, [], []
     for resource_id in _open(tx):
         path = f"incidents/{resource_id}"
         i = tx.get(path)
@@ -285,8 +317,58 @@ def _charges(tx: Transaction, settings: Settings, now: dt.datetime) -> tuple[Fra
         documents[path] = {**i, "charged_until": until.isoformat(), "cost_usd": format(cost.round_up(total, 9), "f")}
         if not i["gone_at"]:
             still.append(resource_id)
+            going += cost.money(rate)
     documents[OPEN] = {"resources": still}
-    return add, documents, tuple(unpriced)
+    return add, going, documents, tuple(unpriced)
+
+
+# ---------------------------------------------------------------- the bill
+
+@dataclass(frozen=True)
+class Bill:
+    """What Google's billing export shows of this project since its budget was opened. All of it before credits, because the trial's credit
+    would make every cost 0. `jobs` is {job_id: the cost of the rows with that label}."""
+    total: str
+    jobs: Mapping[str, str]
+    read_at: dt.datetime
+
+
+def compare(store: Store, bill: Bill, settings: Settings) -> tuple[str, bool]:
+    """(the remainder, whether a person has to look at it). The project-level check (A-062, A-104): what the bill shows and nothing here holds is
+    charged to the allowance, as one amount that each check sets anew. Taken off are, each once:
+      - a closed job's cost, as it was settled, but for the part billed to strathe-store, which isn't in this bill;
+      - an open job's rows. They can hold a disk that it left behind, so what was charged for that isn't taken off again. And never more than
+        is held for them, which is its W and those charges;
+      - what was charged for any other resource that nothing accounted for.
+    So nothing is taken off that isn't held, and what is held, with the overhead line and the remainder, is never less than the bill. The
+    reservations, the incidents and the budget are read in one transaction, and the reservation decides which case it is."""
+    total = cost.money(bill.total, "the bill's total")
+    rows = {job_id: cost.money(x, "the bill's rows of a job") for job_id, x in bill.jobs.items()}
+    if bill.read_at.tzinfo is None:
+        raise ValueError("the bill's time must have a time zone")
+
+    def change(tx):
+        b, off, open_jobs = _budget(tx), cost.money(settings.overhead), {}
+        if b["bill_read_at"] and bill.read_at < _when(b["bill_read_at"]):
+            raise OldBill(f"this bill was read at {bill.read_at.isoformat()}, and a newer one, of {b['bill_read_at']}, counts already")
+        for r in tx.list("reservations").values():
+            if r["state"] == RECONCILED:
+                off += cost.money(r["in_project_usd"])
+            elif r["state"] != RELEASED:
+                open_jobs[r["job_id"]] = cost.money(r["w"])
+        for i in tx.list("incidents").values():
+            if i.get("job_id") is not None:             # None: nobody said, or it is a job without a reservation, which is never charged
+                charged = cost.money(cost.round_up(cost.money(i["cost_usd"])))
+                if i["job_id"] in open_jobs:
+                    open_jobs[i["job_id"]] += charged
+                else:
+                    off += charged
+        off += sum(min(rows.get(job_id, Fraction(0)), held) for job_id, held in open_jobs.items())
+        remainder = cost.round_up(max(Fraction(0), total - off))
+        look = cost.money(remainder) > min(LOOK_USD, total * LOOK_SHARE)
+        tx.set(BUDGET, {**b, "remainder": str(remainder), "look": look, "bill_read_at": bill.read_at.isoformat()})
+        return str(remainder), look
+    return store.run(change)
 
 
 # ---------------------------------------------------------------- the VMs that a job had
@@ -336,10 +418,30 @@ def not_ours(state: str, r: dict, now: dt.datetime) -> dict:
 
 # ---------------------------------------------------------------- the coordinator
 
+def _heartbeat(tx: Transaction) -> str | None:
+    """Why no job may start now, or None. Both times are the server's: the watchdog has it written, and this is of the same read. So one
+    from the future can only be a broken record (A-103)."""
+    beat, now = tx.get(HEARTBEAT), tx.time()
+    try:
+        at = _when(beat["at"])
+        age = now - at
+    except (KeyError, TypeError, ValueError):
+        return "the watchdog's heartbeat is missing or malformed"
+    if age < dt.timedelta(0):
+        return f"the watchdog's heartbeat, {at.isoformat()}, is from the future"
+    return f"the watchdog's last heartbeat was at {at.isoformat()}, more than 15 minutes ago" if age > STALE else None
+
+
+def _approved(approval) -> bool:
+    return (isinstance(approval, dict) and set(approval) == {"approver", "time", "build_id"} and all(isinstance(v, str) and v for v in approval.values())
+            and re.fullmatch(r"[A-Za-z0-9-]{1,64}", approval["build_id"]) is not None)       # it names a document
+
+
 def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Settings, clock, approval: dict | None = None) -> Answer:
     """Reserve W and a slot for a definition that has passed jobs/schema/validate.py, or say why not. A refusal writes nothing.
 
-    `approval` is the record of a person's approval: approver, time and build_id. That it is genuine is the caller's to check.
+    `approval` is the record of a person's approval: approver, time and build_id. That it is genuine is the caller's to check. It counts for
+    one reservation, ever: also if that one is given back (A-101).
     A job_id has one live reservation at most, because its results folder is written once. So a caller that lost the answer of the
     commit can ask again without reserving twice. Once a create request was sent for it, it is never used again, even after a release:
     that request may still arrive, and the folder may hold its files."""
@@ -358,19 +460,27 @@ def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Set
             e = _reservation(tx, earlier["reservation_id"])
             if e["state"] != RELEASED or e["create_requests"]:
                 return Answer(None, (f"job_id {job_id} already has the reservation {earlier['reservation_id']}, {e['state']}",))
-        add, documents, unpriced = _charges(tx, settings, now)
+        if silent := _heartbeat(tx):
+            return Answer(None, (silent,))
+        if settings.project == STUDIES and b["look"] and cost.money(b["remainder"]) > cost.money(settings.explained):
+            return Answer(None, (f"${b['remainder']} of the bill belongs to no job; a person must find out why, and say so in the coordinator's configuration",))
+        used = tx.get(f"approvals/{approval['build_id']}") if _approved(approval) else None
+        if used:
+            return Answer(None, (f"the approval of build {approval['build_id']} was used already, by the reservation {used['reservation_id']}",))
+        add, going, documents, unpriced = _charges(tx, settings, now)
         if unpriced:
             return Answer(None, unpriced)
         committed = str(cost.round_up(cost.money(b["committed"]) + add))
+        wall = job.get("max_wall_clock")                # if it isn't a whole number, decide() refuses the job
+        life = cost.money(cost.round_up(Fraction(wall + l_watch_s, cost.HOUR) * going)) if type(wall) is int and wall > 0 else Fraction(0)
+        others = sum((cost.money(x) for x in (committed, b["remainder"], settings.overhead)), life)
         d = cost.decide(job, prices, keep, l_watch_s, cost.Budget(
-            settings.allowance, settings.contingency, committed, settings.approval_threshold, settings.max_concurrent_jobs,
+            settings.allowance, settings.contingency, str(cost.round_up(others)), settings.approval_threshold, settings.max_concurrent_jobs,
             len(b["holders"])), settings.project, now)
         if not d.admitted:
             return Answer(None, d.reasons)
-        complete = (isinstance(approval, dict) and set(approval) == {"approver", "time", "build_id"}
-                    and all(isinstance(v, str) and v for v in approval.values()))
         # Over the cost threshold, or because the definition says so, as it must for partner data whatever the cost
-        if (d.needs_approval or job.get("approval") != "none") and not complete:
+        if (d.needs_approval or job.get("approval") != "none" or approval is not None) and not _approved(approval):
             return Answer(None, ("it needs a person's approval and has no complete approval record",))
         free = [x for x in settings.runners if x not in b["runners"]]
         if not free:
@@ -378,15 +488,17 @@ def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Set
         new = secrets.token_hex(16)
         if tx.get(_path(new)) is not None:
             raise Broken("a new reservation ID exists already")
-        w = str(d.worst_case.total)
-        tx.set(BUDGET, {"committed": _swap({**b, "committed": committed}, "0.00", w), "holders": [*b["holders"], new],
+        w, incidents = str(d.worst_case.total), str(cost.round_up(life))
+        tx.set(BUDGET, {**b, "committed": _swap({**b, "committed": committed}, "0.00", _held({"w": w, "incidents_usd": incidents})), "holders": [*b["holders"], new],
                         "runners": {**b["runners"], free[0]: new}})
         for path, document in documents.items():
             tx.set(path, document)
         tx.set(f"jobs/{job_id}", {"reservation_id": new})
+        if approval is not None:
+            tx.set(f"approvals/{approval['build_id']}", {"reservation_id": new})
         # The deadline counts from here, a little before the submission: the job can only live shorter than W assumes.
         tx.set(_path(new), {
-            "state": RESERVED, "job_id": job_id, "e": str(d.expected.total), "w": w, "l_watch_s": l_watch_s, "approval": approval,
+            "state": RESERVED, "job_id": job_id, "e": str(d.expected.total), "w": w, "incidents_usd": incidents, "l_watch_s": l_watch_s, "approval": approval,
             "reserved_at": now.isoformat(), "lease_expires": (now + LEASE).isoformat(),
             "deadline": (now + dt.timedelta(seconds=job["max_wall_clock"])).isoformat(),
             "create_requests": 0, "uid": None, "absent_since": None,
@@ -399,9 +511,33 @@ def reserve(store: Store, job: dict, prices, keep, l_watch_s: int, settings: Set
     return store.run(change)
 
 
-def submit(store: Store, batch: Batch, reservation_id: str, spec, clock) -> str:
-    """Create the reservation's job and save its UID. Returns the reservation's state. Safe to repeat: the name is fixed, so there is
-    never a second job. RESERVED means that the outcome is unknown; repeat it within the lease, or leave it to recover()."""
+def give_back(store: Store, reservation_id: str, why: str) -> str:
+    """Release a reservation that no create request was ever sent for, because the job can't be created after all. Otherwise it changes
+    nothing: only Batch can say then that there is no job. Returns the state."""
+    def change(tx):
+        r = _reservation(tx, reservation_id)
+        if r["state"] != RESERVED or r["create_requests"]:
+            return r["state"]
+        return _release(tx, reservation_id, r, why, True, tx.time())
+    return store.run(change)
+
+
+def _request(d: dict, reservation_id: str, r: dict, settings: Settings, prices, keep, finalization: bool = False) -> dict:
+    """The create request, from the definition and the reservation as it is in the store. Nobody can hand a finished one in. Raises cost.Refused."""
+    from services.coordinator import render             # here, because it needs this module's names
+    at = render.Place(settings.project, r["runner"], settings.network, settings.subnetwork, settings.address)
+    return render.batch_request(d, reservation_id, r, at, prices, keep, finalization)
+
+
+def submit(store: Store, batch: Batch, reservation_id: str, d: dict, settings: Settings, prices, keep, clock) -> str:
+    """Create the job of the reservation with this definition, and save its UID. Returns the reservation's state. Safe to repeat: the name is
+    fixed, so there is never a second job. RESERVED means that the outcome is unknown; repeat it within the lease, or leave it to recover().
+    Raises cost.Refused, before anything is sent or written, if the definition isn't the reserved one or can't be rendered."""
+    r = store.run(lambda tx: _reservation(tx, reservation_id))
+    if r["state"] != RESERVED or _time(clock) >= _when(r["lease_expires"]):
+        return r["state"]
+    spec = _request(d, reservation_id, r, settings, prices, keep)
+
     def begin(tx):
         r = _reservation(tx, reservation_id)
         if r["state"] != RESERVED or _time(clock) >= dt.datetime.fromisoformat(r["lease_expires"]):
@@ -449,21 +585,46 @@ def _save_uid(store: Store, reservation_id: str, uid: str) -> str:
     return store.run(change)
 
 
-def start_finalization(store: Store, batch: Batch, reservation_id: str, spec, clock) -> str:
+def rule_out_finalization(store: Store, reservation_id: str) -> bool:
+    """Say that no finalization of this job can start any more, because one would only refuse it: a task isn't committed. From then on
+    NO_MANIFEST.json may be written, and the slot is free (A-101). False if it is too early for that, or if a finalization was asked for: that
+    one may be running, and follow() settles it."""
+    def change(tx):
+        r = _reservation(tx, reservation_id)
+        if r["no_finalization"]:
+            return True
+        if r["state"] != SUBMITTED or r["job_gone_at"] is None or r["fin_requests"]:
+            return False
+        b = _budget(tx)
+        tx.set(BUDGET, {**b, "holders": _without(b, reservation_id)})
+        tx.set(_path(reservation_id), {**r, "state": ENDED, "no_finalization": True})
+        return True
+    return store.run(change)
+
+
+def start_finalization(store: Store, batch: Batch, reservation_id: str, d: dict, settings: Settings, prices, keep, clock) -> str:
     """Create fin-<id>, the job that writes the manifest (A-101). Safe to repeat, as submit() is. STARTED, or why not: NOT YET until the
-    watchdog has recorded that the first job's VMs and disks are gone, TOO LATE from the deadline on, REFUSED by Batch, or UNKNOWN."""
+    watchdog has recorded that the first job's VMs and disks are gone, TOO LATE from the deadline on, REFUSED by Batch, or UNKNOWN.
+    Raises cost.Refused, before anything is sent or written, if the definition isn't the reserved one or can't be rendered."""
     name = finalization_name(reservation_id)
 
-    def begin(tx):
-        r = _reservation(tx, reservation_id)
+    def look(r):
         if r["fin_uid"]:
             return "STARTED"
         if r["state"] != SUBMITTED or r["job_gone_at"] is None:
             return "TOO LATE" if r["state"] in (ENDED, RECONCILED, RELEASED) else "NOT YET"
-        if _time(clock) >= _when(r["deadline"]):
-            return "TOO LATE"
+        return "TOO LATE" if _time(clock) >= _when(r["deadline"]) else None
+
+    def begin(tx):
+        r = _reservation(tx, reservation_id)
+        if answer := look(r):
+            return answer
         tx.set(_path(reservation_id), {**r, "fin_requests": r["fin_requests"] + 1})
 
+    r = store.run(lambda tx: _reservation(tx, reservation_id))
+    if answer := look(r):
+        return answer
+    spec = _request(d, reservation_id, r, settings, prices, keep, True)
     if answer := store.run(begin):
         return answer
     try:
@@ -657,14 +818,19 @@ def follow(store: Store, batch: Batch, settings: Settings, remaining: Callable[[
     return out | _each(seen, gone)
 
 
-def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, named: tuple = ()) -> bool:
+def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, named: tuple = (), in_project_usd: str = "0.00",
+              read_at: dt.datetime | None = None) -> bool:
     """Replace W by the job's actual cost, and so close the reservation. True if the cost was above W: then the bound is wrong, which is a
     defect (section 12). `record` is the file that says how the job ended; that it is in the bucket is the caller's to check.
     `named` holds the UIDs of the jobs whose cancellation the manifest names. With any other cancellation of the job or of its finalization,
-    the manifest doesn't close the reservation: a NO_MANIFEST.json must say that it was cancelled (A-102 d)."""
+    the manifest doesn't close the reservation: a NO_MANIFEST.json must say that it was cancelled (A-102 d).
+    `in_project_usd` is the part of the cost that this project is billed for, so all but the archive's copy, and `read_at` is when the bill was
+    read. compare() takes that part off. If it isn't given, the job's cost is charged twice, which is the safe side."""
     if record not in RECORDS:
         raise ValueError("a reservation is closed only once its job has a manifest.json or a NO_MANIFEST.json")
-    actual = str(cost.round_up(cost.money(actual_usd, "actual_usd")))
+    actual, inside = (str(cost.round_up(cost.money(x, name))) for x, name in ((actual_usd, "actual_usd"), (in_project_usd, "in_project_usd")))
+    if cost.money(inside) > cost.money(actual):
+        raise ValueError("the part of the cost that this project is billed for is above the whole")
 
     def change(tx):
         r = _reservation(tx, reservation_id)
@@ -679,8 +845,9 @@ def reconcile(store: Store, reservation_id: str, actual_usd: str, record: str, n
         if record == "manifest.json" and not set(cancelled) <= set(named):
             raise Broken(f"reservation {reservation_id}: its manifest doesn't name a cancellation, so it needs a NO_MANIFEST.json")
         b = _budget(tx)
-        tx.set(BUDGET, {**b, "committed": _swap(b, r["w"], actual)})
-        tx.set(_path(reservation_id), {**r, "state": RECONCILED, "actual": actual, "above_w": above, "record": record})
+        newest = max((x for x in (b["bill_read_at"] and _when(b["bill_read_at"]), read_at) if x), default=None)
+        tx.set(BUDGET, {**b, "committed": _swap(b, _held(r), actual), "bill_read_at": newest and newest.isoformat()})
+        tx.set(_path(reservation_id), {**r, "state": RECONCILED, "actual": actual, "in_project_usd": inside, "above_w": above, "record": record})
         return above
     return store.run(change)
 
