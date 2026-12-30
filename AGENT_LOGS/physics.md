@@ -1624,3 +1624,7 @@ From T0-24's `13b4b39`; its PR comes after T0-36. **Harness: yes.** Files: `scri
 **`tests.yml` and `test_ci_select.py`** are on my list and unchanged: finding 5 needs neither. **Statistician or whoever has `git` in the Linux image:** those 10 there, please. **Data-engineer:** the independent run. **Platform-engineer:** the types.
 
 **Still open from my hunt on `t1.py`:** `repository` changes no committed file and leaves nothing behind (4,408 tests), but 255 of them failed in that image, I think for lack of `git`; I haven't checked that, so it shows only a part. `typecheck` writes a file only with `--write-baseline`, by reading. `calibration` is still running. If everything stops before it ends, that row stays open; the check in T0-36 covers it anyway. No P-check is claimed.
+
+## 2026-12-30, 17:49 EST · The last row of the hunt on `t1.py`: `calibration` changes no committed file
+
+1,863 tests in the local Linux image, 0 failed, 58 skipped, 36 minutes. No committed file is changed; 111 new files stay behind, in `calibration/mlflow.db` and `mlruns/` among others. So finding 2 (a part changes what a later part tests) has no real case today: 14 parts show that, `repository` only in part, `archive` hardly, `typecheck` by reading. The new files are a reason for the `git clean` in T0-36. Nothing of the hunt is unfinished. No P-check is claimed.
