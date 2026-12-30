@@ -68,6 +68,14 @@ def finalize_log_bytes(d: dict) -> int:
     return (d["max_retry_count"] + 1) * (FINALIZE_LOG + d["resource_gate"]["agent_log_bytes"])
 
 
+def folders(d: dict) -> int:
+    """The most folders that hold the job's files in the archive, with every one above them: the top, 04_cloud, results, the job's own, tasks
+    and logs; two for each task; and for each attempt its own, _attempt/ and those of its outputs."""
+    parts = [f.split("/")[:-1] for f in d["outputs"]["files"]]
+    own = {"/".join(p[:n]) for p in parts for n in range(1, len(p) + 1)}
+    return 6 + 2 * d["task_count"] + (2 + len(own)) * attempts_of(d)
+
+
 def job_log_bytes(d: dict) -> int:
     """The most that the job's own exported log may hold: what isn't the finalization's. The export stops there, and finalize() refuses more."""
     return d["max_log_bytes"] - finalize_log_bytes(d)
@@ -103,16 +111,15 @@ def checkpoints_of(d: dict) -> int:
 
 def needed(d: dict) -> dict:
     """The least an attempt needs, if no request fails. Class A: start.json, each page of each input folder's listing, a page of the
-    checkpoints', each checkpoint with its .sha256, the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that computes reads
-    COMPLETE.json, a checkpoint with its .sha256, each input, and COMPLETE.json again if another one was faster; a retry after the commit
-    reads COMPLETE.json and each output. The bytes are those of its own records, because a definition doesn't say how large its outputs
-    and checkpoints are."""
+    checkpoints', each checkpoint with its .sha256, the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that
+    computes reads COMPLETE.json, a checkpoint with its .sha256, each input, and COMPLETE.json again if another one was faster; a retry after
+    the commit reads COMPLETE.json and each output. The bytes are those of its own records, and of the outputs and checkpoints as the pilot measured them."""
     files, inputs = len(d["outputs"]["files"]), sum(len(x.get("files", [0])) for x in d["inputs"])
     pages = sum(max(1, -(-len(x["files"]) // PAGE)) for x in d["inputs"] if "files" in x)
-    saves, points = bool(d["checkpoint"]), checkpoints_of(d)
+    saves, points, pilot = bool(d["checkpoint"]), checkpoints_of(d), d["resource_gate"]
     return {"class_a": files + 3 + pages + saves + 2 * points, "class_b": max(1 + 2 * saves + inputs + 1, 1 + files),
-            "objects": files + 3 + 2 * points, "output_bytes": START_RECORD + commit_bytes(d) + END_RECORD,
-            "checkpoint_bytes": CHECKPOINT_LEAST * points, "log_bytes": LOG_LEAST}
+            "objects": files + 3 + 2 * points, "output_bytes": START_RECORD + commit_bytes(d) + END_RECORD + pilot["output_bytes"],
+            "checkpoint_bytes": (CHECKPOINT_LEAST + pilot["checkpoint_bytes"]) * points, "log_bytes": LOG_LEAST}
 
 
 def errors(d: dict) -> list[str]:

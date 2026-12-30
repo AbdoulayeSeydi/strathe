@@ -43,7 +43,7 @@ FINGERPRINT, FILES, THREADS = "checkpoint.fingerprint_fields", "outputs.files", 
 # name: (changes to the definition on an approved machine, the field that is refused, or None if it is accepted)
 DEFINITIONS = {
     "as it is": ([], None),
-    "no checkpoint": ([("checkpoint", None), ("max_checkpoint_bytes", 0), ("provisioning", "STANDARD")], None),
+    "no checkpoint": ([("checkpoint", None), ("max_checkpoint_bytes", 0), ("resource_gate.checkpoint_bytes", 0), ("provisioning", "STANDARD")], None),
     "fingerprint: two real fields": ([(FINGERPRINT, ["inputs", "vm_overhead"])], None),
     "fingerprint: no such field": ([(FINGERPRINT, ["inputs", "input"])], f"{FINGERPRINT}[1]"),
     "own records": ([(FILES, ["a", "_attempt/x.json"])], f"{FILES}[1]"),

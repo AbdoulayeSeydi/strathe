@@ -301,13 +301,25 @@
           "description": "The most that Batch's agent logged about one attempt. No wrapper can cut it, so it is kept back in max_log_bytes (A-103)",
           "type": "integer",
           "minimum": 1
+        },
+        "output_bytes": {
+          "description": "The most that the outputs of one task took together",
+          "type": "integer",
+          "minimum": 0
+        },
+        "checkpoint_bytes": {
+          "description": "The largest state that a task saved; 0 for a job without checkpoints",
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [
         "runtime_per_task",
         "memory_bytes",
         "failure_rate",
-        "agent_log_bytes"
+        "agent_log_bytes",
+        "output_bytes",
+        "checkpoint_bytes"
       ],
       "additionalProperties": false
     },

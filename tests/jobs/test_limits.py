@@ -13,7 +13,7 @@ def least(d):
     """The definition with the smallest limits that validate.py takes: its own messages say which."""
     d = copy.deepcopy(d)
     for k in L.FIELDS.values():
-        d[k] = 1
+        d[k] = int(k != "max_checkpoint_bytes" or d["checkpoint"] is not None)
     for _ in range(3):                                      # max_log_bytes and max_objects are part of what the others keep back
         for why in L.errors(d):
             field, n = re.fullmatch(r"(\w+): .* must be at least (\d+)", why).groups()
@@ -22,7 +22,7 @@ def least(d):
 
 
 SHAPES = [{}, {"task_count": 1, "max_retry_count": 0, "retry_exit_codes": []}, {"task_count": 1001, "parallelism": 7},
-          {"checkpoint": None, "provisioning": "STANDARD"}, {"inputs": []}]
+          {"checkpoint": None, "provisioning": "STANDARD", "resource_gate": {**definition()["resource_gate"], "checkpoint_bytes": 0}}, {"inputs": []}]
 
 
 @pytest.mark.parametrize("changes", SHAPES, ids=str)

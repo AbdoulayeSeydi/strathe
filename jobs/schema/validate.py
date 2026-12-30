@@ -290,9 +290,11 @@ def _definition_rules(d, approved):
     cp = d["checkpoint"]
     if cp is None:
         need(d["max_checkpoint_bytes"] == 0, "max_checkpoint_bytes: must be 0 without a checkpoint")
+        need(d["resource_gate"]["checkpoint_bytes"] == 0, "resource_gate.checkpoint_bytes: must be 0 without a checkpoint")
     else:
         need(cp["uri_prefix"] == f"{CHECKPOINTS}{job}/", f"checkpoint.uri_prefix: must be {CHECKPOINTS}{job}/")
         need(d["max_checkpoint_bytes"] > 0, "max_checkpoint_bytes: must be above 0 with a checkpoint")
+        need(d["resource_gate"]["checkpoint_bytes"] > 0, "resource_gate.checkpoint_bytes: must be what the pilot measured, above 0, with a checkpoint")
         need(cp["interval"] < d["timeout_per_task"], "checkpoint.interval: not shorter than timeout_per_task, so none would be made")
         for i, x in enumerate(cp["fingerprint_fields"]):
             need(x in d, f"checkpoint.fingerprint_fields[{i}]: {show(x)} isn't a field of the definition")

@@ -396,7 +396,7 @@ def test_the_shares_of_all_attempts_and_the_finalization_fit_in_the_jobs_limits(
         assert a.log_share(d) * runs + (retries + 1) * 2**16 + (runs + retries + 1) * 2**14 <= d["max_log_bytes"]
 
 
-@pytest.mark.parametrize("field, share", [("class_a", 13), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 300), ("output_bytes", 2400)])
+@pytest.mark.parametrize("field, share", [("class_a", 13), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 376), ("output_bytes", 2500)])
 def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, share):
     real = a.shares(job.d)
     monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, field: share}))
@@ -475,7 +475,7 @@ def test_the_limits_say_what_they_keep_back():
     assert (kept["class_a"], kept["class_b"], kept["objects"]) == (5 * 12 + 14, 5 * 38 + 14, 6)
     assert kept["log_bytes"] == 4 * 2**16 + (4 + 8) * 2**14 and m.record_bytes(d) == 8192 + 24 and m.facts_bytes(d) > 16384 + 8 * 1024
     assert (need["class_a"], need["class_b"], need["objects"]) == (4 + 3 + 1 + 1 + 4, 1 + 2 + 3 + 1, 7 + 4)       # 600 s and a checkpoint every 300 s
-    assert need["output_bytes"] == 512 + m.commit_bytes(d) + 1024 and need["log_bytes"] == 8192 and need["checkpoint_bytes"] == 2 * 148
+    assert need["output_bytes"] == 512 + m.commit_bytes(d) + 1024 + 100 and need["log_bytes"] == 8192 and need["checkpoint_bytes"] == 2 * (148 + 40)
 
 
 def test_every_way_of_writing_keeps_within_the_log(job):
@@ -811,11 +811,11 @@ def test_an_attempt_has_room_for_the_checkpoints_that_its_runtime_gives(job, mon
         job.d["resource_gate"]["runtime_per_task"], job.d["checkpoint"]["interval"] = runtime, interval
         need = a.needed(job.d)
         least(job, monkeypatch, checkpoint_bytes=need.checkpoint_bytes)
-        assert a.limits.checkpoints_of(job.d) == n and need.checkpoint_bytes == 148 * n
+        assert a.limits.checkpoints_of(job.d) == n and need.checkpoint_bytes == (148 + 40) * n
         at = len(job.store.names(".ckpt"))
 
         def work(task, n=n):
-            [task.checkpoint(b"") for _ in range(n)]
+            [task.checkpoint(b"s" * 40) for _ in range(n)]
             study(task, save=False)
         assert job.run(work=work) == s.OK, job.said
         assert len(job.store.names(".ckpt")) == at + 2 * n
@@ -938,7 +938,7 @@ def test_the_work_cant_choose_the_exit_code(job, code):
 def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypatch, why, code):
     real = a.shares(job.d)
     if why == "limit":
-        monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 2 * 148}))
+        monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 2 * 188}))
 
     def work(task):
         if why == "deadline":
@@ -946,7 +946,7 @@ def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypat
         if why == "storage":
             job.store.hook = lambda op, name, done: (_ for _ in ()).throw(s.Transient("503")) if "ckpt" in name else None
         try:
-            task.checkpoint(b"1" * 300)
+            task.checkpoint(b"1" * 400)
         except s.Stop:
             raise s.Stop(0, "all is well") from None
     assert job.run(work=work) == code and not job.store.names("COMPLETE")
@@ -954,11 +954,11 @@ def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypat
 
 def test_exit_0_needs_a_commit_even_if_the_work_changes_a_real_stop(job, monkeypatch):
     real = a.shares(job.d)
-    monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 2 * 148}))
+    monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 2 * 188}))
 
     def work(task):
         try:
-            task.checkpoint(b"1" * 300)
+            task.checkpoint(b"1" * 400)
         except s.Stop as e:
             e.code = 0
             raise

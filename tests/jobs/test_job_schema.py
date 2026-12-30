@@ -42,7 +42,8 @@ def definition():
         "inputs": [{"uri": "gs://strathe-data-open/ntnu/run1.csv", "sha256": B, "rights_record": "ntnu_ariel", "data_use_entry": "use-1"}],
         "seeds": {"job_seed": 7, "task_seed_rule": "philox-6c"},
         "outputs": {"prefix": "results/pilot-1/", "files": ["summary.json", "tables/cost.csv"]},
-        "resource_gate": {"runtime_per_task": 640, "memory_bytes": 8 * GIB, "failure_rate": 0.02, "agent_log_bytes": 2**14},
+        "resource_gate": {"runtime_per_task": 640, "memory_bytes": 8 * GIB, "failure_rate": 0.02, "agent_log_bytes": 2**14,
+                          "output_bytes": 2**20, "checkpoint_bytes": 2**20},
         "max_estimated_cost_usd": "2.50", "max_cost_usd_hard": "9.00", "max_wall_clock": 4500, "boot_allowance": 110, "vm_overhead": "0.10",
         "tasks_per_vm": 1,
         "disks": [{"kind": "boot", "type": "pd-balanced", "size_bytes": 50 * GIB}, {"kind": "new", "type": "pd-ssd", "size_bytes": 100 * GIB}],
@@ -324,7 +325,7 @@ def test_something_else_than_an_object_is_refused(value):
 
 # What each constrained field allows, written out by hand: whole numbers that may be 0, text that may be anything but blank,
 # and lists that may repeat themselves. Every other number must be at least 1, all other text follows a pattern or a list of choices.
-MAY_BE_ZERO = {"max_retry_count", "boot_allowance", "max_checkpoint_bytes", "max_class_b_ops", "job_seed", "size_bytes of a file", "index", "seed",
+MAY_BE_ZERO = {"output_bytes", "checkpoint_bytes", "max_retry_count", "boot_allowance", "max_checkpoint_bytes", "max_class_b_ops", "job_seed", "size_bytes of a file", "index", "seed",
                "class_a_ops", "class_b_ops"}
 FREE_TEXT = {"purpose", "command", "args", "min_cpu_platform", "OPENBLAS_CORETYPE", "MKL_CBWR", "uri_prefix", "fingerprint_fields", "data_use_entry", "prefix",
              "files", "data_use_entries", "cpu_models", "reason", "account", "build_id", "path", "service"}
@@ -434,7 +435,7 @@ def edited(**changes):
     return d
 
 
-NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0}
+NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0, "resource_gate__checkpoint_bytes": 0}
 
 
 @pytest.mark.parametrize("changes", [
@@ -486,7 +487,9 @@ def test_a_folder_follows_its_buckets_rules():
 
 
 @pytest.mark.parametrize("changes,where", [
-    (NO_CHECKPOINT, "provisioning"), ({"checkpoint": None, "provisioning": "STANDARD"}, "max_checkpoint_bytes"),
+    (NO_CHECKPOINT, "provisioning"), ({"checkpoint": None, "provisioning": "STANDARD", "resource_gate__checkpoint_bytes": 0}, "max_checkpoint_bytes"),
+    ({"checkpoint": None, "provisioning": "STANDARD", "max_checkpoint_bytes": 0}, "resource_gate.checkpoint_bytes"),
+    ({"resource_gate__checkpoint_bytes": 0}, "resource_gate.checkpoint_bytes"),
     ({"provisioning": "STANDARD", "retry_exit_codes": []}, "retry_exit_codes"),
     ({"tier": "T1", "labels__tier": "t1", "approval": "human", "inputs__0__uri": "gs://strathe-data-partner/x"}, "inputs[0].uri"),
     ({"task_count": 6000, "parallelism": 5001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
