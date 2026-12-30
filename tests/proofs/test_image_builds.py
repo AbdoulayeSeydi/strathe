@@ -1,5 +1,5 @@
 """T0-09A: the judgement of P-0.8 on stand-ins. No real build is judged here, so no P-check is claimed. The form of Cloud Build's list is
-taken from Google's reference page, not from a real list. BREAKS, at the end, breaks each rule and checks that its named case notices."""
+taken from Google's reference page; the substitutions and each step's env are as in the first real list (29 Dec 2026), with other values. BREAKS, at the end, breaks each rule and checks that its named case notices."""
 import copy
 import functools
 import datetime as dt
@@ -38,11 +38,23 @@ STEPS = yaml.safe_load(CLOUDBUILD)["steps"]
 LISTED = "gcloud builds list --project=strathe-ci --region=global --limit=1000 --format=json"
 
 
+def env(name, commit=SHA):
+    """All 20 variables of a real list, written out here and not worked out from the build. Google gives each step another order."""
+    return [f"COMMIT_SHA={commit}", f"REVISION_ID={commit}", f"SHORT_SHA={commit[:7]}", "BRANCH_NAME=agent/x=y", "REF_NAME=agent/x=y", "TAG_NAME=",
+            "REPO_NAME=strathe", "REPO_FULL_NAME=AbdoulayeSeydi/strathe", "TRIGGER_NAME=strathe-t1", "TRIGGER_BUILD_CONFIG_PATH=cloudbuild.yaml",
+            "_BASE_BRANCH=main", "_HEAD_BRANCH=agent/x=y", "_HEAD_REPO_URL=https://github.com/AbdoulayeSeydi/strathe", "_PR_NUMBER=7",
+            "PROJECT_ID=strathe-ci", "PROJECT_NUMBER=123", "LOCATION=global", f"BUILD_ID={name}",
+            f"SERVICE_ACCOUNT=projects/strathe-ci/serviceAccounts/{ACCOUNT}", f"SERVICE_ACCOUNT_EMAIL={ACCOUNT}"]
+
+
 def build(name, start, status="SUCCESS", commit=SHA):
     b = {"id": name, "name": f"projects/123/locations/global/builds/{name}", "projectId": "strathe-ci", "status": status, "createTime": start.isoformat(), "startTime": start.strftime("%Y-%m-%dT%H:%M:%S.123456789Z"),
-         "finishTime": (start + HOUR).strftime("%Y-%m-%dT%H:%M:%S.5Z"), "buildTriggerId": "t-1", "substitutions": {"COMMIT_SHA": commit},
+         "finishTime": (start + HOUR).strftime("%Y-%m-%dT%H:%M:%S.5Z"), "buildTriggerId": "t-1",
+         "substitutions": {"COMMIT_SHA": commit, "REVISION_ID": commit, "SHORT_SHA": commit[:7], "BRANCH_NAME": "agent/x=y", "REF_NAME": "agent/x=y",
+                           "REPO_NAME": "strathe", "REPO_FULL_NAME": "AbdoulayeSeydi/strathe", "TRIGGER_NAME": "strathe-t1", "TRIGGER_BUILD_CONFIG_PATH": "cloudbuild.yaml",
+                           "_BASE_BRANCH": "main", "_HEAD_BRANCH": "agent/x=y", "_HEAD_REPO_URL": "https://github.com/AbdoulayeSeydi/strathe", "_PR_NUMBER": "7"},
          "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8"},
-         "steps": [copy.deepcopy(x) | {"status": status, "timing": {"startTime": start.isoformat()}, "exitCode": i} for i, x in enumerate(STEPS)]}
+         "steps": [copy.deepcopy(x) | {"env": env(name, commit)[i:] + env(name, commit)[:i], "status": status, "timing": {"startTime": start.isoformat()}, "exitCode": i} for i, x in enumerate(STEPS)]}
     if status in ("PENDING", "QUEUED", "WORKING"):
         del b["finishTime"]
     return b
@@ -194,7 +206,50 @@ def in_file(old, new):
         assert w.cloudbuild.count(old) == 1
         w.cloudbuild = w.cloudbuild.replace(old, new)
         for b in w.list["builds"]:                      # they ran the changed file, so nothing but the file is wrong
-            b["steps"] = yaml.safe_load(w.cloudbuild)["steps"]
+            b["steps"] = with_env(yaml.safe_load(w.cloudbuild)["steps"], b)
+    return change
+
+
+def with_env(steps, b):
+    return [{**x, "env": env(b["id"], b["substitutions"]["COMMIT_SHA"])} for x in steps]
+
+
+def environment(change, steps=range(5)):
+    """Changes the env of these steps of the first build: a list of 20 texts."""
+    def case(w):
+        for i in steps:
+            change(w.list["builds"][0]["steps"][i]["env"])
+    return case
+
+
+def swap(old, new):
+    return lambda e: e.__setitem__(e.index(old), new)
+
+
+def no_option(value):
+    """The commit's file doesn't set automapSubstitutions, or sets it to something else."""
+    def change(w):
+        file = yaml.safe_load(w.cloudbuild)
+        file["options"].pop("automapSubstitutions")
+        if value is not GONE:
+            file["options"]["automapSubstitutions"] = value
+        w.cloudbuild = json.dumps(file)
+    return change
+
+
+def without_env(w):
+    for b in w.list["builds"]:
+        for x in b["steps"]:
+            del x["env"]
+
+
+def consistent(name, value):
+    """The first build has this substitution, and its steps' env agrees with it."""
+    def change(w):
+        b = w.list["builds"][0]
+        b["substitutions"][name] = value
+        for x in b["steps"]:
+            x["env"] = [e for e in x["env"] if not e.startswith(name + "=")] + [f"{name}={value}"]
     return change
 
 
@@ -363,9 +418,36 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "a build with a cache in its own steps": (lambda w: w.list["builds"][0]["steps"][1].update(script=STEPS[1]["script"].replace("--no-cache", "--cache-from=x")), OPEN, "steps of the build b1 aren't those"),
     "a build in another image": (put("list builds 0 steps 1 name", "docker"), OPEN, "steps of the build b1 aren't those"),
     "a build with another step's ID": (put("list builds 0 steps 1 id", "x"), OPEN, "steps of the build b1 aren't those"),
-    "a step with its own environment": (put("list builds 0 steps 1 env", ["BUILDX_BUILDER=x"]), OPEN, "steps of the build b1 aren't those"),
+    "a step with its own environment": (put("list builds 0 steps 1 env", ["BUILDX_BUILDER=x"]), OPEN, "environment of the step 1 of the build b1 isn't what"),
+    "a variable more in one step": (environment(lambda e: e.append("BUILDX_BUILDER=x"), [1]), OPEN, "step 1 of the build b1 isn't what its fields give: ['BUILDX_BUILDER']"),
+    "a variable more in every step": (environment(lambda e: e.append("DOCKER_HOST=x")), OPEN, "['DOCKER_HOST']"),
+    "a variable less in the last step": (environment(lambda e: e.remove("TAG_NAME="), [4]), OPEN, "step 4 of the build b1 isn't what its fields give: ['TAG_NAME']"),
+    "a variable less in every step": (environment(lambda e: e.remove("_PR_NUMBER=7")), OPEN, "['_PR_NUMBER']"),
+    "another build's ID in the environment": (environment(swap("BUILD_ID=b1", "BUILD_ID=b2")), OPEN, "['BUILD_ID']"),
+    "another commit in one step": (environment(swap(f"COMMIT_SHA={SHA}", f"COMMIT_SHA={OTHER}"), [3]), OPEN, "step 3 of the build b1 isn't what its fields give: ['COMMIT_SHA']"),
+    "another project's number": (environment(swap("PROJECT_NUMBER=123", "PROJECT_NUMBER=124")), OPEN, "['PROJECT_NUMBER']"),
+    "another region in the environment": (environment(swap("LOCATION=global", "LOCATION=us-central1")), OPEN, "['LOCATION']"),
+    "another account in the environment": (environment(swap(f"SERVICE_ACCOUNT_EMAIL={ACCOUNT}", "SERVICE_ACCOUNT_EMAIL=x")), OPEN, "['SERVICE_ACCOUNT_EMAIL']"),
+    "a tag in the environment only": (environment(swap("TAG_NAME=", "TAG_NAME=v1")), OPEN, "['TAG_NAME']"),
+    "a variable twice, the same": (environment(lambda e: e.append("TAG_NAME="), [2]), OPEN, "step 2 of the build b1 names a variable twice"),
+    "a variable twice, the wrong value first": (environment(lambda e: e.insert(0, "BUILD_ID=b2"), [2]), OPEN, "names a variable twice"),
+    "an entry without a value": (environment(lambda e: e.append("X"), [0]), OPEN, "step 0 of the build b1 is missing or malformed"),
+    "no environment": (put("list builds 0 steps 2 env", GONE), OPEN, "step 2 of the build b1 is missing or malformed"),
+    "an environment without the option": (no_option(GONE), OPEN, "steps of the build b1 aren't those"),
+    "an environment with the option off": (no_option(False), OPEN, "steps of the build b1 aren't those"),
+    "the option as a text": (no_option("true"), OPEN, "steps of the build b1 aren't those"),
+    "neither the option nor an environment": (lambda w: (no_option(GONE)(w), without_env(w)), OK, "2 builds"),
+    "options that are no object": (lambda w: (setattr(w, "cloudbuild", json.dumps({"steps": STEPS, "options": [1]})), without_env(w)), OK, "2 builds"),
+    "a tag, in the build too": (consistent("TAG_NAME", "v1"), OK, "2 builds"),
+    "a substitution of our own": (consistent("_MORE", ""), OK, "2 builds"),
+    "a build ID given as a substitution": (consistent("BUILD_ID", "b2"), OPEN, "the build b1 has a substitution that contradicts its other fields"),
+    "another revision": (consistent("REVISION_ID", OTHER), OPEN, "contradicts its other fields"),
+    "a short commit of another one": (consistent("SHORT_SHA", OTHER[:7]), OPEN, "contradicts its other fields"),
+    "a build without its revision": (put("list builds 0 substitutions REVISION_ID", GONE), OPEN, "['REVISION_ID']"),
+    "a substitution that is a number": (put("list builds 0 substitutions _PR_NUMBER", 7), OPEN, "malformed substitution"),
+    "a substitution with an equals sign": (put("list builds 0 substitutions A=B", "x"), OPEN, "malformed substitution"),
     "a step that may fail": (put("list builds 0 steps 4 allowFailure", True), OPEN, "steps of the build b1 aren't those"),
-    "a step that Google fills with empty fields": (lambda w: w.list["builds"][0]["steps"][1].update(env=[], dir="", allowFailure=False, pullTiming={"endTime": "x"}), OK, A),
+    "a step that Google fills with empty fields": (lambda w: w.list["builds"][0]["steps"][1].update(waitFor=[], dir="", allowFailure=False, pullTiming={"endTime": "x"}), OK, A),
     "a step too many": (lambda w: w.list["builds"][0]["steps"].append({"name": "x"}), OPEN, "steps of the build b1 aren't those"),
     "a step too few": (put("list builds 0 steps 4", GONE), OPEN, "steps of the build b1 aren't those"),
     "steps in another order": (lambda w: w.list["builds"][0]["steps"].reverse(), OPEN, "steps of the build b1 aren't those"),
@@ -492,7 +574,7 @@ def test_no_odd_value_passes_or_stops_the_program():
     """Every value of the input is taken away and replaced by each odd one. Only these don't matter: when a build was asked for, a step's results, an image's tags,
     and what a build of another commit says about itself beyond its ID, name and commit."""
     paths = [p for at in ("list", "records", "registry") for p in leaves(getattr(World(), at), at) if " " in p]
-    free = re.compile(r"list builds \d createTime|list builds \d steps \d (status|timing|exitCode)( .*)?|list builds 2( (?!substitutions|id|name).*)?|registry images \d tags( .*)?")
+    free = re.compile(r"list builds \d createTime|list builds \d steps \d (status|timing|exitCode)( .*)?|list builds 2( (?!substitutions( COMMIT_SHA)?$|id|name).*)?|registry images \d tags( .*)?")
     for path in paths:
         for value in (GONE, *ODD):
             w = World()
@@ -545,7 +627,7 @@ def test_every_line_of_the_steps_counts():
 def test_the_known_steps_are_ours():
     """They build once, without a cache, and record the digest that this build gave."""
     w = World()
-    w.cloudbuild = json.dumps({"steps": STEPS})
+    w.cloudbuild = json.dumps({"steps": STEPS, "options": {"automapSubstitutions": True}})
     assert w.judge()[0] == OK
     script = STEPS[1]["script"]
     assert STEPS[1]["id"] == "image" and script.count("docker buildx build --builder strathe --no-cache ") == 1
@@ -603,7 +685,7 @@ def command(m, commit, tmp_path, capsys, change=None, *more):
         (tmp_path / "ci" / sha / name).mkdir(parents=True)
         if r is not None:
             (tmp_path / "ci" / sha / name / "build.json").write_text(json.dumps(r).replace(SHA, sha), encoding="utf-8")
-    (tmp_path / "list.json").write_text(json.dumps(w.list).replace(SHA, sha), encoding="utf-8")
+    (tmp_path / "list.json").write_text(re.sub(rf"\b{SHA[:7]}\b", sha[:7], json.dumps(w.list).replace(SHA, sha)), encoding="utf-8")
     (tmp_path / "registry.json").write_text(json.dumps(w.registry).replace(SHA, sha), encoding="utf-8")
     (tmp_path / "why.json").write_text(json.dumps(w.explained), encoding="utf-8")
     code = m.main([sha, str(tmp_path / "ci"), str(tmp_path / "list.json"), str(tmp_path / "registry.json"), "--explained", str(tmp_path / "why.json"), "--repo", str(repo), *more], NOW)
@@ -744,9 +826,25 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("an explanation beside a record", " or records.get(i) is not None:", ":", "an explanation of a build with a record"),
     ("an explanation of nothing", "if i not in builds or records", "if records", "an explanation of an unknown build"),
     ("a short commit", 'need(re.fullmatch(COMMIT, commit)', 'need(re.match("[0-9a-f]", commit)', "a short commit"),
-    ("the steps aren't compared", "need(inputs(b.get(\"steps\"), name) == steps", "need(inputs(b.get(\"steps\"), name)", "a build with a cache in its own steps"),
-    ("only the scripts are compared", "need(inputs(b.get(\"steps\"), name) == steps", "need([x.get(\"script\") for x in inputs(b.get(\"steps\"), name)] == [x.get(\"script\") for x in steps]", "a build in another image"),
-    ("other fields of a step don't count", "if k not in STEP_RESULTS and", "if k in (\"id\", \"name\", \"script\") and", "a step with its own environment"),
+    ("the environment isn't compared", "need(found == want", "need(True", "a variable more in one step"),
+    ("a variable may be missing", "need(found == want", "need(found.items() <= want.items()", "a variable less in the last step"),
+    ("a variable may be extra", "need(found == want", "need(found.items() >= want.items()", "a variable more in every step"),
+    ("only the names count", "need(found == want", "need(set(found) == set(want)", "another build's ID in the environment"),
+    ("only the first step's environment counts", "enumerate(envs)", "enumerate(envs[:1])", "another commit in one step"),
+    ("a variable twice", "need(len(found) == len(env)", "need(True", "a variable twice, the wrong value first"),
+    ("no environment is fine", "need(isinstance(env, list) and all(", "env = env or [f'{k}={v}' for k, v in mapped(b, name).items()]; need(all(", "no environment"),
+    ("the option isn't read", 'options.get("automapSubstitutions") is True', "True", "an environment without the option"),
+    ("the option may be anything", 'options.get("automapSubstitutions") is True', 'options.get("automapSubstitutions")', "the option as a text"),
+    ("options stop the program", "isinstance(options, dict) and", "", "options that are no object"),
+    ("no variable is empty", '{**dict.fromkeys(EMPTY, ""), ', "{", "two good builds"),
+    ("an empty one wins", '{**dict.fromkeys(EMPTY, ""), **given, **follow}', '{**given, **dict.fromkeys(EMPTY, ""), **follow}', "a tag, in the build too"),
+    ("a contradiction is fine", "need(all(given.get(k, v) == v for", "need(True or all(given.get(k, v) == v for", "another revision"),
+    ("the revision isn't compared", '"REVISION_ID": given["COMMIT_SHA"], ', "", "another revision"),
+    ("the short commit isn't compared", ', "SHORT_SHA": given["COMMIT_SHA"][:7]}', "}", "a short commit of another one"),
+    ("any substitution", "need(all(isinstance(v, str) and re.fullmatch(", "need(True or all(isinstance(v, str) and re.fullmatch(", "a substitution with an equals sign"),
+    ("the steps aren't compared", "need(ran == steps", "need(ran", "a build with a cache in its own steps"),
+    ("only the scripts are compared", "need(ran == steps", "need([x.get(\"script\") for x in ran] == [x.get(\"script\") for x in steps]", "a build in another image"),
+    ("other fields of a step don't count", "if k not in STEP_RESULTS and", "if k in (\"id\", \"name\", \"script\", \"env\") and", "a step that may fail"),
     ("a step's results count", "if k not in STEP_RESULTS and", "if", "two good builds"),
     ("empty fields count", ' and v not in (None, "", [], {}, False)', "", "a step that Google fills with empty fields"),
     ("an image is known by 12 digits", "in the registry ({d})", "in the registry ({d[7:19]})", "two digests that begin alike"),
@@ -793,7 +891,7 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
 STOPS = {("no limit is fine", "TypeError"), ("a command of any type", "TypeError"), ("odd YAML stops the program", "ParserError"),
          ("a build that never started stops the program", "KeyError"), ("a record without a start", "TypeError"), ("odd JSON stops the program", "RecursionError"),
          ("the calendar's edge stops the program", "OverflowError"), ("a date stops the program", "TypeError"), ("no steps stop the program", "KeyError"),
-         ("a loop stops the program", "ValueError")}
+         ("a loop stops the program", "ValueError"), ("options stop the program", "AttributeError")}
 
 
 @pytest.mark.parametrize("why, old, new, name", BREAKS, ids=[b[0] for b in BREAKS])
