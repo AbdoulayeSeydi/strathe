@@ -53,7 +53,7 @@ def build(name, start, status="SUCCESS", commit=SHA):
          "substitutions": {"COMMIT_SHA": commit, "REVISION_ID": commit, "SHORT_SHA": commit[:7], "BRANCH_NAME": "agent/x=y", "REF_NAME": "agent/x=y",
                            "REPO_NAME": "strathe", "REPO_FULL_NAME": "AbdoulayeSeydi/strathe", "TRIGGER_NAME": "strathe-t1", "TRIGGER_BUILD_CONFIG_PATH": "cloudbuild.yaml",
                            "_BASE_BRANCH": "main", "_HEAD_BRANCH": "agent/x=y", "_HEAD_REPO_URL": "https://github.com/AbdoulayeSeydi/strathe", "_PR_NUMBER": "7"},
-         "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8"},
+         "serviceAccount": f"projects/strathe-ci/serviceAccounts/{ACCOUNT}", "options": {"machineType": "E2_HIGHCPU_8", "env": ["MACHINE=E2_HIGHCPU_8", "USD_PER_MINUTE=0.0156"]},
          "steps": [copy.deepcopy(x) | {"env": env(name, commit)[i:] + env(name, commit)[:i], "status": status, "timing": {"startTime": start.isoformat()}, "exitCode": i} for i, x in enumerate(STEPS)]}
     if status in ("PENDING", "QUEUED", "WORKING"):
         del b["finishTime"]
@@ -235,6 +235,11 @@ def no_option(value):
             file["options"]["automapSubstitutions"] = value
         w.cloudbuild = json.dumps(file)
     return change
+
+
+def no_global_env(w):
+    for b in w.list["builds"]:
+        del b["options"]["env"]
 
 
 def without_env(w):
@@ -437,15 +442,22 @@ CASES = {  # name: (change, verdict, words in the reasons)
     "an environment with the option off": (no_option(False), OPEN, "steps of the build b1 aren't those"),
     "the option as a text": (no_option("true"), OPEN, "steps of the build b1 aren't those"),
     "neither the option nor an environment": (lambda w: (no_option(GONE)(w), without_env(w)), OK, "2 builds"),
-    "options that are no object": (lambda w: (setattr(w, "cloudbuild", json.dumps({"steps": STEPS, "options": [1]})), without_env(w)), OK, "2 builds"),
+    "options that are no object": (lambda w: (setattr(w, "cloudbuild", json.dumps({"steps": STEPS, "options": [1]})), without_env(w), no_global_env(w)), OK, "2 builds"),
+    "a variable more for the whole build": (put("list builds 0 options env", ["MACHINE=E2_HIGHCPU_8", "USD_PER_MINUTE=0.0156", "DOCKER_HOST=x"]), OPEN, "options.env of the build b1"),
+    "a variable less for the whole build": (put("list builds 1 options env", ["MACHINE=E2_HIGHCPU_8"]), OPEN, "options.env of the build b2"),
+    "no variable for the whole build": (put("list builds 0 options env", GONE), OPEN, "options.env of the build b1"),
+    "a variable for the whole build that the file lacks": (lambda w: setattr(w, "cloudbuild", w.cloudbuild.replace("    - MACHINE=E2_HIGHCPU_8\n", "")), OPEN, "options.env of the build b1"),
+    "Docker's own variable as a substitution": (consistent("DOCKER_HOST", "x"), OPEN, "unknown substitution"),
+    "the builder as a substitution": (consistent("BUILDX_BUILDER", "x"), OPEN, "unknown substitution"),
+    "a substitution in small letters": (consistent("_docker", "x"), OPEN, "unknown substitution"),
     "a tag, in the build too": (consistent("TAG_NAME", "v1"), OK, "2 builds"),
     "a substitution of our own": (consistent("_MORE", ""), OK, "2 builds"),
     "a build ID given as a substitution": (consistent("BUILD_ID", "b2"), OPEN, "the build b1 has a substitution that contradicts its other fields"),
     "another revision": (consistent("REVISION_ID", OTHER), OPEN, "contradicts its other fields"),
     "a short commit of another one": (consistent("SHORT_SHA", OTHER[:7]), OPEN, "contradicts its other fields"),
     "a build without its revision": (put("list builds 0 substitutions REVISION_ID", GONE), OPEN, "['REVISION_ID']"),
-    "a substitution that is a number": (put("list builds 0 substitutions _PR_NUMBER", 7), OPEN, "malformed substitution"),
-    "a substitution with an equals sign": (put("list builds 0 substitutions A=B", "x"), OPEN, "malformed substitution"),
+    "a substitution that is a number": (put("list builds 0 substitutions _PR_NUMBER", 7), OPEN, "malformed or unknown substitution"),
+    "a substitution with an equals sign": (put("list builds 0 substitutions A=B", "x"), OPEN, "malformed or unknown substitution"),
     "a step that may fail": (put("list builds 0 steps 4 allowFailure", True), OPEN, "steps of the build b1 aren't those"),
     "a step that Google fills with empty fields": (lambda w: w.list["builds"][0]["steps"][1].update(waitFor=[], dir="", allowFailure=False, pullTiming={"endTime": "x"}), OK, A),
     "a step too many": (lambda w: w.list["builds"][0]["steps"].append({"name": "x"}), OPEN, "steps of the build b1 aren't those"),
@@ -627,7 +639,7 @@ def test_every_line_of_the_steps_counts():
 def test_the_known_steps_are_ours():
     """They build once, without a cache, and record the digest that this build gave."""
     w = World()
-    w.cloudbuild = json.dumps({"steps": STEPS, "options": {"automapSubstitutions": True}})
+    w.cloudbuild = json.dumps({"steps": STEPS, "options": yaml.safe_load(CLOUDBUILD)["options"]})
     assert w.judge()[0] == OK
     script = STEPS[1]["script"]
     assert STEPS[1]["id"] == "image" and script.count("docker buildx build --builder strathe --no-cache ") == 1
@@ -831,17 +843,21 @@ BREAKS = [  # what breaks, the old text, the new text, the case that must notice
     ("a variable may be extra", "need(found == want", "need(found.items() >= want.items()", "a variable more in every step"),
     ("only the names count", "need(found == want", "need(set(found) == set(want)", "another build's ID in the environment"),
     ("only the first step's environment counts", "enumerate(envs)", "enumerate(envs[:1])", "another commit in one step"),
+    ("any name in capitals", '(k in NAMES or re.fullmatch("_[A-Z0-9_]+", k))', 're.fullmatch("[A-Z_][A-Z0-9_]*", k)', "Docker's own variable as a substitution"),
+    ("our own names in any form", '"_[A-Z0-9_]+"', '"_.+"', "a substitution in small letters"),
+    ("options.env isn't compared", 'need((options.get("env") or []) ==', 'need(True or (options.get("env") or []) ==', "a variable more for the whole build"),
+    ("options.env may be missing", 'need((options.get("env") or []) ==', 'need(not options.get("env") or (options.get("env") or []) ==', "no variable for the whole build"),
     ("a variable twice", "need(len(found) == len(env)", "need(True", "a variable twice, the wrong value first"),
     ("no environment is fine", "need(isinstance(env, list) and all(", "env = env or [f'{k}={v}' for k, v in mapped(b, name).items()]; need(all(", "no environment"),
-    ("the option isn't read", 'options.get("automapSubstitutions") is True', "True", "an environment without the option"),
-    ("the option may be anything", 'options.get("automapSubstitutions") is True', 'options.get("automapSubstitutions")', "the option as a text"),
-    ("options stop the program", "isinstance(options, dict) and", "", "options that are no object"),
+    ("the option isn't read", 'its_options.get("automapSubstitutions") is True', "True", "an environment without the option"),
+    ("the option may be anything", 'its_options.get("automapSubstitutions") is True', 'its_options.get("automapSubstitutions")', "the option as a text"),
+    ("options stop the program", "options if isinstance(options, dict) else {}", "options", "options that are no object"),
     ("no variable is empty", '{**dict.fromkeys(EMPTY, ""), ', "{", "two good builds"),
     ("an empty one wins", '{**dict.fromkeys(EMPTY, ""), **given, **follow}', '{**given, **dict.fromkeys(EMPTY, ""), **follow}', "a tag, in the build too"),
     ("a contradiction is fine", "need(all(given.get(k, v) == v for", "need(True or all(given.get(k, v) == v for", "another revision"),
     ("the revision isn't compared", '"REVISION_ID": given["COMMIT_SHA"], ', "", "another revision"),
     ("the short commit isn't compared", ', "SHORT_SHA": given["COMMIT_SHA"][:7]}', "}", "a short commit of another one"),
-    ("any substitution", "need(all(isinstance(v, str) and re.fullmatch(", "need(True or all(isinstance(v, str) and re.fullmatch(", "a substitution with an equals sign"),
+    ("any substitution", "need(all(isinstance(v, str) and (k in NAMES", "need(True or all(isinstance(v, str) and (k in NAMES", "a substitution with an equals sign"),
     ("the steps aren't compared", "need(ran == steps", "need(ran", "a build with a cache in its own steps"),
     ("only the scripts are compared", "need(ran == steps", "need([x.get(\"script\") for x in ran] == [x.get(\"script\") for x in steps]", "a build in another image"),
     ("other fields of a step don't count", "if k not in STEP_RESULTS and", "if k in (\"id\", \"name\", \"script\", \"env\") and", "a step that may fail"),

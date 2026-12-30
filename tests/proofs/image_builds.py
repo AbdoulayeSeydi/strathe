@@ -29,7 +29,7 @@ missing from the list and whose image never reached the registry.
 
 A trigger can hold steps of its own or name another file. So the steps that Cloud Build lists for each build must be those of the commit's
 cloudbuild.yaml, and those must be steps that a person has read, by their SHA-256 in KNOWN: they build the image once, without a cache.
-A file with other steps needs a look, and then its hash here. Of the file's other fields only the machine is compared.
+A file with other steps needs a look, and then its hash here. Of the file's other fields only the machine and options.env are compared.
 With the option automapSubstitutions, Cloud Build gives every step the build's substitutions as environment variables, and lists them in
 its env. That was seen in the first real list (29 Dec 2026), after this program had answered "not enough evidence" because of it. So env is
 worked out from the build's own fields and compared as a whole: a variable that is missing, extra, different or named twice is refused. The
@@ -72,6 +72,9 @@ NOT_ENDED = ("PENDING", "QUEUED", "WORKING")
 # "The default substitutions" that a build can always be given, but may have no value for: then they are empty. The others that mapped()
 # works out are on the same page: https://docs.cloud.google.com/build/docs/configuring-builds/substitute-variable-values (read 29 Dec 2026)
 EMPTY = ("REPO_NAME", "REPO_FULL_NAME", "BRANCH_NAME", "TAG_NAME")
+# The names that a substitution may have: those of that page, and our own, which begin with _
+NAMES = (*EMPTY, "PROJECT_ID", "BUILD_ID", "PROJECT_NUMBER", "LOCATION", "TRIGGER_NAME", "COMMIT_SHA", "REVISION_ID", "SHORT_SHA", "REF_NAME",
+         "TRIGGER_BUILD_CONFIG_PATH", "SERVICE_ACCOUNT_EMAIL", "SERVICE_ACCOUNT")
 # https://docs.cloud.google.com/build/docs/api/reference/rest/v1/projects.builds (read 27 Dec 2026)
 STEP_RESULTS = ("timing", "pullTiming", "status", "exitCode")      # a step's only output fields. All others say what runs
 
@@ -116,7 +119,7 @@ def inputs(steps, what):
 def mapped(b, name):
     """The environment that automapSubstitutions gives each step: the build's own substitutions, and those that follow from its other fields."""
     given, (_, number, _, region, _, _), account = b["substitutions"], b["name"].split("/"), b["serviceAccount"]
-    need(all(isinstance(v, str) and re.fullmatch("[A-Z_][A-Z0-9_]*", k) for k, v in given.items()), f"{name} has a malformed substitution")
+    need(all(isinstance(v, str) and (k in NAMES or re.fullmatch("_[A-Z0-9_]+", k)) for k, v in given.items()), f"{name} has a malformed or unknown substitution")
     follow = {"PROJECT_ID": b["projectId"], "BUILD_ID": b["id"], "PROJECT_NUMBER": number, "LOCATION": region, "SERVICE_ACCOUNT": account,
               "SERVICE_ACCOUNT_EMAIL": account.split("/")[-1]}
     same = {**follow, "REVISION_ID": given["COMMIT_SHA"], "SHORT_SHA": given["COMMIT_SHA"][:7]}
@@ -125,7 +128,7 @@ def mapped(b, name):
 
 
 def known_steps(cloudbuild):
-    """(the steps of the commit's own build file, if a person has read them; whether the file sets automapSubstitutions)."""
+    """(the steps of the commit's own build file, if a person has read them; its options)."""
     try:
         file = yaml.safe_load(cloudbuild)
         steps, options = file["steps"], file.get("options")
@@ -133,7 +136,7 @@ def known_steps(cloudbuild):
     except (yaml.YAMLError, TypeError, KeyError, ValueError, RecursionError):
         raise Refused("the commit's cloudbuild.yaml has no readable steps") from None
     need(found in KNOWN, f"the steps of the commit's cloudbuild.yaml aren't known to this program: {found}")
-    return steps, isinstance(options, dict) and options.get("automapSubstitutions") is True
+    return steps, options if isinstance(options, dict) else {}
 
 
 def read_list(text, commit, now):
@@ -175,15 +178,16 @@ def read_list(text, commit, now):
     return builds, nameless, listed
 
 
-def read_build(b, steps, automap, listed):
+def read_build(b, steps, its_options, listed):
     """When this build of the list started and ended; both None if it hasn't ended."""
     name, status, options = f"the build {b['id']}", b.get("status"), b.get("options")
     need(status in ENDED + NOT_ENDED, f"{name} has the unknown status {status!r}")
     need(b.get("projectId") == PROJECT, f"{name} is of another project")
     need(b.get("serviceAccount") == f"projects/{PROJECT}/serviceAccounts/{ACCOUNT}", f"{name} ran as another service account")
     need(isinstance(options, dict) and options.get("machineType") == MACHINE, f"{name} ran on another machine")
+    need((options.get("env") or []) == (its_options.get("env") or []), f"options.env of {name} isn't that of the commit's cloudbuild.yaml")
     ran = inputs(b.get("steps"), name)
-    envs = [x.pop("env", None) for x in ran] if automap else []
+    envs = [x.pop("env", None) for x in ran] if its_options.get("automapSubstitutions") is True else []
     need(ran == steps, f"the steps of {name} aren't those of the commit's cloudbuild.yaml")
     for i, env in enumerate(envs):
         its = f"the environment of the step {i} of {name}"
@@ -264,7 +268,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
     refused, failed, missing, digests, starts, ends = [], [], [], {}, [], []
     try:
         need(re.fullmatch(COMMIT, commit), "the commit isn't a full commit ID")
-        steps, automap = known_steps(cloudbuild)
+        steps, its_options = known_steps(cloudbuild)
         builds, nameless, listed = read_list(listing, commit, now)
         why = read(explained, "the explanations")
     except Refused as e:
@@ -275,7 +279,7 @@ def judge(commit, records, listing, registry, cloudbuild, explained="{}", *, now
             refused.append(f"the explanation of {i} is for no build without a record")
     for i, b in sorted(builds.items()):
         try:
-            start, end = read_build(b, steps, automap, listed)
+            start, end = read_build(b, steps, its_options, listed)
             ends += [end] if end else []
             if end is None:
                 missing.append(f"the build {i} hadn't ended when the list was made")
