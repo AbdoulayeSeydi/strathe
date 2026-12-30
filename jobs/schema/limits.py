@@ -22,6 +22,7 @@ EVENTS = 8                  # events of Batch's list that facts.json has room fo
 #                             https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks
 FINALIZE_LOG = 2**16        # bytes that one run of the finalization may log. A choice: it says one line, or a refusal and its reason
 LOG_LEAST = 2**13           # bytes of log that an attempt needs. A choice: its last line, a reason, and the note that the log was cut
+CHECKPOINT_LEAST = 148      # bytes of a checkpoint without any state: the line with its fingerprint (83) and its .sha256 (65); a test compares
 FIELDS = {"class_a": "max_class_a_ops", "class_b": "max_class_b_ops", "objects": "max_objects", "output_bytes": "max_output_bytes",
           "checkpoint_bytes": "max_checkpoint_bytes", "log_bytes": "max_log_bytes"}
 
@@ -67,6 +68,11 @@ def finalize_log_bytes(d: dict) -> int:
     return (d["max_retry_count"] + 1) * (FINALIZE_LOG + d["resource_gate"]["agent_log_bytes"])
 
 
+def job_log_bytes(d: dict) -> int:
+    """The most that the job's own exported log may hold: what isn't the finalization's. The export stops there, and finalize() refuses more."""
+    return d["max_log_bytes"] - finalize_log_bytes(d)
+
+
 def kept_back(d: dict) -> dict:
     runs, (a, b) = d["max_retry_count"] + 1, finalize_requests(d)
     return {"class_a": (runs + 1) * a + WRITTEN + SPARE, "class_b": (runs + 1) * b + WRITTEN + SPARE, "objects": OWN_FILES,
@@ -89,17 +95,24 @@ def commit_bytes(d: dict) -> int:
                        "seed": 2**64, "files": {f: entry for f in d["outputs"]["files"]}}))
 
 
+def checkpoints_of(d: dict) -> int:
+    """How many checkpoints an attempt saves by the pilot's runtime and the interval, at least one. Without room for them it would compute
+    until the first that doesn't fit and then stop, and Batch wouldn't retry it."""
+    return max(1, d["resource_gate"]["runtime_per_task"] // d["checkpoint"]["interval"]) if d["checkpoint"] else 0
+
+
 def needed(d: dict) -> dict:
-    """The least an attempt needs, if no request fails and it saves no checkpoint. Class A: start.json, each page of each input folder's
-    listing, a page of the checkpoints', the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that computes reads
+    """The least an attempt needs, if no request fails. Class A: start.json, each page of each input folder's listing, a page of the
+    checkpoints', each checkpoint with its .sha256, the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that computes reads
     COMPLETE.json, a checkpoint with its .sha256, each input, and COMPLETE.json again if another one was faster; a retry after the commit
     reads COMPLETE.json and each output. The bytes are those of its own records, because a definition doesn't say how large its outputs
     and checkpoints are."""
     files, inputs = len(d["outputs"]["files"]), sum(len(x.get("files", [0])) for x in d["inputs"])
     pages = sum(max(1, -(-len(x["files"]) // PAGE)) for x in d["inputs"] if "files" in x)
-    saves = bool(d["checkpoint"])
-    return {"class_a": files + 3 + pages + saves, "class_b": max(1 + 2 * saves + inputs + 1, 1 + files), "objects": files + 3,
-            "output_bytes": START_RECORD + commit_bytes(d) + END_RECORD, "checkpoint_bytes": int(saves), "log_bytes": LOG_LEAST}
+    saves, points = bool(d["checkpoint"]), checkpoints_of(d)
+    return {"class_a": files + 3 + pages + saves + 2 * points, "class_b": max(1 + 2 * saves + inputs + 1, 1 + files),
+            "objects": files + 3 + 2 * points, "output_bytes": START_RECORD + commit_bytes(d) + END_RECORD,
+            "checkpoint_bytes": CHECKPOINT_LEAST * points, "log_bytes": LOG_LEAST}
 
 
 def errors(d: dict) -> list[str]:

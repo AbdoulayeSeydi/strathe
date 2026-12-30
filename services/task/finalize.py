@@ -185,7 +185,7 @@ def finalize(d: dict, facts: dict, *, reservation: str, store, bucket: str, seed
     raw, stored = encode(manifest), sum(x.size for x in there.values())
     log = sum(x["size_bytes"] for x in facts["logs"])
     # The finalization's own log and NO_MANIFEST.json can still come. Both logs together stay within max_log_bytes
-    totals = {"max_output_bytes": stored - log + d["max_log_bytes"] + len(raw) + limits.record_bytes(d), "max_log_bytes": log,
+    totals = {"max_output_bytes": stored - log + d["max_log_bytes"] + len(raw) + limits.record_bytes(d), "max_log_bytes": log + limits.finalize_log_bytes(d),
               "max_objects": len(there) + 3, "max_class_a_ops": requests["class_a_ops"],
               "max_class_b_ops": requests["class_b_ops"]}
     if over := {k: n for k, n in totals.items() if n > d[k]}:

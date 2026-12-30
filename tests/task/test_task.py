@@ -396,7 +396,7 @@ def test_the_shares_of_all_attempts_and_the_finalization_fit_in_the_jobs_limits(
         assert a.log_share(d) * runs + (retries + 1) * 2**16 + (runs + retries + 1) * 2**14 <= d["max_log_bytes"]
 
 
-@pytest.mark.parametrize("field, share", [("class_a", 12), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 300), ("output_bytes", 2400)])
+@pytest.mark.parametrize("field, share", [("class_a", 13), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 300), ("output_bytes", 2400)])
 def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, share):
     real = a.shares(job.d)
     monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, field: share}))
@@ -418,14 +418,14 @@ def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, s
 
 
 def test_a_job_whose_limits_are_too_low_never_starts(job):
-    job.d["max_objects"] = 61                                                 # (61 - 6) // 8 attempts = 6, and each needs 7
-    assert job.run() == s.LIMIT and job.store.log == [] and "objects leaves 6 for each of 8 attempts, which need 7" in job.said[-1]
-    job.d.update(max_objects=62, max_output_bytes=2**20)
+    job.d["max_objects"] = 93                                                 # (93 - 6) // 8 attempts = 10, and each needs 7 and two checkpoints of 2
+    assert job.run() == s.LIMIT and job.store.log == [] and "objects leaves 10 for each of 8 attempts, which need 11" in job.said[-1]
+    job.d.update(max_objects=94, max_output_bytes=2**20)
     assert job.run() == s.LIMIT and "output_bytes" in job.said[-1] and job.store.log == []
     job.d.update(max_output_bytes=GIB, max_log_bytes=4 * 2**16 + 12 * 2**14 + 8 * 2**13 - 1)       # four runs of the finalization, 12 of the agent
     assert job.run() == s.LIMIT and "log_bytes leaves 8191" in job.said[-1] and job.store.log == []
     job.d["max_log_bytes"] += 1
-    assert job.run(work=lambda t: study(t, save=False)) == s.OK               # a checkpoint would need two objects more
+    assert job.run(work=lambda t: study(t, save=False)) == s.OK               # study() saves more often than the pilot's runtime says
 
 
 def test_the_task_and_the_validator_use_the_same_numbers():
@@ -449,12 +449,12 @@ def test_an_attempts_records_fit_in_what_it_needs(job):
 
 def test_the_log_is_cut_at_the_attempts_share():
     out = []
-    log = a.CutLog(out.append, 5000)
+    log = a.CutLog(out.append, 5010)
     for i in range(9):
         assert log.write(b"line %d\nha" % i) == 9
     text = b"".join(out)
-    assert text.startswith(b"line 0\nhaline 1\nhaline 2\n") and text.count(b"\n") == len(out) == 4 and b"cut here" in out[-1] and b"5000" in out[-1]
-    assert sum(len(x) + a.ENTRY for x in out) <= 5000
+    assert text.startswith(b"line 0\nhaline 1\nhaline 2\n") and text.count(b"\n") == len(out) == 4 and b"cut here" in out[-1] and b"5010" in out[-1]
+    assert sum(len(a.encode(x.decode())) + a.ENTRY for x in out) <= 5010
     log.write(b"more\n")
     log.close()
     assert len(out) == 4                                                      # nothing after the note, and one note
@@ -474,8 +474,8 @@ def test_the_limits_say_what_they_keep_back():
     kept, need = m.kept_back(d), m.needed(d)
     assert (kept["class_a"], kept["class_b"], kept["objects"]) == (5 * 12 + 14, 5 * 38 + 14, 6)
     assert kept["log_bytes"] == 4 * 2**16 + (4 + 8) * 2**14 and m.record_bytes(d) == 8192 + 24 and m.facts_bytes(d) > 16384 + 8 * 1024
-    assert (need["class_a"], need["class_b"], need["objects"]) == (4 + 3 + 1 + 1, 1 + 2 + 3 + 1, 7)
-    assert need["output_bytes"] == 512 + m.commit_bytes(d) + 1024 and need["log_bytes"] == 8192 and need["checkpoint_bytes"] == 1
+    assert (need["class_a"], need["class_b"], need["objects"]) == (4 + 3 + 1 + 1 + 4, 1 + 2 + 3 + 1, 7 + 4)       # 600 s and a checkpoint every 300 s
+    assert need["output_bytes"] == 512 + m.commit_bytes(d) + 1024 and need["log_bytes"] == 8192 and need["checkpoint_bytes"] == 2 * 148
 
 
 def test_every_way_of_writing_keeps_within_the_log(job):
@@ -484,14 +484,15 @@ def test_every_way_of_writing_keeps_within_the_log(job):
         r, out = random.Random(seed), []
         limit, log = r.randrange(2200, 90000), None
         log = a.CutLog(out.append, limit)
-        data = b"".join(r.choice((b"\n", b"x" * r.randrange(60), b"y" * r.randrange(40000), b"z\n")) for _ in range(r.randrange(60)))
+        data = b"".join(r.choice((b"\n", b"x" * r.randrange(60), b"y" * r.randrange(40000), b"z\n", b'"' * r.randrange(3000), b"\xff\x00" * r.randrange(3000),
+                          "\u00e9\U0001f600".encode() * r.randrange(3000))) for _ in range(r.randrange(60)))
         at = 0
         while at < len(data):
             n = r.choice((1, 100, 50000))
             log.write(data[at:at + n])
             at += n
         log.close()
-        assert sum(len(x) + a.ENTRY for x in out) <= limit and all(len(x) <= a.LINE + 1 and x.count(b"\n") == 1 for x in out)
+        assert sum(len(a.encode(x.decode("utf-8", "replace"))) + a.ENTRY for x in out) <= limit and all(len(x) <= a.LINE + 1 and x.count(b"\n") == 1 for x in out)
         passed = b"".join(x.rstrip(b"\n") for x in (out[:-1] if log.cut else out))
         assert data.replace(b"\n", b"").startswith(passed) and (log.cut or passed == data.replace(b"\n", b""))
         assert log.cut == (b"cut here" in b"".join(out[-1:]))
@@ -789,6 +790,41 @@ def test_no_manifest_for_a_job_over_its_own_limits(job):
     assert "max_log_bytes" in refused(job, s.LIMIT)
 
 
+def test_the_jobs_own_log_leaves_room_for_the_finalizations(job):
+    """The export stops at job_log_bytes(), and exactly that many bytes are still accepted."""
+    job.run()
+    job.run(1)
+    job.d["max_log_bytes"] = 4 * 2**16 + 12 * 2**14 + 8 * 2**13                 # the least that validate.py takes: 65,536 for the attempts' text,
+    most = a.limits.job_log_bytes(job.d)
+    assert most == 8 * 2**14 + 8 * 2**13                                        # and what Batch's agent writes about them
+    for size, fits in ((most + 1, False), (most, True)):
+        job.log = b"x" * size
+        if fits:
+            assert job.finalize()["logs"][0]["size_bytes"] == size
+        else:
+            assert "max_log_bytes" in refused(job, s.LIMIT)
+
+
+def test_an_attempt_has_room_for_the_checkpoints_that_its_runtime_gives(job, monkeypatch):
+    """With exactly what needed() asks for, every checkpoint is saved, and one more isn't. One is asked for even if the interval is longer."""
+    for runtime, interval, n in ((600, 300, 2), (899, 300, 2), (900, 300, 3), (10, 300, 1)):
+        job.d["resource_gate"]["runtime_per_task"], job.d["checkpoint"]["interval"] = runtime, interval
+        need = a.needed(job.d)
+        least(job, monkeypatch, checkpoint_bytes=need.checkpoint_bytes)
+        assert a.limits.checkpoints_of(job.d) == n and need.checkpoint_bytes == 148 * n
+        at = len(job.store.names(".ckpt"))
+
+        def work(task, n=n):
+            [task.checkpoint(b"") for _ in range(n)]
+            study(task, save=False)
+        assert job.run(work=work) == s.OK, job.said
+        assert len(job.store.names(".ckpt")) == at + 2 * n
+        assert sum(len(v) for (b, k), v in job.store.objects.items() if b == CP) == need.checkpoint_bytes
+        job.store.objects = {k: v for k, v in job.store.objects.items() if k[0] not in (RESULTS, CP)}
+    job.d["checkpoint"] = None
+    assert a.limits.checkpoints_of(job.d) == a.needed(job.d).checkpoint_bytes == 0
+
+
 def test_no_manifest_with_more_logs_than_the_limits_keep_back(job):
     """manifest.requests would no longer be an upper bound (platform log, a6de3c2)."""
     job.run()
@@ -879,10 +915,14 @@ def test_each_page_of_a_folders_listing_is_counted(job, monkeypatch, n, pages):
     if n is None:
         job.d["inputs"].pop()
     job.store.page = 1000
-    assert a.needed(job.d).class_a == 4 + 3 + pages + 1
+    assert a.needed(job.d).class_a == 4 + 3 + pages + 1 + 2 * 2
     least(job, monkeypatch)
     at = len(job.store.log)
-    assert job.run(work=lambda t: study(t, save=False)) == s.OK, job.said
+
+    def work(task):
+        [task.checkpoint(b"1") for _ in range(2)]
+        study(task, save=False)
+    assert job.run(work=work) == s.OK, job.said
     assert sum(op != "get" for op, _ in job.store.log[at:]) == a.needed(job.d).class_a
 
 
@@ -898,7 +938,7 @@ def test_the_work_cant_choose_the_exit_code(job, code):
 def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypatch, why, code):
     real = a.shares(job.d)
     if why == "limit":
-        monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 1}))
+        monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 2 * 148}))
 
     def work(task):
         if why == "deadline":
@@ -906,7 +946,7 @@ def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypat
         if why == "storage":
             job.store.hook = lambda op, name, done: (_ for _ in ()).throw(s.Transient("503")) if "ckpt" in name else None
         try:
-            task.checkpoint(b"1")
+            task.checkpoint(b"1" * 300)
         except s.Stop:
             raise s.Stop(0, "all is well") from None
     assert job.run(work=work) == code and not job.store.names("COMPLETE")
@@ -914,11 +954,11 @@ def test_a_real_stop_keeps_its_code_whatever_the_work_makes_of_it(job, monkeypat
 
 def test_exit_0_needs_a_commit_even_if_the_work_changes_a_real_stop(job, monkeypatch):
     real = a.shares(job.d)
-    monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 1}))
+    monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, "checkpoint_bytes": 2 * 148}))
 
     def work(task):
         try:
-            task.checkpoint(b"1")
+            task.checkpoint(b"1" * 300)
         except s.Stop as e:
             e.code = 0
             raise

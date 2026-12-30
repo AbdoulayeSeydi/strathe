@@ -103,13 +103,14 @@ def log_share(d: dict) -> int:
 class CutLog:
     """The log wrapper: passes on whole lines until `limit` bytes are used, then one line that says so, and nothing more (A-103).
 
-    Google charges for a log entry and not only for its text, so each line counts ENTRY bytes more. The program that Batch starts (T0-11Q)
+    Google charges for a log entry and not only for its text, so each line counts ENTRY bytes more. And a line counts at its length in the
+    export's JSON, limits.encode(), with what isn't UTF-8 replaced: that is never less than the text itself. The program that Batch starts (T0-11Q)
     puts the output of the whole process through one of these, with log_share() for a task and limits.FINALIZE_LOG for a finalization."""
 
     def __init__(self, sink, limit: int):
         self.sink, self.lock, self.rest, self.cut = sink, threading.Lock(), b"", False
         self.note = f"The log is cut here: this process may log {limit} bytes.\n".encode()
-        self.left = limit - len(self.note) - ENTRY
+        self.left = limit - self._cost(self.note)
         if self.left < 0:
             raise Stop(REFUSED, f"a log of {limit} bytes has no room for the line that says it was cut")
 
@@ -130,16 +131,20 @@ class CutLog:
                 self._pass(self.rest)
             self.rest = b""
 
+    @staticmethod
+    def _cost(part: bytes) -> int:
+        return len(encode(part.decode("utf-8", "replace"))) + ENTRY
+
     def _pass(self, line: bytes) -> None:
         for at in range(0, max(1, len(line)), LINE):
             part = line[at:at + LINE] + b"\n"
             if self.cut:
                 return
-            if len(part) + ENTRY > self.left:
+            if self._cost(part) > self.left:
                 self.cut = True
                 self.sink(self.note)
                 return
-            self.left -= len(part) + ENTRY
+            self.left -= self._cost(part)
             self.sink(part)
 
 

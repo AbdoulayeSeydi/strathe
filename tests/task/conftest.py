@@ -125,6 +125,7 @@ class Job:
 
     def __init__(self, tmp_path):
         self.d, self.store, self.tmp, self.now, self.said = definition(), Bucket(), tmp_path, T0, []
+        self.log = b"{}\n"                                                   # the exported log
         self.reservation = "e" * 32
         self.end, self.lock, self.n, self.slept = T0 + dt.timedelta(seconds=4500), threading.Lock(), 0, []
         self.put("ntnu/run1.csv", b"5,6")
@@ -162,8 +163,8 @@ class Job:
         return {f: self.store.objects.get((RESULTS, at + f)) for f in FILES}
 
     def facts(self, **more):
-        self.put("results/pilot-1/logs/batch.jsonl", b"{}\n", RESULTS)
-        log = {"path": "logs/batch.jsonl", **s.hashes(b"{}\n")}
+        self.put("results/pilot-1/logs/batch.jsonl", self.log, RESULTS)
+        log = {"path": "logs/batch.jsonl", **s.hashes(self.log)}
         return {"project": "strathe-ci", "job_definition_sha256": "b" * 64, "uv_lock_sha256": "c" * 64, "approval": None, "cancellation": None,
                 "logs": [log], "classes": {"fit.json": "C", "tables/a.csv": "B", "tables/b.csv": "B", "trace.bin": "B"}, "vanished": {},
                 "attempts": self.n,

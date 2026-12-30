@@ -439,7 +439,7 @@ NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0}
 
 @pytest.mark.parametrize("changes", [
     {"provisioning": "STANDARD", **NO_CHECKPOINT}, {"provisioning": "STANDARD", "max_retry_count": 0, "retry_exit_codes": []},
-    {"retry_exit_codes": [50001, 50002, 50003, 50006], "max_retry_count": 10}, {"max_wall_clock": 14 * DAY}, {"timeout_per_task": 640}, {"timeout_per_task": 4500},
+    {"retry_exit_codes": [50001, 50002, 50003, 50006], "max_retry_count": 10, "max_class_a_ops": 1500, "max_objects": 1000}, {"max_wall_clock": 14 * DAY}, {"timeout_per_task": 640}, {"timeout_per_task": 4500},
     {"parallelism": 10}, {"vm_overhead": "0"}, {"resource_gate__failure_rate": 1}, {"resource_gate__memory_bytes": 16 * GIB}, {"inputs": []},
     {"inputs": [{**INPUT, "uri": f"gs://strathe-data-open/f{i}"} for i in range(7)]},
     {"inputs__0": {"uri": "gs://strathe-results/old/summary.json", "sha256": A, "rights_record": None, "data_use_entry": None}},
