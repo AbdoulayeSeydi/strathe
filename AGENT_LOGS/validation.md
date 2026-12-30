@@ -875,8 +875,38 @@ My finding is fixed: the same 1,847 damaged definitions are now refused with a r
 
 **Next:** T0-43's independent run when it is pushed.
 
+## 2026-12-30, 17:15 EST: independent run of T0-43 at `8283872`: passed, with 2 low findings; T0-11P's last push
+Read: the whole difference to `main`. Made-up files only; exploratory, no P-check is claimed.
+
+**1. Low: a file under `_manifests/` that is no manifest isn't named, and the rebuild ends with 0.** Shown: one good file, and `_manifests/job.csv` in the copy: "1 good, 0 not listed", True. `rebuild()` leaves out all of `_manifests/`. No script of ours puts data there, so it takes a mistake or a stolen account. But the finish line says that every file is named. **Fix:** leave out only names of the form that `_newest()` knows (`MANIFEST…sha256`, `CLASSES….json`); the rest is "not listed".
+
+**2. Low: a damaged copy of a deleted file stays if the request arrives during the download.** The first look asks `want in dead or dead.holds(...)`; the second, after the download, only `dead.holds(...)`, by the content that is there. So `b`, with one letter changed, stays in `rebuild/damaged/`, while the same file goes if the request was there from the start. It is named "damaged" and the rebuild ends with 1, so nobody takes it for good. **Fix, tried:** `if manifest.get(r) in dead or dead.holds(disk_hash(to), to):`. With it, 0 of 167 worlds are wrong in this way.
+
+**Neither needs to hold T0-43 up.** Both are one line and a case each.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Every file gets its right name and place; it ends with 0 only if all is good; nothing outside the folder changes; nothing deleted on request is left; after a failure there is no manifest | 1 to 17 listed files, some with the same content or odd names; damaged, cut, missing or unlisted ones; names that lead out; older and rotten manifests; requests by SHA-256 or MD5, before and during the download; a download that breaks, skips or cuts a file; batches of 1 byte and up | 1,288 random copies on Windows and 100 on Linux, against my own statement of the rules: only the two findings | the real rclone and Google; names that differ only in case |
+| My judge notices a mistake | 13 broken versions of the rebuild | 12 noticed. The 13th, our own log folder in a manifest, isn't in my space; the author's test has it | |
+| The rest of `archive_pull.py` still tells the truth | the author's `histories.py` with my seeds 71 and 72, and 73 for `place` | 0 wrong | |
+| The author's tests can fail | `mutations.py` | 347 of 347 breaks noticed | |
+
+**The author's tests:**
+
+| Where | `tests/archive_pull` | `scripts/archive` |
+|---|---|---|
+| Windows, 3.14.6 and 3.13.5 | all passed | 9 fail, as they did before T0-43: 6 need rclone, 3 can't work on Windows |
+| Linux, 3.14.11 | all passed, 2 of them only with a Git that I lent the image | 28 passed; the 6 others need rclone |
+
+I have no rclone here. The orchestrator ran `test_archive_copy.py` with the real one at `f1716d4`, and `scripts/archive/` hasn't changed since.
+
+- **T0-01's commands:** by reading, what `run` uploads, and where, is unchanged.
+- **Harness: none,** by the difference.
+
+**T0-11P at `c0fa982`:** one push with the type for `_exit` and the physics-engineer's finding, fixed as they proposed; the check on the folder's name is gone. A case for `sub/` in `sub/.gitignore`. 212 tests passed on Windows (3.14.6 and 3.13.5) and on Linux (3.14.11); 79 broken copies, all noticed.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: GitHub's `test`, T0-24 on `main`. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `e1a3410`, open: the independent run (physics-engineer) and the type check. Next: T0-43's independent run.
+- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: GitHub's `test`, T0-24 on `main`. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, open: the physics-engineer's look at the difference; its PR comes after T0-24. T0-43 (`8283872`) has passed mine, with 2 low findings.
