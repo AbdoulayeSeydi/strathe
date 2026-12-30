@@ -14,10 +14,10 @@ ends with 45. So whether a task is done is read from the bucket, never from Batc
 After step 1 it also removes what earlier attempts of this task left on the VM's disk.
 
 The limits of a job cover all its tasks and retries, but attempts can't see each other's counts. So each may use an equal share, and
-the sum can't pass the job's limit. shares() keeps back what finalize.py needs.
+the sum can't pass the job's limit. jobs/schema/limits.py says what is kept back for the finalization, the coordinator and the logs.
 
 The definition must be one that jobs/schema/validate.py accepts; the coordinator checks that. Not here: the real store, the token and
-the program that Batch starts (T0-11, T0-13), and the log wrapper."""
+the program that Batch starts (T0-11Q)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -25,6 +25,7 @@ import hashlib
 import json
 import re
 import shutil
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -32,12 +33,17 @@ from pathlib import Path
 
 from numpy.random import Philox
 
-from services.task.storage import (DEADLINE, DISAGREE, FAILED, INPUT, LIMIT, OK, PAGE, REFUSED, Deadline, Exists, Limits, Metered, Missing, Stop)
+from jobs.schema import limits
+from jobs.schema.limits import attempts_of, encode
+from services.task.storage import (DEADLINE, DISAGREE, FAILED, INPUT, LIMIT, OK, REFUSED, Deadline, Exists, Limits, Metered, Missing, Stop)
 
 CHECKPOINTS = "strathe-checkpoints"
 OWN = "_attempt"                             # an attempt's own records, beside its outputs
 RESERVE = Limits(1, 0, 1, 1024, 0)           # for end.json
-SPARE = 10                                   # requests of the finalization, for tries that fail
+ENTRY = 1024                                 # bytes of a log entry beside its text: names, times and Batch's labels. A choice, to be measured
+#                                              on the first real job
+LINE = 2**14                                 # bytes of one line; a longer one is passed on in pieces. A choice, below Google's 256 KiB for an
+#                                              entry (https://docs.cloud.google.com/logging/quotas)
 ATTEMPT_ID = r"\d{8}T\d{6}Z-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 ALWAYS = ("args", "command", "git_sha", "image", "inputs", "threads")    # in every checkpoint's fingerprint
 
@@ -61,10 +67,6 @@ def task_seed(d: dict, index: int, rules=None) -> int:
     return rule(d["seeds"]["job_seed"], index)
 
 
-def encode(value) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
-
-
 def stamp(t: dt.datetime) -> str:
     return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -85,39 +87,60 @@ def cpu_model(path="/proc/cpuinfo") -> str:
 
 # ---------------------------------------------------------------- limits
 
-def attempts_of(d: dict) -> int:
-    return d["task_count"] * (d["max_retry_count"] + 1)
-
-
-def finalize_requests(d: dict) -> tuple[int, int]:
-    """Class A and Class B requests of one run of the finalization: the listing, manifest.json, and one read of every object it checks."""
-    return (-(-d["max_objects"] // PAGE) + 1 + SPARE,
-            d["task_count"] * (1 + len(d["outputs"]["files"])) + 2 * attempts_of(d) + SPARE)
-
-
-def manifest_bytes(d: dict) -> int:
-    """An upper estimate of manifest.json's size: a fixed part, one entry for each output file, one for each attempt with its two records,
-    and the entry of each input file. A character of a file's name takes at most 12 bytes in JSON."""
-    inputs = sum(len(encode({"sha256": "0" * 64, "rights_record": x["rights_record"]})) * len(x.get("files", [0]))
-                 + len(encode([x["rights_record"], x["data_use_entry"]])) for x in d["inputs"])
-    return 65536 + d["task_count"] * (300 + sum(400 + 12 * len(f) for f in d["outputs"]["files"])) + 1200 * attempts_of(d) + inputs
-
-
 def shares(d: dict) -> Limits:
-    """What one attempt may use. The finalization may run as often as a task, and the exported log is one object made with one request."""
-    n, runs, (a, b) = attempts_of(d), d["max_retry_count"] + 1, finalize_requests(d)
-    return Limits((d["max_class_a_ops"] - runs * a - 1) // n, (d["max_class_b_ops"] - runs * b) // n, (d["max_objects"] - 2) // n,
-                  (d["max_output_bytes"] - d["max_log_bytes"] - manifest_bytes(d)) // n, d["max_checkpoint_bytes"] // n)
+    """What one attempt may use, by the same function that validate.py refuses a definition with. Its share of the log is log_share()."""
+    return Limits(**{k: v for k, v in limits.shares(d).items() if k != "log_bytes"})
 
 
 def needed(d: dict) -> Limits:
-    """The least an attempt needs, if no request fails and it saves no checkpoint. Class A: start.json, each page of each input folder's
-    listing, a page of the checkpoints', the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that computes reads
-    COMPLETE.json, a checkpoint with its .sha256, each input, and COMPLETE.json again if another one was faster; a retry after the commit
-    reads COMPLETE.json and each output."""
-    files, inputs = len(d["outputs"]["files"]), sum(len(x.get("files", [0])) for x in d["inputs"])
-    pages = sum(max(1, -(-len(x["files"]) // PAGE)) for x in d["inputs"] if "files" in x)
-    return Limits(files + 3 + pages + bool(d["checkpoint"]), max(1 + 2 * bool(d["checkpoint"]) + inputs + 1, 1 + files), files + 3, 0, 0)
+    return Limits(**{k: v for k, v in limits.needed(d).items() if k != "log_bytes"})
+
+
+def log_share(d: dict) -> int:
+    return limits.shares(d)["log_bytes"]
+
+
+class CutLog:
+    """The log wrapper: passes on whole lines until `limit` bytes are used, then one line that says so, and nothing more (A-103).
+
+    Google charges for a log entry and not only for its text, so each line counts ENTRY bytes more. The program that Batch starts (T0-11Q)
+    puts the output of the whole process through one of these, with log_share() for a task and limits.FINALIZE_LOG for a finalization."""
+
+    def __init__(self, sink, limit: int):
+        self.sink, self.lock, self.rest, self.cut = sink, threading.Lock(), b"", False
+        self.note = f"The log is cut here: this process may log {limit} bytes.\n".encode()
+        self.left = limit - len(self.note) - ENTRY
+        if self.left < 0:
+            raise Stop(REFUSED, f"a log of {limit} bytes has no room for the line that says it was cut")
+
+    def write(self, data: bytes) -> int:
+        with self.lock:
+            *lines, self.rest = (self.rest + data).split(b"\n")
+            for line in lines:
+                self._pass(line)
+            while len(self.rest) >= LINE:
+                self._pass(self.rest[:LINE])
+                self.rest = self.rest[LINE:]
+        return len(data)
+
+    def close(self) -> None:
+        """Passes on a last line without its end."""
+        with self.lock:
+            if self.rest:
+                self._pass(self.rest)
+            self.rest = b""
+
+    def _pass(self, line: bytes) -> None:
+        for at in range(0, max(1, len(line)), LINE):
+            part = line[at:at + LINE] + b"\n"
+            if self.cut:
+                return
+            if len(part) + ENTRY > self.left:
+                self.cut = True
+                self.sink(self.note)
+                return
+            self.left -= len(part) + ENTRY
+            self.sink(part)
 
 
 # ---------------------------------------------------------------- the commit
@@ -325,6 +348,8 @@ def run_task(d: dict, index: int, *, reservation: str, store, bucket: str, deadl
         if bad := [f for f in d["outputs"]["files"] if f.casefold().split("/")[0] == OWN]:
             raise Stop(REFUSED, f"outputs.files: {bad[0]}: {OWN}/ is for the attempt's own records")
         seed, share, need = task_seed(d, index, seed_rules), shares(d), needed(d)
+        if log_share(d) < limits.LOG_LEAST:
+            raise Stop(LIMIT, f"the job's limit on log_bytes leaves {log_share(d)} for each attempt, which needs {limits.LOG_LEAST}")
         if short := [k for k in Limits.__dataclass_fields__ if getattr(share, k) < getattr(need, k)]:
             k = short[0]
             raise Stop(LIMIT, f"the job's limit on {k} leaves {getattr(share, k)} for each of {attempts_of(d)} attempts, which need {getattr(need, k)}")

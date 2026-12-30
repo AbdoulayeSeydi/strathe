@@ -3,6 +3,7 @@ mutations.py breaks each rule on purpose and checks that the test named there no
 import copy
 import datetime as dt
 import json
+import random
 import re
 import subprocess
 import sys
@@ -382,17 +383,20 @@ def test_a_deadline_needs_a_time_zone():
 # ---------------------------------------------------------------- limits
 
 def test_the_shares_of_all_attempts_and_the_finalization_fit_in_the_jobs_limits():
-    for n, retries, scale in ((1, 0, 1), (2, 3, 1), (7, 10, 9), (1000, 2, 900)):
+    for n, retries, scale in ((1, 0, 1), (2, 3, 1), (7, 10, 9), (1000, 2, 900)):                     # scale: of what the tasks use
         d = definition()
-        d.update(task_count=n, max_retry_count=retries, **{k: d[k] * scale for k in ("max_objects", "max_class_a_ops", "max_class_b_ops")})
-        one, runs, (fa, fb) = a.shares(d), n * (retries + 1), a.finalize_requests(d)
+        d.update(task_count=n, max_retry_count=retries, **{k: d[k] * scale for k in ("max_objects", "max_class_a_ops", "max_class_b_ops", "max_log_bytes")})
+        one, runs, (fa, fb) = a.shares(d), n * (retries + 1), a.limits.finalize_requests(d)
         assert min(astuple(one)) > 0
-        assert one.class_a * runs + (retries + 1) * fa + 1 <= d["max_class_a_ops"] and one.class_b * runs + (retries + 1) * fb <= d["max_class_b_ops"]
-        assert one.objects * runs + 2 <= d["max_objects"] and one.checkpoint_bytes * runs <= d["max_checkpoint_bytes"]
-        assert one.output_bytes * runs + d["max_log_bytes"] + a.manifest_bytes(d) <= d["max_output_bytes"]
+        # the runs of the finalization and one more for the record; the coordinator's four files, with ten tries that fail
+        assert one.class_a * runs + (retries + 2) * fa + 14 <= d["max_class_a_ops"] and one.class_b * runs + (retries + 2) * fb + 14 <= d["max_class_b_ops"]
+        assert one.objects * runs + 6 <= d["max_objects"] and one.checkpoint_bytes * runs <= d["max_checkpoint_bytes"]
+        assert one.output_bytes * runs + d["max_log_bytes"] + len(a.encode(d)) + sum(
+            getattr(a.limits, k)(d) for k in ("facts_bytes", "manifest_bytes", "record_bytes")) <= d["max_output_bytes"]
+        assert a.log_share(d) * runs + (retries + 1) * 2**16 + (runs + retries + 1) * 2**14 <= d["max_log_bytes"]
 
 
-@pytest.mark.parametrize("field, share", [("class_a", 12), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 300), ("output_bytes", 1500)])
+@pytest.mark.parametrize("field, share", [("class_a", 12), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 300), ("output_bytes", 2400)])
 def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, share):
     real = a.shares(job.d)
     monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, field: share}))
@@ -414,10 +418,85 @@ def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, s
 
 
 def test_a_job_whose_limits_are_too_low_never_starts(job):
-    job.d["max_objects"] = 57                                                 # (57 - 2) // 8 attempts = 6, and each needs 7
+    job.d["max_objects"] = 61                                                 # (61 - 6) // 8 attempts = 6, and each needs 7
     assert job.run() == s.LIMIT and job.store.log == [] and "objects leaves 6 for each of 8 attempts, which need 7" in job.said[-1]
-    job.d.update(max_objects=58, max_output_bytes=2**20)
+    job.d.update(max_objects=62, max_output_bytes=2**20)
     assert job.run() == s.LIMIT and "output_bytes" in job.said[-1] and job.store.log == []
+    job.d.update(max_output_bytes=GIB, max_log_bytes=4 * 2**16 + 12 * 2**14 + 8 * 2**13 - 1)       # four runs of the finalization, 12 of the agent
+    assert job.run() == s.LIMIT and "log_bytes leaves 8191" in job.said[-1] and job.store.log == []
+    job.d["max_log_bytes"] += 1
+    assert job.run(work=lambda t: study(t, save=False)) == s.OK               # a checkpoint would need two objects more
+
+
+def test_the_task_and_the_validator_use_the_same_numbers():
+    assert a.limits.PAGE == s.PAGE and a.limits.END_RECORD == a.RESERVE.output_bytes and a.shares.__globals__["limits"] is a.limits
+    d = definition()
+    assert set(a.limits.FIELDS) - {"log_bytes"} == set(s.Limits.__dataclass_fields__)
+    assert f.schema.limits.shares(d) == a.limits.shares(d) and f.schema.limits.errors(d) == []
+
+
+def test_an_attempts_records_fit_in_what_it_needs(job):
+    """With the longest seed. The bound on the commit is exact: these two files of one byte have 18 digits less than the largest size."""
+    job.d["outputs"]["files"] = ["\u00e9" * 100 + ".bin", "a/b.csv"]
+
+    def work(task):
+        (task.out / "a").mkdir()
+        [(task.out / x).write_bytes(b"x") for x in job.d["outputs"]["files"]]
+    assert job.run(1, work=work, seed_rules={"philox-6c": lambda *_: 2**64 - 1}, cpu=lambda: "\u00e9" * 64) == s.OK
+    size = {x: len(job.store.objects[RESULTS, n]) for x in ("COMPLETE", "start", "end") for n in job.store.names(x + ".json")}
+    assert a.limits.commit_bytes(job.d) == size["COMPLETE"] + 2 * 18 and size["start"] <= 512 and size["end"] <= 1024
+
+
+def test_the_log_is_cut_at_the_attempts_share():
+    out = []
+    log = a.CutLog(out.append, 5000)
+    for i in range(9):
+        assert log.write(b"line %d\nha" % i) == 9
+    text = b"".join(out)
+    assert text.startswith(b"line 0\nhaline 1\nhaline 2\n") and text.count(b"\n") == len(out) == 4 and b"cut here" in out[-1] and b"5000" in out[-1]
+    assert sum(len(x) + a.ENTRY for x in out) <= 5000
+    log.write(b"more\n")
+    log.close()
+    assert len(out) == 4                                                      # nothing after the note, and one note
+
+
+def test_a_line_without_an_end_isnt_kept_in_memory():
+    out = []
+    log = a.CutLog(out.append, 10**6)
+    log.write(b"x" * (3 * a.LINE + 5))
+    assert [len(x) for x in out] == [a.LINE + 1] * 3 and log.rest == b"x" * 5
+
+
+def test_the_limits_say_what_they_keep_back():
+    """Written out again for the example: 2 tasks, 3 retries, 4 files, 8 attempts, 3 input files."""
+    d, m = definition(), a.limits
+    assert m.finalize_requests(d) == (1 + 1 + 10, 2 + 2 * (1 + 4) + 2 * 8 + 10)
+    kept, need = m.kept_back(d), m.needed(d)
+    assert (kept["class_a"], kept["class_b"], kept["objects"]) == (5 * 12 + 14, 5 * 38 + 14, 6)
+    assert kept["log_bytes"] == 4 * 2**16 + (4 + 8) * 2**14 and m.record_bytes(d) == 8192 + 24 and m.facts_bytes(d) > 16384 + 8 * 1024
+    assert (need["class_a"], need["class_b"], need["objects"]) == (4 + 3 + 1 + 1, 1 + 2 + 3 + 1, 7)
+    assert need["output_bytes"] == 512 + m.commit_bytes(d) + 1024 and need["log_bytes"] == 8192 and need["checkpoint_bytes"] == 1
+
+
+def test_every_way_of_writing_keeps_within_the_log(job):
+    """Whole lines, pieces of lines, empty lines, and lines longer than one entry: what is passed on is the start of what was written."""
+    for seed in range(300):
+        r, out = random.Random(seed), []
+        limit, log = r.randrange(2200, 90000), None
+        log = a.CutLog(out.append, limit)
+        data = b"".join(r.choice((b"\n", b"x" * r.randrange(60), b"y" * r.randrange(40000), b"z\n")) for _ in range(r.randrange(60)))
+        at = 0
+        while at < len(data):
+            n = r.choice((1, 100, 50000))
+            log.write(data[at:at + n])
+            at += n
+        log.close()
+        assert sum(len(x) + a.ENTRY for x in out) <= limit and all(len(x) <= a.LINE + 1 and x.count(b"\n") == 1 for x in out)
+        passed = b"".join(x.rstrip(b"\n") for x in (out[:-1] if log.cut else out))
+        assert data.replace(b"\n", b"").startswith(passed) and (log.cut or passed == data.replace(b"\n", b""))
+        assert log.cut == (b"cut here" in b"".join(out[-1:]))
+    with pytest.raises(s.Stop):
+        a.CutLog(out.append, 1000)
 
 
 def test_a_stop_is_final_even_if_the_work_catches_it(job, monkeypatch):
@@ -620,11 +699,11 @@ def test_the_requests_in_the_manifest_are_never_too_low(job):
             left[0] -= 1
             raise s.Transient("503")
     job.store.hook = hook
-    m, (class_a, class_b), share = job.finalize(vanished=vanished), a.finalize_requests(job.d), a.shares(job.d)
+    m, (class_a, class_b), share = job.finalize(vanished=vanished), a.limits.finalize_requests(job.d), a.shares(job.d)
     assert left == [0] and len(job.store.names("start.json")) == job.n - 1
     ends = [json.loads(job.store.objects[RESULTS, n]) for n in job.store.names("end.json")]
-    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 2 * share.class_a + 4 * class_a + 1,
-                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 2 * share.class_b + 4 * class_b}
+    assert m["requests"] == {"class_a_ops": sum(e["class_a_ops"] for e in ends) + 2 * share.class_a + 4 * class_a + 14,
+                             "class_b_ops": sum(e["class_b_ops"] for e in ends) + 2 * share.class_b + 4 * class_b + 14}
     assert job.store.count("create", "list") + 1 <= m["requests"]["class_a_ops"] <= job.d["max_class_a_ops"]
     assert job.store.count("get") <= m["requests"]["class_b_ops"] <= job.d["max_class_b_ops"]
 
@@ -698,8 +777,25 @@ def test_no_manifest_that_the_validator_refuses(job):
 def test_no_manifest_for_a_job_over_its_own_limits(job):
     job.run()
     job.run(1)
-    job.d["max_objects"] = len(job.store.names("results/")) + 1               # the log export's object is added by facts()
+    at = len(job.store.names("results/")) + 1                                 # the log export's object is added by facts()
+    job.d["max_objects"] = at + 2                                             # manifest.json, and what may still come: a log and a record
     assert "over its own limits" in refused(job, s.LIMIT)
+    job.d["max_objects"] = 400
+    size = sum(len(v) for (b, _), v in job.store.objects.items() if b == RESULTS)
+    job.d["max_output_bytes"] = size + 2**20 + a.limits.record_bytes(job.d)   # and manifest.json has no room
+    assert "max_output_bytes" in refused(job, s.LIMIT)
+    job.d["max_output_bytes"] = GIB
+    job.d["max_log_bytes"] = 2
+    assert "max_log_bytes" in refused(job, s.LIMIT)
+
+
+def test_no_manifest_with_more_logs_than_the_limits_keep_back(job):
+    """manifest.requests would no longer be an upper bound (platform log, a6de3c2)."""
+    job.run()
+    job.run(1)
+    job.put("results/pilot-1/logs/more.jsonl", b"{}\n", RESULTS)
+    logs = job.facts()["logs"]
+    assert "2 files" in refused(job, logs=[*logs, {**logs[0], "path": "logs/more.jsonl"}])
 
 
 def test_the_manifest_is_created_once(job):
@@ -732,9 +828,9 @@ def test_the_finalization_fits_in_what_is_kept_back_for_it(job):
     at = len(job.store.log)
     job.finalize()
     ops = [op for op, _ in job.store.log[at:]]
-    class_a, class_b = a.finalize_requests(job.d)
-    assert ops.count("get") == class_b - a.SPARE and len(ops) - ops.count("get") <= class_a - a.SPARE
-    assert len(job.store.objects[RESULTS, "results/pilot-1/manifest.json"]) <= a.manifest_bytes(job.d)
+    class_a, class_b = a.limits.finalize_requests(job.d)
+    assert ops.count("get") == class_b - 2 - a.limits.SPARE and len(ops) - ops.count("get") <= class_a - a.limits.SPARE
+    assert len(job.store.objects[RESULTS, "results/pilot-1/manifest.json"]) <= a.limits.manifest_bytes(job.d)
 
 
 # ---------------------------------------------------------------- the break hunts of 27 Dec 2026
@@ -961,12 +1057,12 @@ def test_the_room_for_the_manifest_grows_with_the_inputs(job, n, name, output):
         job.put(job.commit(i), a.encode({"job_id": "pilot-1", "reservation_id": job.reservation, "task_index": i, "attempt_id": at.split("/")[5], "seed": 7000 + i, "files": {output: s.hashes(b"x")}}), RESULTS)
     m = job.finalize(classes={output: "B"})
     size = len(job.store.objects[RESULTS, "results/pilot-1/manifest.json"])
-    assert len(m["inputs"]) == n and size <= a.manifest_bytes(job.d) < size + 80000
+    assert len(m["inputs"]) == n and size <= a.limits.manifest_bytes(job.d) < size + 80000
     named = [x for x in m["outputs"] if x["path"].endswith(output)]
     without = {**job.d, "outputs": {**job.d["outputs"], "files": []}}
-    assert len(named) == 2 and a.manifest_bytes(job.d) - a.manifest_bytes(without) >= len(a.encode(named))
+    assert len(named) == 2 and a.limits.manifest_bytes(job.d) - a.limits.manifest_bytes(without) >= len(a.encode(named))
     entries = sum(len(a.encode(m[k])) for k in ("inputs", "data_rights_record_ids", "data_use_entries"))
-    assert a.manifest_bytes(job.d) - a.manifest_bytes({**job.d, "inputs": []}) >= entries - 9           # 9: three times an empty list and a line's end
+    assert a.limits.manifest_bytes(job.d) - a.limits.manifest_bytes({**job.d, "inputs": []}) >= entries - 9           # 9: three times an empty list and a line's end
 
 
 @pytest.mark.parametrize("change", ["the commit", "the image", "the definition"])
@@ -998,7 +1094,7 @@ def test_the_log_must_be_the_one_in_the_bucket(job, change):
     job.run(1)
     log, = job.facts()["logs"]
     wrong = {**log, **change}
-    assert "facts.logs" in refused(job, logs=[wrong] if "path" not in change else [log, wrong])
+    assert "facts.logs" in (refused(job, logs=[wrong]) if "path" not in change else only_log(job, wrong))
     assert job.finalize(logs=[log])["logs"] == [log]
 
 
@@ -1011,19 +1107,29 @@ def test_no_manifest_without_the_approval_that_the_definition_asks_for(job):
     assert job.finalize(approval=given)["approval"] == given
 
 
+def only_log(job, log):
+    """The refusal when `log` is named as the job's one exported log, and logs/batch.jsonl isn't there."""
+    facts = job.facts(logs=[log])
+    del job.store.objects[RESULTS, "results/pilot-1/logs/batch.jsonl"]
+    with pytest.raises(s.Stop) as e:
+        f.finalize(job.d, facts, reservation=job.reservation, store=job.store, bucket=RESULTS, seed_rules=RULES, now=lambda: job.now)
+    assert e.value.code == s.REFUSED and not job.store.names("manifest.json")
+    return str(e.value)
+
+
 def test_no_manifest_beside_a_file_that_nothing_of_ours_writes(job):
     job.run()
     job.run(1)
     one = f"results/pilot-1/tasks/0/attempts/{job.attempt(1)}/"
     for name in ("tasks/2/COMPLETE.json", "tasks/99/COMPLETE.json", "tasks/00/COMPLETE.json", "tasks/COMPLETE.json"):
         job.put(f"results/pilot-1/{name}", b"x", RESULTS)
-        assert name in refused(job) and name in refused(job, logs=[*job.facts()["logs"], {"path": name, **s.hashes(b"x")}])
+        assert name in refused(job) and name in only_log(job, {"path": name, **s.hashes(b"x")})
         del job.store.objects[RESULTS, f"results/pilot-1/{name}"]
     for name in ("notes.txt", "_attempt/notes.json", "tables/c.csv"):
         job.put(one + name, b"x", RESULTS)
         assert name in refused(job)
         log = {"path": (one + name)[len("results/pilot-1/"):], **s.hashes(b"x")}
-        assert name in refused(job, logs=[*job.facts()["logs"], log])         # naming it as a log doesn't help
+        assert name in only_log(job, log)               # naming it as a log doesn't help
         del job.store.objects[RESULTS, one + name]
     job.finalize()
 

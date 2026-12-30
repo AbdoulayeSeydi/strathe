@@ -16,11 +16,14 @@ were compared that day with Google's pages: https://docs.cloud.google.com/comput
                   0.3.33 was seen to use it when asked. It was also seen to ignore a name it doesn't have, Zen included, without a word,
                   and SkylakeX to crash a CPU without AVX-512. The names: driver/others/dynamic.c in github.com/OpenMathLib/OpenBLAS
 
+limits.py says how the job's limits are divided. A definition that leaves an attempt less than it needs is refused here, by its functions.
+
 Not checked here, because it needs a network or the coordinator's records: that the image, commit, inputs and rights records exist and
 agree, that an input folder holds exactly the files listed for it, prices, E, W, the approval threshold, the quota and the allowance.
 """
 import datetime
 import decimal
+import importlib.util
 import json
 import math
 import re
@@ -30,6 +33,9 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("strathe_job_limits", HERE / "limits.py")      # this file is also run and loaded by its path
+limits = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(limits)
 KEYWORDS = {"$schema", "title", "description", "type", "properties", "required", "additionalProperties", "enum", "pattern", "items",
             "minItems", "maxItems", "uniqueItems", "minimum", "maximum"}
 TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float), "null": type(None)}
@@ -275,7 +281,7 @@ def _definition_rules(d, approved):
     need(d["parallelism"] <= d["task_count"], "parallelism: more than task_count")
     need(d["resource_gate"]["runtime_per_task"] <= d["timeout_per_task"], "timeout_per_task: shorter than the pilot's runtime per task")
     need(d["timeout_per_task"] <= d["max_wall_clock"], "timeout_per_task: longer than max_wall_clock")
-    rounds = -(-d["task_count"] // d["parallelism"])
+    rounds = -(-d["task_count"] // d["parallelism"]) + 1                 # one more for the finalization (A-101)
     planned = rounds * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
     need(2 * d["max_wall_clock"] >= 3 * planned, f"max_wall_clock: must be at least 1.5 times the planned {planned} s")
 
@@ -329,6 +335,7 @@ def _definition_rules(d, approved):
             need(x[k] is not None or neither, f"{at}.{k}: missing; an input has both a rights record and a data use, or neither if it is an open result of ours")
 
     need(d["max_output_bytes"] >= d["max_log_bytes"], "max_output_bytes: below max_log_bytes, but the exported logs count towards it")
+    out += limits.errors(d)
     need(job not in NOT_JOBS, f"labels.job_id: {job} is another folder's name")
     need(d["labels"]["tier"] == d["tier"].lower(), "labels.tier: differs from tier")
     need(d["labels"]["ledger_claim"] in {c.lower().replace(".", "_") for c in d["ledger_claims"]},

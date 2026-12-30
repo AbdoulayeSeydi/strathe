@@ -296,12 +296,18 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "agent_log_bytes": {
+          "description": "The most that Batch's agent logged about one attempt. No wrapper can cut it, so it is kept back in max_log_bytes (A-103)",
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
         "runtime_per_task",
         "memory_bytes",
-        "failure_rate"
+        "failure_rate",
+        "agent_log_bytes"
       ],
       "additionalProperties": false
     },

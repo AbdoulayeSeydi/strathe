@@ -15,7 +15,7 @@ Each log must be in the bucket with the size and MD5 that the facts give. Its SH
 Attempts that didn't commit stay in the bucket and are listed as orphaned. Their files aren't in `outputs`, which names the job's results.
 
 `requests` is an upper bound on what the job sent until manifest.json was created: what each end.json reports; the whole share of an
-attempt that reported nothing; one for the log export; and all that is kept back for the finalization, as if Batch ran it as often as
+attempt that reported nothing; those kept back for the coordinator; and all that is kept back for the finalization, as if Batch ran it as often as
 the definition's max_retry_count allows. A run can't know how many came before it, so it always counts the most."""
 from __future__ import annotations
 
@@ -25,8 +25,9 @@ import re
 import time
 from pathlib import Path
 
-from services.task.attempt import (ATTEMPT_ID, OWN, check_reservation, encode, finalize_requests, read_commit, shares, stamp, task_folder, task_seed,
-                                   verify_commit)
+from jobs.schema import limits
+from jobs.schema.limits import encode, finalize_requests
+from services.task.attempt import ATTEMPT_ID, OWN, check_reservation, read_commit, shares, stamp, task_folder, task_seed, verify_commit
 from services.task.storage import DISAGREE, LIMIT, REFUSED, Exists, Limits, Metered, Stop, hashes, utcnow
 
 _spec = importlib.util.spec_from_file_location("strathe_job_schema", Path(__file__).resolve().parents[2] / "jobs" / "schema" / "validate.py")
@@ -50,6 +51,8 @@ def _check_facts(facts: dict, d: dict) -> None:
         raise Stop(REFUSED, "facts.vanished: must be an object")
     for attempt_id, end in facts["vanished"].items():
         errors += schema.field_errors(end, {"type": "object", "properties": VANISHED, "required": list(VANISHED)}, f"facts.vanished.{attempt_id}")
+    if isinstance(facts["logs"], list) and len(facts["logs"]) > 1:
+        errors.append(f"facts.logs: {len(facts['logs'])} files, but the job's limits keep back one exported log before manifest.json")
     if d["approval"] == "human" and facts["approval"] is None:
         errors.append("facts.approval: the definition asks for a person's approval, and there is none")
     if errors:
@@ -163,8 +166,8 @@ def finalize(d: dict, facts: dict, *, reservation: str, store, bucket: str, seed
     if type(facts["attempts"]) is not int or facts["attempts"] < len(starts):
         raise Stop(REFUSED, f"facts.attempts: {facts['attempts']}, but {len(starts)} attempts left their records")
     silent, runs = facts["attempts"] - len(starts), d["max_retry_count"] + 1
-    requests = {"class_a_ops": used["class_a_ops"] + silent * share.class_a + runs * a + 1,
-                "class_b_ops": used["class_b_ops"] + silent * share.class_b + runs * b}
+    requests = {"class_a_ops": used["class_a_ops"] + silent * share.class_a + runs * a + limits.WRITTEN + limits.SPARE,
+                "class_b_ops": used["class_b_ops"] + silent * share.class_b + runs * b + limits.WRITTEN + limits.SPARE}
 
     entries = [{"sha256": f["sha256"], "rights_record": x["rights_record"]} for x in d["inputs"] for f in x.get("files", [x])]
     m = d["machine"]
@@ -180,7 +183,10 @@ def finalize(d: dict, facts: dict, *, reservation: str, store, bucket: str, seed
     if errors := schema.check_manifest(manifest, job):
         raise Stop(REFUSED, f"the manifest would be refused: {errors[:3]}")
     raw, stored = encode(manifest), sum(x.size for x in there.values())
-    totals = {"max_output_bytes": stored + len(raw), "max_objects": len(there) + 1, "max_class_a_ops": requests["class_a_ops"],
+    log = sum(x["size_bytes"] for x in facts["logs"])
+    # The finalization's own log and NO_MANIFEST.json can still come. Both logs together stay within max_log_bytes
+    totals = {"max_output_bytes": stored - log + d["max_log_bytes"] + len(raw) + limits.record_bytes(d), "max_log_bytes": log,
+              "max_objects": len(there) + 3, "max_class_a_ops": requests["class_a_ops"],
               "max_class_b_ops": requests["class_b_ops"]}
     if over := {k: n for k, n in totals.items() if n > d[k]}:
         raise Stop(LIMIT, f"the job is over its own limits: {over}")

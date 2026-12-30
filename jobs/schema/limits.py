@@ -1,0 +1,109 @@
+"""How a job's limits are divided (plan section 2c, A-101 to A-103): what is kept back, each attempt's share, and the least it needs.
+
+validate.py refuses a definition by these functions before anything is reserved, and services/task/ keeps to them while it runs, so the
+two can't disagree. Only whole numbers, no network. The definition's fields must have passed job.schema.json.
+
+Attempts can't see each other's counts, so each may use an equal share of what is left after this is kept back:
+  the finalization   may run as often as a task, max_retry_count + 1 times
+  the record         NO_MANIFEST.json needs less than one more run of the finalization (A-101), and can stand beside manifest.json (A-102)
+  the coordinator    creates definition.json, facts.json and the two exported logs, and may have to try again or look what is there
+  the logs           max_log_bytes covers the job's log and the finalization's, and what Batch's agent writes about both (A-103)"""
+from __future__ import annotations
+
+import json
+
+PAGE = 1000                 # objects in one page of a listing: services/task/storage.py; a test compares them
+SPARE = 10                  # requests for tries that fail: of one run of the finalization, and of the coordinator
+OWN_FILES = 6               # definition.json, facts.json, the two logs, manifest.json, NO_MANIFEST.json
+WRITTEN = 4                 # of them by the coordinator, before NO_MANIFEST.json
+END_RECORD = 1024           # bytes kept back in each attempt for end.json: RESERVE in services/task/attempt.py; a test compares them
+START_RECORD = 512          # bytes for start.json: a time and the CPU's name, which Linux cuts at 64 (x86_model_id in struct cpuinfo_x86)
+EVENTS = 8                  # events of Batch's list that facts.json has room for, for each attempt. Batch knows 7 states of a task:
+#                             https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks
+FINALIZE_LOG = 2**16        # bytes that one run of the finalization may log. A choice: it says one line, or a refusal and its reason
+LOG_LEAST = 2**13           # bytes of log that an attempt needs. A choice: its last line, a reason, and the note that the log was cut
+FIELDS = {"class_a": "max_class_a_ops", "class_b": "max_class_b_ops", "objects": "max_objects", "output_bytes": "max_output_bytes",
+          "checkpoint_bytes": "max_checkpoint_bytes", "log_bytes": "max_log_bytes"}
+
+
+def encode(value) -> bytes:
+    """The one way our records are written, so that a size worked out here is the size in the bucket."""
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
+
+
+def attempts_of(d: dict) -> int:
+    return d["task_count"] * (d["max_retry_count"] + 1)
+
+
+# ---------------------------------------------------------------- what is kept back
+
+def finalize_requests(d: dict) -> tuple[int, int]:
+    """Class A and Class B requests of one run of the finalization: the listing and manifest.json; definition.json, facts.json, and one
+    read of every object it checks."""
+    return (-(-d["max_objects"] // PAGE) + 1 + SPARE,
+            2 + d["task_count"] * (1 + len(d["outputs"]["files"])) + 2 * attempts_of(d) + SPARE)
+
+
+def manifest_bytes(d: dict) -> int:
+    """An upper estimate of manifest.json's size: a fixed part, one entry for each output file, one for each attempt with its two records,
+    and the entry of each input file. A character of a file's name takes at most 12 bytes in JSON."""
+    inputs = sum(len(encode({"sha256": "0" * 64, "rights_record": x["rights_record"]})) * len(x.get("files", [0]))
+                 + len(encode([x["rights_record"], x["data_use_entry"]])) for x in d["inputs"])
+    return 65536 + d["task_count"] * (300 + sum(400 + 12 * len(f) for f in d["outputs"]["files"])) + 1200 * attempts_of(d) + inputs
+
+
+def facts_bytes(d: dict) -> int:
+    """An upper bound on facts.json: a fixed part, the class of each output file, and Batch's events of every attempt."""
+    return 16384 + sum(len(encode(f)) + 8 for f in d["outputs"]["files"]) + 128 * EVENTS * attempts_of(d)
+
+
+def record_bytes(d: dict) -> int:
+    """An upper bound on NO_MANIFEST.json: a fixed part with the reason, and the index of each committed task."""
+    return 8192 + 12 * d["task_count"]
+
+
+def finalize_log_bytes(d: dict) -> int:
+    """The part of max_log_bytes for all runs of the finalization, with what Batch's agent writes about them."""
+    return (d["max_retry_count"] + 1) * (FINALIZE_LOG + d["resource_gate"]["agent_log_bytes"])
+
+
+def kept_back(d: dict) -> dict:
+    runs, (a, b) = d["max_retry_count"] + 1, finalize_requests(d)
+    return {"class_a": (runs + 1) * a + WRITTEN + SPARE, "class_b": (runs + 1) * b + WRITTEN + SPARE, "objects": OWN_FILES,
+            "output_bytes": d["max_log_bytes"] + len(encode(d)) + facts_bytes(d) + manifest_bytes(d) + record_bytes(d), "checkpoint_bytes": 0,
+            "log_bytes": finalize_log_bytes(d) + attempts_of(d) * d["resource_gate"]["agent_log_bytes"]}
+
+
+# ---------------------------------------------------------------- one attempt
+
+def shares(d: dict) -> dict:
+    """What one attempt may use of each limit. It is below 0 if the limit doesn't even hold what is kept back."""
+    kept = kept_back(d)
+    return {k: (d[field] - kept[k]) // attempts_of(d) for k, field in FIELDS.items()}
+
+
+def commit_bytes(d: dict) -> int:
+    """The most that COMPLETE.json can take: its longest numbers, and the definition's own names."""
+    entry = {"sha256": "0" * 64, "md5": "0" * 32, "size_bytes": 2**63}
+    return len(encode({"job_id": d["labels"]["job_id"], "reservation_id": "0" * 32, "task_index": d["task_count"], "attempt_id": "0" * 53,
+                       "seed": 2**64, "files": {f: entry for f in d["outputs"]["files"]}}))
+
+
+def needed(d: dict) -> dict:
+    """The least an attempt needs, if no request fails and it saves no checkpoint. Class A: start.json, each page of each input folder's
+    listing, a page of the checkpoints', the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that computes reads
+    COMPLETE.json, a checkpoint with its .sha256, each input, and COMPLETE.json again if another one was faster; a retry after the commit
+    reads COMPLETE.json and each output. The bytes are those of its own records, because a definition doesn't say how large its outputs
+    and checkpoints are."""
+    files, inputs = len(d["outputs"]["files"]), sum(len(x.get("files", [0])) for x in d["inputs"])
+    pages = sum(max(1, -(-len(x["files"]) // PAGE)) for x in d["inputs"] if "files" in x)
+    saves = bool(d["checkpoint"])
+    return {"class_a": files + 3 + pages + saves, "class_b": max(1 + 2 * saves + inputs + 1, 1 + files), "objects": files + 3,
+            "output_bytes": START_RECORD + commit_bytes(d) + END_RECORD, "checkpoint_bytes": int(saves), "log_bytes": LOG_LEAST}
+
+
+def errors(d: dict) -> list[str]:
+    """Every limit that leaves an attempt less than it needs, with the least that would do."""
+    share, need, kept, n = shares(d), needed(d), kept_back(d), attempts_of(d)
+    return [f"{field}: leaves {share[k]} for each of {n} attempts, which need {need[k]}, so it must be at least {kept[k] + n * need[k]}"
+            for k, field in FIELDS.items() if share[k] < need[k]]

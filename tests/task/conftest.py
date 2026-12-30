@@ -96,7 +96,7 @@ def definition():
         "inputs": [{"uri": f"gs://{OPEN}/ntnu/run1.csv", "sha256": sha(b"5,6"), "rights_record": "ntnu_ariel", "data_use_entry": "use-1"}, folder],
         "seeds": {"job_seed": 7, "task_seed_rule": "philox-6c"},
         "outputs": {"prefix": "results/pilot-1/", "files": list(FILES)},
-        "resource_gate": {"runtime_per_task": 640, "memory_bytes": 8 * GIB, "failure_rate": 0.02},
+        "resource_gate": {"runtime_per_task": 640, "memory_bytes": 8 * GIB, "failure_rate": 0.02, "agent_log_bytes": 2**14},
         "max_estimated_cost_usd": "2.50", "max_cost_usd_hard": "9.00", "max_wall_clock": 4500, "boot_allowance": 360, "vm_overhead": "0.10",
         "tasks_per_vm": 1, "disks": [{"kind": "boot", "type": "pd-balanced", "size_bytes": 50 * GIB}], "resources": ["cpu_vm", "boot_disk"],
         "max_output_bytes": GIB, "max_checkpoint_bytes": GIB, "max_objects": 400, "max_class_a_ops": 1000, "max_class_b_ops": 1000,
