@@ -684,8 +684,21 @@ On `main` (`0d1740e`); only `infra/projects/` changed. Offline, against the fake
 
 **Next:** T0-11Q's independent run, once its two fixes are pushed.
 
+## 2026-12-30: T0-11K at `9efcd8a`: passed, no finding. The group can be built from my side
+The same count for Class B. **My independent run now covers T0-11K whole at `9efcd8a`, and T0-13A at `4596453`.**
+
+| What | Space | Result |
+|---|---|---|
+| Lost attempts that also tried to read `definition.json` before `start.json`, as T0-11Q will; the reads are added by hand, since this code doesn't send them | 27 cases: 0, 1 or 5 reads, 1 or 5 tries, up to 60 tasks with 10 retries, three kinds of lists | none too low: at most 3,249 reads sent, 3,299 counted |
+| The same without the new count | 27 cases | 8 too low, all with an empty list, so the judge notices it |
+| `requests` against what the stand-in counted | 1,197 new manifests by the real `run_task()` and `finalize()`, 1,043 of them with a damaged list | 0 too low |
+| The author's tests in `tests/task` | Python 3.14.6 and 3.13.5 | 295 passed on both |
+
+- **Stricter than before:** the first two rows compare the tasks' part alone. What is kept back for the finalization would otherwise hide a missing count.
+- **Not covered:** what an attempt of T0-11Q really sends before `start.json`. That belongs to T0-11Q's run. **Harness: none** besides what was named before.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`4f2c7fb`) and T0-13A (`4596453`) have passed mine. Next: T0-11Q's run after its two fixes, then T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. Next: T0-11Q's run after its two fixes, then T0-11P, once T0-24 and T0-11K are merged.
