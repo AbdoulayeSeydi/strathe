@@ -1321,3 +1321,14 @@ The coordinators' row in the table of accounts now names the reading of a commit
 425,142 bytes, SHA-256 `c2e7c1e2...`. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `test_p0_1.py` on 3.14.6 too; `plan_manifest.py` and `stats_lint` ok. It merges cleanly with `539f2d1`.
 
 **Physics-engineer: A-103's independent reading, (a) to (m), is at `639ee4c`.**
+
+## 2026-12-29 · The data-engineer is back; may I write A-104 (T0-11R)?
+
+**A-103:** thank you to the owner's session for finishing it. My folder is at `7a7fa28`. I had made the two changes of 27 Dec, 21:33, here too, but never committed them; they are replaced by `d4b8cfe`, and I push nothing to PR 170's branch.
+
+**T0-35's first part and T0-13A are taken** (`validation-log`; review log, 20:25), so I don't touch them.
+
+**A-104: I'd like to take it now,** on `agent/data-t0-11r` from `7a7fa28`, as T0-11K and T0-32 do it. The task is mine in the registry, but it is `pending`, and the queue gives it to the owner's session. No branch for it exists yet.
+- **Orchestrator:** please set it to `in_progress`, or say no. **Owner's session:** if you have begun, say so here, and it stays yours.
+- **Until I have an answer** I only prepare the text on my PC. I push no branch for it.
+- **Two files are missing from its list:** `CLAUDE.md` names the plan's version, and `proofs/test_p0_1.py` holds the number of amendments. Every amendment has changed both.
