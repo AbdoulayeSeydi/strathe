@@ -755,6 +755,119 @@ def work(task):
     assert code == 0 and seconds < 30 and "exit 0" in out
 
 
+# What the work does last, the exit code, what the last line says (None: it can't be said), and whether end.json is written.
+ENDINGS: dict[str, tuple[str, int, str | None, bool]] = {
+    "CancelledError": ("raise asyncio.CancelledError('stopped')", 1, "exit 1: RuntimeError: CancelledError: stopped", True),
+    "GeneratorExit": ("raise GeneratorExit", 1, "exit 1: RuntimeError: GeneratorExit", True),
+    "an error group": ("raise BaseExceptionGroup('two', [KeyboardInterrupt(), OSError()])", 1, "exit 1: RuntimeError: BaseExceptionGroup", True),
+    "a cancelled import": ("(Path(tmp) / 'cancelled.py').write_text('raise GeneratorExit'); import cancelled", 1, "exit 1: RuntimeError: GeneratorExit", True),
+    "SystemExit": ("raise SystemExit(0)", 1, "exit 1: SystemExit: 0", True),
+    "an error without a text": ("raise Silent", 1, "exit 1: ValueError: no text", False),
+    "a text that is no UTF-8": ("raise ValueError('\\udcff')", 1, "exit 1: ValueError: \\udcff", True),
+    "stdout closed": ("t.conftest.study(task); sys.stdout.close()", 0, "exit 0: committed", True),
+    "both closed": ("t.conftest.study(task); sys.stdout.close(); sys.stderr.close()", 0, "exit 0: committed", True),
+    "no streams": ("t.conftest.study(task); sys.stdout = sys.stderr = None", 0, "exit 0: committed", True),
+    "another stream": ("t.conftest.study(task); sys.stdout = io.StringIO()", 0, "exit 0: committed", True),
+    "stdout closed, then an error": ("sys.stdout.close(); raise ValueError('it fails')", 1, "exit 1: ValueError: it fails", True),
+    "descriptor 1 closed": ("t.conftest.study(task); os.close(1)", 0, None, True),
+    "both descriptors closed": ("t.conftest.study(task); os.close(1); os.close(2)", 0, None, True),
+    "a stream that hangs": ("t.conftest.study(task); sys.stdout = Hangs()", 0, None, True),
+}
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_the_process_ends_whatever_the_work_leaves(tmp_path, ending):
+    """A thread is left each time, and the deadline is minutes away: if main() doesn't end the process, nothing does."""
+    last, wanted, line, record = ENDINGS[ending]
+    code, out, seconds = process(tmp_path, f"""
+import asyncio, io
+class Silent(ValueError):
+    def __str__(self): raise ValueError("no text")
+class Hangs(io.StringIO):
+    def flush(self): time.sleep(300)
+world.store.hook = lambda op, name, done: name.endswith("end.json") and done and (Path(tmp) / "recorded").touch()
+def work(task):
+    threading.Thread(target=time.sleep, args=(300,)).start()
+    print("it works")
+    {last}
+""")
+    assert code == wanted and seconds < 30 and "it works" in out, out
+    assert (tmp_path / "recorded").exists() == record and (line is None or line in out), out
+
+
+def test_an_error_of_any_kind_outside_the_work_ends_the_process(tmp_path):
+    for i, name in enumerate(("GeneratorExit()", "Silent()")):
+        (tmp_path / str(i)).mkdir()
+        code, out, _ = process(tmp_path / str(i), f"""
+class Silent(BaseException):
+    def __str__(self): raise self
+def connect(token):
+    threading.Thread(target=time.sleep, args=(300,)).start()
+    raise {name}
+world.connect = connect
+""")
+        assert code == 1 and (i or "exit 1: GeneratorExit" in out), out
+
+
+def test_the_process_ends_also_if_no_thread_can_be_started(tmp_path):
+    code, _, _ = process(tmp_path, """
+def work(task):
+    threading.Thread(target=time.sleep, args=(300,)).start()
+    t.conftest.study(task)
+def none(self): raise RuntimeError("can't start new thread")
+def run(*a):
+    code = real_run(*a)
+    threading.Thread.start = none
+    return code
+real_run, m.run = m.run, run
+""")
+    assert code == 0
+
+
+def test_the_last_line_comes_after_what_the_work_wrote(monkeypatch, tmp_path):
+    r, w = os.pipe()
+    before = os.dup(1)
+    try:
+        os.dup2(w, 1)
+        monkeypatch.setattr(sys, "stdout", open(1, "w", closefd=False, encoding="utf-8"))    # with a buffer, as Python's own on a pipe
+        print("the work's line")
+        m.say("the last line")
+    finally:
+        os.dup2(before, 1)
+        os.close(before), os.close(w)
+    with open(r, "rb") as f:
+        assert f.read().split() == b"the work's line the last line".split()
+
+
+def test_the_program_says_the_line_before_it_goes_on(monkeypatch):
+    seen: list = []
+
+    def slow_write(fd, data):
+        time.sleep(0.3)
+        seen.append((fd, data))
+        return len(data)
+    monkeypatch.setattr(m.os, "write", slow_write)
+    m.say("a line")
+    assert seen == [(1, b"a line\n")]
+
+
+def test_a_line_that_cant_be_said_is_no_error(monkeypatch):
+    """A closed descriptor, and a process that may start no more threads."""
+    failed: list = []
+
+    def no_write(fd, data):
+        raise OSError("closed")
+    monkeypatch.setattr(threading, "excepthook", failed.append)
+    monkeypatch.setattr(m.os, "write", no_write)
+    m.say("a line")
+
+    def no_thread(self):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(threading.Thread, "start", no_thread)
+    m.say("a line")
+    assert failed == []
+
+
 def test_the_process_ends_also_if_a_stream_is_held(tmp_path):
     """Another thread holds sys.stdout, so that flush() would wait for ever."""
     code, _, seconds = process(tmp_path, """
@@ -903,7 +1016,8 @@ BREAKS = [
     (M, 'if (d["command"], d["args"]) != ("python", [*PROGRAM, *argv]):', 'if (d["command"], d["args"][2:]) != ("python", argv):', "isnt_the_definitions"),
     (M, 'if (d["command"], d["args"]) != ("python", [*PROGRAM, *argv]):', "if False:", "isnt_the_definitions"),
     (M, "code, why = e.code or FAILED, str(e)", "code, why = e.code, str(e)", "ends_with_0"),
-    (M, "except (Exception, SystemExit, KeyboardInterrupt) as e:\n        code", "except Exception as e:\n        code", "ends_with_0"),
+    (M, "    except BaseException as e:    ", "    except Exception as e:    ", "ends_with_0"),
+    (M, "    except BaseException as e:    ", "    except (Exception, SystemExit, KeyboardInterrupt) as e:    ", "outside_the_work"),
     # the token
     (M, "if self._left() < RENEW:", "if self._left() < LEAST:", "renewed_in_time"),
     (M, "if self._left() < RENEW:", "if self._left() <= RENEW:", "renewed_in_time"),
@@ -939,8 +1053,21 @@ BREAKS = [
     (M, " and expires.tzinfo is not None", "", "in_another_form"),
     (M, "    except (ValueError, KeyError, TypeError):", "    except (ValueError, KeyError):", "in_another_form"),
     # the end of the process
-    (M, "    out.finish(run(", "    sys.exit(run(", "thread_is_left"),
-    (M, "        timer.start()\n        try:", "        try:", "stream_is_held"),
+    (M, "        out.finish(code)\n", "        sys.exit(code)\n", "thread_is_left"),
+    (M, "    finally:                                # also if run()", "    except KeyError:                        # also if run()", "outside_the_work|thread_is_left"),
+    (M, "            timer.start()\n", "", "stream_is_held"),
+    (M, "        try:\n            timer = threading.Timer(DRAIN, os._exit, (code,))\n            timer.daemon = True\n            timer.start()\n",
+        "        timer = threading.Timer(DRAIN, os._exit, (code,))\n        timer.daemon = True\n        timer.start()\n        try:\n", "no_thread_can_be_started"),
+    (M, "        except Exception:                   # the work", "        except KeyError:                   # the work", "whatever_the_work_leaves"),
+    (M, "        _flush(sys.stdout)\n        data", "        sys.stdout.flush()\n        data", "whatever_the_work_leaves"),
+    (M, "        _flush(sys.stdout)\n        data", "        data", "after_what_the_work_wrote"),
+    (M, "        writer.join(DRAIN)\n", "        writer.join()\n", "whatever_the_work_leaves"),
+    (M, "        writer.join(DRAIN)\n", "", "says_the_line_before_it_goes_on"),
+    (M, '"utf-8", "backslashreplace"', '"utf-8"', "whatever_the_work_leaves"),
+    (M, "        except OSError:                     # the work", "        except KeyError:                     # the work", "cant_be_said"),
+    (M, "    except RuntimeError:                    # no", "    except KeyError:                    # no", "cant_be_said"),
+    (M, "        except BaseException as e:\n            raise RuntimeError", "        except KeyError as e:\n            raise RuntimeError", "whatever_the_work_leaves"),
+    (M, "        except (Exception, SystemExit, KeyboardInterrupt):  ", "        except Exception:  ", "whatever_the_work_leaves"),
     (M, "threading.Timer(DRAIN, os._exit, (code,))", "threading.Timer(DRAIN, os._exit, (0,))", "ends_at_the_deadline_while_a_stream"),
     (M, "            reader.join(DRAIN)\n", "", "last_output_is_waited_for"),
     (M, "                os.dup2(nothing, n)", "                pass", "last_output_is_waited_for"),
@@ -948,7 +1075,7 @@ BREAKS = [
     (M, "self.reader or self.begin(limits.LOG_LEAST)", "self.reader", "before_the_limit_is_known"),
     (M, "        log.close()\n", "", "last_output_is_waited_for"),
     (M, "            threading.Event().wait() ", "            pass ", "only_one_thread_ends"),
-    (M, "        except OSError:  ", "        except KeyError:  ", "goes_away"),
+    (M, "        except OSError:                     # nobody", "        except KeyError:                     # nobody", "goes_away"),
     # what the coordinator gives
     (R, '"STRATHE_COMMIT": d["git_sha"], ', "", "coordinator_gives"),
     (R, 'reservation["definition_sha256"],\n', 'reservation["l_watch_s"],\n', "coordinator_gives"),

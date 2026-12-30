@@ -190,13 +190,12 @@ class Output:
         """Doesn't return. A child process can keep the pipe open and another thread can hold a stream, so nothing here is waited for longer than DRAIN."""
         if not self.ending.acquire(blocking=False):
             threading.Event().wait()        # another thread is ending the process
-        timer = threading.Timer(DRAIN, os._exit, (code,))
-        timer.daemon = True
-        timer.start()
         try:
+            timer = threading.Timer(DRAIN, os._exit, (code,))
+            timer.daemon = True
+            timer.start()
             reader = self.reader or self.begin(limits.LOG_LEAST)
-            for stream in (sys.stdout, sys.stderr):
-                stream.flush()
+            _flush(sys.stdout, sys.stderr)
             nothing = os.open(os.devnull, os.O_WRONLY)
             for n in (1, 2):
                 os.dup2(nothing, n)         # the pipe's last ends in this process
@@ -205,8 +204,31 @@ class Output:
             os._exit(code)
 
 
+def _flush(*streams) -> None:
+    for stream in streams:
+        try:
+            stream.flush()
+        except Exception:                   # the work may have closed it, or put something else in its place
+            pass
+
+
 def say(text: str) -> None:
-    print(text, flush=True)
+    """One line, after what the work wrote. It goes to file descriptor 1 itself, whatever the work did to sys.stdout, and it neither fails nor waits
+    for longer than DRAIN: the work is over then, its deadline is disarmed, and the process must still come to its end."""
+    def write():
+        _flush(sys.stdout)
+        data = f"{text}\n".encode("utf-8", "backslashreplace")
+        try:
+            while data:
+                data = data[os.write(1, data):]
+        except OSError:                     # the work closed it
+            pass
+    try:
+        writer = threading.Thread(target=write, daemon=True)
+        writer.start()
+        writer.join(DRAIN)
+    except RuntimeError:                    # no thread can be started
+        pass
 
 
 # ---------------------------------------------------------------- one task, or the finalization
@@ -261,9 +283,18 @@ def ours(module: str) -> bool:
 
 
 def work(name: str, arguments: list[str]):
-    """The work, imported only when it is called: so an import that fails is a failure of the work, with a record of the attempt."""
+    """The work, imported only when it is called: so an import that fails is a failure of the work, with a record of the attempt. An error that
+    isn't an Exception, as asyncio.CancelledError, becomes one: run_task() takes the others for the process being killed."""
     module, function = name.split(":")
-    return lambda task: getattr(importlib.import_module(module), function)(task, *arguments)
+
+    def call(task):
+        try:
+            return getattr(importlib.import_module(module), function)(task, *arguments)
+        except (Exception, SystemExit, KeyboardInterrupt):                   # run_task() knows these
+            raise
+        except BaseException as e:
+            raise RuntimeError(f"{type(e).__name__}: {e}") from e
+    return call
 
 
 def run(argv: list[str], environ, out: Output, connect, new, sleep=time.sleep) -> int:
@@ -300,7 +331,7 @@ def run(argv: list[str], environ, out: Output, connect, new, sleep=time.sleep) -
                         work=work(argv[0], argv[1:]), sleep=sleep, say=say, environ=environ, before=before, **job)
     except Stop as e:
         code, why = e.code or FAILED, str(e)
-    except (Exception, SystemExit, KeyboardInterrupt) as e:
+    except BaseException as e:                                               # nothing may leave the process without its end
         code, why = FAILED, f"{type(e).__name__}: {e}"
     if guard:
         guard.disarm()
@@ -314,7 +345,11 @@ def no_store(token):
 
 def main(argv=None, environ=os.environ, connect=no_store, new=ask, sleep=time.sleep) -> None:
     out = Output()
-    out.finish(run(sys.argv[1:] if argv is None else argv, environ, out, connect, new, sleep))
+    code = FAILED
+    try:
+        code = run(sys.argv[1:] if argv is None else argv, environ, out, connect, new, sleep)
+    finally:                                # also if run() fails: a thread that the work left would keep the process alive, past any deadline
+        out.finish(code)
 
 
 if __name__ == "__main__":
