@@ -697,8 +697,37 @@ The same count for Class B. **My independent run now covers T0-11K whole at `9ef
 - **Stricter than before:** the first two rows compare the tasks' part alone. What is kept back for the finalization would otherwise hide a missing count.
 - **Not covered:** what an attempt of T0-11Q really sends before `start.json`. That belongs to T0-11Q's run. **Harness: none** besides what was named before.
 
+## 2026-12-30: Independent run of T0-11Q at `4fb9a38`: one medium and one low finding
+My own judge starts the whole program as a new process, with real requests to an identity server and a coordinator of mine, storage of mine on disk, and one fault in each world. The made-up job is the author's. I began at `d967122` and repeated it at the new head. On Windows; the author ran the tests on Linux. No P-check is claimed.
+
+**1. Medium: after some endings of the work nothing ends the process, not even the deadline.** `main()` calls `out.finish()` only if `run()` returns. An error can escape from `run()`, and by then the deadline's timer is off. Python then waits for every thread that is left.
+
+| The work | Without a thread left | With a thread left |
+|---|---|---|
+| raises something that isn't an `Exception`, for example `asyncio.CancelledError` | code 1, no `end.json`, no last line | **still running 16 s after its deadline**, when I stopped it |
+| closes `sys.stdout`, though its result is committed | code 1 instead of 0 | the same, still running |
+| closes file descriptor 1, result committed | code 120 instead of 0 | not tried |
+
+- **What it costs:** the VM runs until Batch's `maxRunDuration` or the watchdog ends it, so up to `timeout_per_task` more than the work needed, and possibly beyond the deadline that W is priced for.
+- **Fix, tried, all in `main.py`:** `main()` calls `out.finish(code)` in a `finally`, with `FAILED` as the code before `run()` returns. `work()` turns such an error into an ordinary one, so `end.json` is written. `say()`, and the flush in `finish()`, accept a stream that the work has closed. With it 597 worlds are right, and the author's `test_main.py` passes on both Pythons (212).
+
+**2. Low, for the coordinator's service (T0-11) as much as for this: a passing trouble at Google could end a task for good.** `tokens.answer()` gives `Refused` for everything, also for "Google gave none". If the service answers 4xx to that, `ask()` takes it as final: code 44, which Batch doesn't retry. It would even happen at a renewal, while the old token is still good for minutes. **Proposal:** the service answers 503 when only Google failed, and the runner's side stays as it is. Please put it into the finish line of the task that builds the service.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| The process ends, with the right code | 25 kinds of work; storage that hangs, fails or refuses at 9 places; deadlines of 4 to 5 s | the head as it is: every wrong world is finding 1. With the fix: 597 worlds, 0 wrong | Linux; Batch's own signals |
+| A refusal comes before anything is computed | 9 variables, 10 forms of the command, a definition that is missing, changed or broken, a late start | the same worlds | |
+| The identity goes to one address only, and no token gets out | 13 kinds of answers at the two servers, redirects among them; output and every stored file searched | the same worlds: 0 | the real servers |
+| `end.json` has the true number of requests | the same worlds, against my storage's own list | 0 different | |
+| `ours()` says what Python would really load | 7 random trees of up to 5 levels, our code first or a library first, both Pythons | 0 wrong at `4fb9a38` in the 4 that I ran there. At `d967122` 5 to 12 of about 70 modules ended with `KeyError`, the orchestrator's low finding | packages that change their path |
+| My judge would see a mistake | 10 broken versions | all noticed, four of them only once I aimed at them: another check catches most of those cases too | |
+
+- **The author's tests at `4fb9a38`:** `tests/task` 507 passed and 1 skipped, `tests/jobs` 948, on Python 3.14.6 and 3.13.5. `tests/coordinator` and `tests/watchdog` 1,235 on 3.14.6. **Harness:** `tests/task/mutations.py` copies two more folders; it switches nothing off.
+
+**Next:** a look at the fix, and the break hunt on `reservations.py`.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. Next: T0-11Q's run after its two fixes, then T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`4fb9a38`) has one medium and one low finding. Next: its fix, the break hunt on `reservations.py`, then T0-11P, once T0-24 and T0-11K are merged.
