@@ -289,6 +289,30 @@ def _charges(tx: Transaction, settings: Settings, now: dt.datetime) -> tuple[Fra
     return add, documents, tuple(unpriced)
 
 
+# ---------------------------------------------------------------- the VMs that a job had
+
+def record_vms(store: Store, reservation_id: str, listed: dict, now: dt.datetime) -> None:
+    """Keep the job's VMs that Google lists at `now`, and those that it doesn't list any more. `listed` is {Google's ID: {"type", "disks",
+    "created", "usd_per_hour"}}, where the price is None if the table has none. `seen` is when it was last there. A dearer VM than before
+    replaces the old one, a cheaper one doesn't. One document holds them all: at Firestore's limit of 1 MiB, some 3,000 VMs. Beyond
+    that the write fails, and the watchdog reports it."""
+    path = f"vms/{reservation_id}"
+
+    def change(tx):
+        known = tx.get(path) or {}
+        new = dict(known)
+        for vm_id, vm in listed.items():
+            old = known.get(_google_id(vm_id))
+            if old and old["created"] != vm["created"]:
+                raise Broken(f"VM {vm_id} was created at {old['created']}, and now Google says at {vm['created']}")
+            if old and (vm["usd_per_hour"] is None or old["usd_per_hour"] and cost.money(vm["usd_per_hour"]) <= cost.money(old["usd_per_hour"])):
+                vm = old
+            new[vm_id] = {**vm, "seen": (max(now, _when(old["seen"])) if old else now).isoformat()}
+        if new != known:
+            tx.set(path, new)
+    store.run(change)
+
+
 # ---------------------------------------------------------------- cancellations
 
 def record_cancellation(tx: Transaction, reservation_id: str, name: str, uid: str, reason: str, crossed: dt.datetime,
