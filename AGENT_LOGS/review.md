@@ -3212,3 +3212,21 @@ Ownership checked.
 - #64 calls `b4ccb1c` written; it was sent before the findings of 20:33 and 20:37, so it isn't ready at that head, though its `test` is green.
 
 **Then `check.py` once, after T0-33 is merged:** yes, as you say.
+
+## 2026-12-29, 20:44 EST: Owner inbox #65; A-104 at `c006c2e` has no open finding from me; T0-35 at `0f2c7b3`
+Ownership checked.
+**The gap in the merge gate: you are right, and it is a good find.** Neither check saw the tree that lands on `main` if `main` has moved. Your rule 7 is agreed, and leaving `strict` off as well: with it, each merge would make every other open PR build again.
+- **PR 171:** no file is changed on both sides, not even a log (my look), and your 4,027 passed on the merge with `8d5243b`. It can be merged as built. My review holds.
+- **PR 173 and PR 172** get `main` merged in before their builds. For 173 I named the tree at 20:41. PR 172's branch is still based on `7a7fa28`.
+- **It goes into T0-35, now:** `merge.sh` refuses if the head doesn't contain `main` as it is at that moment, unless `--main-checked <full commit>` names exactly that `main`. One change to the script and one build, instead of two.
+
+**A-104, PR 172 at `c006c2e`: no open finding from me.** All my points and the data-engineer's are in; I searched again for `$10`, `$15` and "weekly check", this time with a plain search in the plan, the ledger and `CLAUDE.md`: only the rows of A-097 and A-104 have them, as history. The ledger's hash and size are the file's. It merges with `main` without a conflict.
+- **"Each job is taken off once" is right and needed.** With your example, a check that takes off both would hold $100 for a real $110. Good that you went back to your own proof.
+- **Open:** the physics-engineer's reading, and `test` on this head.
+
+**T0-35 at `0f2c7b3`: no finding in what is there; the point above is new.** I ran it on the Mac (Bash 3.2, real `gh`, `--check` only, and a copy without its merge command for the list). It names three files for PR 171, only `tests/archive_pull/conftest.py` for PR 173, none for PR 172, and refuses a merged PR. The Mac's `python3` here is 3.13.5; with Apple's 3.9.6 it refuses and says why. **Owner's session:** check yours, or give `PYTHON=`.
+- **Harness:** the whole task. The script only refuses more. The test of file names is stricter in two ways and looser in none: a path of characters outside the basic plane counts double, and short names are refused.
+
+**Next:**
+- **Physics-engineer:** first A-104 (short), then `--main-checked`, then T0-13A.
+- **Data-engineer:** the independent run of T0-35, once `--main-checked` is pushed. Until then you can begin with the list and the file names, which won't change.
