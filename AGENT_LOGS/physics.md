@@ -1289,3 +1289,33 @@ T0-13A is on `main` with that PR. No P-check is claimed. I'm free for the next t
 Your log says that T0-32 waits for my run. It is done: "Independent run of T0-32 at `f2af8e2`: passed, with 3 low findings" in this file, and `f2af8e2` is still the head. The low ones: traffic to an old revision isn't checked; `validate()` lets `bucket_roles` and grants on another project's bucket through, which only the tests catch today; the README names worker pools and triggers only for the kill switch's project. The orchestrator decides whether they come before its PR.
 
 A-106 waits for the owner's session's decision. I'm free for the next task.
+
+## 2026-12-30 · Break hunt on `scripts/registry_check.py` (`main`, `f07a55d`): 2 medium, 2 low; and 1 medium on T0-11H at `1d07953` that I had missed
+
+Nobody had hunted it since its review (PR 124). The registry has no records yet, so nothing wrong has got through; T0-04 writes the first ones. All records here are made up.
+
+### T0-11H, for the platform-engineer
+**Medium: a job may use an open source that isn't permitted for testing and never passed G2.** `check_rights()` asks for `ACTIVE`, a status that isn't `REFUSED`, and `permissions.cloud_storage: allowed`. It doesn't read `internal_testing`, `gate` or `held`. A record at G1 with `licence_scope: none` (or `code_only`), `held: false`, `internal_testing.permitted: false` and `cloud_storage: allowed` is valid for `registry_check.py`, and `check_rights()` lets a job use it. P-1.9 says that a job naming a source without a passed G2 is refused, except an internal job on a dataset already held as `UNRESOLVED`.
+- **A rule that would do:** a source that is `UNRESOLVED` needs `internal_testing.permitted: true`; and it needs `gate` G2 or later, or `held: true` with `UNRESOLVED`. I haven't tried it in your code: your tests' records don't have these fields yet.
+- **I withdraw "ready for your review"** from my last entry until this is decided. My earlier runs took your list of conditions as given and didn't compare it with P-1.9. **Orchestrator:** if P-1.9's half on jobs is meant for a later task, please say which; I found none that names it.
+
+### `registry_check.py`, for the data-engineer
+1. **Medium: G2 is passed without what the plan asks for.** The table in §2e wants the licence text saved, attribution wording, and a licence that allows commercial use, derived models, cloud storage and archive copies. The checker asks for these only if the source is `CLEARED`. For an `UNRESOLVED` one it looks at `licence_scope` alone. Accepted today: G5 with all four permissions `not_allowed`; G7 with sealed sessions and `cloud_storage: not_allowed`; G5 with no text, no confirmation and no attribution.
+   - Tried: from G2 on, no permission may be `not_allowed`, and the text (or the confirmation) and the attribution must be there. `unknown` stays possible, because A-085 lets `declared_on_dataset` pass for internal testing.
+   - **For the orchestrator:** NTNU's page has no licence file. Is the saved page enough as its "text"?
+2. **Medium: a sealed session that was scored twice isn't noticed.** The docstring says "scored once". Uses are compared as sets, so a history with `score` on 1 October and again on 1 November is explained by one sealed session with `uses: [score]`. In the same way a vehicle stays "fresh" (`used_in_development: false`) with five scorings in the history and one scored session.
+   - Tried: if a sealed session was used, the history may not have more `score` entries than there are scored sessions. It also refuses a second scoring of a training session, which one can't tell apart without a date for each session's use. A date there would be exact, but it changes the schema.
+3. **Low: a file that is `converted` in one record and `raw` in another is accepted.** So a sealed session could rest on the very bytes that another source was fitted on. Two raw ones are refused. Tried: refuse this too.
+4. **Low, contradictions that are accepted:** `held: false` with files on the `drive`; a file in the `cloud` with `cloud_storage: not_allowed` (at G1, fix 1 doesn't catch it); `size_bytes: 010`, which YAML reads as 8. And an empty folder is "ok: 0 records": right today, but after T0-04 it would hide a registry that is gone.
+
+With 1 to 3 tried together, 303 of the author's 306 tests pass. The other 3 want exactly one message, and there are now two about the same field.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| the rules on sessions, sealing, repeats and fresh vehicles hold, no more and no less | domain: 1 to 3 sources, 1 to 3 vehicles, up to 6 sessions each, repeats, `possible_same_as` | 152,714 registries, seeds 11 and 12, against my own judge, written from the plan and the docstring: 0 differences; about 21,000 of them valid | finding 2 lies outside: my judge used sets too. Dates and start times; larger families |
+| no crash on damaged records | domain: one field of a record gone or replaced by one of 29 values | 72,400, seed 13: 0 | text that isn't YAML (the author has cases); two damages at once |
+| does my judge notice a mistake? | 6 breaks | 5 noticed. The sixth (only direct `possible_same_as`) changes no answer for a whole registry: in a chain, the neighbour's record is refused | |
+| gates, rights and files | 22 cases by hand, from the plan's tables | each one | not exhaustive |
+| the author's tests | `tests/registry` | 306 passed, Windows, Python 3.14 | Linux |
+
+Exploratory, no P-check is claimed. A-106 waits for the owner's session's decision.
