@@ -253,6 +253,7 @@ def small_t1(tmp_path, monkeypatch, body="def test_a():\n    pass\n", command="p
     code.mkdir()
     (code / "test_x.py").write_text(body)
     for name, text in dict(extra).items():
+        (code / name).parent.mkdir(exist_ok=True)
         (code / name).write_text(text)
     monkeypatch.setattr(t1, "ROOT", code)
     monkeypatch.setenv("STRATHE_GIT_SHA", SHA)

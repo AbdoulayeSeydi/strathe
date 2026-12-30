@@ -166,7 +166,12 @@ CHANGES = {
     "a hook left behind and staged": (OPEN + HIDE.strip() + STAGE, []),
     "a change that git is told to overlook": (OPEN + "import subprocess; subprocess.run(['git', 'update-index', '--assume-unchanged', 'b/test_y.py'], check=True); "
                                               "Path('b/test_y.py').write_text('def test_y(): pass')\n", ["b/test_y.py"]),
-    "the list of files is gone": (OPEN + "import shutil; shutil.rmtree('.git')\n", None),
+    "another change that git is told to overlook": (OPEN + "import subprocess; subprocess.run(['git', 'update-index', '--skip-worktree', 'b/test_y.py'], "
+                                                    "check=True); Path('b/test_y.py').write_text('def test_y(): pass')\n", ["b/test_y.py"]),
+    "git looks elsewhere": (OPEN + "import subprocess, shutil; shutil.copytree('b', '../else/b'); shutil.copy('test_x.py', '../else'); "
+                            "subprocess.run(['git', 'config', 'core.worktree', str(Path('../else').resolve())], check=True); "
+                            "Path('b/test_y.py').write_text('def test_y(): pass')\n", ["b/test_y.py"]),
+    "git's own folder is gone": (OPEN + "Path('.git').rename('../gone'); Path('b/test_y.py').write_text('def test_y(): pass')\n", ["b/test_y.py"]),
 }
 
 
@@ -189,9 +194,6 @@ def test_no_part_changes_what_the_next_one_tests(tmp_path, monkeypatch, capsys, 
     body, changed = CHANGES[case]
     code, parts = two_parts(tmp_path, monkeypatch, body)
     assert code == 1 and parts["first"]["failed"] == 0
-    if changed is None:
-        assert parts["first"]["changed"][0].startswith("git can't tell: ") and not parts["first"]["passed"]
-        return
     assert parts["first"]["changed"] == changed and parts["first"]["passed"] == (not changed)
     assert (parts["second"]["failed"], parts["second"]["changed"]) == (1, [])
     assert all(f"        changed a file of the commit: {f}\n" in capsys.readouterr().out for f in changed)
@@ -210,6 +212,28 @@ ALONE = "import os\ndef test_y():\n    assert not {'new.txt', 'ignored.txt', 'fo
 
 def test_what_a_part_leaves_behind_is_gone_and_no_fault(tmp_path, monkeypatch):
     assert two_parts(tmp_path, monkeypatch, LEAVES, second=ALONE)[0] == 0
+
+
+def test_the_next_part_has_the_same_git(tmp_path, monkeypatch):
+    """Judges ask it which files there are."""
+    first = OPEN + "import subprocess; subprocess.run(['git', 'rm', '-q', '--cached', 'b/test_z.py'], check=True)\n"
+    second = ("import subprocess\ndef test_y():\n    assert subprocess.run(['git', 'ls-files'], capture_output=True, text=True).stdout.split() == "
+              "['b/test_y.py', 'b/test_z.py', 'test_x.py']\n")
+    assert two_parts(tmp_path, monkeypatch, first, second=second)[0] == 0
+
+
+def test_git_that_fails_is_a_failure(tmp_path):
+    (tmp_path / "code").mkdir()
+    (tmp_path / "git").mkdir()
+    assert all(line.startswith("git can't tell: ") for line in t1.tidy(tmp_path / "code", tmp_path / "git"))
+    assert len(t1.tidy(tmp_path / "code", tmp_path / "git")) == 3
+
+
+@pytest.mark.parametrize("name", ["t1_seen.py", "t1_seen/__init__.py"])
+def test_a_file_in_place_of_the_plugin(tmp_path, monkeypatch, name):
+    text = (ROOT / "tests/cloudbuild" / S).read_text(encoding="utf-8")
+    code, report = small_t1(tmp_path, monkeypatch, extra={name: text}, t1=t1)
+    assert code == 1 and report["parts"]["unit"]["disappeared"] == [f"{name.split('/')[0]} would stand in for T1's plugin"]
 
 
 def test_a_command_that_changes_a_file_fails(tmp_path, monkeypatch):
@@ -298,15 +322,23 @@ if find_spec("xdist"):
 
 
 TIDY = [
-    ('part["changed"] = tidy(code, index)', 'part["changed"] = []', "a later test rewritten"),
-    *(('(code / ".git/index").write_bytes(index)', 'pass', case) for case in
-      ("a later test rewritten and staged", "a later test taken out by git", "a hook left behind and staged", "a change that git is told to overlook")),
-    ('if (code / ".git").is_dir():', 'if True:', "the list of files is gone"),
+    ('part["changed"] = tidy(code, repo)', 'part["changed"] = []', "a later test rewritten"),
+    *(('f"--git-dir={repo}", f"--work-tree={code}", ', '', case) for case in
+      ("a later test rewritten and staged", "a later test taken out by git", "a hook left behind and staged", "a change that git is told to overlook",
+       "another change that git is told to overlook", "git looks elsewhere", "git's own folder is gone")),
+    ('shutil.copytree(repo, code / ".git")', 'pass', test_the_next_part_has_the_same_git),
     ('part["passed"] &= not part["changed"]', 'pass', "a later test deleted"),
-    ('git("checkout", "-q", "-f", "--", ".")', 'git("version")', "a later test rewritten"), ('git("clean", "-ffdxq")', 'git("version")', "a hook left behind"),
+    ('git("checkout", "-q", "-f", "--", ".")', 'git("version")', "a later test rewritten"), ('git("clean", "-ffdxq", "-e", "/.git")', 'git("version")', "a hook left behind"),
     ('"-ffdxq"', '"-ffdq"', None), ('"-ffdxq"', '"-ffxq"', None), ('"-ffdxq"', '"-fdxq"', None),
-    ('return broken or', 'return', "the list of files is gone"),
+    ('return broken or', 'return', lambda path, _: test_git_that_fails_is_a_failure(path)),
+    *((' = false + disappeared(', ' = disappeared(', lambda path, patch, name=name: test_a_file_in_place_of_the_plugin(path, patch, name))
+      for name in ("t1_seen.py", "t1_seen/__init__.py")),
 ]
+
+
+def new_folder(path):
+    path.mkdir()
+    return path
 
 
 def broken(tmp_path, file, old, new):
@@ -328,6 +360,9 @@ def test_a_broken_clean_up_is_noticed(tmp_path, monkeypatch, capsys, n):
     old, new, case = TIDY[n]
     monkeypatch.setattr(sys.modules[__name__], "t1", broken(tmp_path, T, old, new))
     with pytest.raises((AssertionError, IndexError, FileNotFoundError)):
+        if callable(case):
+            case(new_folder(tmp_path / "run"), monkeypatch)
+            return
         if case is None:
             test_what_a_part_leaves_behind_is_gone_and_no_fault(tmp_path / "run", monkeypatch)
         test_no_part_changes_what_the_next_one_tests(tmp_path / "run", monkeypatch, capsys, case)

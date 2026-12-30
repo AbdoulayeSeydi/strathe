@@ -125,20 +125,29 @@ def write_list(report, path=None):
         print(f"write in {path.name} why this may stay: {reason}")
 
 
-def tidy(code, index):
+def writable(remove, path, _):
+    os.chmod(path, 0o700)                                           # Git's files are read-only, and Windows then removes none
+    remove(path)
+
+
+def tidy(code, repo):
     """The files of the commit that changed. The copy is then again as it was, so no part decides what the next one tests.
-    `index` is Git's list of the files as it was before the first part, because a part can write to that too."""
-    if (code / ".git").is_dir():                                    # if it isn't, git says so below
-        (code / ".git/index").write_bytes(index)
+    `repo` is the copy's .git as it was before the first part, kept elsewhere: a part can write to its own, settings too."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
     def git(*args):
-        return subprocess.run(["git", "-C", str(code), *args], capture_output=True, text=True, encoding="utf-8")
+        return subprocess.run(["git", "-C", str(code), f"--git-dir={repo}", f"--work-tree={code}", *args],
+                              capture_output=True, text=True, encoding="utf-8", env=env)
     changed = git("diff", "--name-only", "--no-ext-diff", "-z")
-    back, clean = git("checkout", "-q", "-f", "--", "."), git("clean", "-ffdxq")
+    back, clean = git("checkout", "-q", "-f", "--", "."), git("clean", "-ffdxq", "-e", "/.git")
+    if (code / ".git").exists():
+        shutil.rmtree(code / ".git", onexc=writable)
+    shutil.copytree(repo, code / ".git")
     broken = [f"git can't tell: {g.stderr.strip()[-200:]}" for g in (changed, back, clean) if g.returncode]
     return broken or changed.stdout.split("\0")[:-1]
 
 
-def run(name, folder, command, code, index, junit=None, seen=None):
+def run(name, folder, command, code, repo, junit=None, seen=None):
     print(f"\n===== {name}", flush=True)
     start = time.time()
     # The plugin comes from this folder and not from the copy that the tests can write to
@@ -149,7 +158,7 @@ def run(name, folder, command, code, index, junit=None, seen=None):
     if junit:
         part |= counts(junit) | what_ran(seen)
         part["passed"] &= part["tests"] > part["without_result"] and part["failed"] == 0
-    part["changed"] = tidy(code, index)
+    part["changed"] = tidy(code, repo)
     part["passed"] &= not part["changed"]
     return part
 
@@ -177,15 +186,18 @@ def main(argv, tests=TESTS, commands=COMMANDS, listed=None):
         # exactly its own files. It has no commit: the image's label says which commit this is.
         subprocess.run(["git", "init", "-q", str(code)], check=True)
         subprocess.run(["git", "-C", str(code), "-c", "core.autocrlf=false", "add", "--all", "--force"], check=True)
-        index = (code / ".git/index").read_bytes()
-        parts = {n: run(n, folder, command, code, index) for n, (folder, command) in commands.items()}
+        repo = Path(tmp) / "git"
+        shutil.copytree(code / ".git", repo)
+        parts = {n: run(n, folder, command, code, repo) for n, (folder, command) in commands.items()}
         for n, (folder, paths) in tests.items():
             junit = out / "junit" / f"{n}.xml"
             seen = Path(tmp) / f"{n}.json"
             files = test_files(code, folder, paths)                  # before the tests run, which could change them
+            # Python looks in the folder it starts from before it looks for the plugin
+            false = [f"{f.relative_to(code).as_posix()} would stand in for T1's plugin" for f in sorted((code / folder).glob("t1_seen*"))]
             command = ["-m", "pytest", *paths, "-q", "-m", "not slow", f"--junitxml={junit}", *WARNINGS, "-p", "t1_seen", f"--t1-seen={seen}"]
-            parts[n] = run(n, folder, command, code, index, junit, seen)
-            parts[n]["disappeared"] = disappeared(parts[n], listed.get(n), files)
+            parts[n] = run(n, folder, command, code, repo, junit, seen)
+            parts[n]["disappeared"] = false + disappeared(parts[n], listed.get(n), files)
             parts[n]["passed"] &= not parts[n]["disappeared"]
     for n in sorted(listed.keys() - tests.keys()):
         parts[n] = {"exit": None, "seconds": 0, "passed": False, "disappeared": ["this part is on the list and wasn't run"]}
