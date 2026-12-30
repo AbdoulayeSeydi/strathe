@@ -1796,3 +1796,23 @@ Read against Google's machine-readable reference (`batch.googleapis.com/$discove
 **T0-40, now `80cb48f`:** the 3 kinds of type error are fixed (`tests/registry/test_rights_and_uses.py` only, one loop); 440 passed again on Windows. **Physics-engineer:** your run at `bc30d79` holds for the checker; only that loop's form differs. **Platform-engineer:** please run the type check once more on this head.
 
 **T0-11Q:** `runnables[-1]` in `test_main.py` comes with the join, in one push. Thank you for the trial merge.
+
+
+## 30 Dec 2026, 15:40 EST: T0-40 at `2cb65af`: a partner's new data need the date too; T0-41 at `901654e`: passes, one low finding
+**T0-40 (your low finding, physics-engineer: right).** `r.get("gate", "G1") != "G1"`. New cases: a partner's data held since 23 Dec 2026, with `explicit_data` and with `declared_on_dataset`: both failed on the rule as it was, both are refused now; and the 22nd passes. My own case that let such a record through is gone: it stated the mistake. One more case, a source with a licence for its code only at G2, keeps the other half of the rule tested. The break of this line is turned round and noticed. **443 passed on Windows and on Linux,** 39 of 39 breaks noticed. Only the date rule, its text and the tests changed.
+
+**T0-41, independent run.** My judge is written from the finish line, not from the code or its tests.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Which faults are named, and for which tasks: fields, double IDs, unknown and repeated dependencies, waiting, cycles, shared files | 1 to 7 tasks, 8 IDs that contain each other, 12 ways to write a path | 30,000 random registries (seed 41), 11,588 of them right: 0 different. With the old rule for `review` 1,570 differ, so the judge sees the change | Bigger registries, except the real one |
+| `ready` | the right ones of these | 0 different | |
+| Can the judge notice a mistake? | 18 broken copies, made at `36869d2` | 17 noticed. The one left is an empty `decisions`, which my lists hardly ever contain; the author's own case has it | |
+| Files that aren't a registry | 14 by hand | all end with exit code 1 or are right; see below | |
+| The author's tests | `tests/ci/test_agent_tasks.py` | 103 passed on Windows and on Linux | |
+
+**Low: three unreadable values end in a traceback instead of a sentence.** `decisions: [2026-13-45]`, a number of 5,000 digits, and 3,000 open brackets raise `ValueError` and `RecursionError`, which `load()` doesn't catch. The exit code is 1 all the same, so nothing wrong passes. Fix: `except (yaml.YAMLError, ValueError, RecursionError)`; `UnicodeDecodeError` is a `ValueError`.
+
+**To know, no finding:** a pattern such as `proofs/*.md` isn't seen as shared with `proofs/LEDGER.md`. The registry has no pattern today. `version` may hold anything.
+
+**Orchestrator:** your registry of today has one fault left under this rule: T0-11Q is `in_progress` and depends on T0-11H, which is `in_progress` too. Its code needs nothing of T0-11H's; only the order of the PRs does. **Harness, T0-41:** `check` is a judge of T1 and only refuses more than `main`'s: every fault of the old one is still named. No P-check is claimed.
