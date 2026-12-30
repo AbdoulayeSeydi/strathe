@@ -67,7 +67,13 @@ CASES = {
     "a partner's new data, licence for its code": ([SOURCE, edited(PARTNER, {"held_since": "2026-12-23", "licence_scope": "code_only"})],
                                                   [POOL + "internal_testing: data without a licence that passed G2 may be tested on only if held on 2026-12-22 (P-1.9, A-085)"]),
     "a partner's new data": ([SOURCE, edited(PARTNER, {"held_since": "2026-12-23"})], [POOL + "internal_testing: data without a licence that passed G2 may be tested on only if held on 2026-12-22 (P-1.9, A-085)"]),
-    "a partner's new data, permitted in writing": ([SOURCE, edited(PARTNER, {"held_since": "2026-12-23", "licence_scope": "explicit_data"})], []),
+    **{f"a partner's new data, {scope} only claimed": ([SOURCE, edited(PARTNER, {"held_since": "2026-12-23", "licence_scope": scope})],
+                                                      [POOL + "internal_testing: data without a licence that passed G2 may be tested on only if held on 2026-12-22 (P-1.9, A-085)"])
+       for scope in ("explicit_data", "declared_on_dataset")},
+    "a partner's data of the 22nd": ([SOURCE, edited(PARTNER, {"licence_scope": "explicit_data"})], []),
+    "a licence for the code, at G2": ([edited(SOURCE, {**OPEN, "licence_scope": "code_only", "gate": "G2", "held_since": "2026-12-23"})], [
+        LAKE + "internal_testing: data without a licence that passed G2 may be tested on only if held on 2026-12-22 (P-1.9, A-085)",
+        LAKE + "gate: G2 needs G2, and licence_scope code_only fails it"]),
     **{f"a licence that is only claimed, held since {day}": ([edited(SOURCE, {**OPEN, "gate": "G1", "licence.text_sha256": GONE, "held_since": day})],
                                                             [] if good else [LAKE + "internal_testing: data without a licence that passed G2 may be tested on only if held on 2026-12-22 (P-1.9, A-085)"])
        for day, good in (("2026-12-22", True), ("2026-12-23", False))},
@@ -275,9 +281,9 @@ BREAKS = [
     ('not (r["held"] and r.get("held_since", HELD_BY) <= HELD_BY)', 'r.get("held_since", HELD_BY) > HELD_BY'),
     ('HELD_BY = "2026-12-22"', 'HELD_BY = "2026-12-23"'),
     ('licensed = covers_data(r) and', 'licensed = r["licence_scope"] != "none" and'),
-    ('licensed = covers_data(r) and r.get("gate") != "G1" ', 'licensed = covers_data(r)'),
-    ('licensed = covers_data(r) and r.get("gate") != "G1" ', 'licensed = r.get("gate") != "G1" '),
-    ('r.get("gate") != "G1" ', 'r.get("gate", "G1") != "G1" '),
+    ('licensed = covers_data(r) and r.get("gate", "G1") != "G1" ', 'licensed = covers_data(r)'),
+    ('licensed = covers_data(r) and r.get("gate", "G1") != "G1" ', 'licensed = r.get("gate", "G1") != "G1" '),
+    ('r.get("gate", "G1") != "G1" ', 'r.get("gate") != "G1" '),
     ('if files and not r["held"]:', 'if False:'),
     ('if not (may == "allowed" or', 'if not (may != "not_allowed" or'),
     ('may == "unknown" and r["rights_status"] == "UNRESOLVED" and r["internal_testing"]["permitted"])', 'False)'),

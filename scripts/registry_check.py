@@ -17,7 +17,7 @@ Each record is checked against its schema in data_registry/schema.json, then:
   held       a source that is held says since when, and only a held one lists files; a file is in the cloud only if that is allowed, or
              unknown for an UNRESOLVED source that may be used for testing
   unlicensed what has no licence (scope 'none' or 'code_only'), or hasn't passed G2 yet, may be used for testing only if the data were
-             held on 22 Dec 2026 (P-1.9, A-085)
+             held on 22 Dec 2026 (P-1.9, A-085). A partner's record can't show that it passed G2, so there it is always by that day
   history    a session's uses are all in its source's history, and are ones its role allows; an entry that names sessions and those
              sessions' uses agree, and once a source is split every entry names them; a sealed session has no use, or is in one score
              entry; a source with a sealed or calibration session has a complete history that its sessions explain
@@ -215,7 +215,7 @@ def rights_errors(r, today):
     if r["held"] != ("held_since" in r):
         out.append("held_since: missing, and the source is held" if r["held"] else "held_since: the source isn't held")
     out += when_errors("held_since", r.get("held_since", "unknown"), today)
-    licensed = covers_data(r) and r.get("gate") != "G1"              # a partner's record has no gate
+    licensed = covers_data(r) and r.get("gate", "G1") != "G1"        # a partner's record has no gate, and no place for evidence
     if testing and not licensed and not (r["held"] and r.get("held_since", HELD_BY) <= HELD_BY):
         out.append(f"internal_testing: data without a licence that passed G2 may be tested on only if held on {HELD_BY} (P-1.9, A-085)")
     if r["confirmatory_eligible"] and (r["state"] != "ACTIVE" or r["rights_status"] == "REFUSED"):
