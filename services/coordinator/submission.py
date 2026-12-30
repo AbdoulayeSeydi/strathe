@@ -33,6 +33,7 @@ LEDGER = "strathe-results"                              # of both projects: ledg
 CODES = "registry-codes"                                # the metadata field that a deletion looks for (A-101, T0-15B)
 TAG = re.compile(r"study-([a-z0-9][a-z0-9_-]{0,62})")
 SHA = re.compile(r"[0-9a-f]{40}")
+INPUTS = validate.load_schema("job.schema.json")["properties"]["inputs"]
 MAIN = "main"                                           # the registry counts as it is there now, never as a job's own commit has it
 
 
@@ -90,7 +91,8 @@ class Coordinator:
 
 @dataclass(frozen=True)
 class Outcome:
-    """`state` is the reservation's, or None if the job was refused and nothing is held for it. RESERVED: not known yet, ask again."""
+    """`state` is the reservation's, or None if this call was refused and reserved nothing. RESERVED: not known yet, ask again; without an ID
+    if not even that is known."""
     state: str | None
     reservation_id: str | None = None
     reasons: tuple = ()
@@ -267,20 +269,48 @@ def merged(c: Coordinator, d: dict) -> dict:
     return whole
 
 
-def registry_codes(bucket: Bucket, d: dict) -> list:
-    """The partners' records that the job's data come from, also through our own earlier results (A-101)."""
-    codes = {x["rights_record"] for x in d["inputs"] if x["rights_record"] and re.fullmatch(validate.CODE, x["rights_record"])}
-    for where, job in sorted({(p[2], p[4]) for p in (x["uri"].split("/") for x in d["inputs"]) if p[2] in validate.OWN_RESULTS}):
-        earlier = _codes_of(bucket, where, f"results/{job}/definition.json", "an earlier job's definition")
-        _need(not earlier or where in validate.RESTRICTED_BUCKETS, "an earlier job's definition: it names a partner's data, and its results are in the open bucket")
-        codes |= earlier
-    return sorted(codes)
+def _earlier(bucket: Bucket, where: str, job: str) -> tuple[list, set]:
+    """(the inputs of an earlier job of ours, the partners' codes beside its definition)"""
+    what, name = "an earlier job's definition", f"results/{job}/definition.json"
+    codes = _codes_of(bucket, where, name, what)
+    try:
+        inputs = validate.read_manifest(_look(what, bucket.get, where, name))["inputs"]
+        wrong = validate.field_errors(inputs, INPUTS, "inputs")
+    except (ValueError, RecursionError, KeyError, TypeError):
+        wrong = [what]
+    _need(not wrong, f"{what}: its inputs can't be read")       # without showing them
+    return inputs, codes
 
 
-def check_rights(github: GitHub, d: dict, codes: list) -> None:
+def origins(bucket: Bucket, d: dict) -> tuple[list, list]:
+    """(the partners' codes, every rights record) that the job's data come from: also through our own earlier results, however many jobs back.
+    Every file takes the worst status of what it was built from, and nothing new is built on refused data (plan section 2d). The metadata has
+    only partners' codes (A-101), so an open source is found in the earlier jobs' own definitions."""
+    records: set = set()
+    codes: set = set()
+    seen: set = set()
+    todo: list = [("", d["inputs"], set())]
+    while todo:
+        where, inputs, beside = todo.pop()
+        found = {x["rights_record"] for x in inputs if x["rights_record"]}
+        named = beside | {x for x in found if re.fullmatch(validate.CODE, x)}
+        _need(not named or where != "strathe-results", "an earlier job's definition: it names a partner's data, and its results are in the open bucket")
+        records |= found
+        codes |= named
+        for x in inputs:
+            _, _, bucket_of_x, *path = x["uri"].split("/")
+            if bucket_of_x in validate.OWN_RESULTS:
+                _need(len(path) > 2 and path[0] == "results", "an earlier job's definition: an input isn't below the results of a job")
+                if (bucket_of_x, path[1]) not in seen:
+                    seen.add((bucket_of_x, path[1]))
+                    todo.append((bucket_of_x, *_earlier(bucket, bucket_of_x, path[1])))
+    return sorted(codes), sorted(records | codes)
+
+
+def check_rights(github: GitHub, records: list) -> None:
     """Every record permits storage and processing in the cloud (plan section 2c, "Submission", 4). A source's record says so itself. A
     partner's has no such field: there it rests on the permission for internal testing (A-085). The registry has no field for the region."""
-    for record in sorted({x["rights_record"] for x in d["inputs"] if x["rights_record"]} | set(codes)):
+    for record in records:
         what = f"the data-rights record {record}"
         try:
             r = validate.read_definition(_look(what, github.file, MAIN, f"data_registry/sources/{record}.yaml").decode("utf-8"))
@@ -336,8 +366,8 @@ def _submit(c: Coordinator, d: dict, approval: dict | None) -> Outcome:
     boundary(d, project)                                # it could never get a token otherwise. It also ties the tier to the project
     _need(project == validate.CI or approval, "approval: a study needs a person's approval")
     lock_sha256(c.github, d["git_sha"])
-    codes = registry_codes(c.bucket, d)
-    check_rights(c.github, d, codes)
+    codes, records = origins(c.bucket, d)
+    check_rights(c.github, records)
     vcpus = d["parallelism"] * d["machine"]["vcpu"]        # never above task_count: validate.py refuses that
     _need(vcpus <= c.cpu_quota, f"parallelism: {vcpus} vCPUs at once, and the project may use {c.cpu_quota}")
 
@@ -353,13 +383,21 @@ def _submit(c: Coordinator, d: dict, approval: dict | None) -> Outcome:
         there = {x.name for x in _look("the job's folder", c.bucket.list, where, folder)}
         _need(there <= {folder + "definition.json"}, "the job's folder isn't empty")
         _need(not there or _look("the job's folder", c.bucket.get, where, folder + "definition.json") == data, "the job's folder holds another definition")
-        answer = rs.reserve(c.store, d, c.prices, c.keep, c.l_watch_s, c.settings, c.clock, approval)
+        try:
+            answer = rs.reserve(c.store, d, c.prices, c.keep, c.l_watch_s, c.settings, c.clock, approval)
+        except Refused:
+            raise
+        except Exception as e:                          # it may have been saved. Then the next call finds it, or recover() releases it
+            return Outcome(rs.RESERVED, None, (f"the reservation: its answer was lost ({type(e).__name__}); ask again",))
         if answer.reservation_id is None:
             return Outcome(None, None, answer.reasons)
         rid = answer.reservation_id
 
     def give_back(why):
-        state = rs.give_back(c.store, rid, why)         # it stays if a create request was sent: then only Batch can say that there is no job
+        try:
+            state = rs.give_back(c.store, rid, why)     # it stays if a create request was sent: then only Batch can say that there is no job
+        except Exception as e:                          # recover() releases it once the lease is over
+            return Outcome(rs.RESERVED, rid, (why, f"giving the reservation back failed ({type(e).__name__})"))
         return Outcome(None if state == rs.RELEASED else state, None if state == rs.RELEASED else rid, (why,))
     try:
         r = c.store.run(lambda tx: tx.get(f"reservations/{rid}"))

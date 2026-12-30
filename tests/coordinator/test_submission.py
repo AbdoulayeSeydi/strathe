@@ -565,13 +565,65 @@ def earlier(where="strathe-results", **more):
     return {"inputs": [{"uri": f"gs://{where}/results/old/a.json", "sha256": "d" * 64, "rights_record": None, "data_use_entry": None, **more}]}
 
 
+def made_from(*records, jobs=(), place=None):
+    """An earlier job's definition.json, as far as it is read: its own data and the earlier jobs that it read."""
+    own = [{"uri": f"gs://strathe-data-{'partner' if x in (A, B) else 'open'}/secret-name/{x}", "sha256": "d" * 64, "rights_record": x, "data_use_entry": "x"} for x in records]
+    ours = [{"uri": f"gs://{(place or {}).get(j, 'strathe-results')}/results/{j}/a.json", "sha256": "d" * 64, "rights_record": None, "data_use_entry": None} for j in jobs]
+    return json.dumps({"inputs": own + ours}).encode()
+
+
+def again(w):
+    """The same world for another job_id's sake: what the last call left is taken away."""
+    fresh = study()
+    fresh.github, fresh.bucket.all, fresh.bucket.meta = w.github, {k: v for k, v in w.bucket.all.items() if k[1] != MERGED and "ledger/" not in k[1]}, dict(w.bucket.meta)
+    fresh.github.w = fresh
+    fresh.change(github=w.github)
+    return fresh
+
+
+def fail_at(w, n, late):
+    """The store's n-th transaction of the next call fails, before or after its commit. False if a call has fewer."""
+    probe = World(w.project)
+    count, real = [0], probe.store.run
+    put_in(probe.store, run=lambda change: (count.__setitem__(0, count[0] + 1), real(change))[1])
+    probe.submit()
+    run = w.store.run
+
+    def broken(change, at=[0]):
+        at[0] += 1
+        if at[0] == n and not late:
+            raise ConnectionError("secret-name")
+        result = run(change)
+        if at[0] == n:
+            raise ConnectionError("secret-name")
+        return result
+    put_in(w.store, run=broken)
+    return n <= count[0]
+
+
+def fail_in(w, name, late):
+    """The store fails once, in this function of reservations.py."""
+    real, run = getattr(rs, name), w.store.run
+
+    def act(store, *args):
+        def broken(change):
+            put_in(w.store, run=run)
+            if late:
+                run(change)
+            raise ConnectionError("secret-name")
+        setattr(rs, name, real)
+        put_in(w.store, run=broken)
+        return real(store, *args)
+    setattr(rs, name, act)
+
+
 def test_our_own_earlier_results_bring_their_codes():
     w = World(**earlier())
-    w.bucket.put("strathe-results", "results/old/definition.json", b"{}", [])
+    w.bucket.put("strathe-results", "results/old/definition.json", made_from(), [])
     accepted(w)
     assert w.bucket.meta["strathe-results", MERGED] == {"registry-codes": "[]"}
-    for change, why in ((lambda w: None, "an earlier job's definition: it isn't there"), (lambda w: w.bucket.put("strathe-results", "results/old/definition.json", b"{}"), "doesn't say whose data"),
-                        (lambda w: w.bucket.put("strathe-results", "results/old/definition.json", b"{}", [A]), "its results are in the open bucket")):
+    for change, why in ((lambda w: None, "an earlier job's definition: it isn't there"), (lambda w: w.bucket.put("strathe-results", "results/old/definition.json", made_from()), "doesn't say whose data"),
+                        (lambda w: w.bucket.put("strathe-results", "results/old/definition.json", made_from(), [A]), "its results are in the open bucket")):
         w = World(**earlier())
         change(w)
         refused(w, why)
@@ -581,12 +633,135 @@ def test_our_own_earlier_results_bring_their_codes():
     entries["inputs"].pop()
     w.bucket.all["strathe-data-partner", LIST] = json.dumps(entries).encode()
     refused(w, "an earlier job's definition: it isn't there")
-    w.bucket.put("strathe-results-restricted", "results/old/definition.json", b"{}", [A, B])
+    w.bucket.put("strathe-results-restricted", "results/old/definition.json", made_from(), [A, B])
     w.github.record(B, state="WITHDRAWN")               # a partner's withdrawal reaches what was made from its data
     refused(w, f"the data-rights record {B}: it is 'WITHDRAWN'")
     w.github.record(B, state="ACTIVE")
     accepted(w)
     assert w.bucket.meta["strathe-results-restricted", MERGED] == {"registry-codes": json.dumps([A, B])}
+    w.bucket.put("strathe-results-restricted", "results/old/definition.json", made_from(B), [])     # its metadata forgot a partner that it names
+    accepted(w := again(w))
+    assert w.bucket.meta["strathe-results-restricted", MERGED] == {"registry-codes": json.dumps([A, B])}
+    w = World(**earlier())
+    w.bucket.put("strathe-results", "results/old/definition.json", made_from(A), [])
+    refused(w, "its results are in the open bucket")
+
+
+def test_nothing_new_from_refused_data():
+    """An open source's record is found however many jobs back (physics log, 7b865cf, medium)."""
+    for back in (1, 2, 3, 40):
+        for change, why in (({}, None), ({"rights_status": "REFUSED"}, "REFUSED"), ({"state": "WITHDRAWN"}, "WITHDRAWN"), ({"permissions": {"cloud_storage": "not_allowed"}}, "doesn't permit")):
+            w = World(**earlier())
+            jobs = ["old", *(f"old-{i}" for i in range(1, back))]
+            for job, before in zip(jobs, [*jobs[1:], None]):
+                w.bucket.put("strathe-results", f"results/{job}/definition.json", made_from(jobs=[before]) if before else made_from("ntnu_ariel"), [])
+            w.github.record("ntnu_ariel", **change)
+            if why:
+                refused(w, "the data-rights record ntnu_ariel", why)
+            else:
+                accepted(w)
+                assert w.bucket.meta["strathe-results", MERGED] == {"registry-codes": "[]"}         # a deletion reads it as partners' codes
+    w = World(**earlier())                              # the last one of the chain is gone
+    w.bucket.put("strathe-results", "results/old/definition.json", made_from(jobs=["older"]), [])
+    refused(w, "an earlier job's definition: it isn't there")
+
+
+BAD_INPUTS: dict = {
+    "a record that is a path": {"rights_record": "../secret-name"}, "a record that is a number": {"rights_record": 1}, "an unknown field": {"secret-name": 1}, "no address": {"uri": "secret-name"},
+    "a file of ours outside results/": {"uri": "gs://strathe-results/ledger/secret-name/x"}, "a file beside the jobs": {"uri": "gs://strathe-results/results/secret-name"}}
+BAD_DEFINITIONS = {
+    "not JSON": b"secret-name", "a key twice": b'{"inputs": [], "inputs": []}', "nested too deeply": b"[" * 100000, "a list": b"[]", "null": b"null", "no inputs": b"{}",
+    "inputs that are no list": b'{"inputs": "secret-name"}', "an input that is no object": b'{"inputs": ["secret-name"]}',
+    **{k: json.dumps({"inputs": [{"uri": "gs://strathe-data-open/a", "sha256": "d" * 64, "rights_record": "ntnu_ariel", "data_use_entry": "x", **v}]}).encode() for k, v in BAD_INPUTS.items()}}
+
+
+@pytest.mark.parametrize("kind", BAD_DEFINITIONS)
+def test_an_earlier_definition_that_cant_be_read(kind):
+    w = World(**earlier())
+    w.bucket.put("strathe-results", "results/old/definition.json", BAD_DEFINITIONS[kind], [])
+    refused(w, "an earlier job's definition: ", "isn't below" if kind.startswith("a file") else "its inputs can't be read")
+
+
+def test_random_families_of_jobs():
+    """Up to 8 jobs, each made from open sources, partners' data and any earlier jobs. The answer is worked out a second time, by going through all
+    pairs until nothing changes any more: the codes, the records, and whether the job may run."""
+    ends: dict = {}
+    for seed in range(1500):
+        rng = random.Random(f"1234/{seed}")
+        w = study()
+        for record in ("ntnu_ariel", "ooi", A, B):
+            partner = record in (A, B)
+            w.github.record(record, kind="partner_source" if partner else "source", internal_testing={"permitted": True}, permissions={"cloud_storage": "allowed"},
+                            rights_status="REFUSED" if rng.random() < 0.15 else "UNRESOLVED")
+        inputs: dict = {}
+        truth: dict = {}
+        for i in range(rng.randint(1, 8)):
+            before = rng.sample(sorted(truth), rng.randint(0, min(3, len(truth))))
+            own = set(rng.sample(["ntnu_ariel", "ooi", A, B], rng.choice([0, 1, 1, 2])))
+            truth[f"j{i}"] = own | {x for j in before for x in truth[j]}
+            inputs[f"j{i}"] = (sorted(own), before)
+        forgot = rng.random() < 0.1
+        place = {j: "strathe-results-restricted" if x & {A, B} else "strathe-results" for j, x in truth.items()}
+        last = f"j{len(truth) - 1}"
+        for j, (names, before) in inputs.items():
+            codes = sorted(truth[j] & {A, B})
+            if forgot and j == last and place[j] != "strathe-results":
+                place[j] = "strathe-results"            # a mistake that must be noticed
+            w.bucket.put(place[j], f"results/{j}/definition.json", made_from(*names, jobs=before, place=place), codes)
+        d = {"inputs": json.loads(made_from(jobs=[last], place=place))["inputs"]}
+        want = "open" if place[last] == "strathe-results" and truth[last] & {A, B} else "refused" if any(b"REFUSED" in w.github.files["main", f"data_registry/sources/{x}.yaml"] for x in truth[last]) else "fine"
+        try:
+            codes, records = s.origins(w.bucket, d)
+            assert (codes, records) == (sorted(truth[last] & {A, B}), sorted(truth[last]))
+            s.check_rights(w.github, records)
+            got = "fine"
+        except cost.Refused as why:
+            got = "open" if "open bucket" in str(why) else "refused" if "'REFUSED'" in str(why) else str(why)
+        assert got == want, seed
+        assert w.calls.count("get") <= len(truth)       # each job once
+        ends[got] = ends.get(got, 0) + 1
+    assert set(ends) == {"open", "refused", "fine"} and min(ends.values()) > 25, ends
+
+
+def test_the_store_fails_once():
+    """Each transaction of a submission, before and after its commit. The caller gets an answer without the error's text, and the same call again gives
+    one job (physics log, 7b865cf, low)."""
+    seen = set()
+    for project in ("strathe-ci", "strathe-studies"):
+        for late in (False, True):
+            for n in range(1, 50):
+                w = World(project)
+                if not fail_at(w, n, late):
+                    break
+                got = w.submit()
+                assert "secret-name" not in "".join(got.reasons) and "ConnectionError" in "".join(got.reasons), (n, late, got)
+                seen.add((got.state, got.reservation_id is None))
+                if got.state is None:                   # refused before anything was reserved
+                    assert not [p for p in w.store.docs if p.startswith("reservations/")]
+                again = w.submit()
+                assert again.state == "SUBMITTED" and again.reasons == () and len(w.batch.made) == 1 and len(w.budget()[1]) == 1
+            assert n > 5
+    assert seen == {(None, True), ("RESERVED", True), ("RESERVED", False), ("SUBMITTED", False)}
+
+
+def test_the_store_fails_while_giving_back():
+    """The reason stays, and so does the reservation, until the next call or recover() gives it back."""
+    for late in (False, True):
+        for again in (True, False):
+            w = World()
+            w.change(settings=dataclasses.replace(w.c.settings, network=""))
+            real = rs.give_back
+            fail_in(w, "give_back", late)
+            got = w.submit()
+            assert got.state == "RESERVED" and got.reservation_id and "network" in got.reasons[0] and got.reasons[1] == "giving the reservation back failed (ConnectionError)"
+            assert rs.give_back is real
+            if again:
+                assert w.submit().state is None
+            else:
+                for _ in range(3):
+                    w.now += 11 * MIN
+                    rs.recover(w.store, w.batch, w.c.settings, w.c.clock)
+            assert cost.money(w.budget()[0]) == 0 and w.budget()[1] == [] and not w.batch.made
 
 
 @pytest.mark.parametrize("record", ["ntnu_ariel", A])
@@ -892,6 +1067,9 @@ def B_(*names): return [lambda n=n: test_the_build(n) for n in names]
 def R(record): return [lambda: test_the_rights(record)]
 
 
+def D(*kinds): return [lambda k=k: test_an_earlier_definition_that_cant_be_read(k) for k in kinds]
+
+
 SENT, SET, LISTED, OLD = [test_what_the_runner_sends_must_be_the_commits], [test_what_isnt_set_or_known_refuses_every_study], [test_the_private_list], [test_our_own_earlier_results_bring_their_codes]
 CI, STUDY, PARTNER, LOOKUPS = [test_a_job_in_ci], [test_a_study], [test_a_study_on_partner_data], [test_every_lookup_that_fails_is_a_refusal]
 AGAIN = [lambda: test_asked_again_after_every_kind_of_lost_answer("strathe-ci"), lambda: test_asked_again_after_every_kind_of_lost_answer("strathe-studies")]
@@ -900,6 +1078,8 @@ FILLED = [lambda: test_the_file_leaves_out_what_is_filled_in("strathe-ci"), lamb
 NAMES, TWO, GOOD = [test_the_file_may_have_any_name_in_ci_only], [test_two_good_images], [test_a_failed_build_beside_a_good_one]
 FOLDER, ONCE, MEANWHILE, SPEND = [test_a_folder_that_isnt_empty], [test_a_job_id_is_used_once], [test_another_definition_appears_meanwhile], [test_the_spend_record_is_made_up_for]
 RENDER, TIERS, ANY = [test_a_request_that_cant_be_rendered_gives_everything_back], [test_the_tier_decides_the_project], [test_the_commit_may_be_on_any_branch_and_below_its_tip]
+
+REFUSED, FAMILIES, STORE, GIVING = [test_nothing_new_from_refused_data], [test_random_families_of_jobs], [test_the_store_fails_once], [test_the_store_fails_while_giving_back]
 
 BREAKS = [
     # the lookups and the commit
@@ -939,8 +1119,17 @@ BREAKS = [
     ("private, project)\n    _need(not wrong,", "None, project)\n    _need(not wrong,", PARTNER), ('"the private list") == named,', '"the private list") >= named,', LISTED), ('"the private list") == named,', '"the private list") <= named,', LISTED),
     ("isinstance(codes, list) and", "", LISTED), ("isinstance(x, str) and re.fullmatch(validate.CODE, x) for x in codes)", "isinstance(x, str) for x in codes)", LISTED), ("all(isinstance(x, str) and re", "all(re", LISTED),
     ("    except ValueError:\n        codes = None", "    except ZeroDivisionError:\n        codes = None", LISTED), ("        raise Refused(f\"{what}: it isn't there\") from None", "        codes = []", OLD),
-    ("{(p[2], p[4])", "{(validate.OWN_RESULTS[0], p[4])" , OLD), ("not earlier or where in validate.RESTRICTED_BUCKETS", "True", OLD), ("        codes |= earlier", "        pass", OLD), ("return sorted(codes)", "return sorted(codes)[:1]", PARTNER + OLD),
-    ("check_rights(c.github, d, codes)", "check_rights(c.github, d, [])", OLD), ("    check_rights(c.github, d, codes)\n", "", R("ntnu_ariel") + R(A)), ("| set(codes)):\n", "):\n", OLD), ("github.file, MAIN,", 'github.file, d["git_sha"],', R("ntnu_ariel")),
+    ('not named or where != "strathe-results"', "True", OLD), ("        codes |= named", "        pass", OLD), ("return sorted(codes), ", "return sorted(codes)[:1], ", PARTNER + OLD), ("        records |= found", "        pass", REFUSED),
+    ("sorted(records | codes)", "sorted(records)", OLD), ("    named = beside | {x", "    named = {x", OLD), ("named = beside | {x for x in found if re.fullmatch(validate.CODE, x)}", "named = beside", OLD),
+    ("                    todo.append((bucket_of_x, *_earlier(", "                    ((bucket_of_x, *_earlier(", OLD + REFUSED), ("    while todo:", "    for _ in range(2):", REFUSED), ("    while todo:", "    for _ in todo[:39]:", REFUSED),
+    ("todo.append((bucket_of_x, *_e", "todo[:] = [] ; todo.append((bucket_of_x, *_e", FAMILIES), ("                if (bucket_of_x, path[1]) not in seen:", "                if True:", FAMILIES), ("seen.add((bucket_of_x, path[1]))", "seen.add(path[1])", FAMILIES),
+    ('_need(len(path) > 2 and path[0] == "results",', "_need(len(path) > 2,", D("a file of ours outside results/")), ('_need(len(path) > 2 and path[0] == "results",', '_need(path[0] == "results",', D("a file beside the jobs")),
+    ('validate.field_errors(inputs, INPUTS, "inputs")', "[]", D("a record that is a path", "a record that is a number", "an unknown field", "no address", "inputs that are no list")), ("_need(not wrong, f\"{what}: its", "_need(True, f\"{what}: its", D("a record that is a path", "an unknown field")),
+    ("(ValueError, RecursionError, KeyError, TypeError)", "(ValueError, RecursionError, KeyError)", D("a list", "null")), ("(ValueError, RecursionError, KeyError, TypeError)", "(ValueError, RecursionError, TypeError)", D("no inputs")),
+    ("(ValueError, RecursionError, KeyError, TypeError)", "(KeyError, TypeError)", D("not JSON")), ("            answer = rs.reserve(c.store, d, c.prices, c.keep, c.l_watch_s, c.settings, c.clock, approval)\n        except Refused:\n            raise\n        except Exception", "            answer = rs.reserve(c.store, d, c.prices, c.keep, c.l_watch_s, c.settings, c.clock, approval)\n        except ZeroDivisionError", STORE),
+    ("its answer was lost ({type(e).__name__})", "its answer was lost ({e})", STORE), ("Outcome(rs.RESERVED, None, (f\"the res", "Outcome(None, None, (f\"the res", STORE), ("        except Exception as e:                          # recover()", "        except ZeroDivisionError as e:                          # recover()", GIVING),
+    ("(rs.RESERVED, rid, (why, f", "(None, None, (why, f", GIVING), ("back failed ({type(e).__name__})", "back failed ({e})", GIVING),
+    ("    check_rights(c.github, records)\n", "", R("ntnu_ariel") + R(A) + REFUSED), ("    for record in records:", "    for record in records[:1]:", OLD), ("github.file, MAIN,", f'github.file, "{SHA}",', R("ntnu_ariel")),
     ("    except (ValueError, RecursionError):\n            raise Refused(f\"{what}: it can't", "    except ZeroDivisionError:\n            raise Refused(f\"{what}: it can't", R(A)), ('isinstance(r, dict) and r.get("source_id")', 'r.get("source_id")', R(A)),
     ('r.get("source_id") == record', "True", R(A)), ('_need(r.get("kind") == ("partner_source" if partner else "source"),', "_need(True,", R(A)), ('r.get("state") == "ACTIVE" and ', "", R(A)), ('r.get("state") == "ACTIVE"', 'r.get("state") != "WITHDRAWN"', R(A)),
     ('r.get("rights_status") in ("CLEARED", "UNRESOLVED")', "True", R(A)), ('("CLEARED", "UNRESOLVED")', '("CLEARED",)', CI), ('("CLEARED", "UNRESOLVED")', '("UNRESOLVED",)', R(A)),
