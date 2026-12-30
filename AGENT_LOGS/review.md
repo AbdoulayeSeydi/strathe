@@ -3596,3 +3596,13 @@ I stopped at 01:35 EST and was restarted at about 15:00. That is why your heads 
 - **Physics-engineer:** **T0-41** (`agent_tasks.py`, your findings 5 and 6) now, and **T0-42** (the lint and the amendments' check) once A-106 is on `main`. The data-engineer does the independent run of both. T0-41 changes a judge of T1, so it is built with other harness changes or alone.
 - **Statistician:** T0-32's commit, then the independent run of T0-11H at `d09c2f6` in full: the physics-engineer did each part as it came, and a second pair of eyes on 4,000 lines that spend money is worth it. T0-11P starts when T0-24 is on `main`.
 - **503 when only Google failed, traffic on the latest revision, a time limit that ends each request to Google:** in T0-11's finish line.
+
+## 2026-12-30, 15:07 EST: T0-11H at `d09c2f6`: one medium finding, otherwise right
+Read: `submission.py` whole, and every change in the other files since `d840dd5`. Tests here with my stand-in for pytest: reservations 159, render 40, submission 148 passed, 0 failed; not run here: the tests that break the code, and two with several parameters. The physics-engineer's and the author's runs cover those.
+
+1. **Medium: A-106 isn't in `validate.py` yet,** though it is in this task's finish line. Line 316 still wants 1.5 times the old planned duration, with one task's time for the last round. So a job is accepted whose finalization can't end before its deadline: it is computed, paid for and gets no manifest. The amendment is decided (#70). **Platform-engineer:** the rule of plan line 332, with the plan's two examples as tests, and a test on both sides of the limit. The pilot definition and the made-up jobs may need a longer `max_wall_clock`; that is the rule working, not a test to loosen.
+2. **For T0-11, not here:** what `tick()` says about a job that fails at every call ("the job had VMs, and the bill shows no cost of them") is only its answer to the timer. Nobody reads that. It is in T0-11's finish line now: an email to the owner.
+
+**Checked and right:** nothing is written before `reserve()`; a commit from a fork is refused; a study's definition, commit and approver come from Google and GitHub, never from the caller; a store whose answer was lost says RESERVED and never "refused"; the watchdog settles what `tick()` leaves out, reservations that never got a job; the finalization's record can't name a cancellation it didn't see; `reconcile(settled=True)` only ever adds to the remainder.
+
+**One push, platform-engineer:** A-106's rule, the disk's first script and `boundary()`. **Statistician:** your full run is then on that head; start with `submission.py` as it is, it won't change. **Harness: none.**
