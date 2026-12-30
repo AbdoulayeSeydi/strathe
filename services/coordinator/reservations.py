@@ -48,7 +48,7 @@ RECORDS = ("manifest.json", "NO_MANIFEST.json")         # no reservation is clos
 BUDGET = "budget/current"
 HEARTBEAT = "watchdog/heartbeat"
 STALE = dt.timedelta(minutes=15)                        # plan section 2c, "If the watchdog itself fails" (A-103)
-LOOK_SHARE, LOOK_USD = Fraction(1, 10), 5               # above either, the remainder is investigated (section 2c, "Project-level check")
+LOOK_SHARE, LOOK_USD = Fraction(1, 10), Fraction(5)             # above either, the remainder is investigated (section 2c, "Project-level check")
 STUDIES = "strathe-studies"
 OPEN = "sweep/open"                                     # {"resources": [Google's IDs of the incidents that aren't fully charged yet]}
 

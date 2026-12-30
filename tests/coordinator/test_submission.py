@@ -894,7 +894,7 @@ BREAKS = [
     ('_need(_at(b, ("buildTriggerId",)) == s.trigger_id,', "_need(True,", B_("another trigger", "no trigger")), ('_need(_at(b, ("status",)) == "WORKING",', "_need(True,", B_("status SUCCESS")),
     ('== "WORKING"', 'in ("WORKING", "QUEUED")', B_("status QUEUED")), ('_at(b, ("approval", "state")) == "APPROVED" == ', '"APPROVED" == ', B_("state PENDING")),
     ('"APPROVED" == _at(b, ("approval", "result", "decision"))', '"APPROVED"', B_("rejected", "no decision")), ('_need(_at(b, ("approval", "result", "approverAccount")) == s.approver,', "_need(True,", B_("somebody else", "nobody")),
-    ("    _need(when,", "    when = when or ['', '2027-01-10T11:58:00']\n    _need(when,", B_("time yesterday", "time 2027-01-10T11:58:00")), ("TAG.fullmatch(", "TAG.match(", B_("tag study-pilot-1\n")), ("TAG.fullmatch(", "TAG.search(", B_("tag xstudy-pilot-1")),
+    ("    if not when:", "    when = when or ['', '2027-01-10T11:58:00']\n    if not when:", B_("time yesterday", "time 2027-01-10T11:58:00")), ("TAG.fullmatch(", "TAG.match(", B_("tag study-pilot-1\n")), ("TAG.fullmatch(", "TAG.search(", B_("tag xstudy-pilot-1")),
     ('    if not tag:', '    tag = tag or ["", "pilot-1"]\n    if not tag:', B_("tag pilot-1", "tag None")), ("{0,62})\")\nSHA", "{0,63})\")\nSHA", B_("tag study-" + "a" * 64)),
     ("    except Missing:\n        raise Refused(f\"the definition: the commit", "    except ZeroDivisionError:\n        raise Refused(f\"the definition: the commit", NAMES),
     ("    except (ValueError, RecursionError) as e:", "    except ZeroDivisionError as e:", FILLED), ('"build_id": build_id}', '"build_id": tag[1]}', STUDY), ('"time": when[1] + "Z"', '"time": when[0]', STUDY),

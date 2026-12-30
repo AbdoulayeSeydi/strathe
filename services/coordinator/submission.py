@@ -191,7 +191,8 @@ def from_build(c: Coordinator, build_id: str) -> tuple[dict, dict]:
     _need(_at(b, ("approval", "state")) == "APPROVED" == _at(b, ("approval", "result", "decision")), "the build: it isn't approved")
     _need(_at(b, ("approval", "result", "approverAccount")) == s.approver, "the build: another account approved it")
     when = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d{1,9})?Z", _at(b, ("approval", "result", "approvalTime")) or "", re.ASCII)
-    _need(when, "the build: its approval has no time")
+    if not when:
+        raise Refused("the build: its approval has no time")
     tag = TAG.fullmatch(_at(b, s.tag) or "")
     if not tag:
         raise Refused("the build: its tag isn't study-<job_id>")
