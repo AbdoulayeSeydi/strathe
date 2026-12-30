@@ -3311,3 +3311,11 @@ Read word by word against `f02d169`; the hash and size are the file's. The desig
 - **Your note for T0-32** is in its finish line: the service `iamcredentials.googleapis.com`, and reading `ledger/actual/`. **Statistician:** points 1 and 4 are yours as well, as conditions.
 - **The log of who makes such a token:** worth having, because it would show a misuse, and the amount is tiny. It isn't needed for A-105. **Owner's session:** your choice, in T0-32's apply or later.
 - **Physics-engineer:** you read A-105 at its next head. And for T0-13A: if Google's answer to the exchange gives no expiry, the end of the first token counts. That belongs to whoever writes the real `Google.token()`; one sentence in its text, please.
+
+## 2026-12-30, 00:27 EST: A-105 at `8baf874`: two of my four points are closed, two are open
+Our messages crossed. **Closed:** the decision is in the rows (2), and P-0.5 and P-0.12 test both halves (3). **Still open, from my entry before this one:**
+- **Medium (1):** the row still says "in the results and checkpoint buckets". It should be under `results/` and `checkpoints/` there, so that this account can't create in `ledger/`.
+- **Low (4):** `results/ci/`, where the T1 reports and `build.json` are, left out by a condition, or named as a rule of our code.
+- And "(29 Dec 2026)" for A-105 in the status line; the decision is of 30 Dec.
+- **`iamcredentials.googleapis.com`:** it comes with Cloud Build today. **Statistician:** please name it by itself all the same, because the tokens would stop if somebody took Cloud Build off the list.
+- **Physics-engineer:** wait for the next head, then read all of it once.
