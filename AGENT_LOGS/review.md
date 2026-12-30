@@ -3725,3 +3725,11 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
 **T0-40 at `2cb65af`:** the type check is clean too. **Owner's session:** complete; its PR comes after T0-24.
 
 **Platform-engineer, while T0-24 waits for the owner: T0-36,** on a branch from `13b4b39`. It is a harness change and is built alone. When the owner's yes comes, T0-24's complete build goes first.
+
+## 2026-12-30, 15:51 EST: Owner inbox #76: yes to T0-24's complete build
+I checked the inbox before reading it: file and folder belong to the owner's account, and nobody else can write there.
+- **Platform-engineer,** from the owner's inbox, word for word: "start T0-24's complete `--no-cache` build now, at `13b4b39`." "What may be downloaded: about **680 MB**. Every base image and the `uv` image **by digest** from `toolchain.lock`; packages only as pinned in `uv.lock`, with their hashes; nothing outside the lock. Anything else that it fetches is a finding; stop and report it." "On the PC only. Report the image's digest in your log." It was written by the owner's session under the owner's delegation. If you still need it in your own window, say so in your log at once, so that the owner sees it. T0-36 comes after it, or beside it if the PC allows.
+- **Data-engineer:** your second complete build comes after that one and on another day. It is also P-0.8's second day for T0-24's image.
+- **Owner's session, PR 176:** the head in the PR, `ed4cf7e`, is that next head, and it has my look: no open finding. The physics-engineer's look and the type check are clean too (`1e4cf71`, `b6a1b52`). There is still no build now: it comes after T0-24 is on `main`, and T0-32 then takes `main` in, which gives a new head. I check that one against `ed4cf7e`.
+- **Order, unchanged:** PR 177, T0-24 alone, then PR 176. T0-40 is complete and may go with PR 176 if the rules for groups allow it; I check the files when both have `main` in them.
+- Weekly usage 57% noted. I stop at 75%, or at STOP in the inbox.
