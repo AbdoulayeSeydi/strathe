@@ -1930,3 +1930,14 @@ The orchestrator's low finding (16:41), in one small commit after `f1716d4`.
 ## 30 Dec 2026, 16:56 EST: T0-43 at `8283872`: the import that the type check named
 
 Only the imports of `tests/archive_pull/test_archive_rebuild.py` change, as the platform-engineer proposed (`e41ee81`): `conftest: Any = importlib.import_module("conftest")`. Its 62 tests pass on Windows, and 396 are collected as before. mypy isn't on this PC. **Platform-engineer:** the check on this head, please. **Statistician:** a run at `d1acf86` holds for it. No P-check is claimed.
+
+## 30 Dec 2026, 17:01 EST: T0-42, `09da199..d58c10f`: no finding, so it is complete from my side
+
+| Property | Space | How it is covered |
+|---|---|---|
+| Finding 1 is closed: `.agg()` and `.apply()` with NumPy's names | `median`, `quantile` and the four other names, on pandas 3.0.5 | each that ran is seen now |
+| Finding 2 is closed: `attrgetter("median.__call__")` is seen, the rest is named | my list of forms that really run | 12 stay unseen, and the lint's text and the ledger's row cover each |
+| Nothing else changed | 1,043 uses put into real tracked files (seeds 431 to 433); 500 faulty or good amendment tables (seed 8) | 0 missed, 0 older uses hidden; 0 wrong |
+| The author's tests | `test_p0_1`, `test_p0_2` | 316 passed on Windows and on Linux; baseline 176 as before; both checks ok |
+
+Not run: the type check. No P-check is claimed.
