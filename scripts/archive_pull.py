@@ -218,6 +218,13 @@ def safe_rel(name: str) -> str:
     return name
 
 
+def is_safe(name: str) -> bool:
+    try:
+        return bool(safe_rel(name))
+    except Refused:
+        return False
+
+
 def parse_manifest(text: str) -> dict[str, str]:
     """`shasum -a 256` output -> {relative path: sha256}."""
     out: dict[str, str] = {}
@@ -1651,7 +1658,8 @@ class Archive:
         real = free_folder(dest, [Path(os.path.realpath(v.root)) for v in self.cfg.volumes.values() if (v.root / MANIFEST).is_file()])
         stored, strange = self.copy.objects(group, self.stores[tier])
         name = self._newest(group, stored, pick)
-        files = {r: o for r, o in stored.items() if not r.startswith(MANIFESTS_DIR + "/")}
+        odd = [r for r in stored if not is_safe(r)]             # such as ../x: never fetched, as it could leave the folder
+        files = {r: o for r, o in stored.items() if not r.startswith(MANIFESTS_DIR + "/") and r not in odd}
         real.mkdir(mode=0o700, parents=True, exist_ok=True)
         d, need = self.drive(real), stored[name].size if only_manifest else sum(o.size for o in files.values())
         if tier == RESTRICTED and not (d.encrypted and d.ownership):
@@ -1673,7 +1681,7 @@ class Archive:
         if only_manifest:
             write_whole(real / MANIFEST, raw)
             return True
-        found, placed, there = dict[str, str](), dict[str, Path](), "deleted on request, but still in the second copy"
+        found, placed, there = dict.fromkeys(odd, "not listed"), dict[str, Path](), "deleted on request, but still in the second copy"
         for batch in self._batches(files):
             with self._scratch(new) as tmp, log.reading([files[r].name for r in batch]):
                 self.copy.fetch(group, batch, tmp)
@@ -1708,9 +1716,11 @@ class Archive:
         write_whole(real / MANIFEST, raw)
         for r, state in sorted(found.items()):
             if state != "good":
-                self.out(f"  {state.upper()}: {r}")
+                self.out(f"  {state.upper()}: {r if r.isprintable() else ascii(r)}")
         for state in ("good", "damaged", "missing", "not listed", *sorted({s for s in found.values() if s.startswith("del")})):
             self.out(f"{group}: {sum(s == state for s in found.values())} {state}")
+        if odd:
+            self.out(f"{group}: {len(odd)} of the files not listed weren't downloaded, because their names can't be files here")
         if strange:
             self.out(f"{group}: {strange} objects of the second copy have a name that can't be read")
         if aside.is_dir():

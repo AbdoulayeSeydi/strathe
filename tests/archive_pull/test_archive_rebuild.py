@@ -187,6 +187,29 @@ def test_our_own_folders_are_never_taken_from_the_copy(w):
     assert b'"archived"' in (w.tmp / "new/04_cloud/archive_runs/reads.jsonl").read_bytes()
 
 
+@pytest.mark.parametrize("name", ["../x", "../../x", "a/../../../x", "_manifests/../../x", "/x", "a//x", "./x", "a/./x", "..", "a\\..\\x", "C:/x",
+                                  "a\tb", "a\x7fb"])
+def test_a_name_that_leads_out_of_the_folder_is_never_fetched(w, name):
+    """Orchestrator's finding, 30 Dec 2026, 16:41. safe_rel() decides, as for each name in a manifest."""
+    good = store(w, {"a": b"1", "..b": b"2", "..c/d..e": b"3"})
+    w.copy.files["open", name] = b"out"
+    unplug(w)
+    before = tree(w.tmp)
+    assert w.archive.rebuild("open", w.tmp / "deep/er/new") is False
+    assert named(w) == {name if name.isprintable() else ascii(name): "not listed"} and "1 of the files not listed weren't" in w.text()
+    assert ("open", name) not in w.copy.fetched and ("open", good) in w.copy.fetched
+    assert {r for r in tree(w.tmp) if r not in before and not r.endswith("reads.jsonl")} == {
+        f"deep/er/new/{r}" for r in ("a", "..b", "..c/d..e", "MANIFEST.sha256")}
+
+
+def test_the_check_reports_such_a_name_and_doesnt_fetch_it(imaged):
+    imaged.copy.files["open", "../../x"] = b"out"
+    imaged.copy.fetched.clear()
+    rep = imaged.archive.check(imaged.vol(), sample=50)
+    assert rep.copy_unlisted == ["../../x"] and not rep.healthy() and imaged.copy.fetched and \
+        ("open", "../../x") not in imaged.copy.fetched
+
+
 @pytest.mark.parametrize("change, group, why", [
     ({"encrypted": False}, "partner_a", "encrypted"), ({"ownership": False}, "partner_a", "encrypted"), ({"encrypted": False}, "open", None),
     ({"writable": False}, "open", "read-only"), ({"free": 1099}, "open", "10%"), ({"free": 1100}, "open", None)])
