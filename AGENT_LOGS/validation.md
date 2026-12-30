@@ -726,8 +726,24 @@ My own judge starts the whole program as a new process, with real requests to an
 
 **Next:** a look at the fix, and the break hunt on `reservations.py`.
 
+## 2026-12-30: Break hunt on `services/coordinator/reservations.py`: no finding
+On `main` (`ece7651`), and the same on T0-11H's version of the file (in `4fb9a38`), because that one replaces it. Read whole, then a scheduler of mine lets up to six actors take turns at each single step: submitters (often two with one `job_id`), watchdogs, finalizers, the runners that ask for tokens, and whoever settles the cost. From the tests I use only Appendix A's job and its prices. Offline, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Money, slots and accounts add up after each write, and the allowance is never passed | 1 to 4 jobs, 1 to 4 slots, three allowances; a crash before or after any read, write or request; conflicts; a commit whose answer is lost, so that it runs again | `main`: 7,987 worlds, 15,837 reservations, 39,125 crashes, 79,212 conflicts: **0 wrong**. T0-11H: 8,645 worlds: **0 wrong** | the real Firestore |
+| Nothing is released while its job or its request can still come | requests that are refused, lost, never arrive, or arrive up to 59 s late; pauses of up to 83 minutes; clocks that jump to just before a lease or a deadline ends | the same worlds, against what really runs | requests that take longer than the limit in the settings |
+| No account comes back while a VM, a disk or a token of it is there | the same | the same | |
+| One job for each `job_id`, and no job without a reservation stays | the same | the same | |
+| All comes to its end once the faults stop | the same | each world | |
+| My judge would see a mistake | 14 broken versions of `main`'s file | 13 noticed, some only after I had sharpened the checks. The 14th, a list from before the finalization, needs several rare things in a row; the author has a test of its own for it | |
+
+- **One thing that is so by design, with its size:** if a submitter pauses for longer than its lease, between saving its request and sending it, the job is made although its money is free again. That happened 39 times in 16,632 worlds full of pauses. Such a job gets no token, so it computes nothing, and the next run of the watchdog cancels it. The service can make it rarer by looking at the clock once more right before it sends (T0-11).
+- **T0-11H's new parts:** giving back and ruling out were among the actors. The comparison with the bill, the incidents, the heartbeat and an approval's single use were not. Those need T0-11H's own run.
+- **Harness: none,** nothing is changed.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`4fb9a38`) has one medium and one low finding. Next: its fix, the break hunt on `reservations.py`, then T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`4fb9a38`) has one medium and one low finding. The break hunt on `reservations.py` found nothing. Next: T0-11Q's fix, then T0-11P, once T0-24 and T0-11K are merged.
