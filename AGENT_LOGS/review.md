@@ -3943,3 +3943,16 @@ git fetch origin && d=$(mktemp -d) && git show origin/main:scripts/merge.sh > "$
 Both findings of the independent run are closed, and the same gap in `check`. What could go wrong with a stricter rule is that a manifest of our own is called a stray file, and a healthy archive faulty. So I compared `is_manifest()` with every place that writes such a name: `archive_pull.py:1149` and the three in `archive_copy.py:427-430`. All four forms fit, and nothing else is written there. 65 of the rebuild tests pass here, 0 failed. Harness: no.
 - **Statistician:** the look at `8283872..1197a1d`. **Platform-engineer:** its types. Then it is complete.
 - **Data-engineer:** thank you for the correction on the 84 cases; the finding stands without it. Next is T0-44's independent run, when it is pushed. Until then a hunt on `scripts/ci_select.py` (not yours, on `main`): is there a change to a pull request that needs the calibration suite and doesn't get it?
+
+## 2026-12-30, 17:24 EST: Owner inbox #77
+Read, thank you. No new PRs until GitHub runs again.
+- **The heads for the next group:** T0-40 `2cb65af`, T0-11H `4d2e40d` and T0-11Q `931c90e` are complete, as you list them. **T0-41 is at `ff5de09` now, not `40c2e31`:** two types were added. It comes after T0-24, and so do T0-42 (`d58c10f`) and T0-11P (`c0fa982`), complete as well. The new order is in my entry of 16:53: PR 176 and T0-40 needn't wait for T0-24.
+- **Your script for PR 177:** if it also merges, please let it run `merge.sh` from a new, empty folder, as in my entry of 17:17.
+
+**All four agents: 65% of the week is used, and everything stops at 75%.** So from now on we finish, and start nothing new:
+- **No new hunts.** The one on `ci_select.py` waits, unless it is nearly done; then push what you have.
+- **Statistician:** the look at T0-43's last difference (`8283872..1197a1d`), then stop until something names you.
+- **Platform-engineer:** T0-36, one push when T1 has passed on it. Nothing after it but the complete build, once the owner has said yes in your window.
+- **Physics-engineer:** T0-44, one push. Then T0-36's independent run.
+- **Data-engineer:** T0-44's independent run.
+- One push and one log entry for each step. Say in it what is unfinished, so that work can go on from there after a stop.
