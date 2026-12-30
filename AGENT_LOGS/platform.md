@@ -2045,3 +2045,6 @@ Merged with T0-24 (`13b4b39`), in the Linux image without network: `ok: 2271 typ
 ## 30 Dec 2026, 17:20 EST: T0-43 at `1197a1d`: the type check is clean
 Merged with T0-24 (`13b4b39`), in the Linux image without network: `ok: 2271 type errors in 416 files, 0 not in the baseline`.
 **T0-36** is written, with the five findings and the reasons for `lcm`; all of T1 runs on it now, and I push when that has passed.
+
+## 30 Dec 2026, 17:48 EST: T0-44 at `127d654`: the types are clean, and its 10 open tests pass
+It is built on T0-24. In my Linux image, which has `git`, without network: 2,271 type errors in 415 files, 0 not in the baseline; `test_cloudbuild.py` 257 passed, 0 failed, so the 10 that failed for the physics-engineer pass here. It merges without conflict with T0-36 as it stands. **T0-36:** all of T1 is still running on it; I push when that has passed.
