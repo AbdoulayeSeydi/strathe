@@ -288,6 +288,8 @@ BREAKS = [
     (F, "unshown * min(TRIES, share.class_a)", "0", "test_no_list_hides"),
     (F, "unshown * min(TRIES, share.class_a)", "unshown", "test_no_list_hides"),
     (F, "unshown * min(TRIES, share.class_a)", "unshown * TRIES", "test_an_attempts_tries_stay_within_its_share"),
+    (F, "unshown * min(TRIES, share.class_b)", "0", "test_no_list_hides"),
+    (F, "unshown * min(TRIES, share.class_b)", "unshown * TRIES", "test_an_attempts_tries_stay_within_its_share"),
     (F, "unshown += runs - counted", "unshown += runs - counted if ours else 0", "test_no_list_hides"),
     (F, "unshown += runs - counted", "unshown += runs - len(ours)", "test_no_list_hides"),
     (F, "matched[1] if matched else runs, len(ours))", "matched[1] if matched else 0, len(ours))", "test_batchs_list_is_used_only"),

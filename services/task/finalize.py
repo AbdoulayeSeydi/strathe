@@ -20,8 +20,8 @@ Attempts that didn't commit stay in the bucket and are listed as orphaned. Their
 If two attempts of a task made different files, there is no manifest; that of a cancelled job, which is never citable, names them instead.
 
 `requests` is an upper bound on what the job sent until manifest.json was created: what each end.json reports; the whole share of an
-attempt that reported nothing, and of each that Batch lists or, without a usable list, may have started; the tries to store start.json
-of every other attempt that the definition allows, because a list can lack an attempt, or all of them, without looking wrong; those kept
+attempt that reported nothing, and of each that Batch lists or, without a usable list, may have started; the tries to read
+definition.json and to store start.json of every other attempt that the definition allows, because a list can lack an attempt, or all of them, without looking wrong; those kept
 back for the coordinator; and all that is kept back for the finalization, as if Batch ran it as often as the definition's max_retry_count
 allows. A run can't know how many came before it, so it always counts the most."""
 from __future__ import annotations
@@ -251,9 +251,10 @@ def finalize(job: str, *, reservation: str, store, bucket: str, seed_rules=None,
         tasks.append({"index": i, "seed": seed, "attempts": ours, "differing": differing})
     if not starts:
         raise Stop(REFUSED, "no attempt ever started, so there is nothing to finalize")
-    # start.json is an attempt's first request. One that left none, and that no list shows, sent nothing but the tries to store it
+    # An attempt that left no start.json, and that no list shows, sent nothing but the tries to store it. Before them it may have tried to read
+    # definition.json (T0-11Q)
     requests = {"class_a_ops": used["class_a_ops"] + silent * share.class_a + unshown * min(TRIES, share.class_a) + runs * a + limits.WRITTEN + limits.SPARE,
-                "class_b_ops": used["class_b_ops"] + silent * share.class_b + runs * b + limits.WRITTEN + limits.SPARE}
+                "class_b_ops": used["class_b_ops"] + silent * share.class_b + unshown * min(TRIES, share.class_b) + runs * b + limits.WRITTEN + limits.SPARE}
 
     entries = [{"sha256": f["sha256"], "rights_record": x["rights_record"]} for x in d["inputs"] for f in x.get("files", [x])]
     m = d["machine"]
