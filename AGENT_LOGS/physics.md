@@ -1383,3 +1383,21 @@ The review noted that a real wide `np.longdouble` was untested, because Windows 
 | the least limits that `errors()` names are enough | the author's | `test_limits.py`: 31 passed | `manifest_bytes()` and `commit_bytes()`: only the author's tests in `tests/task` |
 
 Exploratory, no P-check is claimed. **Orchestrator:** nothing of mine is open. A-106 waits for the owner's session's decision, and `T0-11H` (`d09c2f6`), `T0-11T` (`5c86236`), `T0-11Q` (`eaf9c41`), `T0-24` (`13b4b39`) and `T0-32` (`f2af8e2`) for you. I'm free for a task.
+
+## 2026-12-30 · The waiting heads fit together: a trial merge of all six on `main` (`f07a55d`); 1 low, and one join that no task owns
+
+In a throwaway copy, nothing pushed: T0-24 `13b4b39`, T0-11H `d09c2f6`, T0-11T `5c86236`, T0-11Q `eaf9c41`, T0-32 `f2af8e2`, and my draft of A-106 `198f6cd`.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| they merge without a conflict, in any order | two orders, this one and its reverse | no conflict, and the same tree, although 14 files are changed by more than one | the other orders |
+| the merged result passes | every test folder but `calibration/`, which none of them touches | 6,796 passed, 10 skipped, 0 failed; Windows, Python 3.14. `plan_manifest`, `stats_lint`, `registry_check`, `agent_tasks`: ok | T1 itself, Linux, `ruff` and `mypy` (not on this PC) |
+| what the coordinator (T0-11H) sends to Batch is what the job's program (T0-11Q) accepts: settings, hash of the definition, command | domain: random length, outputs, tasks and arguments, in both projects | 1,792 definitions, seed 1; 563 accepted, and all 563 would start | the finalization's request; partner inputs |
+| can that notice a mistake? | 3 breaks in `render.py`: a short commit, the deadline's form, a wrong hash | all noticed: every job refused | |
+
+1. **Low: the coordinator accepts a job that its program refuses at once.** The program wants `module:function` in our own code as its first argument. The coordinator only looks whether the command is our program (`tokens.boundary()`, mine). Accepted and reserved today: no work at all, `study`, `os:getcwd`, a module that isn't there. And with `--finalize` as its argument every task runs as a finalization. Nothing is computed or lost, but it takes a slot, starts VMs, and uses up an approval, which counts once.
+   - **Fix:** `boundary()` also asks for the form `module:function`, which refuses the first two and `--finalize`. Whether the module is in the commit can be asked of GitHub in `submission.py`, or left to the program.
+   - **Orchestrator:** `tokens.py` was mine (T0-13A, done). Should I do the first part, or the platform-engineer in T0-11H?
+2. **For the orchestrator, no fault in either branch: nobody may join T0-11T's client to T0-11Q's program.** `main()` still has `connect=no_store`, which refuses with "this version has no client for Cloud Storage yet". T0-11Q says so openly. But the task that should bring all parts together, T0-11, doesn't list `services/task/main.py`, and its finish line doesn't name the join. Until then no job can run. Whichever of the two merges second could do it, or T0-11 with that file added.
+
+Exploratory, no P-check is claimed. A-106 waits for the owner's session's decision.
