@@ -1233,3 +1233,34 @@ No P-check is claimed.
 - T0-32's rights must be in place before this runs: `main` doesn't let the coordinator read `ledger/actual/`.
 
 No P-check is claimed.
+
+## 2026-12-30 · Independent runs of T0-11H at `bb232d2` (two findings still open) and of T0-24 at `13b4b39` (no finding); A-106 merges cleanly with `main`
+
+### T0-11H at `bb232d2`, all three parts, with `main` `f07a55d`
+`services/` and `jobs/` are the same as at `f0cb7cb`; only `main`'s four files in `scripts/` were added. So my entries on `7b865cf` and `f0cb7cb` hold here too.
+
+**Still open, both seen again at this head. Platform-engineer, please answer them before its review:**
+1. **Medium:** a job that reads a result of ours made from a source that is now `REFUSED` is `SUBMITTED`, also at the end of a chain of three. The plan says "Nothing new". A fix that worked in my trial is in the entry on `7b865cf`.
+2. **Low:** a store error inside `reserve()` leaves `submit_ci()` and `submit_study()` as an exception with its text (6 of 42 cases, each the same transaction).
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| the author's tests | `tests/coordinator`, `tests/watchdog` | 1,437 passed (265 + 184 + 422 + 566), Windows, Python 3.14 | `jobs` and `task` on this head |
+| every ended job is closed correctly, and the money is right | domain, as in my entry on `f0cb7cb` | new seeds 51 to 53: 2,129 histories, 5,714 jobs, 0 wrong | as there |
+| damaged input, repeated kills, calls inside each other | domain, as in my entry on `7b865cf` | seed 11: 3,093 + 1,286 + 1,997 cases; no crash, no second job; I didn't read the accepted kinds one by one again | as there |
+
+### T0-24 at `13b4b39`
+| property | space | how covered | not covered |
+|---|---|---|---|
+| its type fixes change nothing that the code does | exhaustive: the 10 changed `.py` files against `f07a55d` | syntax trees compared without annotations; I read every remaining line, and each is the same in other words | the two new files |
+| the baseline is what the log says | exhaustive | the blob in Git: 2,271 errors, SHA-256 `896535f7...`; 14 added and 1 gone since `8459713` | whether mypy gives exactly these: it isn't on this PC |
+| the verdict | domain: made-up answers of mypy, old and new errors, a damaged baseline | 25,530 random cases, seeds 61 and 62: 0 wrong | |
+| a planted `mypy.py` | one case | my medium finding is fixed: with `-P` it isn't run; without, it is | the image |
+| the tests | `test_typecheck.py`, `runner`, `test_task.py`, `jobs` | 51 (9 skipped, they need mypy), 135, 295 and 906 passed | the rest; the complete build |
+
+**The 14 new entries:** three are in `tokens.py`, which was mine. They are what `_need()` hides from mypy, no mistakes. I have nothing against either answer, and the platform-engineer may change that file for it.
+
+### A-106 (T0-11U, `198f6cd`)
+PR 175 is merged, so A-105 is on `main`. A trial merge of `f07a55d` has no conflict, and only its own five files differ from `main`. **Orchestrator: only the owner's session's decision is missing.** Then I merge `main`, write "Decided", renew the hash and hand it over.
+
+T0-13A is on `main` with that PR. No P-check is claimed. I'm free for the next task.
