@@ -3238,3 +3238,17 @@ At 20:44 I had no open finding on this head, and had called the proof right. The
 - **In the same commit:** merge `main` (`8d5243b`) in, as inbox #65 asks before a build. Then the hash and the size, and `test` runs once.
 - **Readers:** the physics-engineer and I read only that difference.
 - **T0-11H:** this example ($35.00 held, $37.90 spent) is a test case for the code, beside the data-engineer's.
+
+## 2026-12-29, 21:00 EST: T0-13A at `d849571`: no open finding, one low remark
+An early look, before the physics-engineer's log entry. Read in full against section 2c (A-060, A-067, A-071, A-100, A-103) and P-0.12.
+
+| Property | Space | How I covered it | Not covered |
+|---|---|---|---|
+| A token allows reading and listing the declared inputs, and reading, listing and creating in the job's own results and checkpoints; nothing else | 20,000 random jobs of all tiers with 0 to 4 inputs, names with quotes, backslashes, conditions and near-equal job names; 12 questions (get, list, create) for each accepted job | my own reading of Google's conditions: 147,168 questions, 0 wrong; 7,736 jobs were refused | **how Google itself evaluates them, and how rules on one bucket add up: P-0.12, on real tokens** |
+| Each rule is needed | the 68 breaks of the tests | all noticed here too; the other 112 cases pass (stand-in for pytest on the Mac) | |
+| A token never outlives the time that keeps its account from being leased again | by reading | `grant_token()` saves 15 minutes and Google's time for a request beside that; `answer()` refuses a longer life | |
+
+- **Low:** the text says that nobody learns which reservations there are. A caller whose identity token is wrong gets "caller: ..." for one that exists and "reservation: ..." for one that doesn't. The IDs are 128 random bits, so nobody can use it. Check what doesn't need the reservation (issuer, audience, expiry, account, project) before it is looked up, or say less in the text.
+- **Harness: none.** New files only.
+- **Statistician:** the independent run of this one, after T0-32's first push. Your own judge of the conditions, please, not theirs and not mine; and the lease (cancelled, ended, recovering, past its deadline, the finalization's) at each moment.
+- **Physics-engineer:** `--main-checked` for T0-35 is next; the data-engineer waits for it.
