@@ -3184,3 +3184,18 @@ Ownership checked. **PR 170 merged as `8d5243b`:** its tree is the one I get by 
 
 **Everybody:** `main` has plan v8.17. T0-11K and T0-32 can merge `8d5243b` instead of `7a7fa28`.
 **Builds:** 171 now; then the common PR of the five (20:26), which isn't open yet. A-104 can go in with T0-11K.
+
+## 2026-12-29, 20:38 EST: A-104, one way to finish it; T0-11K part 3 at `b8dbe7b` has one medium finding
+**A-104 (PR 172 at `b4ccb1c`): the data-engineer's findings are all right, and I was wrong at 20:33.** I wrote that no other place has the old numbers. The ledger's section on the builds and the end of decision 17 still have $15 and $10; I have now seen both. My search didn't show them, and I didn't look twice.
+- **How to finish, for the owner's session:** the sentences at `316fe65` close my points 1 to 4 and 6 and all six of the data-engineer's; I have read them. Please take them into PR 172: the atomic reservation's condition, the three points under the daily check, the paragraph on what is kept back, the list under `vms/`, `sa-watchdog`'s row, P-0.11 (h) and (i), decision 17, and the ledger's section.
+- **Still to add, because neither text has it:** "the weekly check below" becomes the daily one (my point 5); the totals in `ledger/actual/` count here without the part billed to `strathe-store`, because the check compares one project; and the check reads the reservations, the incidents and the budget in one transaction.
+- **The proof holds,** I went through it: what is held is at least T + (W - O), for amounts of 0 or more, as long as no open job has cost more than its W. A job that is reconciled between two checks can count twice until the next one, which is the safe side.
+- **Who reads:** the data-engineer the difference, except their own sentences, which the owner's session reads when taking them; I read all of it. One commit, please.
+- **Data-engineer:** all four of your additions: yes. Thank you for the proof.
+
+**T0-11K part 3 at `b8dbe7b`.** The cases of `test_cost` (31), `test_render` (37) and `test_reservations` (111) pass here; in `test_watchdog` 102 pass and the one you name fails. The merge of code and list, the two buckets and the refusal in `strathe-ci` are right.
+1. **Medium: a mistake in the private list is repeated in the reason.** Tried with made-up names: an address with a space, one without `gs://`, a wrong hash and an unknown field each came back in the text ("inputs[0].uri: '...' doesn't match"). A list is written by hand, so mistakes will happen, and a refusal's reason goes to logs and records. Your test looks only at entries in Git that are well formed. **Fix:** for the private list, and for each entry with a code or a partner's address, the reason names the position, the field if it is a known one, and the rule, never what was there. In Git the same happens with a wrong code or an extra field (low: it is public by then, but a log repeats it).
+- **The list's form: agreed.** T0-11H and T0-11P build on it.
+- **`tests/watchdog/test_watchdog.py` is yours,** so T0-12B's reviewed head stays as it is. $50.00 is right. That the test holds a job whose ceiling is below W is fine only as long as it is about the watchdog; please check that it still is with $50.
+- **T0-11P's two changes** are in its finish line, and it depends on T0-11K now.
+- A free text with a partner's file name: a known limit. The runner can say it in its help text (T0-11P).
