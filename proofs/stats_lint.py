@@ -9,14 +9,16 @@ source text, with no line numbers, so moving code around inside a file changes n
 Found, called or merely passed along:
   - any attribute that is read and has a banned function's name (.percentile, .nanmedian, .quantiles...), whatever it is read from. One
     that isn't known to be numpy's or statistics' is reported as method.<name>: pandas, torch, or numpy under a name not followed;
-  - a banned function called by its own name or another, after from numpy import median as m, a star import, or m = median;
-  - a banned function's name as a plain string in getattr(), attrgetter() or methodcaller(), or as the key in vars(x)[...] or
-    x.__dict__[...];
+  - a banned function called by its own name or another, after from numpy import median as m, a star import, or m = median. One that is
+    imported by a banned name from anywhere else (from torch import quantile, from helpers import median) is reported as method.<name>;
+  - a banned function's name as a plain string in getattr(), attrgetter() (each of its names), methodcaller(), x.__getattribute__() or
+    x.__getattr__(), or as the key in vars(x)[...] or x.__dict__[...];
   - "median" or "quantile" as a string in an argument of .agg(), .aggregate(), .apply(), .transform(), .pivot_table() or .crosstab().
 A name keeps every meaning it is given anywhere in the file, so reusing it never hides a use, but can report one that is harmless.
 Not seen: a name built or stored at run time (getattr(np, name), df.agg(how)), eval, exec and df.eval, other look-ups by string
-(vars(np).get("median"), globals()["median"]), a banned function that another file hands on (from helpers import median), functions
-that compute quantiles under another name (df.describe(), statistics.median_low, scipy.stats.iqr), a median written by hand, notebooks.
+(vars(np).get("median"), globals()["median"]), a function's name as a string for any other method (xarray's x.reduce("median")), a banned
+function that another file hands on under another name (from helpers import middle) or by a star (from helpers import *), functions that
+compute quantiles under another name (df.describe(), statistics.median_low, scipy.stats.iqr), a median written by hand, notebooks.
 """
 import ast
 import re
@@ -31,7 +33,8 @@ FUNCTIONS = {tuple(n.split(".")) for n in BANNED}
 NAMES = {f for _, f in FUNCTIONS}
 METHODS = {"quantile", "median"}
 BY_NAME = {"agg", "aggregate", "apply", "transform", "pivot_table", "crosstab"}      # pandas methods that take a function's name
-LOOKUPS = {"getattr": 1, "attrgetter": 0, "methodcaller": 0}                 # where each has the name it looks up
+LOOKUPS = {"getattr": slice(1, 2), "attrgetter": slice(None), "methodcaller": slice(1),      # where each has the names it looks up
+           "__getattribute__": slice(2), "__getattr__": slice(2)}                            # x.f("median") or type(x).f(x, "median")
 
 
 def scope(root=ROOT):
@@ -65,13 +68,14 @@ def _called(node):
 
 
 def _looked_up(node):
-    """The name that getattr(x, "name"), attrgetter("name"), methodcaller("name"), vars(x)["name"] or x.__dict__["name"] reads."""
+    """The names that getattr(x, "name"), attrgetter("name", "other"), methodcaller("name"), vars(x)["name"] or x.__dict__["name"] reads."""
     if isinstance(node, ast.Subscript):
         if _called(node.value) == "vars" or getattr(node.value, "attr", None) == "__dict__":
-            return getattr(node.slice, "value", None)
+            return [getattr(node.slice, "value", None)]
     elif _called(node) in LOOKUPS:
-        return (_string(node, LOOKUPS[_called(node)]) or "").split(".")[-1]            # attrgetter("ma.median")
-    return None
+        given = [_string(node, i) or "" for i in range(len(node.args))[LOOKUPS[_called(node)]]]
+        return [name.split(".")[-1] for name in given]                                 # attrgetter("ma.median")
+    return []
 
 
 def _resolver(tree):
@@ -85,10 +89,15 @@ def _resolver(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
                 add(a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0])
-        elif isinstance(node, ast.ImportFrom) and not node.level:
+        elif isinstance(node, ast.ImportFrom):
+            module = "." * node.level + (node.module or "")          # one of ours begins with a dot, so .numpy isn't numpy
             for a in node.names:
-                for f in NAMES if a.name == "*" else [a.name]:
-                    add(a.asname or f, f"{node.module}.{f}")
+                if a.name != "*":
+                    add(a.asname or a.name, f"{module}.{a.name}")
+                else:                                                # what a star brings is known for numpy and statistics only
+                    for f in NAMES:
+                        if is_banned(f"{module}.{f}"):
+                            add(f, f"{module}.{f}")
 
     def resolve(node):
         if isinstance(node, ast.Name):
@@ -108,7 +117,7 @@ def _resolver(tree):
         known = sum(map(len, names.values()))
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign):
-                for full in resolve(node.value):
+                for full in list(resolve(node.value)):           # m = m adds to the set that it is read from
                     parts = full.split(".")
                     for target in node.targets:
                         if isinstance(target, ast.Name):         # first and last part only: x = x.a must come to an end
@@ -130,12 +139,19 @@ def banned_uses(source):
     for node in ast.walk(tree):
         if isinstance(node, (ast.Name, ast.Attribute, ast.Subscript)) and not isinstance(node.ctx, ast.Load):
             continue
-        name = min(filter(is_banned, resolve(node)), default=None)
-        looked_up = node.attr if isinstance(node, ast.Attribute) else _looked_up(node)
+        meanings = resolve(node)
+        name = min(filter(is_banned, meanings), default=None)
+        if isinstance(node, ast.Attribute):
+            looked_up = [node.attr]
+        elif isinstance(node, ast.Name):                             # from torch import quantile as q
+            looked_up = [full.split(".")[-1] for full in meanings if "." in full]
+        else:
+            looked_up = _looked_up(node)
         if name:
             report(node, name)
-        elif looked_up in NAMES:
-            report(node, f"method.{looked_up}")
+        elif NAMES & set(looked_up):
+            for method in sorted(NAMES & set(looked_up)):
+                report(node, f"method.{method}")
         elif _called(node) in BY_NAME:
             given = [n.value for a in node.args + [k.value for k in node.keywords] for n in ast.walk(a) if isinstance(n, ast.Constant)]
             for method in sorted(METHODS):

@@ -56,11 +56,17 @@ def appendix_script(plan):
 
 def plan_amendments(plan):
     """Amendment IDs in the section 15 tables."""
-    return re.findall(r"^\| (A-\d{3}) \|", section(plan, "## 15. ", "## 16. "), re.M)
+    return recorded_amendments(section(plan, "## 15. ", "## 16. "))
 
 
 def recorded_amendments(text):
-    return re.findall(r"^\| (A-\d{3}) \|", text, re.M)
+    return re.findall(r"^\| (A-[0-9]{3}) \|", text, re.M)
+
+
+def odd_amendments(text):
+    """First cells of a table that look like an amendment's ID, and that recorded_amendments() doesn't read: A-106a, a-106, A-1060."""
+    cells = re.findall(r"^[ \t]*\|([^|\n]*)\|", text, re.M)
+    return [c.strip() for c in cells if re.match(r"\W*A\W*[0-9]", c, re.I) and not re.fullmatch(r" A-[0-9]{3} ", c)]
 
 
 def ledger_plan_hash(ledger):
@@ -73,6 +79,20 @@ def ledger_plan_size(ledger):
     return int(m.group(1).replace(",", "")) if m else None
 
 
+def ledger_plan_rows(ledger):
+    return re.findall(r"^[ \t]*\|[^|\n]*REMEDIATION_PLAN\.md[^|\n]*\|.*", ledger, re.M)
+
+
+def ledger_plan_range(ledger):
+    """The first and the last amendment that the ledger's row for the plan names."""
+    m = re.search(r"^\| `REMEDIATION_PLAN\.md` \|[^|\n]*\((A-[0-9]{3}) to (A-[0-9]{3})\) \|", ledger, re.M)
+    return m.groups() if m else None
+
+
+def twice(ids):
+    return sorted({x for x in ids if ids.count(x) > 1})
+
+
 def problems(plan, ledger, amendments):
     out = ["missing: " + x for x in missing(plan)]
     if ledger_plan_hash(ledger) != sha256(plan):
@@ -80,11 +100,23 @@ def problems(plan, ledger, amendments):
     size = len(plan.encode("utf-8"))
     if ledger_plan_size(ledger) != size:
         out.append(f"the ledger says the plan has {ledger_plan_size(ledger)} bytes, it has {size}")
+    rows = ledger_plan_rows(ledger)
+    if len(rows) > 1:
+        out.append(f"the ledger has {len(rows)} rows for the plan")
     want, have = plan_amendments(plan), recorded_amendments(amendments)
+    for where, text in (("the plan's section 15", section(plan, "## 15. ", "## 16. ")), ("PLAN_AMENDMENTS.md", amendments)):
+        if odd := odd_amendments(text):
+            out.append(f"not an amendment's ID, in {where}: {odd}")
+    if twice(want):
+        out.append(f"twice in the plan's section 15: {twice(want)}")
     if len(have) != len(set(have)):
         out.append("an amendment is recorded twice")
     if set(want) - set(have):
         out.append(f"not in PLAN_AMENDMENTS.md: {sorted(set(want) - set(have))}")
+    if set(have) - set(want):
+        out.append(f"not in the plan's section 15: {sorted(set(have) - set(want))}")
+    if rows and ledger_plan_range(ledger) != ("A-001", max(want, default=None)):        # without a row, its hash and size are missed above
+        out.append(f"the ledger names the amendments {ledger_plan_range(ledger)}, the plan's last one is {max(want, default=None)}")
     numbers = sorted(int(x[2:]) for x in set(have))
     if numbers != list(range(1, len(numbers) + 1)):
         out.append("amendment numbers have a gap")
