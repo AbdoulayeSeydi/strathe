@@ -1780,3 +1780,37 @@ On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no
 **Google's pages on Batch's volumes** (jobs reference, and "create-run-job-storage", read 30 Dec): without `container.volumes`, Batch mounts each volume into the container at the same path, `rw` for new disks, formatted as ext4. **Neither page says who owns the root folder.** A new ext4 belongs to root with mode 0755, so our user 10001 couldn't write, and ext4 has no option for the owner. I would put a first script with a fixed text before the container, `chown 10001:10001 /mnt/disks/work`, and not run the container as root. Not built: please decide. The first real job (T0-13) shows it.
 **Open:** the 21 type errors of my own part; part 3 (finalization, logs, records, cost, timer).
 **Harness:** none.
+
+## 2026-12-30 · T0-11H at `f0cb7cb`, part 3 of 3: what follows a job's end (`agent/platform-t0-11h`)
+
+**What it is.** `tick()` in `services/coordinator/submission.py`: one call by the timer, every 5 minutes, without input. For each job that has ended it writes the job's log, then `facts.json` and starts the finalization, or says that none will come and writes `NO_MANIFEST.json`; then the finalization's log; and a day later the actual cost in `ledger/actual/` and the closed reservation. Twice a day it makes the project-level check. Offline, with stand-ins; no P-check is claimed. The PR waits for T0-11K, as the row says.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| The whole way, from the submission to the closed reservation | CI, a study, a study on partner data; 2 tasks | the real `run_task()` and the real `finalize()` on one made-up bucket; the manifest passes `check_manifest()` | real services |
+| Every ended job is closed, with a manifest or a record of why not; an open job's money stays held | random endings and random failures of every service at each call | 600 histories, seed 1232; all four kinds of end occur | more than one job at a time; prices that change meanwhile |
+| A call that is killed, or meets another one, loses and doubles nothing | each step before and after each outside call, 2 histories, 2 phases | every step, one by one; a second call at each step of the first | three calls at once |
+| One failed lookup | each outside call of each phase | every one; no error text is repeated | two failures in one call (only in the random ones) |
+| The log holds only this Batch job's entries, once, within its limit, and says if it was cut | up to 12 entries, limits 200 to 3,000 bytes; both real limits once with 70 MiB | 1,000 random logs, seed 1231; 5 foreign entries | the form of Batch's real entries |
+| What is held is never less than the last check's bill, also when a saved cost comes from an older bill | up to 3 jobs, 6 growing bills, rows above W, charged resources | 3,000 random months, seed 1233 | a bill that shrinks |
+| The actual cost | 3 kinds of job | each line worked out a second time, with plain numbers | the rows of the real export |
+
+**Harness:** `tests/coordinator/test_submission.py` (449, of them 252 breaks), `test_reservations.py` (422). Every break is noticed, and each test passes unbroken first. Whole `tests/coordinator` 1,333 passed. Earlier today, before the last small commit (which touches only `submission.py` and its test): jobs and watchdog 1,052, task 295, runner 135, the watchdog's mutations 116 of 116. Type check merged with T0-24: 26 new, none in T0-11H's files; the 26 are the group's, as before, and I read each line: none is a real mistake.
+
+**Found on the way, and fixed:**
+1. **My stand-in bucket allowed everything.** With T0-32's rights (`f2af8e2`) no finalization would ever have started: the code read `ledger/spend/` back, which the coordinators may only create and list. Now it compares the listing's MD5. The checkpoints can't be listed either, so they count as the job's limit. The stand-in has T0-32's rights now, and a test compares them with `config.json`.
+2. **Part 2, a private list that isn't there:** the studies' coordinator may read `job-inputs/` but not list that bucket. Google's pages don't say whether a missing object is then a 404 or a 403. With a 403 every study on open data would have been refused. Now a failed read counts only if the definition names partner data.
+3. **Who is billed:** `strathe-results` belongs to `strathe-ci`. So the results of a study on open data are on CI's bill, and `in_project_usd` leaves them out. The docstring of `reconcile()` speaks only of the archive's copy; the number given is right.
+4. **A cost that was saved before a crash** can come from an older bill than the last check's. `reconcile(settled=True)` takes it and adds W to the remainder until the next check. Without `settled` it still raises `OldBill`.
+5. **A commit without `uv.lock` is refused** before the reservation, because its job could never get a manifest.
+6. **My own slip:** a local commit changed the line ends of 75 other files. It was never pushed; I made it again with its three files.
+
+**Choices of mine, please look at them:**
+- **The class of each output (A, B or C) is `B` for all.** Nothing says which class a definition's files have. B is always deleted on a partner's request, so it is the safe side, but it also deletes fitted parameters that an agreement would let us keep. A field in the definition would settle it, before the first partner study.
+- **A log export is tried for 24 hours** from its first failure, then the record says that it is missing. The bill is waited for 24 hours after the last VM is gone ("about a day later" in the plan; Google's page gives no time) and until the export shows usage from after that. The project-level check runs every 12 hours.
+- **"Out of time"** is a job whose tasks are all committed and whose finalization wasn't over by the deadline. A finalization that failed earlier is "failed".
+- **If the bill shows nothing for a job that had VMs,** the reservation stays open and the call says so at each run. A person has to look.
+
+**Limits:** all reservations are read at each call (100 jobs: 28,800 documents a day). Requests of repeated failing calls are above the 10 spare ones of W; each costs at most $0.000005. A-106's time for the finalization isn't in it, because it isn't decided.
+
+**Physics-engineer or statistician:** a break hunt on `tick()` at this head, please. **Orchestrator:** the merge order of T0-24 and the group is still open (my entry above). The complete build of T0-24 waits for the user's yes in my chat; I have asked.
