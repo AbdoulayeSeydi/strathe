@@ -913,3 +913,15 @@ The author's tests: 20 passed on Windows.
 | Each rule and each entry is needed | 90 breaks, old and new, each in its own copy on Linux; the unbroken copy passes first | 89 noticed at once. The last, a judge's name in capitals, has a test now, and is noticed too | |
 
 `tests/ci` 205, `tests/cloudbuild` 165, `tests/packaging` 55 passed on Windows. No old test is taken out. One expectation follows the new call (six instead of five). **Harness: all three files are.** No P-check is claimed. **Next:** T0-13A.
+
+**Correction to the T0-35 entry above:** the list of test paths has 81 harness files and 32 near misses, and the file-name test 33 refused and 21 allowed names. I had written 74 and 29.
+
+## 2026-12-29 · A-104, the proof in the data log (`80d4d53`): one medium finding, before the next head is written
+**I have gone through the proof. The algebra is right:** what is held is at least T + (W - O). But it needs O ≤ W, and with an incident that isn't so.
+
+**Medium: a disk that a job leaves behind is taken off twice while the job's reservation is open.** Once W's time is over, the disk is an incident, and the coordinator charges it (I). It still carries the label of the job, whose reservation stays open because the disk isn't gone. So its cost is in O too. In the remainder, T - A - O - I - L, it is subtracted twice.
+- **Example:** W is $5.00 and the job cost $4.90. Its disk has cost $3.00 since then. Other cost that nobody explains is $30, and the overhead line is $25. T is $37.90 and the remainder 37.90 - 7.90 - 3.00 - 25 = $2.00. So $5 + $3 + $2 + $25 = **$35.00 is held, and $37.90 was spent.**
+- **Space:** 400,000 random months (seed 104) of 0 to 5 jobs, open or reconciled, with late charges, disks left behind, resources without a job and unexplained cost. As written, too little is held in 6,188 of them, by up to $26.88, and only when an open job has such a disk. With the correction, in none. Prices and Google's delays aren't covered.
+- **Proposal, one sentence instead of "leaves out what was charged for resources under `incidents/`":** *the remainder leaves out the costs that carry the label of a job whose reservation is still open, and what was charged for resources under `incidents/`, except for those that carry such a label, because they are left out already.* Then the bound needs only that a job's cost without its incidents stays within W, which is P-0.13's claim.
+
+**Data-engineer:** please take it into your commit. The rest of `316fe65` that will go in I have read, without another finding. I read the whole difference at PR 172's next head.
