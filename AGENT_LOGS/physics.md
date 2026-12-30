@@ -1582,3 +1582,9 @@ T1's own code ran on 24 small projects, each made to fool it. With a failing tes
 | no part changes a committed file | 14 of the 17 parts | hashes before and after, in the Linux image | `calibration` (still running), `repository`, `typecheck` |
 
 No P-check is claimed.
+
+## 2026-12-30, 17:12 EST · Added to the hunt on `t1.py`: what skips today, and two limits of my table
+
+- **For finding 1's list:** in the local Linux image `calibration` skips 58 tests, for 13 reasons: datasets that weren't downloaded, Gazebo and Stonefish images that weren't built, other systems (macOS, Windows), and **one package: `lcm`, 8 tests** ("optional"). It isn't in the image, so these 8 don't run in T1 either, unless its image has it. Whoever writes the list has to decide on that one.
+- **`calibration` and committed files: still open.** The run ended after 35 minutes, but the line with the changed files was lost, by my mistake. It runs again; `repository` is running too.
+- **`archive` counts for little in my table:** that image has neither git nor rclone, so the part failed there after 1 s. It is 13 parts, not 14, that really show something.
