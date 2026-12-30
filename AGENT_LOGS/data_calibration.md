@@ -1819,7 +1819,7 @@ Read against Google's machine-readable reference (`batch.googleapis.com/$discove
 
 
 ## 30 Dec 2026, 15:54 EST: T0-11Q at `931c90e`: the join with T0-11T, ready for a look at the difference
-**Reader: `git diff 5c86236...931c90e -- services/task/main.py tests/task/test_main.py` against `eaf9c41`.** T0-11T's `5c86236` is merged in unchanged. Two files change, in one commit:
+**Reader: `git diff eaf9c41 931c90e -- services/task/main.py tests/task/test_main.py`.** T0-11T's `5c86236` is merged in unchanged. Two files change, in one commit:
 - `main.py`: `main()` takes `Storage` of `gcs.py` by itself; `no_store()` is gone.
 - `test_main.py`: the new test; the container is the last runnable (`[-1]`), with and without T0-11H's script; one older test makes its own refusal, because it borrowed `no_store()`'s; and `test_without_a_client_for_storage_the_program_refuses` is gone with what it tested.
 
