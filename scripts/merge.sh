@@ -76,7 +76,7 @@ MODULES = re.compile(r"(_?pytest|pluggy|xdist|execnet|iniconfig|sitecustomize|us
 # Python looks in the folder it starts from before it looks in the library. There, these replace a module that pytest or a judge loads
 if not getattr(sys, "stdlib_module_names", None):
     sys.exit("refused: it needs Python 3.10 or newer")
-FIRST = {m.casefold() for m in sys.stdlib_module_names} | {"pygments", "packaging", "py", "colorama", "exceptiongroup", "tomli", "anyio", "typing_extensions", "yaml", "_yaml"}
+FIRST = {m.casefold() for m in sys.stdlib_module_names} | {"pygments", "packaging", "py", "colorama", "exceptiongroup", "tomli", "anyio", "sniffio", "trio", "typing_extensions", "yaml", "_yaml"}
 # What T1 runs from the root judges, by the list in t1.py of main: its programs, and the modules after -m
 RUN = [[str(getattr(x, "value", "")).casefold() for x in command.elts]
        for a in ast.parse(sys.argv[2]).body if isinstance(a, ast.Assign) and getattr(a.targets[0], "id", "") == "COMMANDS"

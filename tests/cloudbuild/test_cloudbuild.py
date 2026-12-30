@@ -473,7 +473,7 @@ HARNESS = [
     "ruff.toml", ".ruff.toml", "calibration/ruff.toml", "infra/x/.ruff.toml",
     "proofs/stats_lint.py", "proofs/plan_manifest.py", "scripts/registry_check.py", "scripts/agent_tasks.py", "scripts/archive/test_archive_copy.py", "Proofs/Stats_Lint.py",
     "json.py", "calibration/json.py", "json/__init__.py", "calibration/logging/x.txt", "random.pyc", "types.cpython-313-x86_64-linux-gnu.so", "calibration/_ctypes.pyd", "_socket.abi3.so",
-    "argparse", "calibration/argparse", "pygments/a.py", "packaging.py", "py.py", "calibration/colorama.py", "exceptiongroup.py", "tomli/x.py", "anyio.py", "typing_extensions.py", "Calibration/Random.py",
+    "argparse", "calibration/argparse", "pygments/a.py", "packaging.py", "py.py", "calibration/colorama.py", "exceptiongroup.py", "tomli/x.py", "anyio.py", "sniffio.py", "calibration/sniffio/a.py", "trio/a.py", "calibration/trio.py", "typing_extensions.py", "Calibration/Random.py",
     "ruff.py", "ruff/__init__.py", "ruff/__main__.py", "calibration/ruff.py", "yaml/x.py", "_yaml.py", "proofs/ast.py", "Proofs/AST.py", "proofs/json/__init__.py",
     "scripts/yaml.py", "scripts/re.py", "scripts/archive/hashlib.py", "scripts/archive/pytest.py", "scripts/archive/yaml/x.txt",
     "Tests/CloudBuild/t1.py", "tests/CONFTEST.PY", "DOCKERFILE",        # the same file on a Mac or on Windows
