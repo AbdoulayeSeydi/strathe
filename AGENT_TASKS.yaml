@@ -122,7 +122,7 @@ tasks:
     depends_on: [T0-10A]
     files: [security/, tests/security/]
     done_when: A 403 of the studies coordinator counts only if the CI coordinator accepted a token made the same way; an overwrite counts as refused only if Google names storage.objects.create; each output names the account it ran as; every target that has a region includes it; no sa-build is expected in strathe-studies, and one that is there is reported; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # PR 167
+    status: done   # PR 167
   - id: T0-10
     title: Agent account and credential boundary (step 9)
     owner: orchestrator

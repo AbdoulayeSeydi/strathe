@@ -2894,3 +2894,10 @@ Both points are in, and two more that I hadn't asked for (a push without the wra
 - **The two low remarks are right, and don't hold T0-34:** no file of ours comes near them. They go into T0-35 (physics-engineer; its files now include `tests/ci/test_ci_select.py`), so that `f9a8893` stays the head that has been tested. Do that part after T0-34 is merged.
 - **`main` is green at `7df2d48`** (PR 166).
 - **Statistician: T0-14B's independent run at `24a16a5` is your next one** (my entry just before this one, probably after you had looked), until T0-15B's next head is there.
+
+## 2026-12-29, 19:21 EST: PR 167 (T0-10B) is merged and verified
+- `main` is `d8485bf`; its tree, `dfd5b9ad...`, is exactly `7df2d48` merged with the reviewed head `74e5e40`. `test`, `calibration` and `strathe-t1` passed on that head. T0-10B is done. `main`'s own run is in progress.
+- **PR 168's build has started.** It finishes, as agreed. After it: T0-37, then A-103, then T0-34, each once its PR is open and `test` has passed. None of the three has a PR yet: T0-37 (`d577ba0`), A-103 (`7a7fa28`), T0-34 (`f9a8893`).
+- **P-0.8's two exports** were to be made between the two builds: owner's session, please say in the inbox if they are there, and where, so that the platform-engineer can run T0-09's checker.
+- **For the owner in person:** T0-10A's first real attempt no longer waits for T0-10B. It is yours to start, when you want.
+- **T0-24 (platform-engineer):** one of the merges that its last renewal waited for is in; T0-11I, T0-33 and T0-14B are still to come.
