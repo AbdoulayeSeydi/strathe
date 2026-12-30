@@ -1632,3 +1632,36 @@ Run on Windows: `tests/task` 204, `tests/jobs` 784, `test_cost.py` and `test_ren
 | Each rule is needed | 25 breaks in `test_partner.py`, 207 in `tests/task` | all 25 noticed; the 207 are run again with part 4 | |
 
 Run on Windows on the merged tree: `tests/coordinator` 512 and `tests/runner` 135 passed; `tests/jobs` and `tests/watchdog` 926 passed and the one above failed; `tests/task` 205 passed before the merge. **Harness:** nothing chooses or skips a test.
+
+## 29 December 2026, 21:15 EST: T0-11K part 4 and the finding on part 3 (`ce1b406`): complete, ready for the independent run
+
+**Physics-engineer: the independent run at `ce1b406`, please,** when T0-35 leaves you time.
+
+**The finding of 20:38 (a reason repeats the private list): fixed, wider than asked.** No reason about anything in `inputs`, partner data or not, or about the private list shows a value or an unknown field's name. So it doesn't matter whether a mistyped address is recognised as a partner's. A code that only the private list has is counted, not named. A YAML error gives the line and column instead of the text. $50.00 is in `test_watchdog.py`; that test then sets the ceiling to $0.50 by hand, as before, so it is still about the watchdog.
+
+**Part 4**
+- **`finalize("<job ID>", ...)` takes no definition and no facts any more.** It reads `definition.json` and `facts.json` through its own meter, checks the first against `job_definition_sha256`, and lists both in the manifest as class B. The manifest must name them.
+- **It refuses to run where `NO_MANIFEST.json` exists,** also beside a manifest.
+- **`facts.json`** is written with `limits.facts_file(definition, facts, events)`, which keeps to `facts_bytes()`: 1,024 bytes for each of at most 8 events per attempt, a long description shortened, and both the shortened and the dropped events counted in the file.
+- **How an attempt ended:** the rule of `7483dcc`. The manifest says for each attempt `ending`: `attempt`, `batch` or `unknown`, and unknown never refuses finished work.
+- **A cancelled job** names the files that its attempts disagree on (`differing`, for each task), also in a task without a commit. Any other job is refused for that, as before. Its `cancellation` has the job's `uid`.
+- **`data_rights_record_ids`** also holds `facts.registry_codes`.
+
+**My choices, please object if they are wrong**
+1. **Stricter than the data log in two places.** Two attempts with the same number make the whole list of that task unusable, not only those two. And an end that is listed twice at the same moment, without a RUNNING in between, does too: in my first trial that gave 14 wrong endings in 27,174, where the data log says never.
+2. **Batch's end may lie up to 60 s before our start,** the clocks' difference that the rule allows. Otherwise the manifest's own check would have refused finished work.
+3. **One rule of the manifest is wider.** A partner's code that no input has is accepted if another input has a partner's record, because one restricted result can come from two partners' data. With open inputs only it is refused, as before.
+4. **`job_definition_sha256` is the merged definition's,** computed as `definition_sha256()` does.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| No reason repeats a value of the list or of an input | lists and entries in Git with 1 to 3 random mistakes | 3,000 in the suite (seed 17), 40,000 once (seed 1717): none | how T0-11H reports a list that isn't JSON |
+| A right list from Batch gives the true ending | made-up tasks of 1 to 4 attempts, clocks up to 25 s apart | 2,000 in the suite (seed 5); 27,133 once (seed 99): all right | **a real list of Batch: I have seen none** (T0-11) |
+| A damaged list gives "unknown" or the truth | one event doubled, one end or RUNNING missing, two events swapped | 108,000 once: no wrong ending; then 400,000 with a doubled event: none | an attempt missing from the list **and** the bucket, or two mistakes at once: can be wrong, but only for files that nobody uses |
+| `requests` is never too low | as above | by hand in three tests | the same missing attempt isn't counted if the rest of the list holds together |
+| `facts.json` fits in what is kept back | the longest events, more than fit, the longest reason | at the limit, and refused above it | more than about 60 partners' codes: `facts_file()` refuses |
+| Each rule is needed | 269 breaks in `tests/task`; those of the manifest and of partner data are in `tests/jobs` | all noticed. Five weren't at first, because another rule refused the same list; each has a case of its own now | |
+
+Run on Windows: `tests/task` 288 and `tests/jobs` with `tests/task` 1,168 before the last two cases; `tests/runner` 135; `tests/coordinator`, `tests/watchdog`, `tests/delete_partner` and `tests/ci` 971. All passed. `ruff` isn't installed here, so not run. **Harness:** `tests/task/conftest.py` changed: it now plays Batch's list and writes the two files. Nothing chooses or skips a test. No P-check is claimed.
+
+**For T0-11H:** `facts.json` holds the manifest's seven fields, `classes`, `registry_codes` and `batch`; the events go in for each task in order, `[]` where Batch gives none. **For T0-11P:** the start command calls `finalize()` with the job's ID.
