@@ -6,6 +6,7 @@ import dataclasses
 import datetime as dt
 import hashlib
 import importlib.util
+import itertools
 import json
 import random
 import re
@@ -65,13 +66,13 @@ class GitHub:
         self.checks = {x: {"total_count": 1, "check_runs": [{"name": runner.CHECK, "app": {"id": runner.APP}, "head_sha": x, "status": "completed",
                                                              "conclusion": "success"}]} for x in (SHA, FORK)}
         self.files = {(SHA, "jobs/prices.yaml"): b"a: 1\n", (SHA, "jobs/README.md"): b"\xff", (SHA, "uv.lock"): b"the lock"}
-        for record, more in (("ntnu_ariel", {"kind": "source", "permissions": {"cloud_storage": "allowed"}}), (A, {"kind": "partner_source", "internal_testing": {"permitted": True}}),
-                             (B, {"kind": "partner_source", "internal_testing": {"permitted": True}})):
+        for record, more in (("ntnu_ariel", {"kind": "source", "permissions": {"cloud_storage": "allowed"}, "gate": "G2"}), (A, {"kind": "partner_source", "held": True}),
+                             (B, {"kind": "partner_source", "held": True})):
             self.record(record, **more)
 
     def record(self, name, **more):
         path = ("main", f"data_registry/sources/{name}.yaml")
-        old = yaml.safe_load(self.files[path]) if path in self.files else {"source_id": name, "state": "ACTIVE", "rights_status": "UNRESOLVED"}
+        old = yaml.safe_load(self.files[path]) if path in self.files else {"source_id": name, "state": "ACTIVE", "rights_status": "UNRESOLVED", "held": False, "internal_testing": {"permitted": True}}
         self.files[path] = yaml.safe_dump({**old, **more}).encode()
 
     def branches(self):
@@ -691,7 +692,7 @@ def test_random_families_of_jobs():
         w = study()
         for record in ("ntnu_ariel", "ooi", A, B):
             partner = record in (A, B)
-            w.github.record(record, kind="partner_source" if partner else "source", internal_testing={"permitted": True}, permissions={"cloud_storage": "allowed"},
+            w.github.record(record, kind="partner_source" if partner else "source", held=True, permissions={"cloud_storage": "allowed"},
                             rights_status="REFUSED" if rng.random() < 0.15 else "UNRESOLVED")
         inputs: dict = {}
         truth: dict = {}
@@ -788,6 +789,47 @@ def test_the_rights(record):
     w.private(A)
     w.github.record(record, rights_status="CLEARED")
     accepted(w)
+
+
+def test_every_kind_of_record():
+    """All values of the seven fields that count, for both kinds, against the plan's rules, one by one: what P-1.9 lets a job use, section 2e's table
+    of statuses, and section 2c's storage in the cloud (physics log, aaee498, medium)."""
+    kinds = validate.read_manifest((ROOT / "data_registry" / "schema.json").read_text(encoding="utf-8"))["$defs"]
+    of = {k: v["properties"] for k, v in kinds.items()}
+    gates = of["source"]["gate"]["enum"]
+    assert gates == ["G1", *s.PASSED] and "gate" not in of["partner_source"] and "permissions" not in of["partner_source"]
+    clouds, tried = of["source"]["permissions"]["properties"]["cloud_storage"]["enum"], 0
+    good: dict = {}
+    github = GitHub(World())
+    for partner in (False, True):
+        fields = of["partner_source" if partner else "source"]
+        name = A if partner else "ooi"
+        for state, status, permitted, held, gate, cloud in itertools.product(fields["state"]["enum"], fields["rights_status"]["enum"], (False, True), (False, True), [None] if partner else gates, [None] if partner else clouds):
+            r = {"source_id": name, "kind": "partner_source" if partner else "source", "state": state, "rights_status": status, "internal_testing": {"permitted": permitted}, "held": held}
+            r |= {} if partner else {"gate": gate, "permissions": {"cloud_storage": cloud}}
+            github.files["main", f"data_registry/sources/{name}.yaml"] = json.dumps(r).encode()        # JSON is YAML too
+            against = [state != "ACTIVE", status == "REFUSED", status == "UNRESOLVED" and not permitted, partner and not permitted, not partner and cloud != "allowed",
+                       status == "UNRESOLVED" and not held and (partner or gate == "G1"), status == "CLEARED" and gate == "G1"]
+            try:
+                s.check_rights(github, [name])
+                got = True
+            except cost.Refused:
+                got = False
+            assert got != any(against), r
+            tried += 1
+            good[partner] = good.get(partner, 0) + got
+    # 6 states, 3 statuses, 2, 2, 7 gates, 3 clouds. Good: UNRESOLVED and permitted, held with 7 gates or not held with 6; CLEARED with 6 gates, 2, 2. A partner's: 1 and 2
+    assert tried == 6 * 3 * 2 * 2 * 7 * 3 + 6 * 3 * 2 * 2 and good == {False: 7 + 6 + 6 * 2 * 2, True: 1 + 2}
+
+
+def test_a_gate_or_a_holding_that_is_malformed():
+    wrong: tuple = ({"gate": None}, {"gate": "G0"}, {"gate": "G8"}, {"gate": "g2"}, {"gate": 2}, {"gate": ["G2"]}, {"gate": {}}, {"gate": "G1", "held": "yes"}, {"gate": "G1", "held": 1}, {"gate": "G1", "held": None})
+    for change in wrong:
+        w = World(inputs=[{"uri": "gs://strathe-data-open/a.csv", "sha256": "d" * 64, "rights_record": "ntnu_ariel", "data_use_entry": "x"}])
+        accepted(w)
+        w = World(inputs=[{"uri": "gs://strathe-data-open/a.csv", "sha256": "d" * 64, "rights_record": "ntnu_ariel", "data_use_entry": "x"}])
+        w.github.record("ntnu_ariel", **change)
+        refused(w, "the data-rights record ntnu_ariel: it hasn't passed G2")
 
 
 # ---------------------------------------------------------------- the folder, the budget, and asking again
@@ -1079,6 +1121,7 @@ NAMES, TWO, GOOD = [test_the_file_may_have_any_name_in_ci_only], [test_two_good_
 FOLDER, ONCE, MEANWHILE, SPEND = [test_a_folder_that_isnt_empty], [test_a_job_id_is_used_once], [test_another_definition_appears_meanwhile], [test_the_spend_record_is_made_up_for]
 RENDER, TIERS, ANY = [test_a_request_that_cant_be_rendered_gives_everything_back], [test_the_tier_decides_the_project], [test_the_commit_may_be_on_any_branch_and_below_its_tip]
 
+RIGHTS, GATE = [test_every_kind_of_record], [test_a_gate_or_a_holding_that_is_malformed]
 REFUSED, FAMILIES, STORE, GIVING = [test_nothing_new_from_refused_data], [test_random_families_of_jobs], [test_the_store_fails_once], [test_the_store_fails_while_giving_back]
 
 BREAKS = [
@@ -1133,7 +1176,10 @@ BREAKS = [
     ("    except (ValueError, RecursionError):\n            raise Refused(f\"{what}: it can't", "    except ZeroDivisionError:\n            raise Refused(f\"{what}: it can't", R(A)), ('isinstance(r, dict) and r.get("source_id")', 'r.get("source_id")', R(A)),
     ('r.get("source_id") == record', "True", R(A)), ('_need(r.get("kind") == ("partner_source" if partner else "source"),', "_need(True,", R(A)), ('r.get("state") == "ACTIVE" and ', "", R(A)), ('r.get("state") == "ACTIVE"', 'r.get("state") != "WITHDRAWN"', R(A)),
     ('r.get("rights_status") in ("CLEARED", "UNRESOLVED")', "True", R(A)), ('("CLEARED", "UNRESOLVED")', '("CLEARED",)', CI), ('("CLEARED", "UNRESOLVED")', '("UNRESOLVED",)', R(A)),
-    ("    _need(allowed,", "    _need(True,", R(A)), ("    _need(allowed,", "    _need(True,", R("ntnu_ariel")), ('"permitted") is True if partner', '"permitted") if partner', R(A)), ('"cloud_storage") == "allowed"', '"cloud_storage") != "not_allowed"', R("ntnu_ariel")),
+    ("    _need(allowed,", "    _need(True,", RIGHTS), ("    _need(allowed,", "    _need(True,", R("ntnu_ariel")), ('"permitted") is True, r[', '"permitted"), r[', R(A)),
+    ("_need(testing or cleared,", "_need(True,", RIGHTS), ("_need(testing or cleared,", "_need(testing,", RIGHTS), ('allowed = testing if partner', "allowed = True if partner", RIGHTS), ("passed = cleared if partner", "passed = True if partner", RIGHTS),
+    ('"gate") in PASSED', '"gate") != "G1"', GATE), ("_need(passed or ", "_need(True or ", RIGHTS), ('r.get("held") is True and not', 'r.get("held") and not', GATE), (" is True and not cleared,", " is True,", RIGHTS), ("_need(passed or r.get(\"held\") is True and not cleared,", "_need(passed,", RIGHTS),
+    ('PASSED = ("G2", ', 'PASSED = ("G1", "G2", ', RIGHTS), ('"G6", "G7")', '"G6")', RIGHTS), ('"cloud_storage") == "allowed"', '"cloud_storage") != "not_allowed"', R("ntnu_ariel")),
     # the submission itself
     ("    boundary(d, project)     ", "    pass     ", TIERS), ('d["parallelism"] * d["machine"]', 'd["task_count"] * d["machine"]', [test_the_quota]), ('d["parallelism"] * d["machine"]', '1 * d["machine"]', [test_the_quota]),
     ("vcpus <= c.cpu_quota", "vcpus < c.cpu_quota", [test_the_quota]), ("vcpus <= c.cpu_quota", "True", [test_the_quota]), ("{CODES: json.dumps(codes)}", "{}", CI + PARTNER), ("    if known:   ", "    if False:   ", AGAIN),

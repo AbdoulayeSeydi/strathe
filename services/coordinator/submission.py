@@ -307,9 +307,14 @@ def origins(bucket: Bucket, d: dict) -> tuple[list, list]:
     return sorted(codes), sorted(records | codes)
 
 
+PASSED = ("G2", "G3", "G4", "G5", "G6", "G7")            # data_registry/schema.json: `gate` is the last gate passed. A test compares them
+
+
 def check_rights(github: GitHub, records: list) -> None:
     """Every record permits storage and processing in the cloud (plan section 2c, "Submission", 4). A source's record says so itself. A
-    partner's has no such field: there it rests on the permission for internal testing (A-085). The registry has no field for the region."""
+    partner's has no such field: there it rests on the permission for internal testing (A-085). The registry has no field for the region.
+    An UNRESOLVED one may be used for internal testing only, so it needs that permission (section 2e). And it has passed G2, unless it is
+    UNRESOLVED and we held it already (P-1.9); a partner's record has no gate, so there the way past `held` is CLEARED."""
     for record in records:
         what = f"the data-rights record {record}"
         try:
@@ -322,8 +327,12 @@ def check_rights(github: GitHub, records: list) -> None:
         partner = re.fullmatch(validate.CODE, record) is not None
         _need(r.get("kind") == ("partner_source" if partner else "source"), f"{what}: it is of another kind")
         _need(r.get("state") == "ACTIVE" and r.get("rights_status") in ("CLEARED", "UNRESOLVED"), f"{what}: it is {validate.show(r.get('state'))}, {validate.show(r.get('rights_status'))}")
-        allowed = _in(r, "internal_testing", "permitted") is True if partner else _in(r, "permissions", "cloud_storage") == "allowed"
+        testing, cleared = _in(r, "internal_testing", "permitted") is True, r["rights_status"] == "CLEARED"
+        allowed = testing if partner else _in(r, "permissions", "cloud_storage") == "allowed"
         _need(allowed, f"{what}: it doesn't permit storage and processing in the cloud")
+        _need(testing or cleared, f"{what}: it doesn't permit internal testing")
+        passed = cleared if partner else r.get("gate") in PASSED
+        _need(passed or r.get("held") is True and not cleared, f"{what}: it hasn't passed G2, and isn't one that we held already as UNRESOLVED")
 
 
 def _create(bucket: Bucket, where: str, name: str, data: bytes, metadata: Mapping[str, str]) -> bool:
