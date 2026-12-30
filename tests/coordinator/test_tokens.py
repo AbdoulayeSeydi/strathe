@@ -212,6 +212,17 @@ def test_the_jobs_own_results_are_no_input(uri):
     s.boundary(definition(uris=["gs://strathe-results/results/pilot-10/"]), "strathe-studies")
 
 
+@pytest.mark.parametrize("uri, because", [
+    *((f"gs://{b}/{n}", "below the results of a job") for b in ("strathe-results", "strathe-results-restricted")
+      for n in ("results/ci/", "results/ci/a/build.json", "results/ledger/a", "ledger/", "ledger/actual/a.json", "results/a", "a", "a/", "results", "Results/a/b", "x/results/a/b")),
+    ("gs://strathe-data-partner/job-inputs/", "private lists"), ("gs://strathe-data-partner/job-inputs/other.json", "private lists")])
+def test_no_input_is_another_jobs_record(uri, because):
+    """The jobs' private lists, the actual costs and T1's reports lie in the same buckets as datasets and results."""
+    with pytest.raises(cost.Refused, match=because):
+        s.boundary(definition(uris=[uri]), "strathe-studies")
+    s.boundary(definition(uris=["gs://strathe-results/results/ci-2/", "gs://strathe-results/results/a/b", "gs://strathe-data-partner/job-inputs-2/"]), "strathe-studies")
+
+
 @pytest.mark.parametrize("job", ["", "a/b", "../a", "A", "a'", "ci", "ledger", "results", "a" * 64, "a\n"])
 def test_a_job_id_that_isnt_one_folder_is_refused(job):
     with pytest.raises(cost.Refused, match="job_id"):
@@ -346,9 +357,9 @@ def test_only_a_runners_own_identity_token_counts(changes, because):
 
 @pytest.mark.parametrize("vm, because", [
     ({"project_id": "strathe-ci"}, "VM of this project"), ({"project_id": None}, "VM of this project"),
-    ({"instance_creation_timestamp": int(START.timestamp()) - 1}, "made for this job"), ({"instance_creation_timestamp": None}, "made for this job"),
-    ({"instance_creation_timestamp": str(int(START.timestamp()) + 60)}, "made for this job"), ({"instance_creation_timestamp": True}, "made for this job"),
-    ({"instance_creation_timestamp": int(START.timestamp()) + 3600}, "made for this job")])
+    ({"instance_creation_timestamp": int(START.timestamp()) - 1}, "made for this job"), ({"instance_creation_timestamp": None}, "when its VM was made"),
+    ({"instance_creation_timestamp": str(int(START.timestamp()) + 60)}, "when its VM was made"), ({"instance_creation_timestamp": True}, "when its VM was made"),
+    ({"instance_creation_timestamp": int(START.timestamp()) + 3600}, "when its VM was made")])
 def test_only_a_vm_that_was_made_for_this_reservation_counts(vm, because):
     w = World()
     nothing_for(w, because, claims=w.claims(vm=vm))
@@ -365,6 +376,47 @@ def test_an_identity_token_that_expires_this_very_second_is_over():
     w.now = START.replace(microsecond=0) + 3 * MIN
     nothing_for(w, "expired", claims=w.claims(exp=int(w.now.timestamp())))
     assert w.ask(w.claims(exp=int(w.now.timestamp()) + 1)).value == SECRET
+
+
+def test_a_caller_that_isnt_a_runner_learns_nothing_about_a_reservation():
+    w, answers = World(), []
+    for rid in (w.rid, "0" * 32):
+        with pytest.raises(cost.Refused) as e:
+            w.ask(w.claims(email="sa-ci-submit@strathe-ci.iam.gserviceaccount.com"), rid=rid)
+        answers.append(str(e.value))
+    assert answers[0] == answers[1]
+
+
+@pytest.mark.parametrize("minutes", [0, 0.5, 1, 1.5, 3, 10, 30])
+def test_no_token_outlives_the_time_that_was_saved_for_it(minutes, monkeypatch):
+    """The process may stand still between saving that time and asking Google. Then a late token is refused, and the next request gets one."""
+    w, real = World(), reservations.grant_token
+
+    def then_a_pause(*args):
+        granted = real(*args)
+        w.now += minutes * MIN
+        return granted
+    monkeypatch.setitem(s.__dict__, "grant_token", then_a_pause)
+    try:
+        ends = w.ask().expires
+    except cost.Refused as e:
+        assert minutes > 1 and "more than 15 minutes" in str(e)
+        monkeypatch.setitem(s.__dict__, "grant_token", real)
+        ends = w.ask().expires
+    assert w.now < ends <= dt.datetime.fromisoformat(w.doc()["token_expires"]) - MIN
+
+
+def test_a_token_that_ended_on_the_way_is_not_handed_over():
+    w = World()
+    real = w.google.token
+
+    def slow(boundary, seconds):
+        got = real(boundary, seconds)
+        w.now += 14 * MIN
+        return got
+    w.google.token = slow
+    with pytest.raises(cost.Refused, match="has expired"):
+        w.ask()
 
 
 def test_only_the_definition_that_was_reserved_counts():
@@ -461,6 +513,15 @@ def cases(test):
 
 PLAIN, FORM, CLAIMS = cases(test_an_input_that_isnt_a_plain_address_is_refused), cases(test_an_answer_without_a_token_is_none), cases(test_only_a_runners_own_identity_token_counts)
 VM, LIFE = cases(test_only_a_vm_that_was_made_for_this_reservation_counts), cases(test_a_token_that_lives_too_long_is_never_handed_over)
+
+
+def paused():
+    for minutes in (0, 3, 10):
+        with pytest.MonkeyPatch.context() as m:
+            test_no_token_outlives_the_time_that_was_saved_for_it(minutes, m)
+
+
+RECORDS = cases(test_no_input_is_another_jobs_record)
 OWN, JOB, PROGRAM = cases(test_the_jobs_own_results_are_no_input), cases(test_a_job_id_that_isnt_one_folder_is_refused), cases(test_a_job_without_our_task_program_gets_none)
 RUNNER = each(test_a_runner_with_a_live_lease_gets_the_token_of_its_job, ("T2",))
 ERROR = "test_what_google_says_in_an_error_reaches_no_log"
@@ -495,8 +556,11 @@ BREAKS = [
     ("now.timestamp() < claims", "now.timestamp() <= claims", test_an_identity_token_that_expires_this_very_second_is_over), ('type(claims.get("exp")) is int and now.timestamp() < claims["exp"]', 'now.timestamp() < float(claims["exp"] or 0)', CLAIMS),
     ('claims.get("email_verified") is True', 'claims.get("email_verified")', CLAIMS), ('claims.get("email_verified") is True and ', "", CLAIMS),
     (' and claims.get("email") in settings.runners', "", CLAIMS), ("isinstance(vm, dict) and ", "vm is None or ", CLAIMS),
-    ('vm.get("project_id") == settings.project', "True", VM), ("int(reserved_at.timestamp()) <= made", "True", VM),
-    ("int(reserved_at.timestamp())", "reserved_at.timestamp()", test_a_vm_made_in_the_second_of_the_reservation_counts), (" <= now.timestamp() + 60", "", VM),
+    ('vm.get("project_id") == settings.project', "True", VM), ("int(dt.datetime.fromisoformat(r[\"reserved_at\"]).timestamp()) <= made", "True", VM), ("type(made) is int and ", "made is None or ", VM),
+    ("int(dt.datetime.fromisoformat(r[\"reserved_at\"]).timestamp())", "dt.datetime.fromisoformat(r[\"reserved_at\"]).timestamp()", test_a_vm_made_in_the_second_of_the_reservation_counts), (" and made <= now.timestamp() + 60", "", VM),
+    ("bucket not in validate.OWN_RESULTS or in_job and in_job[1] not in validate.NOT_JOBS", "True", RECORDS), (" and in_job[1] not in validate.NOT_JOBS", "", RECORDS),
+    ('re.match(r"results/', 're.search(r"results/', RECORDS), ('not name.startswith("job-inputs/")', "True", RECORDS), ('startswith("job-inputs/")', 'startswith("job-inputs")', RECORDS),
+    ("settings, clock), nothing)", "settings, clock), nothing)\n    asked = clock()", paused),
     ('re.fullmatch(r"[0-9a-f]{32}", reservation_id)', "True", test_an_unknown_reservation_is_answered_like_another_jobs),
     ("_need(r is not None, nothing)", '_need(r is not None, "there is no such reservation")', test_an_unknown_reservation_is_answered_like_another_jobs),
     ('definition_sha256(d) == r["definition_sha256"]', "True", test_only_the_definition_that_was_reserved_counts),
@@ -504,7 +568,7 @@ BREAKS = [
      each(test_without_a_live_lease_there_is_none, ({"state": "ENDED"},))),
     ("_need(grant_token(store, reservation_id, runner, settings, clock), nothing)", "pass", RUNNER),
     ("ASK_FOR = 840", "ASK_FOR = 3600", RUNNER), ("ASK_FOR = 840", "ASK_FOR = 900", test_the_life_of_a_token_leaves_a_margin),
-    ("asked < expires <= asked + TOKEN_LIFE", "expires <= asked + TOKEN_LIFE", LIFE), (" <= asked + TOKEN_LIFE", "", LIFE),
+    ("clock() < expires <= asked + TOKEN_LIFE", "expires <= asked + TOKEN_LIFE", LIFE), ("clock() < expires", "asked < expires", test_a_token_that_ended_on_the_way_is_not_handed_over), (" <= asked + TOKEN_LIFE", "", LIFE),
     ("isinstance(value, str) and value and ", "value and ", FORM), ("isinstance(value, str) and value and ", "isinstance(value, str) and ", FORM),
     (" and expires.tzinfo is not None", "", test_an_expiry_without_a_time_zone_is_none),
     ("field(repr=False)", "field()", ("test_no_token_reaches_a_log",)), ("type(e).__name__", "str(e)", (ERROR,)),
