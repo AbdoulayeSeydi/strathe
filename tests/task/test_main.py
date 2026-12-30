@@ -612,15 +612,34 @@ def test_an_answer_of_the_coordinator_in_another_form_is_refused(servers, change
 def test_the_interfaces_are_the_coordinators():
     assert tokens.PROGRAM == ("python", *m.PROGRAM) and render.FINALIZE == m.FINALIZE
     assert m.LEAST < m.RENEW < dt.timedelta(seconds=tokens.ASK_FOR) and sum(m.WAITS) == 63
-    text = Path(render.__file__).read_text(encoding="utf-8")
-    assert [n for n in (*m.FORMS, "STRATHE_WORK_DIR") if f'"{n}"' not in text and n != "STRATHE_GIT_SHA"] == MISSING
+
+
+@pytest.mark.parametrize("final", [False, True])
+@pytest.mark.parametrize("which", ["definition", "study", "small"])
+def test_the_program_takes_what_the_coordinator_gives(which, final):
+    """The request that render.py makes for Batch, with test_render.py's jobs: in both projects, with a disk of its own and without."""
+    sys.path.insert(0, str(ROOT / "tests" / "coordinator"))
+    try:
+        import test_render as r
+    finally:
+        sys.path.pop(0)
+    d = {**getattr(r, which)(), "args": [*m.PROGRAM, "made_up_work:study", "--rows", "7"]}
+    more = {"project": "strathe-studies", "runner": r.AT["runner"].replace("strathe-ci", "strathe-studies")} if which == "study" else {}
+    record = r.reservation(d, **({"state": "SUBMITTED", "job_gone_at": r.START.isoformat()} if final else {}),
+                           **({"runner": more["runner"], "approval": {"approver": "a", "time": "t", "build_id": "b"}} if more else {}))
+    args = (d, r.RID, record, render.Place(**{**r.AT, **more}), r.PRICES, r.KEEP, final)
+    task = render.batch_request(*args)["job"]["taskGroups"][0]["taskSpec"]
+    box = task["runnables"][0]["container"]
+    given = task["environment"]["variables"]
+    assert (box["entrypoint"], *box["commands"]) == ("python", *m.PROGRAM, *([m.FINALIZE] if final else ["made_up_work:study", "--rows", "7"]))
+    e = m.settings({**given, "STRATHE_GIT_SHA": d["git_sha"]})               # the image gives this one, and Batch the task's index
+    assert e["STRATHE_DEFINITION_SHA256"] == sha(attempt.encode(d)[:-1]) and e["STRATHE_JOB_ID"] == d["labels"]["job_id"]
+    assert dt.timedelta(0) <= dt.datetime.fromisoformat(record["deadline"]) - e["STRATHE_DEADLINE"] < dt.timedelta(seconds=1)
+    assert ("STRATHE_WORK_DIR" in given) == (which != "small")
 
 
 def test_the_image_says_its_commit():
     assert "STRATHE_GIT_SHA=$GIT_SHA" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
-
-
-MISSING = ["STRATHE_DEFINITION_SHA256", "STRATHE_COMMIT"]       # render.py doesn't give them yet: data log, 30 Dec 2026. [] once it does
 
 
 # ---------------------------------------------------------------- how the process ends
@@ -813,7 +832,7 @@ def work(task):
 
 # ---------------------------------------------------------------- one broken rule at a time
 
-M, A, L = "main.py", "attempt.py", "../../jobs/schema/limits.py"
+M, A, L, R = "main.py", "attempt.py", "../../jobs/schema/limits.py", "../coordinator/render.py"
 BREAKS = [
     (M, 'if e["STRATHE_GIT_SHA"] != e["STRATHE_COMMIT"]:', "if False:", "another_commit"),
     (M, "if not re.fullmatch(form, environ.get(name, \"\"), re.ASCII):", "if not re.match(form, environ.get(name, \"\"), re.ASCII):", "missing_or_malformed"),
@@ -907,6 +926,11 @@ BREAKS = [
     (M, "        log.close()\n", "", "last_output_is_waited_for"),
     (M, "            threading.Event().wait() ", "            pass ", "only_one_thread_ends"),
     (M, "        except OSError:  ", "        except KeyError:  ", "goes_away"),
+    # what the coordinator gives
+    (R, '"STRATHE_COMMIT": d["git_sha"], ', "", "coordinator_gives"),
+    (R, 'reservation["definition_sha256"],\n', 'reservation["l_watch_s"],\n', "coordinator_gives"),
+    (R, "(*PROGRAM, FINALIZE) if", "(*PROGRAM, 'finalize') if", "coordinator_gives"),
+    (R, '"%Y-%m-%dT%H:%M:%SZ")', '"%Y-%m-%dT%H:%M:%S+00:00")', "coordinator_gives"),
     # the count in the other two files
     (A, '        io.used["class_b"] = before\n', "", "read_again_if_storage_fails"),
     ("finalize.py", "unshown * min(TRIES, share.class_b)", "0", "ended_at_their_definition"),
