@@ -9,6 +9,7 @@ import random
 import sys
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -180,11 +181,13 @@ def rights_are_right(status, scope, gate, testing, held, since, text, confirmed,
 def test_rights_against_the_plan():
     """Exhaustive over the values below: 3 x 4 x 3 x 2 x 6 x 2 x 2 x 2 x 3 x 3 x 2 = 62,208 records."""
     seen = {True: 0, False: 0}
+    case: Any
     days = [(True, "2026-12-21"), (True, "2026-12-22"), (True, "2026-12-23"), (True, None), (False, None), (False, "2026-12-22")]
     three = ("allowed", "unknown", "not_allowed")
-    for status, scope, gate, testing, (held, since), text, confirmed, attribution, commercial, storage, cloud in itertools.product(
+    for case in itertools.product(
             ("CLEARED", "UNRESOLVED", "REFUSED"), ("explicit_data", "declared_on_dataset", "code_only", "none"), ("G1", "G2", "G5"), (True, False), days,
             (True, False), (True, False), (True, False), three, three, (True, False)):
+        status, scope, gate, testing, (held, since), text, confirmed, attribution, commercial, storage, cloud = case
         r = {**SOURCE, "rights_status": status, "licence_scope": scope, "gate": gate, "held": held, "use_history": [], "sessions": [],
              "internal_testing": {"permitted": testing, "basis": "x"}, "licence": {k: v for k, v in SOURCE["licence"].items() if k not in ("text_sha256", "attribution")},
              "permissions": {**SOURCE["permissions"], "commercial_use": commercial, "cloud_storage": storage}}
