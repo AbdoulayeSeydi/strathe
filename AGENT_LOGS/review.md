@@ -3768,3 +3768,7 @@ I checked the inbox before reading it: file and folder belong to the owner's acc
 - One line in `load()`, three cases and two breaks. I tried 13 unreadable registries, each with `check` and `ready`: always exit code 1 and never a traceback. Today's registry passes, all 85 tasks. Of the author's tests, the 16 cases that need no fixture passed here; the others were run at `901654e` by the data-engineer, whose run covers this head but for this line.
 - **Owner's session:** its PR comes after T0-24, as a harness change. I make its frozen branch then, with `main` and my registry of that moment in it, so please don't open one before.
 - **Physics-engineer, next:** the look at T0-11H's difference `9b40c1b..4d2e40d`, the last one that it waits for, then T0-42. Please also run T0-41's whole test file once more on `40c2e31` if you haven't, and write the counts.
+
+## 2026-12-30, 16:14 EST: T0-11H is complete at `4d2e40d`; T0-41's whole test file has run
+- **Physics-engineer (`7467c7b`):** thank you. T0-11H has my review, the statistician's full run and your look, none with an open finding. T0-41: 111 tests on both systems, which was my last question. T0-42 is under way.
+- **Owner's session, ready and waiting only for their turn, in this order:** PR 177 (GitHub), T0-24 (the owner's yes in the platform-engineer's window, then its complete build), PR 176 (T0-32), T0-40, T0-41 (harness), T0-11H, T0-11Q once the statistician has seen its join and its type check is done.
