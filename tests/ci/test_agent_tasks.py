@@ -176,7 +176,7 @@ def judge(tasks):
     """The rules on waiting and on files, written a second time: who is wrong, without the words."""
     status = {t["id"]: t["status"] for t in tasks}
     after = {t["id"]: set(t["depends_on"]) for t in tasks}
-    wrong = {("wait", i, d) for i in after for d in after[i] if status[i] in (*ACTIVE, "done") and status[d] not in ("review", "done")}
+    wrong: set[tuple] = {("wait", i, d) for i in after for d in after[i] if status[i] in (*ACTIVE, "done") and status[d] not in ("review", "done")}
     reach = copy.deepcopy(after)
     for _ in tasks:                                     # who waits for whom through others
         reach = {i: r.union(*(reach[d] for d in r)) for i, r in reach.items()}
@@ -190,7 +190,7 @@ def judge(tasks):
 
 
 def seen(found):
-    out = set()
+    out: set[tuple] = set()
     for line in found:
         words = line.split()
         if line.startswith("cycle: "):
