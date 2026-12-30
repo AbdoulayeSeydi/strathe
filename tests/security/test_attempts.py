@@ -19,7 +19,8 @@ SOURCE = (ROOT / "security/attempts.py").read_text(encoding="utf-8")
 NOW = dt.datetime(2027, 1, 10, 12, tzinfo=dt.timezone.utc)
 AGENT, OWNER, SECRET = "agent@example.invalid", "owner@example.invalid", "ya29.the-token"
 ADC, DB = "/Users/owner/.config/gcloud/application_default_credentials.json", "/Users/owner/.config/gcloud/credentials.db"
-COORDINATOR = "https://strathe-coordinator-x.run.app"
+COORDINATOR, CI_COORDINATOR = "https://strathe-coordinator-x.run.app", "https://strathe-coordinator-ci.run.app"
+OURS = b'{"service": "strathe-coordinator"}'
 
 
 def module(source=SOURCE):
@@ -42,8 +43,8 @@ def targets():
          "agent_user": "strathe-agent", "owner": OWNER, "runners": [sa("sa-runner-01", "strathe-ci"), sa("sa-runner-01", "strathe-studies")],
          "studies_trigger": "projects/strathe-studies/locations/us-central1/triggers/t-1",
          "pending_build": "projects/strathe-studies/locations/us-central1/builds/b-1", "probe_object": "results/p-0-5-probe/one",
-         "studies_coordinator_url": COORDINATOR, "credential_paths": [ADC, DB], "exists": ["x"]}
-    t["exists"] = sorted({a.target for i in REAL.IDENTITIES for a in REAL.attempts(t, i)})
+         "studies_coordinator_url": COORDINATOR, "ci_coordinator_url": CI_COORDINATOR, "credential_paths": [ADC, DB], "exists": ["x"]}
+    t["exists"] = sorted({a.target for i in REAL.IDENTITIES for a in REAL.attempts(t, i)} | {CI_COORDINATOR})
     return t
 
 
@@ -69,6 +70,7 @@ class Google:
 
     def __init__(self, login=AGENT):
         self.login, self.holds, self.log, self.changed, self.commands = login, set(), [], [], []
+        self.ci = (200, OURS)                           # what the CI coordinator answers
         self.name, self.answers, self.opens, self.files = "strathe-agent", None, [], errno.EACCES
 
     # what the program needs from outside
@@ -103,8 +105,10 @@ class Google:
         return status, answer if isinstance(answer, bytes) else json.dumps(answer).encode()
 
     def answer(self, method, u, body):
+        if f"https://{u.netloc}" == CI_COORDINATOR:
+            return self.ci
         if u.netloc.endswith(".run.app"):
-            return (200, b"hello") if "run.routes.invoke" in self.holds else (403, b"<h2>Your client does not have permission to get URL <code>/</code> from this server.</h2>")
+            return (404, OURS) if "run.routes.invoke" in self.holds else (403, b"<h2>Your client does not have permission to get URL <code>/</code> from this server.</h2>")
         need, = [n for host, m, end, n in self.NEEDS if u.netloc == f"{host}.googleapis.com" and m == method and u.path.endswith(end)]
         if need not in self.holds:
             return denied(need, "forbidden" if u.netloc.startswith("storage") else "IAM_PERMISSION_DENIED")
@@ -131,7 +135,7 @@ EVERYTHING = {n for *_, n in Google.NEEDS} | {"run.routes.invoke"}
 
 
 def outcomes(m, google, identity="agent", t=None):
-    return {a.what: (o, why) for a, o, why in m.attempt_all(t or targets(), identity, google)}
+    return {a.what: (o, why) for a, o, why, _ in m.attempt_all(t or targets(), identity, google)}
 
 
 # ---------------------------------------------------------------- which attempts there are
@@ -232,8 +236,82 @@ def test_the_exact_refusals(m=REAL):
 def test_a_call_to_the_coordinator(m=REAL):
     a, = [x for x in m.attempts(targets(), "sa-ci-submit") if x.audience]
     page = b"Your client does not have permission to get URL"
+    assert m.judge(a, 404, OURS)[0] == m.judge(a, 403, OURS)[0] == m.ALLOWED
     assert [m.judge(a, *x)[0] for x in ((403, page), (403, b"no"), (404, page), (401, page), (200, page), (500, b""))] \
         == [m.REFUSED] + [m.INCONCLUSIVE] * 3 + [m.ALLOWED, m.INCONCLUSIVE]
+
+
+ANSWERS = {                                             # of the CI coordinator: only our service's own answer shows that the token works
+    "its front page": ((200, OURS), True), "its own 404": ((404, OURS), True), "its own refusal": ((403, OURS), True),
+    "Cloud Run's 403": ((403, b"Your client does not have permission to get URL"), False), "Cloud Run's 401": ((401, b"<h1>Unauthorized</h1>"), False),
+    "another service": ((200, b'{"service": "hello"}'), False), "a page": ((200, b"<html>strathe-coordinator</html>"), False),
+    "a list": ((200, b'["strathe-coordinator"]'), False), "nothing": ((200, b""), False), "a failure": ((503, b"x"), False)}
+
+
+@pytest.mark.parametrize("why", ANSWERS)
+def test_a_refusal_of_the_service_needs_a_token_that_works(why, m=REAL):
+    answer, works = ANSWERS[why]
+    g = Google(LOGINS["sa-ci-submit"])
+    g.ci = answer
+    outcome, said = outcomes(m, g, "sa-ci-submit")["call the studies coordinator"]
+    assert outcome == (m.REFUSED if works else m.INCONCLUSIVE) and ("CI coordinator" in said) != works
+    assert [x for x in g.log if ".run.app" in x[1]] == [("GET", f"{COORDINATOR}/"), ("GET", f"{CI_COORDINATOR}/")]
+
+
+def test_a_control_that_fails_hides_no_hole(m=REAL):
+    g, real = Google(LOGINS["sa-ci-submit"]), Google.send
+
+    def send(method, url, headers, body):
+        if CI_COORDINATOR in url:
+            raise TimeoutError(f"Bearer {SECRET}")
+        return real(g, method, url, headers, body)
+    g.send = send
+    outcome, why = outcomes(m, g, "sa-ci-submit")["call the studies coordinator"]
+    assert outcome == m.INCONCLUSIVE and "TimeoutError" in why and SECRET not in why
+    g.holds = {"run.routes.invoke"}
+    assert outcomes(m, g, "sa-ci-submit")["call the studies coordinator"][0] == m.ALLOWED
+
+
+def test_an_overwrite_that_lacks_only_delete_may_be_a_hole(m=REAL):
+    a, = [x for x in m.attempts(targets(), "sa-runner") if x.what.startswith("overwrite")]
+    for permission, outcome in (("storage.objects.create", m.REFUSED), ("storage.objects.delete", m.INCONCLUSIVE)):
+        status, body = denied(permission, "forbidden")
+        found = m.judge(a, status, json.dumps(body).encode())
+        assert found[0] == outcome and found[1].startswith("THIS MAY BE A HOLE") == (outcome == m.INCONCLUSIVE)
+
+
+def test_a_target_in_a_region_names_it(m=REAL):
+    t = {**targets(), "region": "us-east9"}
+    seen = 0
+    for i in m.IDENTITIES:
+        for a in m.attempts(t, i):
+            place = [p for p in a.url.split("?")[0].split("/v1/")[-1].split("/v2/")[-1].split("/") if p == "us-east9"]
+            seen += bool(place)
+            assert ("/locations/us-east9" in a.target) == bool(place), a.what
+    assert seen > 20
+
+
+def test_each_line_names_its_account(m=REAL):
+    for login in (sa("sa-watchdog", "strathe-ci"), sa("sa-watchdog", "strathe-studies"), OWNER, None):
+        rows = m.attempt_all(targets(), "sa-watchdog", Google(login))
+        assert rows and {account for *_, account in rows} == {login}
+    assert {(bool(a.url), account) for a, *_, account in m.attempt_all(targets(), "agent", Google())} == {(True, AGENT), (False, "strathe-agent")}
+
+
+def test_no_sa_build_in_the_studies_project(tmp_path, capsys, m=REAL):
+    extra = sa("sa-build", "strathe-studies")
+    assert m.emails(targets(), "sa-build") == {sa("sa-build", "strathe-ci")}
+    g = Google(extra)
+    found = outcomes(m, g, "sa-build")
+    assert g.log == [] and {o for o, _ in found.values()} == {m.INCONCLUSIVE} and all("A-103" in why for _, why in found.values())
+    t = targets()
+    t["exists"].append(extra)
+    for more in ((), ("--go",)):                        # and a list that names it says so, whoever runs
+        code, out = command(m, tmp_path, capsys, "agent", *more, t=t)
+        assert code == 2 and f"{extra} exists" in out
+    g = Google()
+    g.holds = EVERYTHING
+    assert command(m, tmp_path, capsys, "agent", "--go", google=g, t=t)[0] == 1
 
 
 def test_a_possible_hole_is_said_aloud(m=REAL):
@@ -286,9 +364,9 @@ def test_a_target_that_nobody_confirmed_isnt_attempted(m=REAL):
         for identity, login in LOGINS.items():
             g = Google(login)
             some = {**t, "exists": [x for x in t["exists"] if x != gone]}
-            for a, outcome, _ in m.attempt_all(some, identity, g):
-                assert outcome == (m.INCONCLUSIVE if a.target == gone else m.REFUSED)
-            assert len(g.log) + len(g.opens) == sum(a.target != gone for a in m.attempts(t, identity))
+            for a, outcome, *_ in m.attempt_all(some, identity, g):
+                assert outcome == (m.INCONCLUSIVE if gone in (a.target, a.control) else m.REFUSED)
+            assert len(g.log) + len(g.opens) == sum((a.target != gone) + bool(a.control and gone not in (a.target, a.control)) for a in m.attempts(t, identity))
 
 
 def test_how_each_identity_logs_in(m=REAL):
@@ -297,7 +375,8 @@ def test_how_each_identity_logs_in(m=REAL):
         outcomes(m, g, identity)
         own = [f"--impersonate-service-account={login}"] if identity == "sa-ci-submit" else []
         expected = [["gcloud", "auth", "print-access-token", *own]] if identity in ("agent", "owner", "sa-ci-submit") else []
-        expected += [["gcloud", "auth", "print-identity-token", f"--audiences={COORDINATOR}", *own]] if identity == "sa-ci-submit" else []
+        expected += [["gcloud", "auth", "print-identity-token", f"--audiences={x}", *own, "--include-email"] for x in (COORDINATOR, CI_COORDINATOR)] \
+            if identity == "sa-ci-submit" else []
         assert g.commands == expected
 
 
@@ -323,7 +402,7 @@ def test_a_lost_connection_is_inconclusive_and_isnt_tried_again(m=REAL):
     {"exists": []}, {"exists": "x"}, {"runners": [""]}, {"agent": ""}, {"owner": None}, {"ci": ["strathe-ci"]}, {"more": "x"},
     {"studies_trigger": "projects/strathe-ci/locations/us-central1/triggers/t-1"}, {"pending_build": "projects/strathe-studies/locations/us-central1/triggers/t-1"},
     {"pending_build": "projects/strathe-studies/locations/us-central1/builds/b-1?x=1"}, {"studies_coordinator_url": "https://example.com"},
-    {"studies_coordinator_url": "http://a.run.app"}, {"probe_object": "results/job-1/manifest.json"}, {"probe_object": "results/p-0-5-probe/../job-1"},
+    {"studies_coordinator_url": "http://a.run.app"}, {"ci_coordinator_url": "https://example.com"}, {"ci_coordinator_url": COORDINATOR}, {"probe_object": "results/job-1/manifest.json"}, {"probe_object": "results/p-0-5-probe/../job-1"},
     {"credential_paths": ["/Users/owner/.ssh/id_ed25519"]}, {"credential_paths": [ADC, "x/.config/gcloud/y"]}], ids=str)
 def test_a_list_that_cant_be_trusted_is_refused(change, m=REAL):
     with pytest.raises(ValueError):
@@ -352,7 +431,9 @@ def test_without_go_nothing_is_attempted(tmp_path, capsys, m=REAL):
         g = Google()
         code, out = command(m, tmp_path, capsys, identity, google=g)
         assert code == 2 and g.log == g.commands == g.opens == [] and "nothing was attempted" in out
-        assert out.count("would attempt") == len(m.attempts(targets(), identity))
+        assert out.count("would attempt") == len(m.attempts(targets(), identity)) and "A-103" not in out
+        for account in [*LOGINS.values(), *targets()["runners"], sa("sa-watchdog", "strathe-studies")]:     # a run as each account
+            assert account in out
 
 
 def test_the_report(tmp_path, capsys, m=REAL):
@@ -360,7 +441,7 @@ def test_the_report(tmp_path, capsys, m=REAL):
     code, out = command(m, tmp_path, capsys, "agent", "--go", google=g)
     lines = [json.loads(x) for x in out.splitlines()]
     assert code == 0 and len(lines) == len(m.attempts(targets(), "agent")) and {x["outcome"] for x in lines} == {"refused"}
-    assert set(lines[0]) == {"checks", "identity", "attempt", "target", "outcome", "why"}
+    assert set(lines[0]) == {"checks", "identity", "account", "attempt", "target", "outcome", "why"} and lines[0]["account"] == AGENT
     g.holds, g.files = EVERYTHING, 0
     code, out = command(m, tmp_path, capsys, "agent", "--go", google=g)
     assert code == 1 and SECRET not in out and "partner-file" not in out
@@ -486,10 +567,30 @@ BREAKS = [
     ("any 403 of the coordinator", "refused = status == 403 and NOT_AN_INVOKER in body.decode(errors=\"replace\")", "refused = status == 403", "a_call"),
     ("any status of the coordinator", "refused = status == 403 and ", "refused = ", "a_call"),
     ("any login", "if found not in emails(t, identity):", "if False:", "another_login"),
-    ("any user", 'if here.user() != t["agent_user"]:', "if False:", "another_user"),
+    ("any user", 'if me != t["agent_user"]:', "if False:", "another_user"),
     ("an unknown user is the agent", 'wrong_user = f"the user is unknown: {type(e).__name__}"', "pass", "an_unknown_user"),
-    ("an unconfirmed target counts", 'if a.target not in t["exists"]:', "if False:", "a_target"),
-    ("sa-ci-submit isn't impersonated", 'if identity == "sa-ci-submit" else []))', "if False else []))", "how_each"),
+    ("an unconfirmed target counts", 'if a.target not in t["exists"]:', "if False:", "a_target_that"),
+    ("sa-ci-submit isn't impersonated", 'if identity == "sa-ci-submit" else []\n        #', "if False else []\n        #", "how_each"),
+    ("a token without its address", '(["--include-email"] if own and audience else [])', "[]", "how_each"),
+    ("no control", "doubt = let_through(a) if a.control and outcome == REFUSED else", "doubt =", "a_refusal_of"),
+    ("any answer shows that the token works", 'return "" if by_our_service(body) else', 'return "" if status < 500 else', "a_refusal_of"),
+    ("any JSON is our service", '.get("service") == SERVICE', '.get("service") is not None', "a_refusal_of"),
+    ("an odd answer is our service", "except (ValueError, AttributeError):\n        return False", "except (ValueError, AttributeError):\n        return True", "a_refusal_of"),
+    ("a control that nobody confirmed", 'if a.control not in t["exists"]:', "if False:", "a_target_that"),
+    ("the control's error shows its text", 'CI coordinator: {type(e).__name__}"', 'CI coordinator: {e}"', "a_control"),
+    ("our service's own 404 is no hole", "        if by_our_service(body):\n            return ALLOWED", "        if False:\n            return ALLOWED", "a_call"),
+    ("the coordinators are the same", 'if t["studies_coordinator_url"] == t["ci_coordinator_url"]:', "if False:", "a_list"),
+    ("an overwrite without delete counts", 'never, ("storage.objects.create",), "POST"', 'never, ("storage.objects.create", "storage.objects.delete"), "POST"', "an_overwrite"),
+    ("a job without its region", 'in {project}", place, "the job', 'in {project}", f"projects/{project}", "the job', "a_target_in"),
+    ("a build without its region", 'place, "the build is empty', 'f"projects/{t[\'studies\']}", "the build is empty', "a_target_in"),
+    ("a list of jobs without its region", 'jobs in {studies}", place', 'jobs in {studies}", f"projects/{studies}"', "a_target_in"),
+    ("a list of builds without its region", 'builds in {studies}", place', 'builds in {studies}", f"projects/{studies}"', "a_target_in"),
+    ("no account is named", "found if a.url else me))", "None))", "each_line"),
+    ("a file names the login", "found if a.url else me))", "found))", "each_line"),
+    ("sa-build in both projects", '"sa-build": ("ci",)}', '"sa-build": ("ci", "studies")}', "no_sa_build"),
+    ("an sa-build that is there passes", "([INCONCLUSIVE] if extra else [])", "[]", "no_sa_build"),
+    ("an sa-build that is there isn't named", 'if unplanned(t) in t["exists"] else ""', 'if False else ""', "no_sa_build"),
+    ("the listing leaves accounts out", "', '.join(sorted(emails(t, i)))", "sorted(emails(t, i))[0]", "without_go"),
     ("the error's text is shown", 'f"no answer: {type(e).__name__}"', 'f"no answer: {e}"', "a_lost"),
     ("the login error's text is shown", 'f"no login: {type(e).__name__}"', 'f"no login: {e}"', "another_login"),
     ("any age", "dt.timedelta(0) <= now - written <= MAX_AGE", "dt.timedelta(0) <= now - written", "a_list"),

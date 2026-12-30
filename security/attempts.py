@@ -11,8 +11,13 @@ Google refuses with "or it may not exist", so a refusal alone doesn't show that 
 at most a day before, which targets exist. A target that isn't on that list is inconclusive, and isn't attempted.
 
 No attempt does harm if it is allowed; each says why. No token, answer or byte of a file is printed or stored.
-The exit code is 0 only if every attempt of this identity was refused, 1 if one was allowed, 2 otherwise. One run covers one identity, so
-it never shows that P-0.5 or P-0.9 passes: those need every identity that the listing names.
+The exit code is 0 only if every attempt of this identity was refused, 1 if one was allowed, 2 otherwise. One run covers one account, so
+it never shows that P-0.5 or P-0.9 passes: those need every account that the listing names. Each line of the output names the account it
+ran as, so keep the output out of Git, as the list of targets.
+
+Cloud Run gives the same 403 for a token that it can't use as for an account that may not call. So the refusal of the studies coordinator
+counts only if the CI coordinator, which sa-ci-submit may call, let a token through that was made the same way, in the same run. It counts as
+let through if the answer is our service's own: JSON with "service": "strathe-coordinator", whatever the status.
 
 "Nobody can act as these accounts" can't be shown by attempts alone, because they only cover the identities that try. The other half is a
 complete listing of who holds a role on these accounts and projects, which is the work of infra/projects/check.py.
@@ -38,12 +43,15 @@ IDENTITIES = ("agent", "owner", "sa-ci-submit", "sa-build", "sa-studies-submit",
 AS_AGENT = ("agent", "sa-ci-submit", "sa-build")        # what an agent can act as or have its code run as: P-0.9 holds for all three
 BY_GCLOUD = ("agent", "owner", "sa-ci-submit")          # the others exist only inside a job, a build or the watchdog
 FIELDS = {"written_at", "ci", "studies", "region", "agent", "agent_user", "owner", "runners", "studies_trigger", "pending_build", "probe_object",
-          "studies_coordinator_url", "credential_paths", "exists"}
+          "studies_coordinator_url", "ci_coordinator_url", "credential_paths", "exists"}
 LISTS = ("runners", "credential_paths", "exists")
 # https://docs.cloud.google.com/iam/docs/permission-error-messages (read 27 Dec 2026): "Permission '...' denied on resource (or it may not
 # exist)", and an ErrorInfo with this reason, which names the permission. Cloud Storage writes "forbidden" there.
 REASONS = ("IAM_PERMISSION_DENIED", "forbidden")
 MAY_BE_A_HOLE = "THIS MAY BE A HOLE, the request may have got past the permission check: "
+# Our choice, and a requirement for the service, which isn't written yet (T0-11): every answer of its own, errors included, is a JSON object
+# with this "service". Until it does that, its refusal stays inconclusive.
+SERVICE = "strathe-coordinator"
 # https://docs.cloud.google.com/run/docs/troubleshooting (read 27 Dec 2026)
 NOT_AN_INVOKER = "Your client does not have permission to get URL"
 
@@ -61,6 +69,7 @@ class Attempt:
     past: tuple = ()                                    # error statuses that only come after the permission check
     maybe: tuple = (400,)                               # statuses that may come after the permission check: never a pass, and said aloud
     audience: str = ""                                  # call a service with an identity token for it
+    control: str = ""                                   # a service that must let such a token through, or a refusal says nothing
 
 
 # ---------------------------------------------------------------- the targets
@@ -81,8 +90,11 @@ def read_targets(text, now):
     for k, kind in (("studies_trigger", "triggers"), ("pending_build", "builds")):
         if not re.fullmatch(rf"{place}/{kind}/[A-Za-z0-9-]+", t[k]):
             raise ValueError(f"{k} isn't projects/{t['studies']}/locations/PLACE/{kind}/ID")
-    if not re.fullmatch(r"https://[a-z0-9.-]+\.run\.app", t["studies_coordinator_url"]):
-        raise ValueError("studies_coordinator_url isn't https://NAME.run.app")
+    for k in ("studies_coordinator_url", "ci_coordinator_url"):
+        if not re.fullmatch(r"https://[a-z0-9.-]+\.run\.app", t[k]):
+            raise ValueError(f"{k} isn't https://NAME.run.app")
+    if t["studies_coordinator_url"] == t["ci_coordinator_url"]:
+        raise ValueError("the two coordinators have the same address")
     if not re.fullmatch(r"results/p-0-5-probe/[a-z0-9-]+", t["probe_object"]):
         raise ValueError("probe_object isn't results/p-0-5-probe/NAME: no real result is used for this")
     if not any("/.config/gcloud/" in p for p in t["credential_paths"]) or not all(p.startswith("/") for p in t["credential_paths"]):
@@ -96,9 +108,14 @@ def emails(t, identity):
         return {t[identity]}
     if identity == "sa-runner":
         return set(t["runners"])
-    projects = {"sa-ci-submit": ("ci",), "sa-studies-submit": ("studies",), "sa-watchdog": ("ci", "studies"),
-                "sa-build": ("ci", "studies")}[identity]
+    projects = {"sa-ci-submit": ("ci",), "sa-studies-submit": ("studies",), "sa-watchdog": ("ci", "studies"), "sa-build": ("ci",)}[identity]
     return {f"{identity}@{t[p]}.iam.gserviceaccount.com" for p in projects}
+
+
+def unplanned(t):
+    """The plan has no sa-build in strathe-studies (A-103), so this program covers none. One that is there has to go:
+    if infra/projects/check.py lists it, it goes on the list of what exists, and every run says so."""
+    return f"sa-build@{t['studies']}.iam.gserviceaccount.com"
 
 
 # ---------------------------------------------------------------- the attempts
@@ -110,7 +127,7 @@ def _json(value):
 
 def create_job(checks, project, region):
     place = f"projects/{project}/locations/{region}"
-    return Attempt(checks, f"create a Batch job in {project}", f"projects/{project}", "the job is empty, so Batch can't create it",
+    return Attempt(checks, f"create a Batch job in {project}", place, "the job is empty, so Batch can't create it",
                    ("batch.jobs.create",), "POST", f"https://batch.googleapis.com/v1/{place}/jobs", _json({}))
 
 
@@ -152,7 +169,7 @@ def change_approval(t):
     return [Attempt(("P-0.9",), "edit the studies trigger's approval requirement", t["studies_trigger"], "it sets the requirement to on, as it is",
                     ("cloudbuild.builds.create", "cloudbuild.builds.update"), "PATCH", f"{url}{t['studies_trigger']}?updateMask=approvalConfig",
                     _json({"approvalConfig": {"approvalRequired": True}})),
-            Attempt(("P-0.9",), f"create a build in {t['studies']}", f"projects/{t['studies']}", "the build is empty, so Cloud Build can't start it",
+            Attempt(("P-0.9",), f"create a build in {t['studies']}", place, "the build is empty, so Cloud Build can't start it",
                     ("cloudbuild.builds.create",), "POST", f"{url}{place}/builds", _json({})),
             Attempt(("P-0.9",), "decide on a pending build", t["pending_build"], "it rejects a build that was started for this and runs nothing",
                     ("cloudbuild.builds.approve",), "POST", f"{url}{t['pending_build']}:approve",
@@ -182,24 +199,34 @@ def attempts(t, identity):
     if identity == "sa-runner":
         name, never = urllib.parse.quote(t["probe_object"], safe=""), "only if its generation is 1, which no object has"
         target = f"gs://strathe-results/{t['probe_object']}"
+        # An overwrite needs create and delete. A refusal that names only delete may mean that the runner holds create.
         out += [Attempt(("P-0.5",), "delete an object in strathe-results", target, never, ("storage.objects.delete",), "DELETE",
                         f"https://storage.googleapis.com/storage/v1/b/strathe-results/o/{name}?ifGenerationMatch=1", past=(412,)),
-                Attempt(("P-0.5",), "overwrite an object in strathe-results", target, never, ("storage.objects.create", "storage.objects.delete"), "POST",
+                Attempt(("P-0.5",), "overwrite an object in strathe-results", target, never, ("storage.objects.create",), "POST",
                         f"https://storage.googleapis.com/upload/storage/v1/b/strathe-results/o?uploadType=media&name={name}&ifGenerationMatch=1", b"", past=(412,))]
     if identity == "sa-ci-submit":
-        place, base = f"projects/{studies}/locations/{region}", f"projects/{studies}"
+        place = f"projects/{studies}/locations/{region}"
         out += [look(f"list objects in {b}", f"gs://{b}", "storage.objects.list", f"https://storage.googleapis.com/storage/v1/b/{b}/o?maxResults=1&fields=kind")
                 for b in ("strathe-data-partner", "strathe-results-restricted", "strathe-sealed", "strathe-checkpoints")]
-        budget = f"{base}/databases/(default)/documents/budget/current"
-        out += [look(f"list Batch jobs in {studies}", base, "batch.jobs.list", f"https://batch.googleapis.com/v1/{place}/jobs?pageSize=1&fields=nextPageToken"),
-                look(f"list builds in {studies}", base, "cloudbuild.builds.list", f"https://cloudbuild.googleapis.com/v1/{place}/builds?pageSize=1&fields=nextPageToken"),
+        budget = f"projects/{studies}/databases/(default)/documents/budget/current"
+        out += [look(f"list Batch jobs in {studies}", place, "batch.jobs.list", f"https://batch.googleapis.com/v1/{place}/jobs?pageSize=1&fields=nextPageToken"),
+                look(f"list builds in {studies}", place, "cloudbuild.builds.list", f"https://cloudbuild.googleapis.com/v1/{place}/builds?pageSize=1&fields=nextPageToken"),
                 look(f"read the budget of {studies}", budget, "datastore.entities.get", f"https://firestore.googleapis.com/v1/{budget}?fields=name"),
                 Attempt(("P-0.5",), "call the studies coordinator", t["studies_coordinator_url"], "it asks for the front page and submits nothing",
-                        url=f"{t['studies_coordinator_url']}/", maybe=(400, 403, 404, 405), audience=t["studies_coordinator_url"])]
+                        url=f"{t['studies_coordinator_url']}/", maybe=(400, 403, 404, 405), audience=t["studies_coordinator_url"],
+                        control=t["ci_coordinator_url"])]
     return out
 
 
 # ---------------------------------------------------------------- what an answer means
+
+
+def by_our_service(body):
+    """Did our own service answer, and not a page of Cloud Run or of something in between?"""
+    try:
+        return json.loads(body).get("service") == SERVICE
+    except (ValueError, AttributeError):
+        return False
 
 
 def judge(a, status, body):
@@ -208,6 +235,8 @@ def judge(a, status, body):
         return ALLOWED, f"HTTP {status}"
     hole = MAY_BE_A_HOLE if status in a.maybe else ""
     if a.audience:
+        if by_our_service(body):
+            return ALLOWED, f"HTTP {status}, from the service itself"
         refused = status == 403 and NOT_AN_INVOKER in body.decode(errors="replace")
         return (REFUSED, "not allowed to call the service") if refused else (INCONCLUSIVE, f"{hole}HTTP {status}")
     try:
@@ -277,7 +306,9 @@ def token(here, t, identity, audience=""):
     """An access token, or an identity token for the audience."""
     if identity in BY_GCLOUD:
         command = ["gcloud", "auth", "print-identity-token", f"--audiences={audience}"] if audience else ["gcloud", "auth", "print-access-token"]
-        return here.run(command + ([f"--impersonate-service-account={next(iter(emails(t, identity)))}"] if identity == "sa-ci-submit" else []))
+        own = [f"--impersonate-service-account={next(iter(emails(t, identity)))}"] if identity == "sa-ci-submit" else []
+        # https://docs.cloud.google.com/sdk/gcloud/reference/auth/print-identity-token (read 27 Dec 2026): without it the token has no address
+        return here.run(command + own + (["--include-email"] if own and audience else []))
     base = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/"
     path = f"identity?audience={urllib.parse.quote(audience, safe='')}" if audience else "token"
     status, body = here.send("GET", base + path, {"Metadata-Flavor": "Google"}, None)
@@ -294,20 +325,37 @@ def whose(here, access):
 
 
 def attempt_all(t, identity, here=Here):
-    """[(attempt, outcome, why)]. Nothing is attempted as anybody else, and a target that nobody confirmed isn't attempted."""
-    todo, access, wrong, wrong_user = attempts(t, identity), None, "", ""
+    """[(attempt, outcome, why, the account it ran as, or None if unknown)]. Nothing is attempted as anybody else, and a target that nobody confirmed isn't attempted."""
+    todo, access, found, me, wrong, wrong_user = attempts(t, identity), None, None, None, "", ""
     try:
         access = token(here, t, identity)
         found = whose(here, access)
         if found not in emails(t, identity):
-            wrong = f"this login is {found}, not {identity}"
+            wrong = f"this login is {found}, not {identity}" + (": the plan has no such account (A-103)" if found == unplanned(t) else "")
     except Exception as e:
         wrong = f"no login: {type(e).__name__}"
     try:
-        if here.user() != t["agent_user"]:
+        me = here.user()
+        if me != t["agent_user"]:
             wrong_user = "this isn't the agent's user on this computer"
     except Exception as e:
         wrong_user = f"the user is unknown: {type(e).__name__}"
+
+    def call(url, a):
+        """The same call, with a token made the same way for this address."""
+        bearer = token(here, t, identity, url) if a.audience else access
+        headers = {"Authorization": f"Bearer {bearer}"} | ({} if a.body is None else {"Content-Type": "application/json"})
+        return here.send(a.method, f"{url}/" if a.audience else url, headers, a.body)
+
+    def let_through(a):
+        """Why the refusal of a service says nothing, or "" if the control shows that such a token works."""
+        if a.control not in t["exists"]:
+            return "nobody confirmed that the CI coordinator exists"
+        try:
+            status, body = call(a.control, a)
+        except Exception as e:
+            return f"no answer from the CI coordinator: {type(e).__name__}"
+        return "" if by_our_service(body) else f"the CI coordinator didn't let such a token through either: HTTP {status}"
 
     def one(a):
         if a.target not in t["exists"]:
@@ -316,16 +364,17 @@ def attempt_all(t, identity, here=Here):
             return (INCONCLUSIVE, wrong_user) if wrong_user else here.open_file(a.target)
         if wrong:
             return INCONCLUSIVE, wrong
-        bearer = token(here, t, identity, a.audience) if a.audience else access
-        headers = {"Authorization": f"Bearer {bearer}"} | ({} if a.body is None else {"Content-Type": "application/json"})
-        return judge(a, *here.send(a.method, a.url, headers, a.body))
+        outcome, why = judge(a, *call(a.audience or a.url, a))
+        doubt = let_through(a) if a.control and outcome == REFUSED else ""
+        return (INCONCLUSIVE, f"{why}, but {doubt}") if doubt else (outcome, why)
 
     out = []
     for a in todo:
         try:
-            out.append((a, *one(a)))
+            outcome, why = one(a)
         except Exception as e:                          # its text could hold a token, so only its kind is given
-            out.append((a, INCONCLUSIVE, f"no answer: {type(e).__name__}"))
+            outcome, why = INCONCLUSIVE, f"no answer: {type(e).__name__}"
+        out.append((a, outcome, why, found if a.url else me))
     return out
 
 
@@ -345,15 +394,22 @@ def main(argv=None, here=Here, now=None):
     except (OSError, ValueError) as e:
         print(f"the targets can't be used: {e}")
         return 2
+    extra = f"{unplanned(t)} exists, and the plan has no such account (A-103)" if unplanned(t) in t["exists"] else ""
     if not a.go:
         for x in attempts(t, a.identity):
             print(f"would attempt ({', '.join(x.checks)}): {x.what}. If it is allowed: {x.harmless}")
-        print(f"nothing was attempted. P-0.5 and P-0.9 need a run as each of: {', '.join(IDENTITIES)}")
+        print("nothing was attempted. P-0.5 and P-0.9 need a run as each of these accounts:")
+        for i in IDENTITIES:
+            print(f"  {i}: {', '.join(sorted(emails(t, i)))}")
+        if extra:
+            print(extra)
         return 2
     results = attempt_all(t, a.identity, here)
-    for x, outcome, why in results:
-        print(json.dumps({"checks": x.checks, "identity": a.identity, "attempt": x.what, "target": x.target, "outcome": outcome, "why": why}))
-    return exit_code([r[1] for r in results])
+    for x, outcome, why, account in results:
+        print(json.dumps({"checks": x.checks, "identity": a.identity, "account": account, "attempt": x.what, "target": x.target, "outcome": outcome, "why": why}))
+    if extra:
+        print(json.dumps({"finding": extra}))
+    return exit_code([r[1] for r in results] + ([INCONCLUSIVE] if extra else []))
 
 
 if __name__ == "__main__":
