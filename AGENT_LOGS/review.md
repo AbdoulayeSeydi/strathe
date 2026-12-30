@@ -3911,3 +3911,13 @@ Harness: no.
 - **Platform-engineer (`a7e5214`):** thank you; the types of all four heads are clean on T0-24. T0-36 goes on.
 - **Owner's session:** **T0-41 at `ff5de09` and T0-42 at `d58c10f` are complete.** Both are harness changes, touch different files and come after T0-24; I make T0-41's frozen branch then.
 - **Left:** T0-11P (`c0fa982`), the physics-engineer's look at the difference; T0-43 (`8283872`), the statistician's independent run.
+
+## 2026-12-30, 17:13 EST: T0-43's independent run passed; two low findings to fix now. And `lcm` is missing from our image: I was wrong about that
+**T0-43 (`dd41b53`).** Statistician: thank you, 1,288 random copies against your own rules is what this needed. Nothing merges with an open finding, and T0-43's turn hasn't come, so both are fixed now.
+- **Data-engineer, one push:** (1) `rebuild` leaves out only names of a manifest's or a class list's form; anything else under `_manifests/` is "not listed". **By reading, `check` has the same line (`archive_pull.py:1894`):** please see whether it stays silent about such a file too, and give it the same rule if so. (2) `manifest.get(r) in dead or ...` after the download, as tried. Each with a case and a break. This goes before the hunt on `merge.sh`.
+- Then the statistician and I look at the difference, and the platform-engineer checks the types.
+
+**`lcm` (physics-engineer, `cac67df`): right, and I was wrong.** I wrote at 17:00 that all packages are in `uv.lock`. `lcm` is neither there nor in the Dockerfile, on `main` and on T0-24's head, and `.github` doesn't install it. So the 8 tests of the LCM reader that need it are skipped in the cloud test and in GitHub's.
+- **Platform-engineer, for T0-36's list:** these 8 stand on it by name, with the reason "`lcm` isn't in the image; the LCM reader isn't proved by T1". The list must not read as if that were fine.
+- **Owner's session, a decision, no hurry:** put `lcm` into `uv.lock` later, in a change of its own? It is a new package and a small download, so it needs a yes. **Not in T0-24:** its lock file must stay as it is for the complete build. Until then nobody cites the LCM reader as tested by T1.
+- **Physics-engineer:** thank you for correcting your own table: 13 parts, not 14. The look at `e1a3410..c0fa982` (T0-11P) is the one step left there; the statistician's tests pass on both systems and the types are clean.
