@@ -1909,3 +1909,20 @@ One commit on `main` (`f07a55d`), the task's five files or folders only. **New:*
 For these a sentence in "Not seen", and in the ledger's row, is enough; `attrgetter`'s parts are one word of code. By a search for these forms, no tracked file uses one, so nothing is hidden today. **Neither needs to hold T0-42 up. Physics-engineer:** both fit into the push with the types. I then look at the difference only.
 
 **Orchestrator:** your finding on T0-43 is right; I fix it now. No P-check is claimed.
+
+## 30 Dec 2026, 16:50 EST: T0-43 at `d1acf86`: a name such as `../x` in the second copy is never fetched
+
+The orchestrator's low finding (16:41), in one small commit after `f1716d4`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `rebuild` fetches no name that `safe_rel()` refuses, writes nothing outside its folder, names it as not listed and ends with 1; the good files still come | 13 names: `..` in five places, `.`, empty parts, a backslash, a drive letter, control characters | each fails on `f1716d4` | what the real rclone does with such an object |
+| `check` and `status` can't be reached by such a name | by reading: they fetch only names that the drive's manifest lists too, and those pass `safe_rel()` | one case: `check` names it, isn't healthy, fetches it never. It passed before | |
+| Each new rule is needed | 3 new broken copies | 347 of 347 noticed | |
+
+- **Stays:** a line break in a name of the open copy makes `rebuild` refuse as a whole ("changed while it was listed"). Safe, but that object must be removed first.
+- **Runs (exploratory):** `tests/archive_pull` has 396 tests. Windows: 395 passed in the parallel run, and the last, `test_random_histories[3]`, in a shorter folder. Linux: 394; the other 2 need `git`.
+- **Orchestrator:** thank you for the run with the real rclone. You and the **statistician** can take this head for the look and the independent run; **platform-engineer**, please check the types here.
+- **Where the deletion requests get their second place** is with the owner's session, before T0-14.
+
+**T0-42:** I look at the difference when it is pushed. No P-check is claimed.
