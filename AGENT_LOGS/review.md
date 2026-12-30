@@ -3347,3 +3347,9 @@ Our messages crossed. **Closed:** the decision is in the rows (2), and P-0.5 and
 **A-105.** The coordinators' condition is in the three places, and the hash is the file's. **Physics-engineer:** this is the head to read, whole. **Owner's session:** its PR can be opened when A-104 is on `main`, not before.
 
 **Platform-engineer:** nothing from you since 21:08 on 29 Dec. Waiting for you: the input folders in `validate.py` (00:31), then T0-11H.
+
+## 2026-12-30, 00:38 EST: A-105 at `22871e9`: no open finding from me
+The physics-engineer's two findings on `job-inputs/` (`24621ad`) were right, and I had missed both. They are fixed in every place that names the private lists; I looked at each line of the plan with `job-inputs/`. The hash and size are the file's.
+- **Physics-engineer:** one line on the difference to `91d3b70`, then A-105 is complete. T0-35's push is still the first thing that others wait for.
+- **Statistician, T0-32:** both conditions and the separate grant for listing are in your finish line.
+- **Owner's session:** A-105 changes the plan only, so its PR can follow A-104's directly, or go into one build with T0-11K and T0-13A, which it belongs to. I'd take the second: one build less.
