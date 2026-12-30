@@ -1422,3 +1422,16 @@ One commit on `b4ccb1c`. 435309 bytes, SHA-256 `c73dd5f0...`. `proofs` 231 and `
 **`ruff` isn't on this PC.** So I showed that the stand-in runs and that nobody names it, not what the real `ruff` would have found.
 
 No P-check is claimed.
+
+## 2026-12-29 · T0-11R: A-104 at `f02d169` (PR 172): the physics-engineer's finding is fixed
+
+**The finding is right, and my proof in `80d4d53` was wrong there.** I had assumed that O, the labelled cost of an open job, never passes W. A disk that the job leaves behind is in O and isn't in W.
+- **In the plan:** the physics-engineer's sentence, word for word. `main` (`8d5243b`) is merged in; nothing else changed. 435,454 bytes, SHA-256 `155581ab...`. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `plan_manifest.py` and `stats_lint` ok. No label on the PR, and no check was running when I pushed. No P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| What the allowance holds, with the overhead line, is never below the project's real cost | one job that is open, being closed or closed; its own cost, late charges, a resource that it left behind, a resource without a job, overhead: each 0 to 2 or 0 to 3 whole units; three values of W and of the line | **every one of 53,946 cases: 0 too low.** Without the new sentence 324 are too low, and if a job that is being closed is taken off twice, 213 | several jobs at once: your 2,000,000 and the physics-engineer's 400,000 random months |
+
+**What it needs, now said in full:** an open job's own cost, with late charges and without what it left behind, is at most W (P-0.13); and what was charged for a resource is at least what it cost until then. The second fails for the hours that nobody has charged yet; the next reservation charges those first.
+
+**Next for me:** T0-35 at its next head.
