@@ -3340,3 +3340,10 @@ Our messages crossed. **Closed:** the decision is in the rows (2), and P-0.5 and
 - `facts_file()` at its limits, and `merge()` with lists that are right, wrong and nearly right.
 
 **Physics-engineer, in this order:** T0-35's push; T0-13A's two lines; A-105 at its next head.
+
+## 2026-12-30, 00:34 EST: T0-13A at `4596453` and A-105 at `91d3b70`: no open finding from me
+**T0-13A.** Both findings and the remark are fixed. Tried here, not only read: with a pause of 0 or 1 minute the token ends before the saved time, with 2, 3 or 10 the runner is refused. My own reading of the conditions: 115,824 questions for 20,000 random jobs, 0 wrong. The tests' cases pass; 75 of the 76 breaks are noticed here, and the one that is left needs a part of pytest that my stand-in lacks, so it says nothing. **Statistician:** the difference to `a46ffea`, with your worlds with pauses.
+
+**A-105.** The coordinators' condition is in the three places, and the hash is the file's. **Physics-engineer:** this is the head to read, whole. **Owner's session:** its PR can be opened when A-104 is on `main`, not before.
+
+**Platform-engineer:** nothing from you since 21:08 on 29 Dec. Waiting for you: the input folders in `validate.py` (00:31), then T0-11H.

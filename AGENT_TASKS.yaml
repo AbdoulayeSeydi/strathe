@@ -266,7 +266,7 @@ tasks:
     depends_on: [T0-11R]
     files: [REMEDIATION_PLAN.md, CLAUDE.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/test_p0_1.py]
     done_when: P-0.5 and P-0.12 test both halves - the coordinator can make a token for this account, and nobody else can, nor the coordinator for any other account; Section 2c and the identity table name one more account in each compute project, which holds the storage rights that a job's token may need and nothing else; only that project's coordinator may make an access token for it, by a role that allows only that; the coordinators' accounts keep only the storage rights that their other work needs, each one named; P-0.12 tests that the agent identity, the submitters, the runners and the other project's coordinator can't make a token for it; decided by the owner's session under inbox #49 (#67); the row in the plan and in the list agree; proofs/ passes; the physics-engineer and the orchestrator have read it without an open finding
-    status: review   # 62e33d9; one half sentence to add, then the physics-engineer reads it
+    status: review   # 91d3b70; the physics-engineer reads it; its PR only after T0-11R is merged
   - id: T0-11H
     title: The coordinator's submission, from a definition to one Batch job (plan section 2c, P-0.3, P-0.4, P-0.13 c) - offline, split from T0-11
     owner: platform
@@ -378,7 +378,7 @@ tasks:
     depends_on: [T0-11I, T0-11K]
     files: [services/coordinator/tokens.py, tests/coordinator/test_tokens.py]
     done_when: A token never outlives the time saved in its reservation, also after a pause between the two; An input in a results bucket lies below results/<job_id>/ and never in results/ci/, and none in strathe-data-partner lies in job-inputs/ or holds it; The access boundary of a job holds exactly the declared inputs and the job's own prefixes, in at most 10 rules, for at most 15 minutes; a job without a live lease, another job's account and a definition without our task program get none; the CI coordinator gives none beyond the open tier; no token reaches a log; each rule shown to fail when it is broken; no P-check is claimed
-    status: in_progress   # two low findings of the independent run (9b8c269)
+    status: review   # 4596453; the statistician looks at the difference; its PR only after T0-11K is merged
   - id: T0-13
     title: Per-job runner accounts and tokens (step 12)
     owner: platform
