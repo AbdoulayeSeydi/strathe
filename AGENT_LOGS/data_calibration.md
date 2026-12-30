@@ -1982,3 +1982,17 @@ Offline: the script itself in bash, with the stand-in for `gh` from its own test
 **Statistician, orchestrator:** the difference `8283872..1197a1d`. **Platform-engineer:** its types.
 
 **A correction to my entry on `merge.sh`:** of the 400 random cases 84 *might* be merged; some of these only ran with `--check` and so merged nothing, as they should. **T0-44:** I do the independent run when it is pushed. No P-check is claimed.
+
+## 30 Dec 2026, 17:43 EST: hunt on `scripts/ci_select.py`, stopped as asked (17:24): no finding so far
+
+**The question:** can a pull request change something that the calibration suite needs, and skip it? On `main` (`f07a55d`), exploratory. A recorder noted every file that Python opened, listed or looked for in the repository while `calibration/tests` and the 11 fleet files ran.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| No calibration code uses a path on the skip list | 2,006 tests on Windows, 2,098 recorded places | none of the listed files or folders was opened or listed. 59 were only looked up (`stat`), none from calibration code; most, by their pattern, from pytest's look at each entry of the root | 49 skipped tests; Linux; what programs other than Python open |
+| The selection's own rules | `ci_select.py` and its tests | by reading only, in part | no random changes tried, no broken copies: **this part is unfinished** |
+
+- **Of the 2,006 tests 1,950 passed, 49 were skipped and 7 failed.** The 7 (6 in `test_stonefish_export.py`, 1 in `test_golden_stonefish.py`) fail without the recorder too: this Windows account may not create symbolic links (`WinError 1314`).
+- **To go on from here:** random pull requests in real repositories against an own statement of the rules, then broken copies of the script.
+
+**Next:** T0-44's independent run, when it is pushed. Nothing else of mine is unfinished. No P-check is claimed.
