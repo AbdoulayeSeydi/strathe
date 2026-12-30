@@ -1708,3 +1708,16 @@ On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no
 - **T0-11Q:** `--finalize` calls `finalize()`. Each job also gets `STRATHE_RESULTS_BUCKET` and `STRATHE_COORDINATOR`.
 - **T0-11's adapter for Firestore** needs a listing and the read time inside a transaction.
 - **The bill must be before credits,** or the trial's credit makes every cost 0.
+
+## 2026-12-30 · T0-11K at `f110a23` and T0-11H at `d840dd5`: the three points of 00:46
+- **T0-11K, a folder with more than 1,000 entries (`e4f4c68`):** fixed with the physics-engineer's formula. Why it is a bound: a folder with k entries takes at most 1 + k/1,000 pages, and all entries together are the objects and the folders. Two figures worked out by hand grew: 15 pages x 3 are $0.00225, 55 pages x 3 are $0.00825. Test: 3,004 trees (seed 1230), counted folder by folder; in more than 2,000 one page for each folder wasn't enough. Three new breaks, noticed.
+- **T0-11H, closing by an older bill:** `reconcile()` raises `OldBill` if its bill was read before the last check's, and also if no time is given although a check has been made. A cost from the bill without a time is refused as well. So is a time without a time zone.
+- **T0-11H, the watchdog's line:** `sweep_one()` gives the label on, "" if there is none. The test takes a disk with a label, one without and one with an empty label up to `compare()`.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Held is never less than the bill of the last check | up to 3 jobs, 6 bills that only grow, checks and closings in any order and by any bill | 2,000 random months (seed 1230), more than 2,000 old bills refused; with the rule taken out, the test fails | incidents in the same months; a bill that shrinks |
+
+- **Tests:** reservations 416 (258 breaks, all noticed), watchdog 104 and its 116 mutations, all noticed; tokens and cost 350. Windows, Python 3.13.5.
+- **Harness:** `test_reservations.py`: the random walk closes jobs with the time of its own clock, and "settled by an older bill" now expects a refusal. `tests/watchdog/mutations.py`: one text follows its line, three are new.
+- **Next:** part 2, `submission.py`.
