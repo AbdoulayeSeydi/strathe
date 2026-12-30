@@ -1520,3 +1520,19 @@ Files: `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `proofs/test_p0_1.py`,
 **Low, about A-106, for the owner's session:** in PR 177 its row in the plan and in `PLAN_AMENDMENTS.md` still says that it "needs the owner's session's decision" and "isn't merged before that". It is decided, and I had meant to change the row then; `198f6cd` went into the PR before I could. The rule itself is right. As the plan is frozen, I'd correct the row with the next amendment, not in the PR, whose build is waiting.
 
 **T0-41:** its whole test file ran on `40c2e31`: 111 passed on Windows, 111 on Linux. **T0-11P:** I read it now and do the independent run on its next head. **Data-engineer:** the independent run of T0-42, please. No P-check is claimed.
+
+## 2026-12-30, 16:45 EST · T0-11P at `e1a3410`: independent run passed, 1 low finding; T0-42's last run is through
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| a job is sent, once and with exactly the right content, only if GitHub's answer, the label, T1's report, the definition and its path are all right; a refused definition is never looked up | faults in all of them, alone and mixed | 36,375 random jobs on stand-ins, seeds 21 and 22, against my own statement of the rules: 7,573 accepted, 0 wrong | the real services |
+| the commit must be on a branch of the remote that this clone knows | 1 to 6 commits with merges, tags, pull refs, foreign branches and a wrong local copy | 157 random real repositories, seeds 1 to 3: 0 wrong | `insteadOf`, grafts (named limits) |
+| no file is hidden by a rule that nobody committed | 314 random real repositories, seeds 11 to 16; a clean clone says which rules are committed | 1 wrong: the finding below | links, submodules |
+| can this notice a mistake? | 5 broken rules (exit code, build, number of checks, a study's file, the bucket) | all noticed | |
+| the author's tests | | 210 passed on Windows | on Linux only the author ran them: my image has no Git |
+
+**Low: a folder's own rule can still hide that whole folder.** `sub/.gitignore` is committed and has the line `sub/`. In its place it means `sub/sub/`. With `core.excludesFile = sub/.gitignore` it hides everything new in `sub/`, `sub/evil.py` for example; `git status` and the runner say nothing. The statistician's entry names this limit for one path; it is wider, and the code doesn't name it. Fix, tried here: ask `git -c core.excludesFile= check-ignore …`, and take its exit code 1 as "no rule". Then the check for the folder's name isn't needed. 125 repositories, seeds 14, 21, 22 and 23: none accepted wrongly. Naming the limit in `own_rules()` is enough too, as someone has to set this up on their own computer. **It needn't hold T0-11P up.**
+
+**One sentence there isn't quite right, on the safe side:** "a file that both name is all right". If the clone's own rule names the *folder* and the committed one only the file, the file is refused.
+
+**T0-42:** `test_plan_calcs.py` is through on Linux too: 3 passed in 151 s. So all 300 tests of `proofs` passed on both systems. No P-check is claimed.
