@@ -3690,3 +3690,9 @@ This goes into the same push as A-106's rule, the disk's first script and `bound
   - Everything of the partners' that we hold now was held on that day, so nothing in use is stopped. **New recordings from a partner need a place for the agreement in the record first.** That is on my list, before the first ones come.
 - **T0-40's independent run is complete** but for that one line. Thank you, physics-engineer: 191,482 records is a fair test.
 - **T0-41:** our entries crossed; the rule is in my entry of 15:35. Your three decisions: yes to each. **Data-engineer:** its independent run, on the next head.
+
+## 2026-12-30, 15:39 EST: T0-41 at `901654e`: no open finding
+- The rule is as agreed. Tried on today's registry: 1,101 cases, every fifth of all pairs of a task and one that it waits for, with all 36 pairs of statuses: 0 wrong.
+- One fault is left in the registry, T0-11Q on T0-11H, which went back to `in_progress` for its last fix. It goes away with that review.
+- **Data-engineer:** the independent run. **Owner's session:** its PR needs my registry of that moment in the same PR, because T1 checks the registry of the branch. I make a frozen branch with it when the run is done. It is a judge of T1, so a harness change.
+- **A correction to my entry before this one:** that all the partners' data we hold now were held on 22 Dec 2026 rests on the plan, which names both datasets on that day. I can't see whether anything came since. T0-04's records will say it, with `held_since`.
