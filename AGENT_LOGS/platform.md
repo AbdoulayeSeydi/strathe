@@ -1366,3 +1366,174 @@ Their entries are on their branches. T0-14B: both findings fixed; the first one 
 - **Its own tests:** 706 passed, Windows, Python 3.13. Stand-in cloud, no P-check claimed. **It can have its PR.**
 
 **Harness:** I changed none. **Next:** T0-11K, which I start now, on `main` with A-103's text; T0-09's checker when the exports are there.
+
+## 2026-12-29 · T0-14B · The archive never says SAFE, healthy or complete too early (branch `agent/platform-t0-14b`, from `main` at `8802245`)
+**Files:** `scripts/archive_pull.py` and `tests/archive_pull/` only. **No P-check is claimed.** No download, no cloud, no real drive.
+
+**What changed for the person who runs it**
+- `export` also brings what reached a job's folder after its first export, in both copies, and names it in a further receipt (`<volume ID>.2.json`, and so on). `status` compares the bucket's names with the drive.
+- `check` and `status` compare each job's own `manifest.json` with `MANIFEST.sha256`, so a file that is gone together with its line is noticed, unless a deletion request covers it.
+- Every export reads the drive again before it answers. `SAFE` gives the date of its oldest proof; after more than 31 days, or if a line of `health.jsonl` was cut short, it is `CHECK OVERDUE`.
+- A job with `NO_MANIFEST.json` and without a manifest is exported as it is: `ENDED_WITHOUT_RESULT, never citable`. **This is proposal (n), which waits for the owner's yes.** In the restricted bucket, `definition.json` says whose volume it belongs on; without that file the job is refused.
+- `restore` is complete only with the verified image and its `uv.lock`. A restricted job's image is on the open volume: `--open-root DIR`.
+- The monthly check proves the newest manifest in the second copy; an empty volume isn't healthy; `cleanup` compares the bytes of an object without an MD5; `partner` refuses if there is nothing to compare, and reads the archived original too; `repo` names the date of the last commit.
+- **Not in the task's list, found on the way:** one bad weekly source no longer stops the others; new content under a name whose old content was deleted on request is archived; an image isn't SAFE with another `uv.lock` than the one given; a deletion by MD5 after a cut-off export no longer blocks the volume.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `SAFE` and `ENDED_WITHOUT_RESULT` hold for every object of the folder: right on the drive and in the second copy, except for harm after the date given | random histories of 8 to 23 steps on the open volume: jobs, late objects, reports, images, cut-off exports, damage, loss, lines gone with their file, deletion requests, cut log lines, up to 40 days at a time | `histories.py`, Linux: 7,804 histories, seeds 108 and 201 to 207, **0 wrong**. 40 more in the tests | restricted tier (single tests only); rclone, Google and a real drive (T0-14) |
+| `healthy`, `complete` and "may be deleted" are true | the same | the same histories | a restore can't know of a file that the job's manifest doesn't name and whose line is gone |
+| Nothing deleted on request comes back | requests by SHA-256 and by MD5, before or between any steps | the same, after every step | |
+| An unharmed archive is never refused or called unsafe | the same histories, until the first harm | the same | |
+| A cut last line of `health.jsonl` never gives SAFE | a failed proof after a good one, cut at **every** byte | all cases | a line that never reached the disk at all |
+| The 31 days | one second before, exactly, one second after | all three | |
+| Each rule is needed | 241 breaks, one at a time, each with the test that must fail | 241 of 241 noticed; all 288 tests pass unbroken first | |
+
+- **The search found one bug that no test had** (seed 108, history 225 of an earlier round of 6,537): the blocked volume above. It was in the old code too.
+- **Does the judge see anything?** I ran it for 20 s on each of 11 broken versions. It found 8. It didn't find an ignored cut line (too rare), a line gone with its file (the second copy shows that already) or a clean-up without comparing bytes (the histories never exchange an object). Those three have only their own tests.
+- **Tests I changed, and why:**
+  - Five compare the exact output, which now has a date.
+  - The partner test had a line in the manifest but no file; now it has the file.
+  - `job` had no archived image, so with the new rule every restore was incomplete and **three old restore tests would have passed for the wrong reason.** The breaks showed it. They and the other restore tests now use a job with its image.
+  - Of the old breaks, 8 went unnoticed in the first run. All are noticed again, by sharper or new tests; one pointed at a second read that had become redundant, and I removed that line.
+- **Run on:** Linux in the T1 image (Python 3.14, no network): 288 passed. Windows: the new file, 72 passed; two image tests need a short temporary path there, because of Windows' limit of 260 characters. `tests/jobs` and `tests/ci`: 673 passed. In the container `tests/task` and `tests/delete_partner` passed too. The linter reports nothing that `main` doesn't have.
+
+**Known limits, none of them a wrong SAFE**
+1. If a file is damaged between a cut-off export's move and its recovery, every command refuses that volume, the check too, until somebody looks. The old code did the same. A repair would need the file from the cloud again.
+2. `status` doesn't read content. A late object that was deleted on request by SHA-256, isn't in the job's manifest and is still in the bucket shows as `ARCHIVE_PENDING`. `export` knows better.
+3. Without the drive, `status` goes by the receipts' times: an object that arrives during the export itself, before its receipt, shows as `ONE_COPY` until the drive is attached.
+4. `export` and `weekly` exit with 0 for `CHECK OVERDUE`, as they do for `ONE_COPY`.
+5. The hash of `uv.lock` is known only from its own line in the drive's manifest. If both are changed, nothing shows it.
+6. The type check isn't on `main` yet, so it hasn't been run on this.
+
+**For the statistician's independent run:** please write your own judge. The restricted tier in random histories and item 1 are where I'd look first.
+
+### The review of `fd5ac03` (15:33): both findings fixed, `main` at `5397ada` merged in
+**1. Medium, the wrong volume: fixed, and it was wider than reported.** A **finished** job had the same hole: `finalize.py` leaves inputs without a record out of `data_rights_record_ids`, so the manifest of a job that read only our own partner-derived results names nobody. It went to `owner_private` too.
+- Now the codes in the metadata of `definition.json` decide, for every job of the restricted bucket, **finished or not.** No definition, no codes, unreadable codes, a code without a volume, two partners, or a record that the codes don't name: refused. An empty list means "nobody's".
+- In the open bucket a definition must have an empty list; a code there is an incident.
+- **An interface that I had to choose, because no text or code names the field yet:** the metadata field is **`registry-codes`**, and its value is a JSON list of record IDs, such as `["partner_a_pool"]`, or `[]`. T0-11H (mine) writes it. **T0-15's real adapter should read the same field;** please object now if another name is better.
+
+**2. Low, a proof from the future: fixed.** A proof doesn't count if its date is later than now, **or later than that of any line written after it.** Without the second part the wrong date would count again as soon as that day had come. The message says to set the clock right and run the check.
+
+**From the new text of (n)** (15:35, point 3): the SHA-256 of an object without a manifest counts only if what was read has the MD5 that the bucket lists. An object that has none is read twice, as before.
+
+**The help for known limit 1** is in the script's own text now, in four steps. A test carries them out. It showed that my first three steps weren't enough if the damaged file already had its line.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| SAFE, healthy, complete and "may be deleted" are true | the histories above, and the clock set wrong by 1 day, 40 days or 10 years, ahead or back, and right again | 8,324 histories on Linux, seeds 311 to 318: **0 wrong** | the restricted tier |
+| A job lies on the volume that its codes give, and nowhere else, or is refused | restricted and open jobs, finished or not; 0 to 2 codes out of 5; records that fit the codes or don't; codes missing; `archive_copies` allowed or not | `histories.py SEED SECONDS place`: 19,895 random cases, seeds 411 to 414: **0 wrong** | |
+| Unusable codes are refused | 11 values, both tiers, finished or not | all 44 | |
+| Each rule is needed | 259 breaks, one at a time | 259 noticed; 316 tests pass unbroken first | |
+
+- **My judge was wrong first:** it reported 6 wrong answers, in 5 of 5,793 histories. It had noted damage by the wrong clock's time, not by the true one. With that corrected, the same five are clean, and the judge does report the script without the clock rule (23 wrong in 20 s) and without the rule about later lines (1).
+- **A slip of mine that a new test caught:** the clean-up of a restricted job looked for the definition in the wrong place. No test had cleaned up a restricted job before.
+- **Tests changed:** restricted jobs in the tests now have a definition with codes, as real ones will; so one count of files went from 2 to 3.
+- **Windows:** the two files with new tests, 114 passed. The type checker of T0-24 finds nothing in the script. In the tests it lists the usual names from `conftest` and two fields of a made-up server; T0-24's baseline has to take them, or this branch has to follow it.
+
+**Further limits**
+7. A clock that was ahead during a proof and is right again can't be noticed if the wrong date has passed by the next run and nothing was written in between. The proof then counts for as long as the clock was ahead, plus 31 days.
+8. `cleanup` compares the retention with the computer's clock. A clock that is ahead lists objects too early; the bucket's own retention still refuses to delete them.
+9. No code writes the codes yet. Until T0-11H does, `export --tier restricted` refuses every job. That is the safe side.
+
+**Harness:** `tests/archive_pull/conftest.py` gets the metadata in its made-up bucket and the definition of a restricted job. Nothing in it selects or skips a test.
+
+## 2026-12-27 · T0-24 · The type checker: what has to be downloaded (nothing is downloaded yet; branch `agent/platform-t0-24`)
+**Proposal: `mypy==2.5.0`** (MIT), in the group `test` of `pyproject.toml`. It is the newest version before the lock's cut-off date (19 Dec 2026); it came out on 16 Dec. All from PyPI (`files.pythonhosted.org`), the wheels for the image
+(CPython 3.14, Linux x86_64, glibc). Versions, sizes and hashes from PyPI's JSON pages, read 27 Dec 2026. `uv lock` decides the final versions; I compare them with this list.
+
+| New package | Version | Bytes | SHA-256 of the wheel |
+|---|---|---|---|
+| mypy | 2.5.0 | 15,266,867 | `605d38296399a280a6cd59a9adcaa5d07559895b165b097ba38a5aa2dc9ea1ca` |
+| ast-serialize | 0.13.1 | 1,313,260 | `9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226` |
+| librt | 0.17.0 | 613,660 | `de7dd4d3ec15cf15299cd30839773f58d6dc109a057cb2c797bb11fba478721b` |
+| pathspec | 1.1.1 | 57,328 | `a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189` |
+| mypy-extensions | 1.2.0 | 5,114 | `993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768` |
+
+`typing-extensions` 4.16.0, which mypy also needs, is in the lock already; `tomli` is only for Python below 3.11. No stub packages: a library without types is treated as unknown.
+1. **Now, to pin it and write the baseline:** these five wheels (17,256,229 bytes), the `uv` image that `toolchain.lock` pins (`ghcr.io/astral-sh/uv:0.14.0`, 19,900,452 bytes for amd64), and the package index pages that `uv lock` reads
+   (a few tens of MB at most, an estimate). In a container; nothing is installed on the PC.
+2. **Later, once the head has no open finding:** one complete `--no-cache` build, about 665 MB plus these 17 MB, by me, and an independent one by the data-engineer. Each needs its own yes.
+
+## 2026-12-27 · T0-24 · Type checks in T1 (branch `agent/platform-t0-24`): ready for review; the image isn't rebuilt yet
+**The download** (list above) was approved by the user in this session's chat, and made after that. `uv lock` in a container added exactly the five listed packages to `uv.lock`, with the listed versions and hashes; no other package changed. Nothing was installed on the PC.
+**What it does.** T1 has a new part, `typecheck` (`tests/cloudbuild/typecheck.py`): the pinned mypy checks every `.py` and `.pyi` file that git lists, also inside functions without types (without that, 1,229 errors would show instead of 2,215).
+`typecheck_baseline.txt` lists the 2,215 errors that existed, as file, code, message and count. The part fails (exit 1) on any other error. It refuses (exit 2) when:
+- the baseline isn't the one whose SHA-256 stands in `typecheck.py`, or is missing. So a changed baseline needs a second changed line that a review sees;
+- a comment switches mypy off (`type: ignore`, `mypy:`). The repository has none today, so nothing is lost;
+- mypy crashed, or its list and its exit code don't fit each other;
+- it isn't run on Linux with Python 3.14 and the locked mypy, because other libraries give other errors.
+`--write-baseline` can only take lines out. The baseline has none of my own new errors: I had made three, and fixed them.
+**Domain.** The official image's libraries. Not seen: a wrong import of our own module (T1's tests import them), what a library without types returns, and an error that comes back while its old line is still listed (a fixed error is a note, so that fixing one doesn't force another agent to edit the baseline).
+**Results** (exploratory, PC; the T0-08 image `e3ccc83d…` plus the five wheels, no network, 2 to 6 CPUs):
+
+| Through T1 itself (`t1.main`, this part) | Result |
+|---|---|
+| the code as it is | passed: 2,215 errors in 401 files, 0 new (76 to 104 s) |
+| one new error in `services/coordinator/render.py` | FAILED, exit 1, names the file and line |
+| one line added to the baseline | FAILED, exit 2, "isn't the reviewed one" |
+
+Two separate runs wrote the same baseline, byte for byte. The total agrees with mypy's own summary line from a run without my program.
+**Rule 7:** 62 breaks (each rule of `typecheck.py`, each mypy setting, the T1 entry, the pin, the baseline): all noticed. The first round missed 4 of 61; one was serious (a check without a baseline would have written one and passed). Tests added, and the program now refuses that.
+**Tests:** `tests/cloudbuild` 143 (Windows: 140 passed, 3 skipped, because they need the real mypy; they ran in the image), `tests/packaging` 55, `proofs` 231.
+**Not explained:** `tests/ci` failed one of its 125 tests once, on Windows, while three containers and three suites ran beside it. I had not kept the name. It then passed 8 times out of 8, 7 of them at the same time. This branch doesn't touch it. I keep the full output from now on.
+**Also found:** `git archive` on Windows writes Windows line ends, and then `test_the_image_is_built_as_the_dockerfile_says` fails in Linux, on `main` too. With the repository's own line ends it passes. For whoever runs Linux tests from the PC: use `git -c core.autocrlf=false archive`.
+**Still missing before T0-24 is done:** a complete build with the new lock and an independent one (each about 680 MB, each needs its own yes), all of T1 inside it, then a real `strathe-t1` build.
+**For the merge order:** another PR that is merged first may bring its own type errors. They have to be fixed, or listed by a reviewed change, before this one can be green. GitHub's `test` doesn't run this check; only T1 does.
+
+## 2026-12-27 · T0-24: the review's finding, and a correction about `tests/ci`
+**Finding (low), fixed:** `no_type_check` and `no_type_check_decorator` switch mypy off for what they decorate. The check now refuses both names anywhere in the code, as it refuses the comments; inside a string or a comment they don't count. The repository has neither.
+**Results:** `tests/cloudbuild/test_typecheck.py` 54 passed in the image (Windows: 51, and 3 skipped that need the real mypy). 67 breaks, all noticed (5 new ones for this rule). Through T1 itself: the code as it is passes, a new error fails.
+**Correction: the failure in `tests/ci` was my own mistake, not an unstable test.** The test is `test_a_checkout_that_is_not_the_test_merge_runs_the_full_suite`. My shell had `MSYS_NO_PATHCONV=1`, which I need for Docker. Git for Windows then doesn't translate the path in `file:///C:/…`,
+and the test's `git clone` fails. With the setting there was one failure in each of 11 runs (I read this test's name in 7 of them; the other 4 logs only showed "1 failed" before I overwrote them); without it it passed 3 out of 3. The very first failure had the setting too, but its name is lost. So "passed 8 times out of 8" above was a different shell, not luck.
+**The 20 runs under load, without the setting:** 20 of 20 passed, 125 tests each, in 32 to 71 s, beside three containers and two other suites. The setting is mine to avoid: it now stands only on the Docker commands. The gate runs on Linux, where it doesn't exist.
+**Next:** wait for T0-11G, T0-11F, A-101 and T0-10A on `main`; then merge `main` once, fix what the check finds, and ask for the complete build.
+
+## 2026-12-27 · T0-24: `main` merged with T0-10A in it (`539f2d1`), and the check run on it
+All four branches of the agreed order are on `main`. The check found **16 new entries (18 errors)** in code that was merged before it existed. None is a defect in behaviour.
+**Fixed here, 9 entries, as agreed in the review of 13:48:** `scripts/cloud_batch_runner.py` (one `assert` that the module's file was found) and `security/attempts.py` (four `staticmethod` calls written out, and `or 0` for an error without a number, which gives "an unknown error" as before).
+**Listed, 7 entries (9 errors), all in tests.** The baseline has 2,224 errors now, and its new SHA-256 stands in `typecheck.py`. **For the reviewer to accept or refuse:**
+
+| File | Error | Why it is listed |
+|---|---|---|
+| `tests/security/test_attempts.py:279,313` | a method is replaced | a stand-in for Google |
+| `tests/security/test_attempts.py:387,388` | `append` used in a `lambda` | a stand-in for `os.open` and `os.close` |
+| `tests/runner/test_cloud_batch_runner.py:85` | `object` can't be indexed | GitHub's made-up answer |
+| `tests/runner/test_cloud_batch_runner.py:425` | `chmod` used in a `lambda` | a helper that deletes a folder on Windows |
+| `tests/runner/test_cloud_batch_runner.py:21,22` (3 entries) | a module's file may be missing | **not a stand-in:** the test loads another test's samples. One `assert` would fix it, but the file isn't in this task |
+
+**Through T1 itself, in the image `e3ccc83d…` plus the five wheels, no network:** the code as it is passes (2,224 errors in 405 files, 0 new, 88 s); one new error in `render.py` fails and is named.
+**Tests:** in the image, `tests/cloudbuild` and `tests/packaging` 201 passed. On the PC: `tests/security` 158, `tests/runner` 135, `tests/ci` 125, `proofs` 231 passed. `calibration/` isn't touched.
+**For the merge order: T0-11M and T0-11I bring their own type errors.** I ran the check on this head with both on top.
+- T0-11I: fixed in T0-11I itself.
+- **T0-11M: five errors, in `jobs/schema/validate.py` (2) and `tests/jobs/test_job_rules.py` (3).** Four annotations fix them (`contents: dict`, `out: list` and `has: dict` on two lines, `DEFINITIONS: dict`, `ALL: dict`); tried in a scratch copy, the check then passes.
+  I haven't pushed them, because `ac16e18` is reviewed and waits for its independent run. **Please decide:** I add them to T0-11M after that run, or T0-24 is merged after T0-11M and takes them.
+**Next:** the review of this head. The two complete builds (about 680 MB each) start only when it has no open finding, and mine only after a new yes from the user in this chat.
+
+## 2026-12-29 · T0-24: `main` at `5397ada` merged in, and the baseline renewed from it
+T0-11L and T0-11M are on `main`, so everything that this task waited for is there.
+**Fixed here, by annotations and one `assert`; no behaviour changes:** `jobs/schema/validate.py`, `services/task/finalize.py`, `services/task/storage.py`, `tests/jobs/test_job_rules.py`, `tests/task/test_task.py` and `tests/runner/test_cloud_batch_runner.py`. In `finalize.py`, `m` starts as an empty dict instead of `None`.
+**Listed, 4 entries, all in `tests/task/test_task.py`. For the reviewer to accept or refuse:**
+
+| Line | Error | Why it is listed |
+|---|---|---|
+| 15 | `conftest` has no `T0` | the tool takes another folder's `conftest.py`; as for other tests |
+| 922 | no `CreateJunction` | exists on Windows only, and the check runs on Linux |
+| 372, 516, 853 | `append` used in a `lambda` (3 now, 2 were listed) | a stand-in that keeps a record |
+| 853 | `set` used in a `lambda` | the same |
+
+**Results,** in the image `e3ccc83d…` plus the five wheels, no network: 2,221 errors in 406 files, 0 not in the baseline (88 s). `tests/cloudbuild`, `packaging`, `task`, `jobs`, `runner` and `security` together: 1,434 passed. The baseline has 2,228 errors: 7 of them are gone already (the fixes above) and can be taken out by `--write-baseline` at any time.
+**What the branches that wait will bring,** so that nobody is surprised:
+- **T0-33 at `5c64ef7`:** 3 new entries in `infra/projects/test_projects.py` (lines 222, 224, 299).
+- **T0-14B:** nothing in the script; in the tests the names from `conftest` and two fields of a made-up server.
+- **T0-10B (PR 167):** entries in `tests/security/test_attempts.py`, known since the 28th. Not run again on this head.
+- Whoever is merged after T0-24 has to fix or list these. If T0-24 comes last, I renew the baseline once more.
+
+**Harness** (the separate look that the review of 15:46 announces): `tests/cloudbuild/typecheck.py` (only the baseline's SHA-256 since the last head), `typecheck_baseline.txt`, `pyproject.toml` and `uv.lock` (mypy and its four packages, unchanged since the last head). Nothing selects, skips or hides a test.
+**Next:** the review of this head. Then one complete `--no-cache` build by me, only after the user's yes in this chat, and all of T1 inside it.
+
+## 2026-12-29 · The log conflict of T0-14B and T0-24, and T0-11K has begun
+- **T0-14B** and **T0-24** have `main` (`516f278`) merged in: new heads c6ac228 and 89e2cd9. Their log file is `main`'s, and their entries are above, word for word. The files of the two tasks are the same as at `24a16a5` and `5e3ac35`. T0-14B's tests pass on the merged tree.
+- **T0-24's type check will fail on this tree,** because T0-10B and T0-11I brought errors that the baseline doesn't list. That is its last renewal, after T0-33 and T0-14B, as agreed.
+- **T0-11K:** branch `agent/platform-t0-11k`, from `main` at `516f278` with A-103 (`7a7fa28`). I push after each of four parts: limits and refusals; costs; partner codes; finalization.
