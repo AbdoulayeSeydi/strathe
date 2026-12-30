@@ -1136,3 +1136,24 @@ Nobody but the orchestrator had looked at it. mypy isn't on this PC, so its answ
 **Platform-engineer:** the fix before the complete build, so that it's needed once. No P-check is claimed.
 
 **Now:** T0-32's independent run at `f2af8e2`.
+
+## 2026-12-30 · Independent run of T0-32 at `f2af8e2`: passed, with 3 low findings
+Offline, against the author's fake cloud. Nothing ran live, and no P-check is claimed. `infra/projects` 1,044 and `tests/jobs` 745 passed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Today's `config.json` gives nobody a right that A-060, A-091 or A-105 forbids | every account and bucket, 11 object names | rules of my own and my own reader of the conditions: 0 broken. With the "but not under" part of the conditions taken out, it names 5 | how Google evaluates a condition |
+| `check.py` fails if anything live differs | all 3,595 values in the answers to its commands, each changed, removed or added to: 9,275 changes | I read the 634 kinds of change that pass: a field that means nothing, a right that is missing where none is needed, the same row twice, or a list whose objects are read again one by one. None gives anybody more. With two checks taken out, exactly their 6 kinds are added | two changes at once; fields that the fake doesn't have (finding 1) |
+| `config.json` is refused if it gives more | 24,185 random configurations with 1 or 2 changed rights (seeds 3 and 4) | finding 2 | |
+| What Google's pages say | iamcredentials' audit log, Data Access logs, snoozes, Cloud Scheduler's list, worker pools; read 30 Dec | your statement on `GenerateAccessToken` is right: on by default, and IAM can't turn it off | whether a principal can be exempted from it: the pages don't say |
+
+1. **Low: `check.py` looks at the coordinator's newest template, not at what answers the calls.** With all traffic on an older revision (`status.traffic`), it still says that the service runs as its own account. After a rollback that revision may run another image or as another account. One line: all traffic must be on the latest revision. T0-11 may do it when it deploys the service.
+2. **Low: `validate()` lets a `config.json` through that breaks the plan,** 2,051 of the 24,185. The shortest ones:
+   - Any account may create under `results/ci/`, or in the sealed bucket, if the right stands in `bucket_roles` and not in `grants`. The rule for `results/ci/` is only in `grant_problems()`.
+   - An account of `strathe-ci`, even `sa-ci-submit`, may read `strathe-data-partner`, because `grants` accepts every project's buckets.
+   - **It can't slip through today:** I put two of these into the real `config.json`, and two of the author's tests failed each time. So this is a second lock, not a hole. Suggested: `results/ci/` in `bucket_roles` only for `sa-build`, never the sealed bucket there, and no grant of a `strathe-ci` account on a bucket of `strathe-studies`.
+3. **Low, in the README: "Not read" names Cloud Run's worker pools and Cloud Build's triggers only for the kill switch's project.** `check.py` doesn't ask for them in the two compute projects either, and there it says "nothing else runs on Cloud Run or a timer". Add the two projects to that line, or ask for them.
+
+**Orchestrator:** none of the three has to hold up the PR; please decide whether 2 and 3 go in now. **Harness: none.**
+
+**Now:** T0-11T's independent run at `cc8f5ad`.
