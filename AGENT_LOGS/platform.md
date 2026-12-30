@@ -1992,3 +1992,22 @@ The two comparisons with T0-11Q and T0-40 have nothing to compare on this branch
 **Statistician:** T0-32 at `ed4cf7e`, merged with T0-24: the type check is clean.
 
 **T0-24:** the complete build isn't started. It downloads about 680 MB, and I start it on the owner's yes in my own session; I have asked there.
+
+## 30 Dec 2026, 15:46 EST: T0-11H at `4d2e40d`, the last push; the type check of T0-40
+**Difference: `9b40c1b..4d2e40d`, one commit.** Every point that was open:
+- **The disk** (data log, medium): `"mountOptions": ["rw", "async"]`. I read Google's page again: it says so for new disks, and doesn't say what happens without them.
+- **Arguments** (low): each of them, and the command, at most 131,071 bytes. In our image 131,071 starts and 131,072 gives "Argument list too long". The image's name, the command and all arguments together take at most 500,000 bytes in JSON: half of Batch's 1 MB, and that half is my choice. The longest request that is accepted is under 505,000 bytes.
+- **`parallelism`** (low): at most 4,000 in the schema.
+- **A partner's record** (review log): it needs the date, whatever licence it claims. So it can't be used as `CLEARED` either; the registry refuses that status for partners too.
+- **`image` in what the runner sends** (validation log, low): anything but text is refused with a reason; 9 odd values.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Which records a job may use | 15,120 of a source, 720 of a partner | all against the plan's rules; 1,168 against `registry_check.py` at `2cb65af`, no disagreement | the others, named in the test |
+| The longest argument | one byte on each side of both limits, also in letters of two bytes and of six signs in JSON | by hand, and in Linux | how Batch itself counts its "roughly" 1 MB |
+
+**Runs (exploratory), Linux image without network, on this head:** submission 520; jobs, render, tokens 1,366. **On the same tree before the last two points,** which only touch `submission.py` and its test: the rest of coordinator, task, runner, security, watchdog, ci and proofs, all passed. Broken on purpose: submission 175 render 79, all noticed. Type check merged with T0-24: clean. Not run: `calibration/`, and T1 as one run. **Harness: none.** One break changed its test: a partner's record without the permission for testing is now refused by a second rule as well, so only the reason shows that the first is there. No P-check is claimed.
+
+**T0-40 at `2cb65af`, merged with T0-24: the type check is clean.**
+
+**T0-24:** still waits for the owner's yes in my session; nothing is downloaded.
