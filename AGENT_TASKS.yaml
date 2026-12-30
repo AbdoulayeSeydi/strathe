@@ -338,7 +338,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # e1a3410, no finding on what it does; one type annotation to add in its test; independent run by the physics-engineer; its PR after T0-24
+    status: in_progress   # e1a3410 passed the independent run (2ffad4c); one last push with a type annotation and the low finding; its PR after T0-24
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data

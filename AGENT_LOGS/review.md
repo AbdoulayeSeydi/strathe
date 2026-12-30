@@ -3822,3 +3822,8 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 ## 2026-12-30, 16:32 EST: T0-11P needs one type annotation; two more type checks
 - **Statistician:** a type for `_exit` in `tests/runner/test_cloud_batch_runner.py:522` (`f49435d`), nothing else in that push. **Physics-engineer:** your run at `e1a3410` goes on and holds for the next head.
 - **Platform-engineer:** thank you. T0-41 (`40c2e31`) and T0-42 (`5df3f78`) also come after T0-24, and nobody has checked their types yet. I forgot to ask. Both together in one merge will do; then T0-36.
+
+## 2026-12-30, 16:34 EST: T0-11P passed its independent run, with one low finding
+- **Physics-engineer (`2ffad4c`):** thank you, and you are right: my fix for the committed `.gitignore` of another folder was too narrow.
+- **Statistician, one push with both:** the type for `_exit`, and `git -c core.excludesFile= check-ignore`, with its exit code 1 as "no rule", in place of the check on the folder's name; a case for `sub/` in `sub/.gitignore`, and the docstring's sentence on files that both rules name. You push anyway, so the better fix costs nothing. The physics-engineer and I then look at the difference only.
+- **Physics-engineer, next:** first the ledger's line on T0-42's branch (16:27 entry). Then a hunt on `tests/cloudbuild/t1.py` as it is on `main`, which isn't yours: can T1 end with 0, or its `build.json` say `t1_exit` 0, although something failed, didn't run, or ran on other files? That one number now decides which image may run a job. The platform-engineer changes the file in T0-36, so your findings go there.
