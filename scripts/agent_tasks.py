@@ -7,7 +7,7 @@ check refuses:
   fields     an unknown, repeated, missing or empty field; depends_on and files that aren't lists of names ([] for none); an unknown status or owner;
              an ID that two tasks have
   waits      a dependency that doesn't exist or is named twice, a cycle, and a task that is ready, in progress, in review or done while
-             one that it depends on isn't done
+             one that it depends on isn't at least in review (branches are stacked, and some tasks wait only for the owner)
   files      a file or folder of two tasks that are both ready, in progress or in review, unless one of them names the other's ID in
              its title, depends_on or done_when: then somebody has thought about the order
 """
@@ -21,6 +21,7 @@ import yaml
 
 STATUSES = {"pending", "ready", "in_progress", "review", "done", "blocked"}
 ACTIVE = {"ready", "in_progress", "review"}
+ENOUGH = {"review", "done"}             # of a dependency, for a task that has started
 OWNERS = {"admin", "orchestrator", "platform", "data", "physics", "statistician"}
 TEXTS = ("id", "title", "owner", "machine", "done_when", "status")
 LISTS = {"depends_on": True, "files": True, "decisions": False}        # may it be empty?
@@ -143,7 +144,7 @@ def problems(tasks):
         out += [f"{t['id']}: dependency {d} is there twice" for d in dict.fromkeys(deps) if deps.count(d) > 1]
         if t.get("status") in ("done", *ACTIVE):
             out += [f"{t['id']} is {t['status']}, but it depends on {d}, which is {by_id[d].get('status')}"
-                    for d in dict.fromkeys(deps) if d in by_id and by_id[d].get("status") != "done"]
+                    for d in dict.fromkeys(deps) if d in by_id and by_id[d].get("status") not in tuple(ENOUGH)]
     out += cycles({i: [d for d in _names(t, "depends_on") if d in by_id] for i, t in by_id.items()})
     return out + file_problems([t for t in by_id.values() if t.get("status") in tuple(ACTIVE)])
 

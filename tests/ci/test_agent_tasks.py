@@ -136,7 +136,7 @@ def test_a_task_never_runs_ahead_of_what_it_waits_for():
     m = module()
     for first, second in itertools.product(STATUSES, STATUSES):
         found = m.problems([task("T-1", first, files=["x"]), task("T-2", second, ["T-1"], ["y"])])
-        wrong = second in (*ACTIVE, "done") and first != "done"
+        wrong = second in (*ACTIVE, "done") and first not in ("review", "done")
         assert found == ([f"T-2 is {second}, but it depends on T-1, which is {first}"] if wrong else []), (first, second)
 
 
@@ -165,17 +165,15 @@ def test_a_task_is_named_by_its_whole_id(text, names):
 
 
 def test_a_dependency_names_the_other_task_too():
-    """What is left to say is that one of them runs ahead."""
     for order in (1, -1):
-        found = module().problems([task("T-1", "review"), task("T-2", "review", ["T-1"])][::order])
-        assert found == ["T-2 is review, but it depends on T-1, which is review"]
+        assert module().problems([task("T-1", "review"), task("T-2", "review", ["T-1"])][::order]) == []
 
 
 def judge(tasks):
     """The rules on waiting and on files, written a second time: who is wrong, without the words."""
     status = {t["id"]: t["status"] for t in tasks}
     after = {t["id"]: set(t["depends_on"]) for t in tasks}
-    wrong = {("wait", i, d) for i in after for d in after[i] if status[i] in (*ACTIVE, "done") and status[d] != "done"}
+    wrong = {("wait", i, d) for i in after for d in after[i] if status[i] in (*ACTIVE, "done") and status[d] not in ("review", "done")}
     reach = copy.deepcopy(after)
     for _ in tasks:                                     # who waits for whom through others
         reach = {i: r.union(*(reach[d] for d in r)) for i, r in reach.items()}
@@ -244,7 +242,8 @@ BREAKS = [
     ("if deps.count(d) > 1]", "if False]"),
     ('if t.get("status") in ("done", *ACTIVE):', 'if t.get("status") in ACTIVE:'),
     ('if t.get("status") in ("done", *ACTIVE):', 'if t.get("status") in ("done", "review", "in_progress"):'),
-    ('.get("status") != "done"]', '.get("status") not in ("done", "review")]'),
+    ('ENOUGH = {"review", "done"}', 'ENOUGH = {"done"}'),
+    ('ENOUGH = {"review", "done"}', 'ENOUGH = {"in_progress", "review", "done"}'),
     ("if state.get(n) == 1:", "if False:"),
     ("out += cycles(", "cycles("),
     ('ACTIVE = {"ready", "in_progress", "review"}', 'ACTIVE = {"in_progress", "review"}'),
