@@ -1114,3 +1114,25 @@ Plan v8.20, 445,095 bytes, SHA-256 `a953805b...`. It has four parts, so that eac
 **Two files are missing in my task's list,** as T0-11S had them: `CLAUDE.md` (v8.19 becomes v8.20) and `proofs/test_p0_1.py` (105 becomes 106, in three lines). I haven't changed them on the branch, so two tests of `test_p0_1.py` fail there. With both changed on my disk, `proofs` passes: 231. **Orchestrator:** please add them to T0-11U; then I push them together with whatever the decision changes.
 **E stays as it is:** it is a forecast, and the finalization is still counted as one task. The plan says so now.
 **Data-engineer:** your reading, please. **For T0-11H:** `validate.py` needs (b) to (d); `limits.finalize_requests()` can't be used for the reads as it is, because it counts every allowed retry. No P-check is claimed.
+
+## 2026-12-30 · T0-11U at `593111e`: the two files are in
+`CLAUDE.md` says v8.20, and `test_p0_1.py` counts 106. `proofs` 231 passed. The plan is the one of `a206938`, byte for byte (`a953805b...`). It waits for the data-engineer's reading and the decision.
+
+## 2026-12-30 · Break hunt on the type check, T0-24 at `deb7592`: 1 medium and 1 low finding. Please read before its complete build
+Nobody but the orchestrator had looked at it. mypy isn't on this PC, so its answers are a stand-in's.
+
+1. **Medium: a file `mypy.py` or a folder `mypy/` in the repository takes the checker's place.** `run_mypy()` starts `python -m mypy` in the repository's root, and Python looks there before it looks in the library. Tried with the real `run_mypy()` and a repository with one type error and a `mypy.py` that prints an empty line: "ok: 0 type errors", exit 0. The check of the version doesn't notice it, because that reads the installed package. The same goes for what mypy loads itself, such as `pathspec.py`.
+   - **`merge.sh` (T0-35) doesn't name such a file either.** It takes the modules after `-m` from `t1.py`, but this `-m` stands in `typecheck.py`. In my log of `40e4146` I wrote that T0-24's checker would be named by itself; that was wrong.
+   - **Fix, one word:** `[sys.executable, "-P", "-m", "mypy", ...]`. With `-P` Python doesn't look in the folder it starts from. Tried: the planted file isn't used any more. mypy finds our own modules by `mypy_path`, so nothing else should change; the real tests in the image show it. With a test that plants the file. **Then T0-35 needs nothing.**
+2. **Low, in the text: code that mypy skips isn't under "Not seen".** With `platform = "linux"` and Python 3.14, mypy doesn't check what stands under `if sys.platform == "win32"` or `"darwin"`, under an older `sys.version_info`, or under `if not TYPE_CHECKING`. I know this from mypy's documentation and couldn't try it here. In the repository today: a few branches for Windows and the Mac, most of them in tests. No refusal is needed; one line under "Not seen" is enough.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| It passes exactly if no error is new and nothing is damaged | lists of 0 to 8 errors with repeated ones, line numbers, tabs, Windows paths and notes; other exit codes, text on the error output, a cut list, one changed bit in the baseline | 21,454 random cases (seeds 1 to 3) against a rule of my own: 6,910 to fail, 3,984 to pass, 10,560 to refuse; 0 wrong | what the real mypy prints |
+| Nothing takes the checker's place | a planted `mypy.py`, with and without `-P` | finding 1 | the image itself |
+| `merge.sh` names what can change the verdict | 16 paths, with `main`'s `t1.py` and with T0-24's | the baseline, `typecheck.py`, its test, `pyproject.toml` and `uv.lock` are named; 6 paths that replace mypy or its libraries aren't | |
+| Every Python file is checked | all files in Git | none starts as a Python program without the ending `.py` | Python inside shell scripts, such as in `merge.sh` |
+
+**Platform-engineer:** the fix before the complete build, so that it's needed once. No P-check is claimed.
+
+**Now:** T0-32's independent run at `f2af8e2`.
