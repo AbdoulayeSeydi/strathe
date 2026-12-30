@@ -9,13 +9,13 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 
 | Document | Version | Size (bytes) | SHA-256 | Where it is |
 |---|---|---|---|---|
-| `REMEDIATION_PLAN.md` | v8.17 (A-001 to A-103) | 429,946 | `df7e398cf7130fe914694a02a184622f49f216354610cfa07374c650911ed243` | This repository |
+| `REMEDIATION_PLAN.md` | v8.19 (A-001 to A-105) | 441,946 | `bdcae9658af0ab11e1645d41467c08078549ef21358b0815e12354ce2316ff62` | This repository |
 | `STRATHE_EXTREME_AUDIT.md` | The audit the plan is based on | 169,571 | `784ba2ad4beb07254a14bb1962c646e33681c20ca1ccba69813def15faf95a3d` | Held by the owner, and deliberately not in this repository. The size and hash are as the owner gave them, not recomputed here |
 
-## What the T1 builds have cost (A-097)
+## What the T1 builds have cost (A-097, A-104)
 
-Every build of `strathe-t1`, with the figures from its `build.json`, as the owner's session gives them. The limit is the $15 for shared
-overhead (plan decision #17). **At $10 no further build is started, and the owner's session is told.** `build.json` says what its figure
+Every build of `strathe-t1`, with the figures from its `build.json`, as the owner's session gives them. The limit is the $25 for shared
+overhead (plan decision #17, A-104). **At $20 no further build is started, and the owner's session is told.** `build.json` says what its figure
 leaves out, so the real cost is a little higher.
 
 | Date | Commit | Build ID | Minutes | Cost (USD) | Total so far (USD) |
