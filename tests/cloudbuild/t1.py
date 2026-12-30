@@ -125,8 +125,11 @@ def write_list(report, path=None):
         print(f"write in {path.name} why this may stay: {reason}")
 
 
-def tidy(code):
-    """The files of the commit that changed. The copy is then again as it was, so no part decides what the next one tests."""
+def tidy(code, index):
+    """The files of the commit that changed. The copy is then again as it was, so no part decides what the next one tests.
+    `index` is Git's list of the files as it was before the first part, because a part can write to that too."""
+    if (code / ".git").is_dir():                                    # if it isn't, git says so below
+        (code / ".git/index").write_bytes(index)
     def git(*args):
         return subprocess.run(["git", "-C", str(code), *args], capture_output=True, text=True, encoding="utf-8")
     changed = git("diff", "--name-only", "--no-ext-diff", "-z")
@@ -135,7 +138,7 @@ def tidy(code):
     return broken or changed.stdout.split("\0")[:-1]
 
 
-def run(name, folder, command, code, junit=None, seen=None):
+def run(name, folder, command, code, index, junit=None, seen=None):
     print(f"\n===== {name}", flush=True)
     start = time.time()
     # The plugin comes from this folder and not from the copy that the tests can write to
@@ -146,7 +149,7 @@ def run(name, folder, command, code, junit=None, seen=None):
     if junit:
         part |= counts(junit) | what_ran(seen)
         part["passed"] &= part["tests"] > part["without_result"] and part["failed"] == 0
-    part["changed"] = tidy(code)
+    part["changed"] = tidy(code, index)
     part["passed"] &= not part["changed"]
     return part
 
@@ -174,13 +177,14 @@ def main(argv, tests=TESTS, commands=COMMANDS, listed=None):
         # exactly its own files. It has no commit: the image's label says which commit this is.
         subprocess.run(["git", "init", "-q", str(code)], check=True)
         subprocess.run(["git", "-C", str(code), "-c", "core.autocrlf=false", "add", "--all", "--force"], check=True)
-        parts = {n: run(n, folder, command, code) for n, (folder, command) in commands.items()}
+        index = (code / ".git/index").read_bytes()
+        parts = {n: run(n, folder, command, code, index) for n, (folder, command) in commands.items()}
         for n, (folder, paths) in tests.items():
             junit = out / "junit" / f"{n}.xml"
             seen = Path(tmp) / f"{n}.json"
             files = test_files(code, folder, paths)                  # before the tests run, which could change them
             command = ["-m", "pytest", *paths, "-q", "-m", "not slow", f"--junitxml={junit}", *WARNINGS, "-p", "t1_seen", f"--t1-seen={seen}"]
-            parts[n] = run(n, folder, command, code, junit, seen)
+            parts[n] = run(n, folder, command, code, index, junit, seen)
             parts[n]["disappeared"] = disappeared(parts[n], listed.get(n), files)
             parts[n]["passed"] &= not parts[n]["disappeared"]
     for n in sorted(listed.keys() - tests.keys()):

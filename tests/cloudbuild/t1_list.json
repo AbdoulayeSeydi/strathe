@@ -220,7 +220,7 @@
     "tests/archive_pull/test_archive_transport.py": 15,
     "tests/ci/test_ci_select.py": 205,
     "tests/cloudbuild/test_cloudbuild.py": 202,
-    "tests/cloudbuild/test_t1_list.py": 93,
+    "tests/cloudbuild/test_t1_list.py": 102,
     "tests/cloudbuild/test_typecheck.py": 60,
     "tests/coordinator/test_cost.py": 129,
     "tests/coordinator/test_render.py": 87,

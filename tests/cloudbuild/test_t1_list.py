@@ -155,11 +155,17 @@ def test_what_pytest_only_warns_of_fails(tmp_path, monkeypatch, body):
 
 
 OPEN, HIDE = "from pathlib import Path\ndef test_first():\n    ", "Path('conftest.py').write_text('collect_ignore = [\"b/test_y.py\"]')\n"
+STAGE = "; import subprocess; subprocess.run(['git', 'add', '-A'], check=True)\n"
 CHANGES = {
     "a later test rewritten": (OPEN + "Path('b/test_y.py').write_text('def test_y(): pass')\n", ["b/test_y.py"]),
     "a later test deleted": (OPEN + "Path('b/test_y.py').unlink()\n", ["b/test_y.py"]),
     "a hook left behind": (OPEN + HIDE, []),
     "an ignored file": (OPEN + "Path('.gitignore').write_text('*'); " + HIDE, []),
+    "a later test rewritten and staged": (OPEN + "Path('b/test_y.py').write_text('def test_y(): pass')" + STAGE, ["b/test_y.py"]),
+    "a later test taken out by git": (OPEN + "import subprocess; subprocess.run(['git', 'rm', '-qf', 'b/test_y.py'], check=True)\n", ["b/test_y.py"]),
+    "a hook left behind and staged": (OPEN + HIDE.strip() + STAGE, []),
+    "a change that git is told to overlook": (OPEN + "import subprocess; subprocess.run(['git', 'update-index', '--assume-unchanged', 'b/test_y.py'], check=True); "
+                                              "Path('b/test_y.py').write_text('def test_y(): pass')\n", ["b/test_y.py"]),
     "the list of files is gone": (OPEN + "import shutil; shutil.rmtree('.git')\n", None),
 }
 
@@ -292,7 +298,11 @@ if find_spec("xdist"):
 
 
 TIDY = [
-    ('part["changed"] = tidy(code)', 'part["changed"] = []', "a later test rewritten"), ('part["passed"] &= not part["changed"]', 'pass', "a later test deleted"),
+    ('part["changed"] = tidy(code, index)', 'part["changed"] = []', "a later test rewritten"),
+    *(('(code / ".git/index").write_bytes(index)', 'pass', case) for case in
+      ("a later test rewritten and staged", "a later test taken out by git", "a hook left behind and staged", "a change that git is told to overlook")),
+    ('if (code / ".git").is_dir():', 'if True:', "the list of files is gone"),
+    ('part["passed"] &= not part["changed"]', 'pass', "a later test deleted"),
     ('git("checkout", "-q", "-f", "--", ".")', 'git("version")', "a later test rewritten"), ('git("clean", "-ffdxq")', 'git("version")', "a hook left behind"),
     ('"-ffdxq"', '"-ffdq"', None), ('"-ffdxq"', '"-ffxq"', None), ('"-ffdxq"', '"-fdxq"', None),
     ('return broken or', 'return', "the list of files is gone"),
@@ -317,7 +327,7 @@ def broken(tmp_path, file, old, new):
 def test_a_broken_clean_up_is_noticed(tmp_path, monkeypatch, capsys, n):
     old, new, case = TIDY[n]
     monkeypatch.setattr(sys.modules[__name__], "t1", broken(tmp_path, T, old, new))
-    with pytest.raises((AssertionError, IndexError)):
+    with pytest.raises((AssertionError, IndexError, FileNotFoundError)):
         if case is None:
             test_what_a_part_leaves_behind_is_gone_and_no_fault(tmp_path / "run", monkeypatch)
         test_no_part_changes_what_the_next_one_tests(tmp_path / "run", monkeypatch, capsys, case)
