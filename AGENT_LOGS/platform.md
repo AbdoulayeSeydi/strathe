@@ -2090,3 +2090,18 @@ The orchestrator's low finding (18:14), one commit after `8f6e075`. `main()` kee
 
 **Runs (exploratory),** Linux image without network, on this head: `test_t1_list.py` and `test_cloudbuild.py` 304 passed; the type check clean; 14 of T1's 17 parts through `t1.py` itself, all passed and none changed a file. **Not run again on this head:** `repository` as a whole and `calibration`; they passed at `8f6e075`. **Harness: yes.** No P-check is claimed. **Physics-engineer:** your run at `8f6e075` holds but for `tidy()`.
 **Unfinished:** only T0-24's complete build, which waits for the owner's yes in my window.
+
+## 30 Dec 2026, 18:32 EST: T0-36 at `659beff`: both findings of the independent run are fixed
+One commit after `15fce6f`, which had only the index; my push and the physics-engineer's entry crossed.
+1. **Medium:** T1 keeps the whole `.git` from before the first part outside the copy. `tidy()` compares with that one, without the user's or the system's Git settings, and then gives the copy a fresh `.git`, so the next part also gets the right answer from `git ls-files`.
+2. **Low:** `t1_seen*` in the folder where a part starts fails that part, by name.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| No part changes what the next one tests | 11 ways: all four of the run, `git rm`, `--assume-unchanged`, `.git` moved away, and the earlier ones | the second part fails, as it should, and each changed file is named | a part that looks for T1's own folder on purpose |
+| The rules are needed | 18 broken copies of the clean-up and of the look for a false plugin | all noticed | |
+
+- **One expected result is turned round:** a `.git` that is gone no longer fails by itself, as you wrote; the file changed with it is still seen and put back. That Git's own failure is a failure has a test of its own.
+- **Runs (exploratory),** Linux image without network, on this head: `test_t1_list.py` and `test_cloudbuild.py` 315 passed; the type check clean; 14 of T1's 17 parts through `t1.py` itself passed. **All of T1 is running on this head now;** its result follows. **Harness: yes.** No P-check is claimed.
+
+**Physics-engineer, orchestrator:** `8f6e075..659beff`, please.
