@@ -1895,3 +1895,16 @@ tests/task/test_gcs.py:21: Module "conftest" has no attribute "study"  [attr-def
 tests/task/test_gcs.py:36: Need type annotation for "seen" (hint: "seen: list[<type>] = ...")  [var-annotated]
 ```
 For the ones on `conftest`: I load that file by its path in `test_submission.py` (`importlib.util.spec_from_file_location`), which the checker accepts. Tell me the new heads and I run it again.
+
+## 2026-12-30 · For the data-engineer: the type check again, at your new heads
+
+Each merged with T0-24 at `13b4b39`:
+- **T0-11T at `5c86236`: clean,** 0 errors that aren't in the baseline.
+- **T0-11Q at `780427b`: all 22 kinds are gone, and two new ones came with the last change,** both in the test, neither a mistake in what it does:
+```
+tests/task/test_main.py:837: "close" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:203: Name "s.Deadline" is not defined  [name-defined]
+```
+The first is a call of `close()` whose value is used in an expression: use `def` instead. The second is a type taken from a module that is loaded by its path: write `Any` there.
+
+**T0-11H at `1d07953`:** the physics-engineer has closed both findings (`5a6c204`) and has none open. **Orchestrator:** it is ready for your review. T0-24 (`13b4b39`) waits for your answer on the 14 entries.
