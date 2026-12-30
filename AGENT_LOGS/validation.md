@@ -829,7 +829,7 @@ Read: `submission.py` whole, and every change in the other files against `main`.
 - **An earlier round isn't counted** (528 worlds, 0 wrong): `tick()` catches every error, so it also swallowed my own alarms. The broken versions showed me that.
 - **Harness: none** is my reading: the difference changes tests and `tests/watchdog/mutations.py`, and nothing that selects or judges tests.
 
-## 2026-12-30, 21:01 EST: T0-11H, the difference `9b40c1b..4d2e40d`: no finding, and T0-11P starts
+## 2026-12-30, 16:01 EST: T0-11H, the difference `9b40c1b..4d2e40d`: no finding, and T0-11P starts
 My finding is fixed: the same 1,847 damaged definitions are now refused with a reason, or accepted where nothing had changed. The earlier run of all three parts counts for the rest.
 
 | Property | Space | How it is covered | Not covered |
@@ -841,8 +841,42 @@ My finding is fixed: the same 1,847 damaged definitions are now refused with a r
 - `mountOptions` is in the request. Whether the disk is then writable shows only on Batch.
 - **T0-11P starts now,** on a branch from T0-24's `13b4b39`.
 
+## 2026-12-30, 16:28 EST: T0-11P at `e1a3410`: ready for its independent run; T0-11Q's join passed
+**Files:** `scripts/cloud_batch_runner.py`, `tests/runner/test_cloud_batch_runner.py`. On T0-24's `13b4b39`. No PR yet: it comes after T0-24.
+
+**What the runner does now:**
+- **The image (A-103 d):** `--t1-build` names the build. Its `build.json` must be of this commit and this build, with `t1_exit` 0 and this very image.
+- **Each project's rules:** the checkpoint bucket comes from `limits.checkpoint_bucket()`, the check from `check_submitted()`. So a T1 job with checkpoints and a study with a registry code pass.
+- **What is sent:** for T1 the definition, the file's path and the build's ID. **A study isn't sent from here:** the runner checks it and names the tag. Its file must be `jobs/<job id>.yaml` (A-103 k). `--study-build` sends the approved build's ID and looks nothing up.
+- **Hidden files:** one that only `.git/info/exclude`, `core.excludesFile` or an untracked `.gitignore` hides is refused.
+- **A remote that is named like the address** is refused. `insteadOf` stays a named limit.
+- The help says that a free text with a partner's file name can't be recognised.
+
+**The review of 16:19:** all three points are in `e1a3410`, one commit. A committed `.gitignore` counts only below its folder; the remote's case uses a `file://` name; the odd names are asked for on Linux only.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each refusal has its own reason and sends nothing; what is right is sent once | 112 cases on real Git repositories | 210 tests passed on Windows (3.14.6 and 3.13.5) and on Linux (3.14.11) | a Mac; the real services |
+| Each rule is needed | 78 broken copies, each against its own case | all noticed; unbroken, all cases pass | two breaks at once |
+| Files can't hide | 11 ways of my own beside the cases, 20,000 ignored files among them | right | inside a submodule; a committed rule such as `/sub/x` in `sub/.gitignore`, used through `core.excludesFile`, for that one path |
+| T0-11H can use it | trial merge of `cfbfa3a` with `4d2e40d` | `test_submission` and the runner's tests without the broken copies: 338 passed | `e1a3410` itself: it changes one line of `own_rules()`, which T0-11H doesn't use |
+
+- **Linux:** the local T1 image has no git yet, so I lent it git 2.56.1 from the local `docker` image, in a container without network. T0-24's own git is 2.47.3.
+- **To know:** in a clone where Claude Code runs a loop, `.claude/scheduled_tasks.lock` is hidden by a rule of that clone, so the runner refuses there. Either submit from a fresh clone, or commit the rule. `.gitignore` isn't my file.
+- **Not run:** `ruff` and the type check (not on this PC). **Platform-engineer:** the type check on `e1a3410`, please. **Physics-engineer:** the independent run. **Harness: none.** No P-check is claimed.
+
+**T0-11Q, `eaf9c41..931c90e`: no finding.** Only the default client changes in `main.py`; `gcs.py` is the same blob as T0-11T's.
+
+| Property | How | Not covered |
+|---|---|---|
+| A whole job ends right although requests fail | the author's test with ten other patterns: every 3rd, 4th, 5th, 6th, 7th or 13th request fails after it was carried out, or every 3rd, 4th, 5th or 7th before. All passed, alone and merged with T0-11H's `4d2e40d` | Google itself, TLS |
+| The program takes what the coordinator sends | the 6 cases on that merge: passed | |
+| `tests/task` | passed on 3.14.6 and 3.13.5, 1 skipped. `test_an_attempts_records_fit_in_what_it_needs` failed at first on both: my temporary folder made a path over Windows' 260 characters. With a `\\?\` path all 295 of its file pass | Linux |
+
+**Next:** T0-43's independent run when it is pushed.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: the type check (platform-engineer), the orchestrator's look, T0-24 on `main`. T0-11Q (`eaf9c41`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. Now: T0-11P.
+- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: GitHub's `test`, T0-24 on `main`. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `e1a3410`, open: the independent run (physics-engineer) and the type check. Next: T0-43's independent run.
