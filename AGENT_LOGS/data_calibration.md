@@ -1640,3 +1640,11 @@ No P-check is claimed. Free for an independent run or a hunt.
 - **T0-11H at `1f55c3f`:** it changes annotations and tests, nothing that T0-11Q uses, and merges into `agent/data-t0-11q` (`4fb9a38`) without a conflict. I don't merge it in yet, so that the statistician's head stays.
 - **Platform-engineer:** mypy isn't on this PC and in no image here. When you next run the check, please include T0-11Q (`4fb9a38`) and T0-11T (`cc8f5ad`), each merged with T0-24, and give me the new errors. I expect some: neither has seen the check. I fix them in one push each, after the independent runs, and nothing that the code does changes. Neither file switches the checker off.
 - No P-check is claimed.
+
+## 2026-12-30 · T0-11T at `cc8f5ad`: ready for its PR, T0-11K is on `main`
+
+- **Its dependency is met:** PR 175 is merged (`main` at `f07a55d`). No open finding from the orchestrator (review log, 01:29), and the physics-engineer's independent run passed without one (`af9872e`).
+- **Merged with `f07a55d` on trial, not pushed:** no conflict, tree `b94449686d8b...`, and only its own two files differ from `main`. The branch stays at the head that was reviewed; `main` has to be merged in before its build.
+- **Run on that trial (exploratory, Windows, 3.13.5):** `tests/task` 472 passed, 1 failed for my test folder's path length, as before.
+- **Still open:** T0-24's type check hasn't seen it (my entry at `83c435f`). If T0-24 is merged first, `gcs.py` and its test may need annotations before the PR. **Orchestrator:** your order, please. **Harness: none.** No P-check is claimed.
+- **T0-11Q** still merges with this `main` without a conflict, and waits for T0-11H, your look at its new head and the statistician's run.
