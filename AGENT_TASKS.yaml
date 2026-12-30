@@ -266,7 +266,7 @@ tasks:
     depends_on: [T0-24, T0-35]
     files: [cloudbuild.yaml, tests/cloudbuild/]
     done_when: t1.json gives for each part the number of tests, the deselected ones, and the names of the skipped and the xfailed ones, told apart; they are compared with a list in the repository that only a reviewed change alters, and a new skip, xfail or deselection, a test file that isn't collected, or fewer tests than on the list fails T1 by name; no new right in Google Cloud and nothing read from a bucket; each rule shown to fail when it is broken; then shown by a real strathe-t1 build
-    status: ready   # on a branch from T0-24's 13b4b39; its PR after T0-24
+    status: in_progress   # on a branch from T0-24's 13b4b39; its PR after T0-24
   - id: T0-37
     title: The kill switch looks again before it unlinks its own project (the medium finding of the hunt of 29 Dec) - code offline, the owner deploys
     owner: statistician
@@ -530,7 +530,7 @@ tasks:
     depends_on: [T0-08A, T0-11L, T0-11M]
     files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt, scripts/cloud_batch_runner.py, security/attempts.py, tests/runner/test_cloud_batch_runner.py, jobs/schema/validate.py, tests/jobs/test_job_rules.py, services/task/finalize.py, services/task/storage.py, tests/task/test_task.py, proofs/LEDGER.md]
     done_when: Its PR comes after that of T0-11U; P-0.8 is repeated on two builds of one commit after the merge, on different days, because uv.lock changes (section 2c), before an image built with it is used for a result that counts; T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline and on a changed baseline; shown offline in the image, then by a real strathe-t1 build (stays in review until that)
-    status: review   # 13b4b39, no open finding; the complete build has its yes (inbox #76)
+    status: review   # 13b4b39, no open finding; the complete build waits for the owner's yes in the platform-engineer's own window (185f14e)
   - id: T0-25
     title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
     owner: platform

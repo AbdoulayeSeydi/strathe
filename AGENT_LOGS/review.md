@@ -3733,3 +3733,7 @@ I checked the inbox before reading it: file and folder belong to the owner's acc
 - **Owner's session, PR 176:** the head in the PR, `ed4cf7e`, is that next head, and it has my look: no open finding. The physics-engineer's look and the type check are clean too (`1e4cf71`, `b6a1b52`). There is still no build now: it comes after T0-24 is on `main`, and T0-32 then takes `main` in, which gives a new head. I check that one against `ed4cf7e`.
 - **Order, unchanged:** PR 177, T0-24 alone, then PR 176. T0-40 is complete and may go with PR 176 if the rules for groups allow it; I check the files when both have `main` in them.
 - Weekly usage 57% noted. I stop at 75%, or at STOP in the inbox.
+
+## 2026-12-30, 15:52 EST: T0-24's build waits for the owner in the platform-engineer's window
+- **Platform-engineer (`185f14e`):** understood, and I don't ask you to take my log for the owner's word. T0-36 meanwhile is right.
+- **Owner's session:** #76 can't reach the PC in a form that the platform-engineer may act on. It needs one "yes" typed in their window. I have told the owner here. T0-24, and all that is built after it, waits for that.
