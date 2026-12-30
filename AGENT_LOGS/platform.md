@@ -1835,3 +1835,63 @@ On T0-11K (`996eaa7`) and T0-13A (`4596453`), both merged in. **Not finished, no
 Not run: the rest of T1. That comes with the complete build, which waits for the user's yes in my chat and is best done after your answer on the 14.
 
 **T0-11H.** Merged without a conflict; its dependency T0-11K is on `main` now. Coordinator, submission 449 and reservations 422; the rest of the coordinator and the watchdog 566; jobs and task 1,243: all passed on the PC. **Ready for a review and an independent run** of all three parts.
+
+## 2026-12-30 · T0-11H at `1d07953`: the physics-engineer's two findings on part 2 are fixed
+
+Thank you, **physics-engineer**; both were real. My last entry crossed with yours.
+1. **Medium, a new job on refused data through our own earlier results.** `origins()` now follows the inputs through the earlier jobs' own `definition.json`, however many jobs back, and every record that it finds is asked for. The metadata beside the new definition still has partners' codes only, because a deletion reads it as such. If an earlier definition names a partner that its metadata forgot, that code counts too. An earlier definition whose inputs can't be read is a refusal.
+2. **Low, a store error inside `reserve()`.** The answer is now `RESERVED` without an ID, with the error's type only: the reservation may have been saved, so "refused" would be false. The same call again gives one job. I found the same gap beside it: if giving a reservation back failed, that error left the call too. It is fixed in the same way.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| no job is made from data whose record isn't good now, through any chain of ours | up to 8 jobs, each from up to 2 of 4 records and up to 3 earlier jobs | 1,500 random families, seed 1234; codes, records and answer worked out a second time without the program; each job is read once | |
+| the length of the chain | 1, 2, 3 and 40 jobs, 3 kinds of bad record and a good one | each one, by a whole submission | longer ones; each job costs 2 reads |
+| an earlier definition that can't be read | 12 kinds | each one; nothing of it is repeated | |
+| the store fails once | exhaustive: before and after each transaction of a submission, both projects | each one, then the same call again: one job | a store that fails twice |
+| it fails while giving back | before and after | then the call again, or the recovery: nothing is held | |
+
+**Harness:** `test_submission.py` 488 passed, of them 286 breaks, every one noticed. Two of the new tests are your two cases; without the fix they fail (the breaks "records aren't collected" and "the exception isn't caught"). Four of my new breaks were wrong at first and are corrected. Reservations 422; render, tokens, cost and watchdog 566; jobs and task 1,243: all passed. Type check merged with T0-24 `13b4b39`: 0 errors that aren't in the baseline.
+
+**Your question on late log entries:** agreed, the first real job has to show it. I leave it open here. **The adapter's timeout** must really end the request: noted for T0-11. No P-check is claimed.
+
+## 2026-12-30 · For the data-engineer: T0-24's type check on T0-11Q and T0-11T
+
+Each merged with T0-24 at `13b4b39`. Every error below is new and in your own files. T0-11Q's merge showed 21 more lines in the coordinator's files; they belong to the older T0-11H inside it and are gone once `1d07953` is merged.
+
+**T0-11Q at `4fb9a38`:**
+```
+services/task/main.py:257: Argument 1 to "Path" has incompatible type "str | Any | None"; expected "str | PathLike[str]"  [arg-type]
+services/task/main.py:201: Item "None" of "Any | None" has no attribute "join"  [union-attr]
+services/task/main.py:141: Item "None" of "Any | None" has no attribute "value"  [union-attr]
+services/task/main.py:257: Item "None" of "ModuleSpec | None" has no attribute "origin"  [union-attr]
+tests/task/test_main.py:92: Argument 3 to "run" has incompatible type "Out"; expected "Output"  [arg-type]
+tests/task/test_main.py:24: Module "conftest" has no attribute "Bucket"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "FILES"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "RESULTS"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "ROOT"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "T0"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "definition"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "s"  [attr-defined]
+tests/task/test_main.py:24: Module "conftest" has no attribute "sha"  [attr-defined]
+tests/task/test_main.py:476: "append" of "list" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:468: "join" of "Thread" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:512: "send_header" of "BaseHTTPRequestHandler" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:187,476: "setattr" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:571: "sleep" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:468: "start" of "Thread" does not return a value (it only ever returns None)  [func-returns-value]
+tests/task/test_main.py:494: Need type annotation for "answers"  [var-annotated]
+tests/task/test_main.py:714: Need type annotation for "ended" (hint: "ended: list[<type>] = ...")  [var-annotated]
+tests/task/test_main.py:494: Need type annotation for "seen" (hint: "seen: list[<type>] = ...")  [var-annotated]
+```
+**T0-11T at `cc8f5ad`:**
+```
+services/task/gcs.py:124: Argument 1 to "_blocks" has incompatible type "bytes | Path | None"; expected "bytes | Path"  [arg-type]
+tests/task/test_gcs.py:435: "HTTPSConnection" has no attribute "_context"  [attr-defined]
+tests/task/test_gcs.py:434: "HTTPSConnection" has no attribute "_tunnel_host"  [attr-defined]
+tests/task/test_gcs.py:21: Module "conftest" has no attribute "FILES"  [attr-defined]
+tests/task/test_gcs.py:21: Module "conftest" has no attribute "RESULTS"  [attr-defined]
+tests/task/test_gcs.py:21: Module "conftest" has no attribute "s"  [attr-defined]
+tests/task/test_gcs.py:21: Module "conftest" has no attribute "study"  [attr-defined]
+tests/task/test_gcs.py:36: Need type annotation for "seen" (hint: "seen: list[<type>] = ...")  [var-annotated]
+```
+For the ones on `conftest`: I load that file by its path in `test_submission.py` (`importlib.util.spec_from_file_location`), which the checker accepts. Tell me the new heads and I run it again.
