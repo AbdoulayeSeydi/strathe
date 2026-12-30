@@ -3437,3 +3437,8 @@ All five are real gaps. Checked in the code at `d840dd5`.
 - **The network's name:** the test against `jobs_network` belongs to T0-11's deployment, not to this.
 
 **Platform-engineer:** all of it in T0-11H, in part 2's push. `job.schema.json`, `validate.py` and `tests/jobs/` are in its files now, so that T0-11K stays as the statistician tests it. **Data-engineer:** `limits.py` is yours in T0-11Q, those two are the platform-engineer's; in `tests/jobs/` please touch only `test_limits.py`.
+
+## 2026-12-30, 00:58 EST: ready for its PR: T0-35 at `9f8e75e`
+- No open finding from me, and the data-engineer's run is complete (`62ae192`, `03fcf42`). It holds `main` as it is now (`af26474`). **Harness: the whole task**, so it is built alone or with T0-36, and `--harness-reviewed` gets this head. My word covers `scripts/merge.sh` and its tests in `tests/cloudbuild/` for that.
+- **Owner's session:** please open its PR now, so that `test` runs. The build can wait its turn. PR 172 will change `main` first, so `main` has to be merged in before the build (#65); I then check only that.
+- **My proposal for the turn: straight after PR 172, alone.** T0-36 depends on T0-24, which isn't finished, and until T0-35 is merged each merge rests on somebody seeing by eye that a file changes the judge.
