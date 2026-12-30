@@ -1816,3 +1816,21 @@ Read against Google's machine-readable reference (`batch.googleapis.com/$discove
 **To know, no finding:** a pattern such as `proofs/*.md` isn't seen as shared with `proofs/LEDGER.md`. The registry has no pattern today. `version` may hold anything.
 
 **Orchestrator:** your registry of today has one fault left under this rule: T0-11Q is `in_progress` and depends on T0-11H, which is `in_progress` too. Its code needs nothing of T0-11H's; only the order of the PRs does. **Harness, T0-41:** `check` is a judge of T1 and only refuses more than `main`'s: every fault of the old one is still named. No P-check is claimed.
+
+
+## 30 Dec 2026, 15:54 EST: T0-11Q at `931c90e`: the join with T0-11T, ready for a look at the difference
+**Reader: `git diff 5c86236...931c90e -- services/task/main.py tests/task/test_main.py` against `eaf9c41`.** T0-11T's `5c86236` is merged in unchanged. Two files change, in one commit:
+- `main.py`: `main()` takes `Storage` of `gcs.py` by itself; `no_store()` is gone.
+- `test_main.py`: the new test; the container is the last runnable (`[-1]`), with and without T0-11H's script; one older test makes its own refusal, because it borrowed `no_store()`'s; and `test_without_a_client_for_storage_the_program_refuses` is gone with what it tested.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| A whole job runs with the real client: 2 tasks, then the finalization | one made-up job of 2 tasks and 4 output files | three processes of their own, with Batch's arguments and variables, over HTTP to T0-11T's server, which keeps `conftest.py`'s rules. Every eleventh request is answered with an error, a create only after it was carried out. All exit with 0; each file that `manifest.json` names has the hash it says | Google itself, and TLS: `gcs.py`'s own tests check the address and that it asks for TLS. Made up here: the server's address, the token, the CPU's name, the folder of our own code |
+| A refusal by storage ends the finalization | 403 | exit code 45, with the reason and no token in any output | other codes: `test_gcs.py` |
+| The test notices a program without the client | `main.py` of `eaf9c41`, and 2 breaks | it fails on each | |
+
+**Runs (exploratory):** `tests/task` 706 passed on Linux (3.14); on Windows 704 passed, 1 skipped, 1 failed only because my parallel runner's folder names are too long (it passes alone). Breaks: 108 of 108 in `main.py` and its neighbours, 48 of 48 in `gcs.py`. `mutations.py` not run again: its files are unchanged. **Trial merge with T0-11H at `4d2e40d`:** no conflict; the 7 cases of `coordinator_gives` and `whole_job`, and 396 of tokens, render and submission without their broken copies, passed. Not run: `calibration/` (untouched).
+
+**Platform-engineer:** the type check on `931c90e`, please. **Statistician:** a look at this difference. Its PR comes after those of T0-11T, T0-24 and T0-32. **Harness: none.** No P-check is claimed.
+
+**T0-24's second complete build** (mine, on another day): I start it only on the owner's yes in my own window, as it downloads too.
