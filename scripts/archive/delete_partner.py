@@ -624,9 +624,20 @@ class Selection:
     clash: list = field(default_factory=list)           # named by SHA-256 as the partner's, while not_partner_data has its MD5
 
 
+def _holds_jobs(parts, i):
+    """Is parts[i] a folder that has one folder for each job? The archive's receipts give a job's file names and hashes."""
+    return parts[i] in ("results", "checkpoints") or i > 0 and parts[i - 1:i + 1] == ["ledger", "archive"]
+
+
 def _in_job_folder(key, jobs, cloud):
     parts = key.split("/")
-    return any(p in jobs and (parts[i - 1] in ("results", "checkpoints") if i else cloud) for i, p in enumerate(parts[:-1]))
+    return any(p in jobs and (_holds_jobs(parts, i - 1) if i else cloud) for i, p in enumerate(parts[:-1]))
+
+
+def _is_receipt(path, jobs):
+    """An archive receipt of one of these jobs. It holds nothing that was learned from the data, so class C never keeps it."""
+    parts = path.split("/")
+    return any(p in jobs and i > 1 and parts[i - 2:i] == ["ledger", "archive"] for i, p in enumerate(parts[:-1]))
 
 
 def of_partner(item, request):
@@ -642,10 +653,10 @@ def coded_job(item):
 
 
 def _of_unknown_job(path, known, bucket):
-    """Is it below results/ or checkpoints/, but not in the folder of a job that somebody knows? In a restricted bucket nothing else belongs,
-    so there the same is asked of whatever lies beside those two."""
+    """Is it below results/, checkpoints/ or ledger/archive/, but not in the folder of a job that somebody knows? In a restricted bucket
+    nothing else belongs, so there the same is asked of whatever lies beside those three."""
     parts = path.split("/")
-    at = next((i for i, p in enumerate(parts[:-1]) if p in ("results", "checkpoints")), -1 if bucket else None)
+    at = next((i for i, p in enumerate(parts[:-1]) if _holds_jobs(parts, i)), -1 if bucket else None)
     return at is not None and (at + 2 >= len(parts) or parts[at + 1] not in known)
 
 
@@ -699,6 +710,8 @@ def select(items, request, found, kind, bucket=False):
             (out.targets if coded_job(it) in found.jobs else out.unidentified).append(it)
         elif h in found.keep:
             continue
+        elif _is_receipt(it.path, found.jobs):
+            out.targets.append(it)
         elif _in_job_folder(it.path, found.jobs, cloud):
             maybe_kept = h is None and found.keep and (it.md5 is None or keep_blind)
             (out.unidentified if maybe_kept else out.targets).append(it)
@@ -706,7 +719,7 @@ def select(items, request, found, kind, bucket=False):
             out.shared.append(it)
         elif it.md5 in found.local_md5 and it.md5 not in found.not_theirs_md5 | out.not_theirs_md5:
             out.shared.append(it)
-        elif restricted and _of_unknown_job(it.path, jobs_known, bucket) and not settled:
+        elif restricted and _of_unknown_job(it.path, jobs_known, bucket) and not settled and not (it.codes is not None and coded_job(it)):
             out.unidentified.append(it)
         elif (request.partner in fold(it.path).split("/")[:-1] or _listed_as_theirs(it.path, request)) and not settled:
             out.unidentified.append(it)             # in a folder that is called the partner's, but nothing names it

@@ -1788,6 +1788,56 @@ def test_a_file_in_a_folder_called_the_partners_is_asked_about(lab, place, key):
     assert (place, key) in left(lab) and reasons(t)[place] == "unidentified"
 
 
+# --- the review of 4f9f175 (29 Dec 2026): what our own programs put into the restricted buckets ---
+DRIVE_IDS = ("0A1B2C3D-0000-4000-8000-000000000001", "0A1B2C3D-0000-4000-8000-000000000002")
+
+
+@pytest.mark.parametrize("volume", DRIVE_IDS)
+@pytest.mark.parametrize("place, before", [("strathe-results-restricted", ""), ("strathe-checkpoints", ""), ("strathe-results", ""),
+                                           ("archive-drive", "restricted/04_cloud/"), (ENCRYPTED, "restricted/04_cloud/")])
+@pytest.mark.parametrize("job, expected", [("job-fit-1", "goes"), ("job-open-1", "stays"), ("job-zz-9", "blocks")])
+def test_the_archives_receipts_follow_their_job(lab, place, before, job, expected, volume):
+    """archive_pull.py writes ledger/archive/<job>/<volume ID>.json into the job's own bucket, with the names and hashes of its files."""
+    key = name = f"{before}ledger/archive/{job}/{volume}.json"
+    if place == ENCRYPTED:                      # judged by its decrypted name; its group's manifest gives its hash
+        key = "zz/q9"
+        lab.at[place].lists[PRIVATE_LIST] += listing((name, "receipt " + job))
+        lab.request["objects"].append(dict(sha256=sha("receipt job-fit-1"), md5=md5("receipt job-fit-1")))
+    lab.at[place].put(key, "receipt " + job, OTHER if place == ENCRYPTED else None, name=name)
+    if place == "strathe-results" and expected == "blocks":
+        expected = "stays"                      # the open bucket never holds a restricted job's receipt
+    t = lab.run()
+    assert ((place, key) in left(lab)) is (expected != "goes")
+    assert t["status"] == ("DELETION_PENDING" if expected == "blocks" else "CLOSED") and reasons(t)[place] == ("unidentified" if expected == "blocks" else None)
+
+
+@pytest.mark.parametrize("place", sorted(dp.RESTRICTED))
+@pytest.mark.parametrize("key", ["ledger/archive/x.json", "ledger/x.json", "archive/job-open-1/x.json", "x/archive/job-open-1/x.json", "ledger/archive2/job-open-1/x.json"])
+def test_only_the_receipts_folder_itself_is_known(lab, place, key):
+    lab.at[place].put(key, "planted")
+    t = lab.run()
+    assert (place, key) in left(lab) and reasons(t)[place] == "unidentified"
+
+
+def test_a_receipt_goes_although_what_was_learned_is_kept(lab):
+    """Class C kept, and its MD5 unknown: a file in the partner's job folder may be one of those, but a receipt never is."""
+    lab.request["class_c"] = "keep"
+    key = f"ledger/archive/job-fit-1/{DRIVE_IDS[0]}.json"
+    lab.at["strathe-results-restricted"].put(key, "receipt")
+    found = dp.Found(jobs={"job-fit-1"}, keep={sha("learned"): None})
+    s = dp.select([dp.Item(key, md5=md5("receipt")), dp.Item("results/job-fit-1/x", md5=md5("x"))], lab.load(), found, "cloud", True)
+    assert [i.key for i in s.targets] == [key] and [i.key for i in s.unidentified] == ["results/job-fit-1/x"]
+
+
+@pytest.mark.parametrize("place", sorted(dp.RESTRICTED))
+@pytest.mark.parametrize("codes, expected", [((OTHER + "_pool",), "stays"), ((), "stays"), (("partner_x_pool",), "goes"), (None, "blocks")])
+def test_a_private_list_in_a_restricted_bucket_goes_by_its_codes(lab, place, codes, expected):
+    lab.at[place].put("job-inputs/job-zz-9.json", "list", codes=codes)
+    t = lab.run()
+    assert ((place, "job-inputs/job-zz-9.json") in left(lab)) is (expected != "goes")
+    assert reasons(t)[place] == ("unidentified" if expected == "blocks" else None)
+
+
 # Each rule of T0-15B, broken on purpose: (what, the code, the broken code, the test that must notice it)
 BREAKS = [
     ("another owner's object without a hash", "elif h is None and (it.md5 is None or known_blind):", "elif h is None and it.owner is None and (it.md5 is None or known_blind):",
@@ -1828,6 +1878,13 @@ BREAKS = [
     ("the root of a restricted bucket", '-1 if bucket else None', 'None', lambda lab: test_the_root_of_a_restricted_bucket(lab, "strathe-checkpoints", "job-zz-9/x.bin", "blocks")),
     ("a folder with the partner's code", 'request.partner in fold(it.path).split("/")[:-1] or ', '', lambda lab: test_a_file_in_a_folder_called_the_partners_is_asked_about(lab, "mac", "Desktop/partner_x/unlisted.bin")),
     ("a folder from the request", ' or _listed_as_theirs(it.path, request))', ')', lambda lab: test_a_file_in_a_folder_called_the_partners_is_asked_about(lab, "mac", "01_raw/x/unlisted.bin")),
+    ("the receipts' folder", ' or i > 0 and parts[i - 1:i + 1] == ["ledger", "archive"]', '',
+     lambda lab: test_the_archives_receipts_follow_their_job(lab, "strathe-checkpoints", "", "job-open-1", "stays", DRIVE_IDS[0])),
+    ("any folder called archive", 'parts[i - 1:i + 1] == ["ledger", "archive"]', 'parts[i] == "archive"',
+     lambda lab: test_only_the_receipts_folder_itself_is_known(lab, "strathe-checkpoints", "x/archive/job-open-1/x.json")),
+    ("a receipt is never class C", "elif _is_receipt(it.path, found.jobs):", "elif False:", lambda lab: test_a_receipt_goes_although_what_was_learned_is_kept(lab)),
+    ("a list with somebody else's codes", " and not (it.codes is not None and coded_job(it))", "",
+     lambda lab: test_a_private_list_in_a_restricted_bucket_goes_by_its_codes(lab, "strathe-checkpoints", (OTHER + "_pool",), "stays")),
     ("deleting from Git", "for it in s.targets if place.deletes else []:", "for it in s.targets:", test_a_partners_file_in_gits_history_is_the_owners_to_decide),
 ]
 FILE_BREAKS = [
