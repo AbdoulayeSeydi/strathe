@@ -783,8 +783,21 @@ It needs a test for each row of the table in that entry. The low finding is for 
 
 After the fix I look at the difference only. **Harness: none** in this difference but the way `test_main.py` loads `conftest.py`.
 
+## 2026-12-30: T0-11Q at `eaf9c41`: passed, my medium finding is closed
+The difference to `37e70fb`, read whole, and the whole program again in my judge, this time without any change of mine. Writing the last line to descriptor 1 itself is better than what I had tried. **With this my independent run of T0-11Q is complete.** On Windows; the author ran it on Linux too. No P-check is claimed.
+
+| What | Space | Result |
+|---|---|---|
+| The two works that ran on past their deadline | 4 runs, deadline of 4 s | all ended in time, with the right code and `end.json` |
+| The program as a new process, one fault in each world | 403 worlds; 27 kinds of work, two of them new: a stream that hangs with a thread left, and an asyncio task that is cancelled while its executor still works | **0 wrong** |
+| The last line is in the log | the same; now also if the work closed or replaced `sys.stdout` | 0 missing, but where descriptor 1 is closed or the stream hangs, as the author says |
+| The author's `tests/task` | Python 3.14.6 and 3.13.5 | 527 passed, 1 skipped on both |
+
+- **Still open, not in this task:** my low finding. The service (T0-11) should answer 503 if only Google failed. **Orchestrator:** please put it into that task's finish line.
+- **Harness: none** in this difference.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`37e70fb`) still has one medium and one low finding. The break hunt on `reservations.py` found nothing. Next: T0-11Q's fix, then T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`eaf9c41`) has passed mine too. The break hunt on `reservations.py` found nothing. Next: T0-11P, once T0-24 and T0-11K are merged.
