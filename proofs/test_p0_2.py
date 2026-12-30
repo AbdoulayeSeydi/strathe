@@ -238,6 +238,7 @@ def names(source):
     ("df.agg('median')", ["method.median"]), ("g.agg({'a': ['mean', 'median']})", ["method.median"]),
     ("g.transform(func='quantile')", ["method.quantile"]), ("df.pivot_table(aggfunc='median')", ["method.median"]),
     ("df.agg('mean'); df.rename('median'); print('median')", []),
+    *[(f"df.{how}('{f}')", [f"method.{f}"]) for how in ("agg", "apply") for f in ("percentile", "nanmedian", "nanpercentile", "nanquantile")],
     ("pd.crosstab(a, b, v, aggfunc='median')", ["method.median"]), ("from pandas import crosstab\ncrosstab(a, aggfunc='quantile')", ["method.quantile"]),
     # a name used twice keeps both meanings
     ("import numpy as np\nnp.percentile(x, 5)\ndef f():\n    import math as np", ["numpy.percentile"]),
@@ -267,7 +268,8 @@ def names(source):
     ("df.__getattr__('median')()", ["method.median"]), ("x.__getattribute__('mean'); x.__getattribute__(name); x.__getattribute__()", []),
     ("vars(np)['percentile'](x, 5)", ["method.percentile"]), ("np.__dict__['median'](x)", ["method.median"]),
     ("vars(np)['mean'](x); vars(np)[name]; vars(np)['median'] = 1; row['median']; f(np)['median']; row.cells['median']", []),
-    ("methodcaller('mean'); attrgetter(name); methodcaller(); attrgetter('median.x')", []),
+    ("methodcaller('mean'); attrgetter(name); methodcaller(); attrgetter('a.x')", []),
+    ("attrgetter('median.__call__')(df)", ["method.median"]), ("attrgetter('a.quantile.b', 'x.y')(df)", ["method.quantile"]),
     ("# np.median(x)\ns = 'np.median(x)'", []),
 ])
 def test_lint_finds(source, want):
@@ -276,7 +278,9 @@ def test_lint_finds(source, want):
 
 @pytest.mark.parametrize("source", [
     "import numpy as np\ngetattr(np, name)(x)", "how = 'median'\ndf.agg(how)", "eval('np.median(x)')", "from helpers import middle\nmiddle(x)",
-    "from torch import *\nmedian(x)", "x.reduce('median')", "operator.itemgetter('median')(vars(np))",
+    "from torch import *\nmedian(x)", "x.reduce('median')", "from operator import attrgetter as ag\nag('median')(x)", "g = getattr\ng(np, 'median')(x)",
+    "partial(getattr, np)('median')(x)", "f = df.agg\nf('median')", "getattr(np, f'median')(x)", "getattr(*(np, 'median'))(x)",
+    "match np:\n    case object(median=m):\n        m(x)", "operator.itemgetter('median')(vars(np))",
     "from scipy.stats.mstats import mquantiles\nmquantiles(x)", "df.describe()", "import statistics\nstatistics.median_low(x)",
     "from scipy.stats import iqr\niqr(x)", "vars(np).get('median')(x)", "from numpy import *\nglobals()['median'](x)",
     "df.eval('a.median()')", "exec('np.median(x)')", "sorted(x)[len(x) // 2]",
@@ -299,6 +303,8 @@ LINT_BREAKS = [
     ('"__getattribute__": slice(2)', '"__getattribute__": slice(1)', "object.__getattribute__(x, 'median')", ["method.median"]),
     ('"__getattribute__": slice(2)', '"__getattribute__": slice(1, 2)', "x.__getattribute__('median')", ["method.median"]),
     (', "__getattr__": slice(2)}', "}", "x.__getattr__('median')", ["method.median"]),
+    ("in sorted(NAMES):", 'in ("median", "quantile"):', "df.agg('nanmedian')", ["method.nanmedian"]),
+    ('for part in name.split(".")]', 'for part in name.split(".")[-1:]]', "attrgetter('median.__call__')", ["method.median"]),
     ("in sorted(NAMES & set(looked_up)):", "in sorted(NAMES & set(looked_up))[:1]:", "attrgetter('median', 'quantile')", ["method.median", "method.quantile"]),
 ]
 

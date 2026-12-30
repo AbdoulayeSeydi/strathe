@@ -66,7 +66,7 @@ def small(plan_ids, recorded_ids, first="A-001", last="A-003", extra=""):
 
 
 GOOD = ["A-002", "A-001", "A-003"]                                                      # their order doesn't matter
-AMENDMENT_FAULTS = {
+AMENDMENT_FAULTS: dict[str, tuple[dict, list[str]]] = {
     "nothing": ({}, []),
     "twice in the plan": ({"plan_ids": [*GOOD, "A-002"]}, ["twice in the plan's section 15: ['A-002']"]),
     "twice in the record": ({"recorded_ids": [*GOOD, "A-002"]}, ["an amendment is recorded twice"]),

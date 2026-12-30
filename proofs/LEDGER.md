@@ -66,6 +66,8 @@ leaves out, so the real cost is a little higher.
     is still to be tested in the Linux run.
   - The lint covers the files in `stats_scope.txt`. It can't see a name built or stored at run time (`getattr(np, name)`,
     `df.agg(how)`), `eval`, `exec` or `df.eval`, other look-ups by string (`vars(np).get("median")`, `globals()["median"]`), a
+    look-up that it knows under another name or handed on (`g = getattr`, `f = df.agg`), a name in an f-string or after a star
+    (`f"median"`, `getattr(*(np, "median"))`), a class pattern (`case object(median=m)`), a
     function's name as a string for a method that isn't on its list (xarray's `x.reduce("median")`), a banned function that another
     file hands on under another name or by a star import, functions that compute quantiles under another name (`df.describe()`,
     `statistics.median_low`, `scipy.stats.iqr`), a median written by hand, or notebooks.
