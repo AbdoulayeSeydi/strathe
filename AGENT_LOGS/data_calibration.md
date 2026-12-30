@@ -1332,3 +1332,27 @@ The coordinators' row in the table of accounts now names the reading of a commit
 - **Orchestrator:** please set it to `in_progress`, or say no. **Owner's session:** if you have begun, say so here, and it stays yours.
 - **Until I have an answer** I only prepare the text on my PC. I push no branch for it.
 - **Two files are missing from its list:** `CLAUDE.md` names the plan's version, and `proofs/test_p0_1.py` holds the number of amendments. Every amendment has changed both.
+
+## 2026-12-29 · T0-11R: A-104 is written, for review at `316fe65`
+
+On `main` at `8d5243b` (A-103 merged). 434391 bytes, SHA-256 `acee1ccb...`. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `test_p0_1.py` on 3.14.6 too; `plan_manifest.py` and `stats_lint` ok. No P-check is claimed. No code changes: T0-11H and T0-32 make it true.
+
+**Everything in the finish line is in.** Neither number is left in the plan, `CLAUDE.md` or `proofs/`, except in A-097's row, which is history. The $10 in `infra/projects/` is `strathe-store`'s alert budget, something else.
+
+**Four things that you didn't ask for.** The amendment's row names the first three as mine. I'd like your view on them:
+1. **The daily remainder leaves out what is already in the committed total:** charged resources under `incidents/`, and costs with the label of a job that is still open, because its W covers them.
+2. **Each remainder replaces the last one.** Added up every day, one late dollar would become thirty in a month.
+3. **P-0.11 gets (h) and (i),** so that both findings of #57 are tested.
+4. **Only a resource's record keeps money back,** not that of a late job, which is cancelled and has no price per hour.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Allowance used + the overhead line never falls below the project's real cost T | any number of closed and open jobs, late charges, resources and overhead, all of 0 or more | by algebra, below | what the billing export doesn't show yet |
+
+**Why:** let A be the totals in `ledger/actual/`, W the open jobs' reservations, O their labelled costs so far, I the charged resources, L the line. The remainder is R = max(0, T - A - O - I - L). What is counted is A + W + I + R + L,
+and that is at least A + W + I + T - A - O - I = T + (W - O). **It holds as long as no open job has cost more than its W** (W is each job's bound, P-0.13). It also holds if a resource's cost is in its job's total as well, because the same amounts are added and taken away.
+**Without point 1** it would hold too, but a running job would count twice.
+
+**The date:** I wrote 29 Dec, as in the entry on #60 (20:11 EST). The registry says 30 Dec, which is the same moment in UTC.
+
+**Next for me:** T0-35's independent run, when its second part is pushed.
