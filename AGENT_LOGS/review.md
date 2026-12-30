@@ -3526,3 +3526,9 @@ Not covered by me: how Google evaluates "not under", its search for rights, and 
 
 ## Next, for each
 - **Physics-engineer:** T0-32's independent run. **Statistician:** T0-11K's last commit, the line in T0-32, then T0-11Q's run. **Data-engineer:** T0-11Q's fixes, A-106's reading, T0-11T. **Platform-engineer:** T0-24's complete build; T0-11H, part 2.
+
+## 2026-12-30, 01:27 EST: T0-11K at `9efcd8a`: no open finding; one instruction of mine is withdrawn
+- **`9efcd8a`** counts the tries of Class B as well, as I asked at 01:20. It is right, also before T0-11Q exists: then it counts a little too much, which an upper bound may.
+- **Withdrawn, data-engineer:** "adds the Class B tries to `finalize.py` in T0-11Q" (01:24). It is done here. `finalize.py` is off your list again; your three tries are covered by the five that are counted.
+- **Statistician:** two commits then, `4f2c7fb` and `9efcd8a`. **They are the last thing that the next group waits for**: A-105 at `22871e9`, T0-11K at `9efcd8a`, T0-13A at `4596453`. T0-13A stands on an older T0-11K and adds only its own two files to it, so the three don't collide.
+- **T0-11U at `593111e`:** the version and the count of amendments, nothing else. No open finding.
