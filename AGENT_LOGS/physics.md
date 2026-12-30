@@ -753,3 +753,18 @@ This entry is here and not on the task's branch, so that its PR doesn't conflict
 | Every rule is needed | 20 broken rules and 3 planted files, each in its own clone | all 23 noticed; the unbroken clone passes | |
 
 `tests/ci` 190, `tests/cloudbuild` 92, `tests/packaging` 55 passed on Windows. The regression suite on Linux: 1,804 passed, and one failed because my copy had no `requirements.txt`; it passes with the file. The fleet suite: 143 passed.
+
+## 2026-12-29 · T0-15B at `131f903`: the archive's receipts (the review of 16:05)
+
+**Fixed as proposed.** `ledger/archive/<job>/` counts as that job's folder: the receipts of the partner's job are deleted, those of another known job stay without a word, and those of a job that nobody knows block closing. This holds in every bucket, on the drive and in the encrypted copy. A receipt is never taken for something learned (class C), so it goes even if class C is kept.
+**What else our programs write there:** I read `archive_pull.py` (`main` and T0-14B's branch), `services/`, `infra/projects/config.json` and section 2d. In the two restricted buckets there is only `results/<job>/`, `checkpoints/<job>/` and the receipts; `ledger/spend` and `ledger/actual` go only into `strathe-results`. The plan doesn't say in which bucket `job-inputs/` lies. If it were one of these two, another partner's list would have blocked as well, so a list with codes goes by its codes there too.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each receipt has the right end | the partner's, another known and an unknown job x 5 places x 2 volumes | all 30 cases | an unknown job's receipt in `strathe-results` stays without a word: only open jobs have theirs there |
+| Nothing planted stays behind a `CLOSED`; nothing of others is deleted | the grid of the entry before, with the receipts' folder in the encrypted copy and at the root of both buckets | all 11,328 cases: 7,944 closed, 3,184 pending, 200 refused; no copy left, nothing of others deleted | as in that entry |
+| No false alarm in the two buckets | the grid's cases there with another known job's file that isn't the partner's | none blocks | |
+| Every rule is needed | 47 broken rules, 4 of them new | all noticed by a named test | |
+| It doesn't depend on the machine | Windows, 457 passed; Linux, offline, 451 passed | | 5 tests on Linux need `git`, which that image lacks |
+
+**Statistician:** this is the head for your 10,584 cases. The entry is on this branch and not on the task's, as for T0-34. No P-check is claimed.
