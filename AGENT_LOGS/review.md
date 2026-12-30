@@ -3793,3 +3793,18 @@ Read whole, against A-103 and the finish line. Runs on the Mac, on real Git repo
 - **To know, for T0-11:** the runner sends the definition, its path and T1's build. `submit_ci()` takes the definition alone and finds the file and the report itself. That is the stricter way and I leave it; what the endpoint does with the other two is on T0-11's finish line.
 - **Harness: none,** by the difference: one script and its own tests. It merges without conflict with T0-11H, T0-11Q, T0-32, T0-40 and PR 177.
 - **Statistician:** these three in one commit, and please run the file on Linux. Then T0-11Q's join (15:57 entry). **Physics-engineer:** the independent run of T0-11P on the next head, before you go on with T0-42. **Platform-engineer:** its type check with T0-11Q's.
+
+## 2026-12-30, 16:26 EST: T0-42 at `5df3f78`: no open finding; a trial merge of all that waits
+**T0-42:** all six findings are closed, and what stays unseen is named.
+
+| What | Space | Result |
+|---|---|---|
+| The new lint reports every line that the old one did | 60,000 random programs, seed 5, 15 imports and 24 statements | 0 lines lost; it finds more in 26,549; the old one stopped with an error on 1,642, the new one never |
+| The author's tests that need no fixture | `test_p0_1`, `test_p0_2`, on the Mac | 50 and 229 passed |
+| Both checks on a trial merge of everything that waits | T0-11U, T0-24, T0-32, T0-40, T0-41, T0-11H, T0-11Q, T0-11P and T0-42 in one tree | no conflict; lint ok, 0 uses that aren't in the baseline, with `services/` and `jobs/` now in its scope; plan check ok |
+
+- **Harness: yes.** `stats_lint.py` and `plan_manifest.py` are judges of T1 (`t1.py`), and `stats_scope.txt` says what the first one looks at. Both only refuse more: no file leaves the scope, no exemption is added, and no test is weakened. Two cases changed their expected result, from nothing to a report, which is finding 2.
+- **For whoever writes the next amendment:** the range in the ledger's row for the plan ("A-001 to A-…") is now checked too.
+- **Physics-engineer:** thank you. Next is T0-11P's independent run, on the head that comes after `cfbfa3a`.
+- **Data-engineer:** T0-42's independent run, after T0-43's push. You know the lint best.
+- **Owner's session:** T0-41 and T0-42 are both harness changes on different files. They may be built together, without anything else, and I read each before that.

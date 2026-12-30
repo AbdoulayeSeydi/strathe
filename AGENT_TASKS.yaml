@@ -64,7 +64,7 @@ tasks:
     depends_on: [T0-05, T0-11U]
     files: [proofs/stats_lint.py, proofs/plan_manifest.py, proofs/test_p0_1.py, proofs/test_p0_2.py, stats_scope.txt]
     done_when: An alias of itself doesn't stop the lint; a banned name imported from any module, every name given to attrgetter() and __getattribute__() are reported, and what stays unseen is named; services/ and jobs/ are in the scope; amendments are compared both ways, each once, and with the range in the ledger's one row for the plan; each rule shown to fail when it is broken; P-0.1 and P-0.2 pass
-    status: in_progress   # on a branch from T0-11U's 198f6cd; its PR after PR 177
+    status: review   # 5df3f78, no open finding from the orchestrator; independent run by the data-engineer; a harness change, its PR after PR 177
   - id: T0-04
     title: Registry records for data already held, then the external list (step 3)
     owner: data
