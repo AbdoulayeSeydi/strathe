@@ -270,6 +270,30 @@ def test_mypy_finds_an_error_across_calibrations_files(real, capsys):
     assert "NEW  calibration/two.py:2: Argument 1 to \"size\"" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("planted, answer", [("mypy.py", 1), ("mypy/__init__.py", 1), ("mypy/__main__.py", 1), ("json.py", 1), ("mypy_extensions.py", 2)])
+def test_a_file_in_the_repository_does_not_take_mypys_place(real, capsys, planted, answer):
+    """Each prints an empty list and ends with 0, as mypy does when it finds nothing. (Physics-engineer, bec540c.)"""
+    (real / "a.py").write_text(BAD)
+    (real / planted).parent.mkdir(exist_ok=True)
+    (real / planted).write_text("import sys\nprint()\nsys.exit(0)\n")
+    if planted == "mypy/__main__.py":
+        (real / "mypy/__init__.py").write_text("")
+    git(real, "add", ".")
+    assert tc.main([], real) == answer                      # mypy itself refuses a file with the name of the last one
+    assert ("NEW  a.py:2: Incompatible types in assignment" if answer == 1 else "shadows library module") in capsys.readouterr().out
+
+
+def test_code_that_mypy_does_not_look_at(real):
+    """What the header says is not seen, so that it stays true."""
+    unseen = ["def f() -> int:\n    assert False\n    n: int = 'a'\n", "def f() -> int:\n    return 1\n    n: int = 'a'\n",
+              "import sys\nif sys.platform == 'win32':\n    n: int = 'a'\n", "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    n: int = 'a'\n", "import sys\nif sys.version_info < (3, 14):\n    n: int = 'a'\n"]
+    for text in unseen:
+        (real / "a.py").write_text(text)
+        assert tc.main([], real) == 0
+        (real / "a.py").write_text(text.replace("    assert False\n", "").replace("    return 1\n", "").replace("== 'win32'", "== 'linux'").replace("< (3", ">= (3").replace("if not T", "if T"))
+        assert tc.main([], real) == 1
+
+
 def test_a_setting_mypy_does_not_know_is_refused(real, capsys):
     (real / "pyproject.toml").write_text(CONFIG.replace("check_untyped_defs", "check_untyped_deffs"), encoding="utf-8")
     assert tc.main([], real) == 2

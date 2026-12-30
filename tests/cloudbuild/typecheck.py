@@ -9,7 +9,9 @@ An error is its file, mypy's code and its message, without the line, so moving c
 Refused as well (exit 2): a baseline other than the one whose SHA-256 is below, a comment or a decorator that switches mypy off,
 and a run of mypy that crashed or gave something else than its list.
 Not seen: a wrong import of our own module (a module that isn't found counts as unknown; T1's tests import them), what a library
-without types returns, and an error that comes back after its fix while its line is still in the baseline.
+without types returns, an error that comes back after its fix while its line is still in the baseline, and code that mypy takes for
+unreachable: after `assert False` or a `return`, below `if not TYPE_CHECKING`, or below a comparison of sys.platform or sys.version_info that is false in
+the image.
 """
 import hashlib
 import io
@@ -73,7 +75,8 @@ def switched_off(root, files):
 
 def run_mypy(root, files):
     env = {k: v for k, v in os.environ.items() if not k.startswith("MYPY")}
-    done = subprocess.run([sys.executable, "-m", "mypy", "--config-file", "pyproject.toml", "--cache-dir", os.devnull,
+    # -P: without it Python looks for mypy, and for all that mypy imports, in the repository first, and a mypy.py there would take its place
+    done = subprocess.run([sys.executable, "-P", "-m", "mypy", "--config-file", "pyproject.toml", "--cache-dir", os.devnull,
                            "--output", "json", "--", *files], cwd=root, env=env, capture_output=True, text=True, encoding="utf-8")
     return done.returncode, done.stdout, done.stderr
 
