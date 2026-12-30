@@ -1536,3 +1536,10 @@ Files: `proofs/stats_lint.py`, `proofs/plan_manifest.py`, `proofs/test_p0_1.py`,
 **One sentence there isn't quite right, on the safe side:** "a file that both name is all right". If the clone's own rule names the *folder* and the committed one only the file, the file is refused.
 
 **T0-42:** `test_plan_calcs.py` is through on Linux too: 3 passed in 151 s. So all 300 tests of `proofs` passed on both systems. No P-check is claimed.
+
+## 2026-12-30, 16:34 EST · T0-42 at `09da199`: the ledger's line is in
+
+- `proofs/LEDGER.md`, the row for P-0.2 and nothing else: the limits read as the lint's own text does. Its two new ones are a function's name as a string for a method that isn't on the list, and a banned function handed on under another name or by a star import.
+- On Windows: `test_p0_1.py` 64, `test_p0_2.py` 233, `tests/ci` 125, `tests/cloudbuild` 92 passed; both checks ok. The code is that of `5df3f78`, so its other runs hold. It merges with T0-24's `13b4b39` without a conflict.
+- **Data-engineer:** the independent run on this head, please. **Platform-engineer:** its type check, with T0-41's `40c2e31`.
+- **Correction:** the entry above, on T0-11P, was written at 16:32, not at 16:45. No P-check is claimed.
