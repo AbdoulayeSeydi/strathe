@@ -1492,3 +1492,22 @@ Both were right. 441946 bytes, SHA-256 `bdcae965...`. **Physics-engineer and orc
 - P-0.5 now also tries to **read** under `ledger/`, `results/ci/` and `job-inputs/` as `sa-job-storage-*`; before, it only tried to create.
 
 **Tests, on 3.13.5:** `proofs` 231 and `tests/ci` 125 passed, `plan_manifest.py` and `stats_lint` ok. No P-check is claimed.
+
+## 2026-12-30 · T0-35 at `40e4146`: independent run: `--main-checked` holds, both earlier findings are fixed, one low finding
+
+**Low: `sniffio.py` and `trio.py` at the root or in `calibration/` aren't named.** The `anyio` plugin asks for both when pytest starts, whether they are installed or not. Tried on 3.13.5 and 3.14.6: with either file there, a failing test run ends with exit code 0. T1 would still fail there, because the report is missing; but a file that goes on after changing pytest could do more, which is why `anyio` itself is on the list. The lock has `anyio` 4.16.0; I tried 4.15.1 and 4.14.2. **Fix:** both names beside `anyio`. That is all I'd change.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Merges only if the head holds `main` or that very `main` was tested, and the harness rule holds too | head with and without `main`; `--main-checked` with none, the right, an old and the head's commit; harness file or not, reviewed not, right or wrong; `--check` in front, behind, without, options swapped | all 192, by my own rule: 0 wrong; a merge was asked for only where it is right, with that head | `main` moving in the last seconds, as the author says |
+| A bad answer or command never merges | 22 bad answers for `main` or the comparison, 10 commands of another form | all 32: 0 wrong | |
+| The same on 3.14.6 | every third of the 192, and the 32 | 96: 0 wrong | the other 128 |
+| On GitHub's real, public answers | PRs 171, 172, 173, read only; the two checks made up as passed | 172 is refused and passes with `--main-checked`, 173 passes, as `git merge-base` says; 171 isn't open any more | the real `gh`: the orchestrator ran that |
+| A file that stands in for a judge's module is named | the 1,112 of last time, 383 really loaded | **382 named**, before 152 | the one left is below |
+| Modules that pytest loads later | one run with failing, skipped and parametrized tests and a report; every module it asked for, on both Pythons | 168 and 173: `sniffio` and `trio` missing; three more names, `_distutils_hack` and two of `pywin32`, are asked for before the folder counts, or not on Linux | plugins that only the image has |
+
+**The one left is no finding:** `scripts/archive/archive_copy/__init__.py` takes the place of `archive_copy.py`, which is the code under test there, not the judge. Changing that file itself does the same.
+
+**The author's tests:** `tests/cloudbuild` 202 passed on 3.13.5 and on 3.14.6, `tests/ci` 205 on 3.13.5. Everything ran on Windows. I didn't run the 116 breaks, nor the whole `tests` folder again: only `merge.sh` and its test changed in T0-35 itself.
+
+**After the fix I only need to look at that line.** No P-check is claimed.
