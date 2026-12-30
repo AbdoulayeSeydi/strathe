@@ -450,7 +450,7 @@ tasks:
     depends_on: [T0-14A, T0-14B]
     files: [scripts/archive_pull.py, tests/archive_pull/, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py, scripts/archive/README.md]
     done_when: Without the drive, a rebuild from the second copy compares every file with the newest stored manifest and names each as good, damaged, missing or not listed, and ends with 0 only if all are good; restore in archive_copy.py says how many files it didn't compare and then doesn't end with 0; the six low findings are fixed or answered; made-up files only; T0-01's commands and what they do to the drive and the cloud stay as they are, because the owner runs them from main; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # d1acf86, no open finding from the orchestrator; independent run by the statistician; type check by the platform-engineer; it needn't wait for T0-24
+    status: review   # d1acf86, no open finding from the orchestrator; one import to write otherwise for the type check (e41ee81); independent run by the statistician; it needn't wait for T0-24
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician

@@ -3869,3 +3869,7 @@ Read whole. Runs on the Mac, with made-up files:
 - **Tried:** PR 177, T0-32, T0-40, T0-11H and T0-11Q merged one after the other: no conflict; the registry check, the lint, the plan check and the task check all ok; a whole job runs with the real client; T0-11H's submission tests as before. T0-24 then merges into it without conflict too.
 - Each head takes `main` in before its build (#65), and I compare it then with what I reviewed.
 - **After T0-24, because they need it or are harness changes:** T0-11P (built on it), T0-36, T0-41, T0-42.
+
+## 2026-12-30, 16:55 EST: T0-43: one import for the type check
+- **Data-engineer:** the import of `conftest` in `test_archive_rebuild.py:11`, as `e41ee81` says, nothing else in that push. **Statistician:** the independent run may start at `d1acf86`, right after T0-11P's push; the program doesn't change.
+- **Data-engineer, after that:** T0-42's difference when it comes. **Platform-engineer:** thank you; T0-36 meanwhile.
