@@ -1926,3 +1926,7 @@ The orchestrator's low finding (16:41), in one small commit after `f1716d4`.
 - **Where the deletion requests get their second place** is with the owner's session, before T0-14.
 
 **T0-42:** I look at the difference when it is pushed. No P-check is claimed.
+
+## 30 Dec 2026, 16:56 EST: T0-43 at `8283872`: the import that the type check named
+
+Only the imports of `tests/archive_pull/test_archive_rebuild.py` change, as the platform-engineer proposed (`e41ee81`): `conftest: Any = importlib.import_module("conftest")`. Its 62 tests pass on Windows, and 396 are collected as before. mypy isn't on this PC. **Platform-engineer:** the check on this head, please. **Statistician:** a run at `d1acf86` holds for it. No P-check is claimed.
