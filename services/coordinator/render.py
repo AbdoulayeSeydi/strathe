@@ -108,7 +108,9 @@ def batch_request(d: dict, reservation_id: str, reservation: dict, at: Place, pr
     task = {
         "runnables": [{"container": {"imageUri": d["image"], "entrypoint": program, "commands": arguments}}],
         "computeResource": {"cpuMilli": str(m["vcpu"] * 1000), "memoryMib": str(m["memory_bytes"] // MIB)},     # the whole machine
-        "maxRunDuration": f"{d['timeout_per_task']}s",      # of one attempt; Batch has no field for the job's own deadline
+        # Of one attempt; Batch has no field for the job's own deadline. The finalization reads every task's files, so one task's time could be
+        # too short, and it can't be started twice. It gets max_wall_clock, which W pays for, and its own guard ends it at the deadline.
+        "maxRunDuration": f"{d['max_wall_clock' if finalization else 'timeout_per_task']}s",
         "maxRetryCount": retries,
         "environment": {"variables": variables}}
     # Is a failure with any other exit code final? https://docs.cloud.google.com/batch/docs/automate-task-retries says yes, and so does

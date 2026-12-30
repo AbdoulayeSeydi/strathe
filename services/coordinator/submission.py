@@ -310,7 +310,7 @@ def _submit(c: Coordinator, d: dict, approval: dict | None) -> Outcome:
     _need(project == validate.CI or approval, "approval: a study needs a person's approval")
     codes = registry_codes(c.bucket, d)
     check_rights(c.github, d, codes)
-    vcpus = min(d["task_count"], d["parallelism"]) * d["machine"]["vcpu"]
+    vcpus = d["parallelism"] * d["machine"]["vcpu"]        # never above task_count: validate.py refuses that
     _need(vcpus <= c.cpu_quota, f"parallelism: {vcpus} vCPUs at once, and the project may use {c.cpu_quota}")
 
     job_id, data = d["labels"]["job_id"], limits.encode(d)

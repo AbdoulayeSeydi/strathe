@@ -139,6 +139,8 @@ def test_the_finalization_is_one_task_of_our_program_on_the_same_machine():
     assert (int(first.pop("taskCount")), int(first.pop("parallelism"))) == (d["task_count"], d["parallelism"]) != (1, 1)
     container = {"imageUri": d["image"], "entrypoint": "python", "commands": ["-m", "services.task.main", "--finalize"]}
     assert group["taskSpec"].pop("runnables") == [{"container": container}] != first["taskSpec"].pop("runnables")
+    assert (group["taskSpec"].pop("maxRunDuration"), first["taskSpec"].pop("maxRunDuration")) == (f"{d['max_wall_clock']}s", f"{d['timeout_per_task']}s")
+    assert d["max_wall_clock"] != d["timeout_per_task"]
     assert fin["job"] == job["job"]             # the machine, the disks, the account, the labels, the variables and the retries
     for because, changes in [("not SUBMITTED", {"state": "RESERVED"}), ("not SUBMITTED", {"state": "ENDED"}), ("isn't gone", {"job_gone_at": None}),
                              ("isn't gone", {"no_finalization": True}), ("isn't the one that was reserved", {"definition_sha256": "0" * 64}),
@@ -448,7 +450,7 @@ BREAKS = [
     ('("network", "subnetwork"):', '("network",):', test_the_place_is_checked),
     ('"entrypoint": program, ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
     ('m["vcpu"] * 1000', 'm["vcpu"] * 500', MORE), ('m["memory_bytes"] // MIB', 'm["memory_bytes"] // 10**6', MORE),
-    ("{d['timeout_per_task']}s", "{d['max_wall_clock']}s", W), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
+    ("d['max_wall_clock' if finalization else 'timeout_per_task']", "d['max_wall_clock']", W), ("d['max_wall_clock' if finalization else 'timeout_per_task']", "d['timeout_per_task']", FIN), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
     ("    if retries:\n", "    if True:\n", test_a_small_job_asks_for_no_more), ("    if retries:\n", "    if False:\n", W),
     ('"RETRY_TASK"', '"FAIL_TASK"', W), ('"provisioningModel": d["provisioning"],', "", W), ('"minCpuPlatform": m["min_cpu_platform"], ', "", W),
     ('        "reservation": "NO_RESERVATION"}', "        }", MORE), ("    if new:", "    if False:", MORE),

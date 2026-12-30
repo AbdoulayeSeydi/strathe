@@ -333,12 +333,12 @@ def test_the_commit_may_be_on_any_branch_and_below_its_tip():
 
 def test_a_failed_build_beside_a_good_one():
     """Two images can carry the commit's label. T1 passed one of them."""
-    for other in ({"t1_exit": 1}, {"t1_exit": 99}):
+    for other in ({"t1_exit": 1}, {"t1_exit": 99}, {"image": None}):
         w = World()
-        w.report("two", IMAGE2, **other)
+        w.report("two", **{"image": IMAGE2, **other})
         accepted(w)
         w = study()
-        w.report("two", IMAGE2, **other)
+        w.report("two", **{"image": IMAGE2, **other})
         accepted(w)
     w = World()                                         # the runner says which, and T1 failed in it
     w.report("one", IMAGE, t1_exit=1)
@@ -376,6 +376,9 @@ def test_what_the_runner_sends_must_be_the_commits():
 def test_the_file_may_have_any_name_in_ci_only():
     w = World()
     w.github.files[SHA, "jobs/other_1.yaml"] = w.github.files.pop((SHA, "jobs/pilot-1.yaml"))
+    accepted(w)
+    w = World()                                         # files before it that are no definitions
+    w.github.files = {**{(SHA, f"jobs/{i}.yaml"): raw for i, raw in enumerate((b"\xff", b"a: [", b"- 1", b"", b"labels: 1", b"image: x", b"git_sha: x"))}, **w.github.files}
     accepted(w)
     for name in ("jobs/a.b.yaml", "jobs/pilot-1.yml", "jobs/x/pilot-1.yaml"):
         w = World()
@@ -423,9 +426,7 @@ def test_the_quota():
         w = World()
         w.change(cpu_quota=quota)
         accepted(w) if fits else refused(w, "16 vCPUs at once, and the project may use 15")
-    w = World(task_count=2, parallelism=2)
-    w.change(cpu_quota=8)
-    accepted(w)
+    refused(World(task_count=2, parallelism=4), "more than task_count")
 
 
 # ---------------------------------------------------------------- a study's build
@@ -507,6 +508,12 @@ def test_partner_data_never_in_ci():
     w = World()
     w.private(A)
     w.sent = runner.fill_in(yaml.safe_load(w.github.files[SHA, "jobs/pilot-1.yaml"]), SHA, IMAGE, "pilot-1")
+    real = w.bucket.get
+
+    def get(bucket, name):
+        assert "partner" not in bucket                  # it isn't even read
+        return real(bucket, name)
+    w.bucket.get = get
     refused(w, "strathe-ci runs no job on partner data")
     assert "metadata" not in w.calls
 
@@ -633,7 +640,8 @@ def test_asked_again_after_every_kind_of_lost_answer(project):
         w = World(project)
         getattr(w, which).fault = fault
         got = w.submit()
-        assert got.state == "RESERVED" and got.reservation_id and got.reasons
+        assert got.state == "RESERVED" and got.reservation_id
+        assert got.reasons == (("Transient: ask again within the lease",) if which == "bucket" else ("it isn't known yet whether Batch has the job",))
         again = w.submit()
         assert again.state == "SUBMITTED" and again.reservation_id == got.reservation_id and again.reasons == ()
         assert w.submit() == again and len(w.batch.made) == 1 and len(w.budget()[1]) == 1
@@ -766,3 +774,166 @@ def test_random_definitions_and_worlds():
             accepted(w)
             good += 1
     assert good > 100 and bad > 200
+
+
+# ---------------------------------------------------------------- small cases that the breaks asked for
+
+def build_of(tag):
+    w = study()
+    w.build["substitutions"]["TAG_NAME"] = tag
+    refused(w, "isn't study-<job_id>")
+
+
+def released_with_its_definition():
+    """An earlier try was killed after definition.json, and the recovery released it. No create request was sent, so the job may be submitted again.
+    A study needs a new approval for it, because one approval counts for one reservation."""
+    for w in (World(), study()):
+        w.bucket.fault = "lost"
+        assert w.submit().state == "RESERVED" and (*w.bucket.all,)[-1] == ("strathe-results", MERGED)
+        for _ in range(3):
+            w.now += 11 * MIN
+            rs.recover(w.store, w.batch, w.c.settings, w.c.clock)
+        assert w.budget() == ("0.00", [], {})
+        if w.project == "strathe-studies":
+            w.order.clear()
+            refused(w, "the approval of build b-1 was used already")
+            w.build["id"] = "b-2"
+            assert s.submit_study(w.c, "b-2").state == "SUBMITTED"
+        else:
+            accepted(w)
+
+
+def no_error_text():
+    w = World()
+
+    def create(*_):
+        raise ConnectionError("secret-name")
+    w.bucket.create = create
+    got = w.submit()
+    assert got.state == "RESERVED" and got.reasons == ("ConnectionError: ask again within the lease",)
+
+
+def no_record_without_a_job():
+    w = World()
+    w.batch.fault = "never"
+    got = w.submit()
+    with pytest.raises(cost.Refused, match="Batch has no job"):
+        s.spend_record(w.c, got.reservation_id)
+    assert ("strathe-results", "ledger/spend/pilot-1.json") not in w.bucket.all
+
+
+def a_report_is_deleted_meanwhile():
+    w = World()
+    items = w.bucket.list("strathe-results", "results/ci/")
+    w.bucket.all.clear()
+    w.bucket.list = lambda *_: items
+    refused(w, "what was just listed isn't there")
+
+
+def test_small_cases():
+    for case in (lambda: build_of(["study-pilot-1"]), released_with_its_definition, no_error_text, no_record_without_a_job, a_report_is_deleted_meanwhile):
+        case()
+
+
+# ---------------------------------------------------------------- each rule broken on purpose
+
+def C(*names): return [lambda n=n, p=p: test_the_commit_t1_and_the_image(n, p) for n in names for p in ("strathe-ci", "strathe-studies")]
+def B_(*names): return [lambda n=n: test_the_build(n) for n in names]
+def R(record): return [lambda: test_the_rights(record)]
+
+
+SENT, SET, LISTED, OLD = [test_what_the_runner_sends_must_be_the_commits], [test_what_isnt_set_or_known_refuses_every_study], [test_the_private_list], [test_our_own_earlier_results_bring_their_codes]
+CI, STUDY, PARTNER, LOOKUPS = [test_a_job_in_ci], [test_a_study], [test_a_study_on_partner_data], [test_every_lookup_that_fails_is_a_refusal]
+AGAIN = [lambda: test_asked_again_after_every_kind_of_lost_answer("strathe-ci"), lambda: test_asked_again_after_every_kind_of_lost_answer("strathe-studies")]
+KILLED = [lambda: test_killed_at_every_step("strathe-studies")]
+FILLED = [lambda: test_the_file_leaves_out_what_is_filled_in("strathe-ci"), lambda: test_the_file_leaves_out_what_is_filled_in("strathe-studies")]
+NAMES, TWO, GOOD = [test_the_file_may_have_any_name_in_ci_only], [test_two_good_images], [test_a_failed_build_beside_a_good_one]
+FOLDER, ONCE, MEANWHILE, SPEND = [test_a_folder_that_isnt_empty], [test_a_job_id_is_used_once], [test_another_definition_appears_meanwhile], [test_the_spend_record_is_made_up_for]
+RENDER, TIERS, ANY = [test_a_request_that_cant_be_rendered_gives_everything_back], [test_the_tier_decides_the_project], [test_the_commit_may_be_on_any_branch_and_below_its_tip]
+
+BREAKS = [
+    # the lookups and the commit
+    ("    except Exception as e:\n        raise Refused(f\"{what}: the lookup", "    except ZeroDivisionError as e:\n        raise Refused(f\"{what}: the lookup", LOOKUPS),
+    ("({type(e).__name__})\") from None", "({e})\") from None", LOOKUPS), ("isinstance(sha, str) and SHA.fullmatch(sha)", "True", C("no SHA", "a short SHA")),
+    ('in ("identical", "behind")', 'in ("identical", "behind", "diverged")', C("a fork's commit")), ('in ("identical", "behind")', 'in ("identical",)', ANY), ('in ("identical", "behind")', 'in ("behind",)', CI),
+    ("    _need(any(_look(", "    _need(True or any(_look(", C("its branch is gone", "no branches")), ("for name in order)", "for name in order[:1])", ANY),
+    ("check_errors(github.check_runs(sha), sha))\n    _need(not wrong,", "check_errors(github.check_runs(sha), sha))\n    _need(True,", C("T1 failed", "another app")),
+    # T1's reports and the image
+    (r'r"[^/]+/build\.json"', r'r".+/build\.json"', C("a report in a deeper folder only")), ('type(report.get("t1_exit")) is int and ', "", C("an exit code that is false")),
+    ('report["t1_exit"] == 0 and ', "", C("T1 failed in this image") + GOOD), (' and report.get("commit") == sha', "", C("a report of another commit")), (' and isinstance(report.get("image"), str)', "", GOOD + C("a report without an image")),
+    ("isinstance(report, dict) and", "", C("a report that is a list")), ("            except ValueError:\n                continue", "            except ZeroDivisionError:\n                continue", C("a report that isn't JSON")),
+    ("image_errors(registry.labels(image), sha))\n    _need(not wrong,", "image_errors(registry.labels(image), sha))\n    _need(True,", C("another label", "no label")),
+    ('_need(image in passed_images(c.bucket, sha),', "_need(True,", C("no report")), ("    check_image(c.registry, image, sha)\n    return found", "    return found", C("another label")),
+    ("    check_image(c.registry, image, sha)\n    try:", "    try:", C("another label")), ("_need(len(images) == 1,", "_need(images,", TWO), ("_need(len(images) == 1,", "_need(True,", C("no report")),
+    ("    check_commit(c.github, sha)\n    for name", "    for name", C("T1 failed")), ("    check_commit(c.github, sha)\n    images", "    images", C("T1 failed")),
+    # what the runner sends
+    ('isinstance(sent, dict) and isinstance(sent.get("labels"), dict)', "True", SENT), ("if limits.encode(found) == limits.encode(sent):", "if True:", SENT), ("if limits.encode(found) == limits.encode(sent):", "if found == sent:", SENT),
+    (r'r"[A-Za-z0-9_-]+\.yaml"', r'r".+\.yaml"', NAMES), (r'r"[A-Za-z0-9_-]+\.yaml"', r'r".+"', NAMES), ("except (ValueError, TypeError, RecursionError):             #", "except ZeroDivisionError:             #", NAMES),
+    ('    else:\n        raise Refused("the definition: no jobs', '    if not found:\n        raise Refused("the definition: no jobs', SENT + NAMES),
+    # the build
+    ("document.get(key) if isinstance(document, dict) else None", "document.get(key)", B_("a list", "no approval")), ("return found if isinstance(found, str) else None", "return found", SENT[:0] + B_("tag None") + C("no SHA") + [lambda: build_of(tag=["x"])]),
+    ("for x in (s.trigger_id, s.approver)", "for x in (s.trigger_id,)", SET), ("for x in (s.trigger_id, s.approver)", "for x in (s.approver,)", SET), ("_need(s.tag and s.commit,", "_need(s.tag,", SET), ("_need(s.tag and s.commit,", "_need(s.commit,", SET),
+    ('isinstance(build_id, str) and re.fullmatch(r"[A-Za-z0-9-]{1,64}", build_id)', "True", [test_a_malformed_build_id_isnt_looked_up]), ('_need(_at(b, ("id",)) == build_id,', "_need(True,", B_("another build")),
+    ('_need(_at(b, ("buildTriggerId",)) == s.trigger_id,', "_need(True,", B_("another trigger", "no trigger")), ('_need(_at(b, ("status",)) == "WORKING",', "_need(True,", B_("status SUCCESS")),
+    ('== "WORKING"', 'in ("WORKING", "QUEUED")', B_("status QUEUED")), ('_at(b, ("approval", "state")) == "APPROVED" == ', '"APPROVED" == ', B_("state PENDING")),
+    ('"APPROVED" == _at(b, ("approval", "result", "decision"))', '"APPROVED"', B_("rejected", "no decision")), ('_need(_at(b, ("approval", "result", "approverAccount")) == s.approver,', "_need(True,", B_("somebody else", "nobody")),
+    ("    _need(when,", "    when = when or ['', '2027-01-10T11:58:00']\n    _need(when,", B_("time yesterday", "time 2027-01-10T11:58:00")), ("TAG.fullmatch(", "TAG.match(", B_("tag study-pilot-1\n")), ("TAG.fullmatch(", "TAG.search(", B_("tag xstudy-pilot-1")),
+    ('    _need(tag,', '    tag = tag or ["", "pilot-1"]\n    _need(tag,', B_("tag pilot-1", "tag None")), ("{0,62})\")\nSHA", "{0,63})\")\nSHA", B_("tag study-" + "a" * 64)),
+    ("    except Missing:\n        raise Refused(f\"the definition: the commit", "    except ZeroDivisionError:\n        raise Refused(f\"the definition: the commit", NAMES),
+    ("    except (ValueError, RecursionError) as e:", "    except ZeroDivisionError as e:", FILLED), ('"build_id": build_id}', '"build_id": tag[1]}', STUDY), ('"time": when[1] + "Z"', '"time": when[0]', STUDY),
+    # the private list, the codes and the rights
+    ("{validate.LISTS}/{job_id}.json", "{validate.LISTS}/pilot-2.json", PARTNER), ("    if project == validate.STUDIES:\n        name", "    if True:\n        name", [test_partner_data_never_in_ci]),
+    ('raise Refused("the private list: it isn\'t JSON") from None', "raise", LISTED), ('_need(private is not None, "the private', '_need(True, "the private', LISTED),
+    ("private, project)\n    _need(not wrong,", "private, project)\n    _need(True,", LISTED + [lambda: test_every_rule_of_the_definition_is_asked("strathe-ci", {"args": ["-m", "study"]}, "task program")]),
+    ("private, project)\n    _need(not wrong,", "None, project)\n    _need(not wrong,", PARTNER), ('"the private list") == named,', '"the private list") >= named,', LISTED), ('"the private list") == named,', '"the private list") <= named,', LISTED),
+    ("isinstance(codes, list) and", "", LISTED), ("isinstance(x, str) and re.fullmatch(validate.CODE, x) for x in codes)", "isinstance(x, str) for x in codes)", LISTED), ("all(isinstance(x, str) and re", "all(re", LISTED),
+    ("    except ValueError:\n        codes = None", "    except ZeroDivisionError:\n        codes = None", LISTED), ("        raise Refused(f\"{what}: it isn't there\") from None", "        codes = []", OLD),
+    ("{(p[2], p[4])", "{(validate.OWN_RESULTS[0], p[4])" , OLD), ("not earlier or where in validate.RESTRICTED_BUCKETS", "True", OLD), ("        codes |= earlier", "        pass", OLD), ("return sorted(codes)", "return sorted(codes)[:1]", PARTNER + OLD),
+    ("check_rights(c.github, d, codes)", "check_rights(c.github, d, [])", OLD), ("    check_rights(c.github, d, codes)\n", "", R("ntnu_ariel") + R(A)), ("| set(codes)):\n", "):\n", OLD), ("github.file, MAIN,", 'github.file, d["git_sha"],', R("ntnu_ariel")),
+    ("    except (ValueError, RecursionError):\n            raise Refused(f\"{what}: it can't", "    except ZeroDivisionError:\n            raise Refused(f\"{what}: it can't", R(A)), ('isinstance(r, dict) and r.get("source_id")', 'r.get("source_id")', R(A)),
+    ('r.get("source_id") == record', "True", R(A)), ('_need(r.get("kind") == ("partner_source" if partner else "source"),', "_need(True,", R(A)), ('r.get("state") == "ACTIVE" and ', "", R(A)), ('r.get("state") == "ACTIVE"', 'r.get("state") != "WITHDRAWN"', R(A)),
+    ('r.get("rights_status") in ("CLEARED", "UNRESOLVED")', "True", R(A)), ('("CLEARED", "UNRESOLVED")', '("CLEARED",)', CI), ('("CLEARED", "UNRESOLVED")', '("UNRESOLVED",)', R(A)),
+    ("    _need(allowed,", "    _need(True,", R(A)), ("    _need(allowed,", "    _need(True,", R("ntnu_ariel")), ('"permitted") is True if partner', '"permitted") if partner', R(A)), ('"cloud_storage") == "allowed"', '"cloud_storage") != "not_allowed"', R("ntnu_ariel")),
+    # the submission itself
+    ("    boundary(d, project)     ", "    pass     ", TIERS), ('d["parallelism"] * d["machine"]', 'd["task_count"] * d["machine"]', [test_the_quota]), ('d["parallelism"] * d["machine"]', '1 * d["machine"]', [test_the_quota]),
+    ("vcpus <= c.cpu_quota", "vcpus < c.cpu_quota", [test_the_quota]), ("vcpus <= c.cpu_quota", "True", [test_the_quota]), ("{CODES: json.dumps(codes)}", "{}", CI + PARTNER), ("    if known:   ", "    if False:   ", AGAIN),
+    ('r["definition_sha256"] == rs.definition_sha256(d) and ', "", ONCE), (' and r["approval"] == approval', "", ONCE), ('and r["state"] != rs.RELEASED else None', "else None", RENDER),
+    ('_need(there <= {folder + "definition.json"},', "_need(True,", FOLDER), ('_need(there <= {folder + "definition.json"},', "_need(not there,", [released_with_its_definition]), ("_need(not there or _look(", "_need(True or _look(", FOLDER),
+    ('f"results/{job_id}/", {CODES', 'f"results/{job_id}", {CODES', FOLDER), ("c.settings, c.clock, approval)\n", "c.settings, c.clock, None)\n", STUDY), ("        if answer.reservation_id is None:\n", "        if False:\n", [test_what_the_reservation_refuses]),
+    ("            rs._request(d, rid, r, c.settings, c.prices, c.keep)\n", "            pass\n", RENDER), ("        state = rs.give_back(c.store, rid, why)", "        state = rs.RELEASED", RENDER + MEANWHILE),
+    ("        if not _create(c.bucket, where, folder", "        if _create(c.bucket, where, folder", CI), ("        if not _create(c.bucket, where, folder + \"definition.json\", data, metadata):", "        _create(c.bucket, where, folder + \"definition.json\", data, metadata)\n        if False:", MEANWHILE),
+    ("bucket.get(where, name) == data and bucket.metadata(where, name) == dict(metadata)", "bucket.metadata(where, name) == dict(metadata)", MEANWHILE), ("bucket.get(where, name) == data and bucket.metadata(where, name) == dict(metadata)", "bucket.get(where, name) == data", MEANWHILE),
+    ("    except Exists:\n        return bucket", "    except ZeroDivisionError:\n        return bucket", AGAIN), ("(rs.RESERVED, rid, (f\"{type(e).__name__}: ask", "(rs.RESERVED, rid, (f\"{e}: ask", [no_error_text]),
+    ("        return Outcome(rs.RESERVED, rid, (f", "        return give_back(\"\") if True else Outcome(rs.RESERVED, rid, (f", AGAIN), ("    if state == rs.RELEASED:\n        return Outcome(None, None, (\"Batch", "    if False:\n        return Outcome(None, None, (\"Batch", [test_batch_refuses]),
+    ("    if state in (rs.RESERVED, rs.RECOVERING):", "    if False:", AGAIN), ("() if spend_record(c, rid) else", "() if spend_record(c, rid) or True else", SPEND), ("() if spend_record(c, rid) else", "() if True else", CI),
+    ("    except Exception as e:                              # the job runs.", "    except ZeroDivisionError as e:                              # the job runs.", SPEND), ('_need(r and r["uid"],', "_need(True,", [no_record_without_a_job]),
+    ('"approval": r["approval"], "batch', '"approval": None, "batch', STUDY), ('"w": r["w"]', '"w": r["e"]', CI), ('"deadline": r["deadline"]', '"deadline": r["job_id"]', CI),
+    ("_need(c.settings.project == project,", "_need(True,", TIERS), ("lambda: (from_ci(c, sent), None))", "lambda: (sent, None))", SENT), ("    except Missing:                                     #", "    except ZeroDivisionError:                                     #", [a_report_is_deleted_meanwhile]),
+]
+
+
+def test_nothing_is_submitted_without_an_approval_in_studies():
+    """No way leads there today: from_build() always gives one. The rule stands in _submit() for a way that somebody adds."""
+    w = study()
+    d, _ = s.from_build(w.c, "b-1")
+    with pytest.raises(cost.Refused, match="needs a person's approval"):
+        s._submit(w.c, d, None)
+    assert not w.bucket.all.keys() & {("strathe-results", MERGED)} and w.budget() == ("0.00", [], {})
+
+
+@pytest.mark.parametrize("n", range(len(BREAKS)))
+def test_a_broken_rule_is_noticed(n, monkeypatch):
+    old, new, tests = BREAKS[n]
+    assert SOURCE.count(old) == 1, f"{old!r} is in submission.py {SOURCE.count(old)} times"
+    assert tests
+    for t in tests:
+        t()                                             # passes on the real code
+    monkeypatch.setitem(globals(), "s", module(SOURCE.replace(old, new)))
+    for t in tests:
+        try:
+            t()
+        except NameError:                               # the break itself is wrong, so it shows nothing
+            raise
+        except (Exception, pytest.fail.Exception):
+            return
+    pytest.fail(f"nothing notices {new!r} for {old!r}")
