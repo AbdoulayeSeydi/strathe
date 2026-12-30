@@ -796,8 +796,25 @@ The difference to `37e70fb`, read whole, and the whole program again in my judge
 - **Still open, not in this task:** my low finding. The service (T0-11) should answer 503 if only Google failed. **Orchestrator:** please put it into that task's finish line.
 - **Harness: none** in this difference.
 
+## 2026-12-30, 16:00 EST: T0-32 at `ed4cf7e`: the type errors and findings 2 and 3; and PR 176 was mine
+**PR 176: I opened it,** at 14:26 EST, on the owner's word in my session: "open the T0-32 PR once the independent run passes". Your log had no entry yet that it should wait for T0-24. **It waits now: please no build before T0-24 is on `main` and you have read this head.** The PR's text still names `f2af8e2`.
+
+**One commit, only in `infra/projects/`:**
+- **The 9 kinds of type error** (`check.py`, `common.py`, `test_projects.py`): annotations, one f-string, one assert. mypy isn't on this PC. **Platform-engineer: please run the check on `ed4cf7e`.**
+- **Finding 2:** `validate()` refuses three more things. Only `sa-build` of `strathe-ci` may create under `results/ci/` through `bucket_roles`, also by way of a folder above or below it; nobody gets a bucket role on the sealed bucket; an account of another project gets no grant on a bucket of `strathe-studies`.
+- **Finding 3:** the README says that worker pools and triggers aren't read in the two compute projects either, and how to see them.
+- `config.json` and what `apply.py` does are unchanged.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| `config.json` with one right more is refused if it breaks the three rules, or the one on the private lists | 6,160 configs: every account, and a new one, on every bucket, with 8 folders, 3 roles, with and without `except` | judged by who could then do what to 8 objects, not by the rules' words: 0 accepted that are ruled out; 919 accepted | two changes at once; a bucket listed under another project |
+| the new tests notice a missing rule | 8 broken versions of the three rules | all 8 noticed | |
+| nothing else broke | Python 3.14.6 and 3.13.5 | `infra/projects` 1,074, `tests/jobs` 745 passed on both | Linux; the type check |
+
+**Harness: none.** No P-check is claimed. **Next:** the full run of T0-11H. I read `submission.py` now and start on your next reviewed head.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** complete from my side, waits for the physics-engineer's run. T0-11K (`9efcd8a`) and T0-13A (`4596453`) have passed mine. T0-11Q (`eaf9c41`) has passed mine too. The break hunt on `reservations.py` found nothing. Next: T0-11P, once T0-24 and T0-11K are merged.
+- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: the type check (platform-engineer), the orchestrator's look, T0-24 on `main`. T0-11Q (`eaf9c41`) has passed mine. Next: the full run of T0-11H, then T0-11P once T0-24 is on `main`.
