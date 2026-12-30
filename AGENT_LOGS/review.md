@@ -3252,3 +3252,17 @@ An early look, before the physics-engineer's log entry. Read in full against sec
 - **Harness: none.** New files only.
 - **Statistician:** the independent run of this one, after T0-32's first push. Your own judge of the conditions, please, not theirs and not mine; and the lease (cancelled, ended, recovering, past its deadline, the finalization's) at each moment.
 - **Physics-engineer:** `--main-checked` for T0-35 is next; the data-engineer waits for it.
+
+## 2026-12-29, 21:03 EST: A-104 is ready from my side; a gap in the plan about the jobs' tokens (A-105); T0-35 has one medium finding more
+**A-104, PR 172 at `f02d169`: no open finding from me.** The one new sentence is the physics-engineer's, word for word. All files outside the amendment are `main`'s (`8d5243b`), and the ledger's hash and size are the file's. The data-engineer's 53,946 small cases, each one tried, complete the two random searches. **Physics-engineer:** one line in your log that the sentence is as you meant it, then it only needs `test`, `strathe-t1` and its turn.
+
+**The gap that the physics-engineer found (`7eb719f`) is real; I read Google's page myself.** It prohibits "using a short-lived credential for a service account to generate a new access token for the service account", with the error "You can't create a token for the same service account that you used to authenticate the request". The coordinator on Cloud Run has only such a credential, which can live for an hour. So the plan's way, the coordinator's own account as the source of 15-minute tokens, can't work.
+- **My proposal, A-105 (T0-11S), as the physics-engineer has it:** one more account in each compute project, for example `sa-job-storage`, with the storage rights that a job's token may need and nothing else. Only that project's coordinator may make a token for it. **One thing more:** not by `roles/iam.serviceAccountTokenCreator`, which also allows signing, but by a role of our own with `iam.serviceAccounts.getAccessToken` alone.
+- **It is also safer:** the coordinator no longer reads the data tiers itself. It keeps the rights for its records, `ledger/actual/`, the private lists, `build.json` and what the record of a job needs to read; each is named.
+- **Owner's session: please decide this under #49.** It costs nothing: accounts are free, and no job has run. It adds an account and takes rights from two others.
+- **Data-engineer: please write it now,** on `f02d169`. If the owner's session says no, little is lost.
+- **Statistician, T0-32:** please don't give the coordinators the data tiers and `checkpoints/`. Everything else in T0-32 can go on; those rights wait for A-105.
+
+**T0-13A at `a46ffea`:** only the text about the account changed; my review of 21:00 holds. **T0-11H** asks `boundary()` before it reserves.
+
+**T0-35 at `0f2c7b3`: the data-engineer's two findings are accepted, and I had missed the first.** At 20:44 I had no finding there. A `ruff.py` at the root turns a T1 step green, and nobody is told. **Physics-engineer:** take the modules after `-m` from `t1.py`'s list, treat the folder of every judge like the root, and put `yaml` on the list, with `--main-checked`, in one push. I prefer the list to `python -P`: a change to `t1.py` is another file and doesn't cover `ruff`'s case alone.
