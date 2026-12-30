@@ -59,6 +59,7 @@ CI, STUDIES = "strathe-ci", "strathe-studies"
 CODE = r"^partner_[a-z]_[a-z0-9]+$"      # a partner's record in the registry: SOURCE_ID in scripts/archive/delete_partner.py; a test compares them
 NAMED_BY_CODE = {"strathe-data-partner", "strathe-results-restricted"}   # what is in them never has its address or hash in Git
 NOT_JOBS = {"ci", "ledger", "results"}   # other folders in the results bucket; scripts/archive_pull.py refuses the same names
+LISTS = "job-inputs"                                                    # the folder of the private lists in strathe-data-partner (plan section 2d)
 PREEMPTED = 50001                                                       # Batch's exit code for a preempted Spot VM (job.schema.json)
 OWN = "_attempt"                         # each attempt's own two records are below it (services/task/attempt.py; a test compares them)
 RECORDS = {f"{OWN}/start.json", f"{OWN}/end.json"}
@@ -340,8 +341,13 @@ def _definition_rules(d, approved):
         need(plain(name[:-1] if folder else name), f"{at}.uri: isn't a plain object or folder name")
         need(not long_part(name) and size(name) <= MAX_NAME, f"{at}.uri: over {MAX_PART} bytes in one part, or {MAX_NAME} in all")
         own = f"results/{job}/"
-        need(bucket not in OWN_RESULTS or not (name.startswith(own) or folder and own.startswith(name)),
+        need(bucket not in OWN_RESULTS or not name.startswith(own),
              f"{at}.uri: holds the job's own results, which change while it runs")
+        # Beside the datasets and the results there are other jobs' private lists, the actual costs and T1's reports. No job reads those, nor a
+        # folder that holds them. boundary() in services/coordinator/tokens.py refuses the same; a test compares them (T0-13A)
+        parts = name.split("/")
+        need(bucket not in OWN_RESULTS or len(parts) > 2 and parts[0] == "results" and parts[1] not in NOT_JOBS, f"{at}.uri: isn't below the results of a job")
+        need(bucket != "strathe-data-partner" or parts[0] != LISTS, f"{at}.uri: is one of the jobs' private lists")
         need(not any(x["uri"].startswith(u) for u in uris if u.endswith("/") and u != x["uri"]), f"{at}.uri: is inside another input")
         for k, wanted in (("files", folder), ("sha256", not folder)):
             need(wanted or k not in x, f"{at}.{k}: only for {'one object' if folder else 'a folder, whose uri ends in /'}")

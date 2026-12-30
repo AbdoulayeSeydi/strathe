@@ -25,8 +25,8 @@ def on_n2(*changes):
     return of(definition, ("machine", N2), *changes)
 
 
-def folder(*paths, uri="gs://strathe-data-open/dives/"):
-    return ("inputs", [{**FOLDER, "uri": uri, "files": [{"path": p, "sha256": A} for p in paths]}])
+def folder(*paths, uri="gs://strathe-data-open/dives/", **more):
+    return ("inputs", [{**FOLDER, "uri": uri, "files": [{"path": p, "sha256": A} for p in paths], **more}])
 
 
 def one(uri, **more):
@@ -39,6 +39,7 @@ def long(n):
 
 
 NULL = {"rights_record": None, "data_use_entry": None}
+PERSON = [("approval", "human")]
 FINGERPRINT, FILES, THREADS = "checkpoint.fingerprint_fields", "outputs.files", "threads.OPENBLAS_CORETYPE"
 # name: (changes to the definition on an approved machine, the field that is refused, or None if it is accepted)
 DEFINITIONS = {
@@ -71,7 +72,20 @@ DEFINITIONS = {
     "own results, a folder above": ([folder("x", uri="gs://strathe-results/results/")], "inputs[0].uri"),
     "own results, restricted": ([one("strathe-results-restricted/results/pilot-1/x"), ("approval", "human")], "inputs[0].uri"),
     "own prefix in the open data": ([one("strathe-data-open/results/pilot-1/x")], None),
-    "an object named like the own folder": ([one("strathe-results/results/pilot-1", **NULL)], None),
+    "an object named like the own folder": ([one("strathe-results/results/pilot-1", **NULL)], "inputs[0].uri"),
+    "the actual costs": ([folder("a.json", uri="gs://strathe-results/ledger/actual/", **NULL)], "inputs[0].uri"),
+    "one actual cost, restricted": ([one("strathe-results-restricted/ledger/actual/a.json"), ("approval", "human")], "inputs[0].uri"),
+    "T1's reports": ([folder("build.json", uri="gs://strathe-results/results/ci/abc/", **NULL)], "inputs[0].uri"),
+    "one of T1's reports": ([one("strathe-results/results/ci/abc/build.json", **NULL)], "inputs[0].uri"),
+    "results of a job named almost ci": ([one("strathe-results/results/ci-1/x", **NULL)], None),
+    "another folder with ci in it": ([one("strathe-results/results/a/ci/x", **NULL)], None),
+    "beside the results": ([one("strathe-results/other/a/x", **NULL)], "inputs[0].uri"),
+    "one private list": ([one("strathe-data-partner/job-inputs/a.json"), *PERSON], "inputs[0].uri"),
+    "the private lists": ([folder("a.json", uri="gs://strathe-data-partner/job-inputs/"), *PERSON], "inputs[0].uri"),
+    "the whole partner bucket": ([folder("a.json", uri="gs://strathe-data-partner/"), *PERSON], "inputs[0].uri"),
+    "a private list by a longer way": ([one("strathe-data-partner//job-inputs/a.json"), *PERSON], "inputs[0].uri"),
+    "a dataset named almost like the lists": ([one("strathe-data-partner/job-inputs-2/a.json"), *PERSON], None),
+    "a dataset with such a folder in it": ([one("strathe-data-partner/a/job-inputs/a.json"), *PERSON], None),
     "another job's folder": ([folder("x", uri="gs://strathe-results/results/old/")], None),
     "another job's results": ([one("strathe-results/results/pilot-10/x.json", **NULL)], None),
     "largest seed": ([("seeds.job_seed", 2**64 - 1)], None),
@@ -328,9 +342,14 @@ BREAKS = [
     ("ATTEMPT_ID_LENGTH = 53", "ATTEMPT_ID_LENGTH = 52", D, "output one byte too long"),
     ("not long_part(name) and size(name) <= MAX_NAME", "not long_part(name)", D, "input one byte too long"),
     ("size(name + p) <= MAX_NAME", "size(p) <= MAX_NAME", D, "input file one byte too long"),
-    ("name.startswith(own) or folder and own.startswith(name)", "folder and own.startswith(name)", D, "own results"),
-    ("name.startswith(own) or folder and own.startswith(name)", "name.startswith(own)", D, "own results, a folder above"),
-    ("need(bucket not in OWN_RESULTS or", "need(bucket != 'strathe-results' or", D, "own results, restricted"),
+    ("not name.startswith(own)", "True", D, "own results"), ("not name.startswith(own)", "name != own", D, "own results"),
+    ("need(bucket not in OWN_RESULTS or not", "need(bucket != 'strathe-results' or not", D, "own results, restricted"),
+    ("need(bucket not in OWN_RESULTS or len", "need(bucket != 'strathe-results' or len", D, "one actual cost, restricted"),
+    ("len(parts) > 2 and parts[0]", "len(parts) > 1 and parts[0]", D, "an object named like the own folder"),
+    ("parts[0] == \"results\" and parts[1] not in NOT_JOBS", "parts[0] == \"results\"", D, "T1's reports"), ("parts[0] == \"results\" and parts[1] not in NOT_JOBS", "parts[1] not in NOT_JOBS", D, "beside the results"),
+    ("parts[1] not in NOT_JOBS, f\"{at}", "not name.startswith('results/ci'), f\"{at}", D, "results of a job named almost ci"), ("parts[1] not in NOT_JOBS, f\"{at}", "'ci' not in parts, f\"{at}", D, "another folder with ci in it"),
+    ("parts[0] != LISTS,", "True,", D, "one private list"), ("parts[0] != LISTS,", "True,", D, "the private lists"), ("parts[0] != LISTS,", "not name.startswith(LISTS),", D, "a dataset named almost like the lists"),
+    ("parts[0] != LISTS,", "LISTS not in parts,", D, "a dataset with such a folder in it"),
     ("own = f\"results/{job}/\"", "own = f\"results/{job}\"", D, "another job's results"),
     ("need(x[\"size_bytes\"] >= least,", "need(True,", D, "new pd-ssd of 9 GiB"),
     ("approved[\"min_boot_bytes\"] if x[\"kind\"] == \"boot\" else 0", "0", D, "boot disk of 29 GiB"),
