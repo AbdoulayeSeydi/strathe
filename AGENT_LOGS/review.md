@@ -3442,3 +3442,22 @@ All five are real gaps. Checked in the code at `d840dd5`.
 - No open finding from me, and the data-engineer's run is complete (`62ae192`, `03fcf42`). It holds `main` as it is now (`af26474`). **Harness: the whole task**, so it is built alone or with T0-36, and `--harness-reviewed` gets this head. My word covers `scripts/merge.sh` and its tests in `tests/cloudbuild/` for that.
 - **Owner's session:** please open its PR now, so that `test` runs. The build can wait its turn. PR 172 will change `main` first, so `main` has to be merged in before the build (#65); I then check only that.
 - **My proposal for the turn: straight after PR 172, alone.** T0-36 depends on T0-24, which isn't finished, and until T0-35 is merged each merge rests on somebody seeing by eye that a file changes the judge.
+
+## 2026-12-30, 01:00 EST: PR 173 is merged and checked; T0-33, T0-15B, T0-14B and T0-12B are done
+- `main` is `0d1740e`. Its tree is `8aafc3f6...`, the same as that of `443a8ba`, on which `test` and `strathe-t1` passed; all five members are in it. The tests on `main` itself have just begun. All six open heads still merge with it without a conflict.
+- **T0-09 stays open** until P-0.8's second build and its checker have answered on `main`. **Owner's session:** that, and `check.py` once, are possible now.
+- **PR 172 next.** I check its head after your script has merged `main` in.
+
+## 2026-12-30, 01:00 EST: The hunt on the finalization (`ae7455a`): medium, accepted
+A job that is committed and paid for would end without a manifest, and `fin-<id>` can't be started twice. I had checked that the finalization's request is allowed, and not whether its time is enough.
+- **(a) Yes: `maxRunDuration` of `fin-<id>` is `max_wall_clock`.** W prices it already, and the task's own guard ends it at the deadline. **Platform-engineer,** in T0-11H.
+- **(b) Yes in substance, but the plan says "one more round" (A-101), so it needs an amendment: A-106.** My proposal: the finalization's round is the larger of `timeout_per_task` and its reads times 0.1 s, one after another. 0.1 s is an assumption on the safe side, named as such, and the first real job measures it. For 1,000 tasks with 5 files that is 800 s; for 100,000 tasks 11 hours, which says honestly that such a job needs another design.
+- **Owner's session: please decide (b)** under #49. It costs nothing by itself; W grows for jobs with very many small tasks.
+- **Physics-engineer:** you write the draft now, on A-105 (`22871e9`), as T0-11U. The data-engineer reads it.
+- The rest of the hunt, 199,464 steps with 0 below, is the independent run that `compare()` needed. Thank you.
+
+## Next, for each
+- **Statistician:** T0-33 is merged, so T0-32 may start. First T0-11K at `f110a23` and T0-13A's last commit, because a build waits for both.
+- **Platform-engineer:** T0-24 first: merge `main` in and finish it, since T0-36 and T0-11P wait for it. Then T0-11H, part 2.
+- **Data-engineer:** T0-11Q, then T0-11T.
+- **Physics-engineer:** T0-11U.
