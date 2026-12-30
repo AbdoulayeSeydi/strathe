@@ -20,6 +20,17 @@ SEALED = "strathe-sealed"               # only sa-unseal ever reads it, and it i
 NEVER = re.compile(r"setIamPolicy|getAccessToken|getOpenIdToken|implicitDelegation|sign(Blob|Jwt)|serviceAccountKeys|^iam\.roles\."
                    r"|^storage\.(buckets|hmacKeys)\.|^storage\.objects\.(?!create$|get$|list$)|^cloudbuild\.builds\.(?!get$)|^resourcemanager\.")
 
+# The one role that may make a token, given on one account only (A-105), and what a runner may do besides asking for tokens (A-103 a).
+TOKEN_MAKER, MAKES_TOKENS = "stratheTokenMaker", ["iam.serviceAccounts.getAccessToken"]
+RUNNER, RUNNER_MAY = "stratheRunner", ["batch.states.report", "logging.logEntries.create"]
+PRIVATE_LISTS = "job-inputs/"           # in strathe-data-partner: the partners' addresses and hashes, which no job may read (A-105)
+CI_RECORDS = "results/ci/"              # build.json lies here and decides whether an image may run: only sa-build creates it
+# Google's roles that our accounts may have, and where. Any other is refused.
+GOOGLE_ROLES = {"project_roles": {"roles/logging.logWriter"}, "registry_roles": {"roles/artifactregistry.writer"},
+                "bucket_roles": {"roles/storage.objectCreator"}}
+READER, VIEWER, INVOKER = "roles/artifactregistry.reader", "roles/logging.viewAccessor", "roles/run.invoker"
+FLAGS = {"acts_as_runners", "reads_registry", "reads_batch_logs"}
+
 
 class GcloudError(RuntimeError):
     pass
@@ -66,10 +77,12 @@ def validate(cfg):
     if not (type(k["accounts"]) is list and all(type(a) is str for a in k["accounts"]) and len(set(k["accounts"])) == len(k["accounts"])
             and k["service_account"] in [account_email(k["project"], a) for a in k["accounts"]]):
         bad.append("kill_switch accounts needs a list of different account IDs, the function's own among them")
-    on = [k["needed_services"], k["other_services"]]
+    on = [k["needed_services"], k["other_services"], k["can_be_turned_off"]]
     if not all(type(x) is list and all(type(s) is str and s.endswith(".googleapis.com") for s in x) for x in on) or not on[0] or \
-            len({*on[0], *on[1], *cfg["default_services"]}) < len(on[0] + on[1] + cfg["default_services"]):
-        bad.append("kill_switch needs two lists of different *.googleapis.com names, without the default services")
+            len({*sum(on, []), *cfg["default_services"]}) < len(sum(on, []) + cfg["default_services"]):
+        bad.append("kill_switch needs three lists of different *.googleapis.com names, without the default services")
+    if "kill_switch can_be_turned_off" not in cfg.get("sources", {}):
+        bad.append("kill_switch can_be_turned_off has no entry in sources")
     for where in ("topic_roles", "billing_account_roles"):
         bad += [f"{where} {role} has no entry in sources" for role in k[where] if f"{where} {role}" not in cfg.get("sources", {})]
     defaults = set(cfg["default_services"])
@@ -85,13 +98,17 @@ def validate(cfg):
         for role in roles:
             if f"google_agents {service} {role}" not in cfg.get("sources", {}):
                 bad.append(f"google_agents {service} {role} has no entry in sources")
-    bad += role_problems(cfg) + network_problems(cfg["jobs_network"])
+    bad += role_problems(cfg) + network_problems(cfg["jobs_network"]) + logs_and_coordinator_problems(cfg)
+    bad += [f"role {role} has no entry in sources" for role in sorted({READER, VIEWER, INVOKER}.union(*GOOGLE_ROLES.values()))
+            if f"role {role}" not in cfg.get("sources", {})]
     for name, spec in cfg["projects"].items():
         slots = spec.get("max_concurrent_jobs")
         if spec["compute"] and not (type(slots) is int and 1 <= slots <= 49):       # two digits in sa-runner-NN
             bad.append(f"{name}: max_concurrent_jobs isn't a whole number from 1 to 49")
         for sa, access in spec.get("service_accounts", {}).items():
             bad += [f"{name}: {sa} {p}" for p in account_problems(sa, access, spec, cfg)]
+        if spec["compute"] and len([a for a in spec.get("service_accounts", {}).values() if type(a) is dict and a.get("acts_as_runners")]) != 1:
+            bad.append(f"{name}: exactly one account acts as the runners, the coordinator")
         for role_id, r in spec.get("custom_roles", {}).items():
             bad += [f"{name}: {role_id} {p}" for p in custom_role_problems(role_id, r)]
             if f"custom_roles {name} {role_id}" not in cfg.get("sources", {}):
@@ -111,8 +128,31 @@ def role_problems(cfg):
                 type(p) is str and re.fullmatch(r"[a-z]+\.[A-Za-z]+\.[A-Za-z]+", p) for p in permissions):
             bad.append(f"roles: {role_id} needs a list of different permissions, like batch.jobs.get")
             continue
-        bad += [f"roles: {role_id} may not have {p}" for p in permissions if NEVER.search(p)]
+        bad += [f"roles: {role_id} may not have {p}" for p in permissions if NEVER.search(p) and (role_id, permissions) != (TOKEN_MAKER, MAKES_TOKENS)]
         bad += [f"permission {p} has no entry in sources" for p in permissions if f"permission {p}" not in cfg.get("sources", {})]
+    for role_id, only in ((TOKEN_MAKER, MAKES_TOKENS), (RUNNER, RUNNER_MAY)):
+        if cfg["roles"].get(role_id) != only:
+            bad.append(f"roles: {role_id} needs exactly {', '.join(only)}")
+    return bad
+
+
+def logs_and_coordinator_problems(cfg):
+    """The view with Batch's two logs, the coordinator's service with its timer, and the project that pays for searching."""
+    bad, logs, co = [], cfg["logs"], cfg["coordinator"]
+    if type(logs) is not dict or set(logs) != {"bucket", "location", "view", "filter"} or not re.fullmatch(r"[a-z][a-z0-9-]{2,60}", str(logs["view"])) or \
+            logs["filter"] != 'log_id("batch_task_logs") OR log_id("batch_agent_logs")':
+        bad.append("logs needs bucket, location, view and a filter for exactly Batch's two logs")
+    name = r"[a-z][a-z0-9-]{4,47}[a-z0-9]"
+    if type(co) is not dict or set(co) != {"service", "path", "timer", "timer_account", "schedule"} or not all(
+            re.fullmatch(name, str(co[k])) for k in ("service", "timer", "timer_account")) or not re.fullmatch(r"(/[a-z0-9-]+)+", str(co["path"])) \
+            or co["schedule"] != "*/5 * * * *":
+        bad.append("coordinator needs service, path, timer, timer_account and a schedule of every 5 minutes")
+    else:
+        bare = {"project_roles": [], "registry_roles": [], "bucket_roles": {}}
+        bad += [f"{p}: {co['timer_account']} must be there, without any role in config.json" for p, spec in cfg["projects"].items()
+                if spec["compute"] and spec.get("service_accounts", {}).get(co["timer_account"]) != bare]
+    if "cloudasset.googleapis.com" not in cfg["projects"].get(str(cfg["asset_search_project"]), {}).get("services", []):
+        bad.append("asset_search_project needs a project with cloudasset.googleapis.com")
     return bad
 
 
@@ -132,11 +172,11 @@ def account_problems(sa, access, spec, cfg):
     if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", sa):       # Google's rule for the ID, 6 to 30 characters
         return ["isn't a service account ID"]
     if sa.startswith("sa-runner"):
-        return ["is made from max_concurrent_jobs, and a runner has no role of its own"]
-    if type(access) is not dict or set(access) - {"grants", "acts_as_runners"} != {"project_roles", "registry_roles", "bucket_roles"}:
-        return ["needs exactly project_roles, registry_roles and bucket_roles, and may have grants and acts_as_runners"]
-    if access.get("acts_as_runners", True) is not True or "acts_as_runners" in access and not spec["compute"]:
-        return ["acts_as_runners is true or left out, and only for a project with runners"]
+        return ["is made from max_concurrent_jobs, and every runner has the same rights"]
+    if type(access) is not dict or set(access) - {"grants", "makes_tokens_for", *FLAGS} != {"project_roles", "registry_roles", "bucket_roles"}:
+        return ["needs exactly project_roles, registry_roles and bucket_roles, and may have grants, makes_tokens_for, " + ", ".join(sorted(FLAGS))]
+    if not all(access.get(x, True) is True for x in FLAGS) or FLAGS & set(access) and not spec["compute"]:
+        return [", ".join(sorted(FLAGS)) + " are true or left out, and only for a project with runners"]
     if type(access["bucket_roles"]) is not dict or not all(
             type(b) is dict and set(b) == {"role", "under"} for b in access["bucket_roles"].values()):
         return ["bucket_roles needs a role and a folder (under) for each bucket"]
@@ -146,14 +186,13 @@ def account_problems(sa, access, spec, cfg):
     ours = [r for r in listed[0] if type(r) is str and r in cfg["roles"]]
     bad += [f"may not have {r} on the whole project: it would reach every bucket" for r in ours if any(p.startswith("storage.") for p in cfg["roles"][r])]
     bad += [f"may not have {r} on the whole project: it would act as every account" for r in ours if "iam.serviceAccounts.actAs" in cfg["roles"][r]]
-    bad += grant_problems(access.get("grants", []), cfg)
-    bad += [f"may not have {r} on the whole project: Google's roles for storage and accounts reach every bucket or account there"
-            for r in listed[0] if str(r).startswith(("roles/iam.", "roles/storage."))]
-    bad += [f"may not have {b['role']} in a bucket: only Google's roles for creating or reading objects" for b in access["bucket_roles"].values()
-            if b["role"] not in ("roles/storage.objectCreator", "roles/storage.objectViewer")]
-    for role in [*[r for r in listed[0] if r not in ours], *listed[1], *[b["role"] for b in access["bucket_roles"].values()]]:
-        if type(role) is not str or not re.fullmatch(r"roles/[a-z]+\.[A-Za-z.]+", role) or "admin" in role.lower():
-            bad.append(f"may not have {role}")          # roles/owner, editor and viewer have no dot
+    bad += grant_problems(access.get("grants", []), cfg, access.get("acts_as_runners"))
+    bad += token_problems(access, spec)
+    bad += [f"may not have {r} on the whole project: it would make tokens for every account" for r in ours if r == TOKEN_MAKER]
+    for where, roles in (("project_roles", [r for r in listed[0] if r not in ours]), ("registry_roles", listed[1]),
+                         ("bucket_roles", [b["role"] for b in access["bucket_roles"].values()])):
+        bad += [f"may not have {r} in {where}: it isn't on the short list of Google's roles that we use" for r in roles
+                if type(r) is not str or r not in GOOGLE_ROLES[where]]
     for bucket, b in access["bucket_roles"].items():
         if bucket not in spec["buckets"]:
             bad.append(f"names {bucket}, which isn't a bucket of this project")
@@ -164,12 +203,32 @@ def account_problems(sa, access, spec, cfg):
     return bad
 
 
-def grant_problems(grants, cfg):
+def token_problems(access, spec):
+    """Only the coordinator makes tokens, and only for one account that holds storage rights and nothing else (A-105)."""
+    if "makes_tokens_for" not in access:
+        return ["acts as the runners, but makes no token for them"] if access.get("acts_as_runners") else []
+    source = access["makes_tokens_for"]
+    target = spec.get("service_accounts", {}).get(source) if type(source) is str else None
+    if not access.get("acts_as_runners"):
+        return ["makes tokens, but isn't the coordinator"]
+    if type(target) is not dict or set(target) != {"project_roles", "registry_roles", "bucket_roles", "grants"} or any(
+            target[k] for k in ("project_roles", "registry_roles", "bucket_roles")):
+        return [f"makes tokens for {source}, which isn't an account of this project with storage grants and nothing else"]
+    return []
+
+
+def reaches(g, folder):
+    """Whether a grant opens this folder, or a part of it."""
+    return folder not in g.get("except", []) and (not g["under"] or any(folder.startswith(u) or u.startswith(folder) for u in g["under"]))
+
+
+def grant_problems(grants, cfg, coordinator):
     """What is wrong with an account's roles on buckets, which may be another project's. `under` is a list of folders. None means the
-    whole bucket: never for creating, and always for listing, which Google can't limit to a folder this way (README)."""
-    if type(grants) is not list or not all(type(g) is dict and set(g) == {"bucket", "role", "under"} and type(g["under"]) is list
-                                           and type(g["role"]) is str for g in grants):
-        return ["grants needs a list of bucket, role and under"]
+    whole bucket: never for creating, and always for listing, which Google can't limit to a folder this way (README). `except` is a
+    list of folders below those of `under` that stay closed."""
+    if type(grants) is not list or not all(type(g) is dict and set(g) - {"except"} == {"bucket", "role", "under"} and type(g["under"]) is list
+                                           and type(g.get("except", [])) is list and type(g["role"]) is str for g in grants):
+        return ["grants needs a list of bucket, role and under, and may have except"]
     bad, buckets = [], {b for s in cfg["projects"].values() for b in s["buckets"]} - {SEALED}
     if len({(str(g["bucket"]), g["role"]) for g in grants}) < len(grants):
         bad.append("has the same role on a bucket twice")
@@ -179,9 +238,18 @@ def grant_problems(grants, cfg):
             bad.append(f"names {g['bucket']}, which isn't a bucket that a job may use")
         if not permissions or not all(str(p).startswith("storage.objects.") for p in permissions):
             bad.append(f"may not have {where}: it isn't one of our roles for objects")
-        if not all(type(u) is str and re.fullmatch(r"([a-z0-9][a-z0-9_-]*/)+", u) for u in g["under"]):
+        closed = g.get("except", [])
+        if not all(type(u) is str and re.fullmatch(r"([a-z0-9][a-z0-9_-]*/)+", u) for u in g["under"] + closed):
             bad.append(f"{where} needs folders that end with /")
-        if "storage.objects.list" in permissions and g["under"]:
+            continue
+        if "except" in g and not closed or g["under"] and not all(any(x.startswith(u) and x != u for u in g["under"]) for x in closed):
+            bad.append(f"{where}: except needs folders below those of under")
+        if g["bucket"] == "strathe-data-partner" and "storage.objects.get" in permissions and reaches(g, PRIVATE_LISTS) and not (
+                coordinator and g["under"] == [PRIVATE_LISTS]):
+            bad.append(f"{where}: only the coordinator may read {PRIVATE_LISTS}, and nothing else there")
+        if "storage.objects.create" in permissions and reaches(g, CI_RECORDS):
+            bad.append(f"{where}: only the account that writes the T1 reports may create under {CI_RECORDS}")
+        if "storage.objects.list" in permissions and (g["under"] or closed):
             bad.append(f"{where}: a listing can't be limited to a folder")
         if "storage.objects.create" in permissions and not g["under"]:
             bad.append(f"{where}: creating needs a folder")
@@ -232,14 +300,64 @@ def account_email(project, sa):
     return f"{sa}@{project}.iam.gserviceaccount.com"
 
 
-def folder_condition(bucket, *under):
-    return " || ".join(f'resource.name.startsWith("projects/_/buckets/{bucket}/objects/{u}")' for u in under) or None
+def folder_condition(bucket, *under, but=()):
+    """Under one of these folders, but not under one of those."""
+    def starts(folder):
+        return f'resource.name.startsWith("projects/_/buckets/{bucket}/objects/{folder}")'
+    inside = " || ".join(map(starts, under))
+    return " && ".join([*([f"({inside})" if but and len(under) > 1 else inside] if under else []), *[f"!{starts(x)}" for x in but]]) or None
+
+
+def path_condition(path):
+    return f'request.path == "{path}"'
+
+
+def coordinator_of(spec):
+    """The project's account that acts as its runners."""
+    return next(sa for sa, access in spec["service_accounts"].items() if access.get("acts_as_runners"))
+
+
+def timer_calls(cfg, project):
+    """Cloud Scheduler's log entries of the timer's successful calls. The metric counts them, and check.py wants to see one."""
+    return (f'resource.type="cloud_scheduler_job" AND resource.labels.job_id="{cfg["coordinator"]["timer"]}" AND '
+            f'logName="projects/{project}/logs/cloudscheduler.googleapis.com%2Fexecutions" AND httpRequest.status>=200 AND httpRequest.status<300')
+
+
+def switch_calls(cfg):
+    """Cloud Run's log entries of the messages that the kill switch's function took."""
+    k = cfg["kill_switch"]
+    return (f'resource.type="cloud_run_revision" AND resource.labels.service_name="{k["function"]}" AND '
+            f'logName="projects/{k["project"]}/logs/run.googleapis.com%2Frequests" AND httpRequest.status>=200 AND httpRequest.status<300')
+
+
+TIMER_METRIC = "strathe-timer-calls"
+# A sum below 1, and no data at all, both count as silence. The window and the wait after it together are the time without a call.
+SILENT = {"comparison": "COMPARISON_LT", "thresholdValue": 1, "evaluationMissingData": "EVALUATION_MISSING_DATA_ACTIVE"}
+
+
+def silence_alert(name, metric_filter, window, wait):
+    return {"displayName": name, "combiner": "OR", "enabled": True, "conditions": [{"displayName": name, "conditionThreshold": {
+        **SILENT, "filter": metric_filter, "duration": f"{wait}s",
+        "aggregations": [{"alignmentPeriod": f"{window}s", "perSeriesAligner": "ALIGN_SUM", "crossSeriesReducer": "REDUCE_SUM"}]}}]}
+
+
+def switch_alert(cfg):
+    """The kill switch's function took no message for a day: 23 hours and 1 hour. Google allows 25 hours at most."""
+    return silence_alert("kill switch had no message for a day", 'metric.type="run.googleapis.com/request_count" AND resource.type="cloud_run_revision" AND '
+                         f'resource.labels.service_name="{cfg["kill_switch"]["function"]}" AND metric.labels.response_code_class="2xx"', 82800, 3600)
+
+
+def timer_alert():
+    """The coordinator's timer had no successful call for 15 minutes: 14 and 1."""
+    return silence_alert("coordinator's timer had no successful call for 15 minutes",
+                         f'metric.type="logging.googleapis.com/user/{TIMER_METRIC}" AND resource.type="cloud_scheduler_job"', 840, 60)
 
 
 def accounts_of(spec):
-    """The service accounts of a project: the listed ones, and twice as many runners as jobs at once (plan 2c), without any role."""
+    """The service accounts of a project: the listed ones, and twice as many runners as jobs at once (plan 2c), all with the rights of A-103 (a)."""
     runners = [f"sa-runner-{i:02}" for i in range(1, 2 * spec.get("max_concurrent_jobs", 0) + 1)]
-    return {**spec.get("service_accounts", {}), **{r: {"project_roles": [], "registry_roles": [], "bucket_roles": {}} for r in runners}}
+    return {**spec.get("service_accounts", {}),
+            **{r: {"project_roles": [RUNNER], "registry_roles": [], "bucket_roles": {}, "reads_registry": True} for r in runners}}
 
 
 def full_role(project, role):
@@ -255,24 +373,32 @@ def our_roles(cfg, project):
 
 def our_access(cfg, project):
     """What our own service accounts must have in this project, exactly: {where: {(role, member, condition or None)}}, where
-    `where` is "project", "registry", a bucket's name or the email of one of the project's accounts. The members may be
-    another project's: the studies coordinator uses the open buckets of strathe-ci."""
+    `where` is "project", "registry", "logs" (our log view), "service" (the coordinator's), a bucket's name or the email of one of
+    the project's accounts. The members may be another project's: strathe-studies uses the open buckets and the registry of strathe-ci."""
     spec = cfg["projects"][project]
     runners = [account_email(project, sa) for sa in accounts_of(spec) if sa.startswith("sa-runner-")]
-    want = {"project": set(), "registry": set(), **{b: set() for b in spec["buckets"]},
+    want = {"project": set(), "registry": set(), "logs": set(), "service": set(), **{b: set() for b in spec["buckets"]},
             **{account_email(project, sa): set() for sa in accounts_of(spec)}}
     for home, other in cfg["projects"].items():
         for sa, access in accounts_of(other).items():
             member = "serviceAccount:" + account_email(home, sa)
             for g in access.get("grants", []):
                 if g["bucket"] in spec["buckets"]:
-                    want[g["bucket"]].add((full_role(project, g["role"]), member, folder_condition(g["bucket"], *g["under"])))
+                    want[g["bucket"]].add((full_role(project, g["role"]), member, folder_condition(g["bucket"], *g["under"], but=g.get("except", ()))))
+            if access.get("reads_registry") and spec.get("registry"):
+                want["registry"].add((READER, member, None))
             if home != project:
                 continue
             want["project"] |= {(full_role(project, role), member, None) for role in access["project_roles"]}
             want["registry"] |= {(role, member, None) for role in access["registry_roles"]}
             for bucket, b in access["bucket_roles"].items():
                 want[bucket].add((b["role"], member, folder_condition(bucket, b["under"])))
+            if access.get("reads_batch_logs"):
+                want["logs"].add((VIEWER, member, None))
+            if access.get("makes_tokens_for"):
+                want[account_email(project, access["makes_tokens_for"])].add((full_role(project, TOKEN_MAKER), member, None))
+            if sa == cfg["coordinator"]["timer_account"]:
+                want["service"].add((INVOKER, member, path_condition(cfg["coordinator"]["path"])))
             for runner in runners if access.get("acts_as_runners") else []:
                 want[runner].add((full_role(project, "stratheRunnerUser"), member, None))
     return want
@@ -474,3 +600,23 @@ def kill_switch_problems(g, cfg, account, budgets):
             if late_start(b, cfg):
                 bad.append(f"budget '{k[key]}' {late_start(b, cfg)}")
     return bad
+
+
+# ---- the coordinator's service and the alerts -------------------------------------------------------
+
+def coordinator_service(g, cfg, project):
+    """The coordinator's Cloud Run service, or None before its deployment."""
+    return next((s for s in g.read(["run", "services", "list", f"--project={project}"]) if s["metadata"]["name"] == cfg["coordinator"]["service"]), None)
+
+
+def timer_job(cfg, project, service_url):
+    """What the timer must be, as Cloud Scheduler describes it."""
+    co = cfg["coordinator"]
+    return {"name": f"projects/{project}/locations/{cfg['compute_region']}/jobs/{co['timer']}", "schedule": co["schedule"], "uri": service_url + co["path"],
+            "httpMethod": "POST", "account": account_email(project, co["timer_account"]), "audience": service_url}
+
+
+def email_channels(g, project, address):
+    """The switched-on channels that send to this address. The command is in beta (gcloud's reference, 30 Dec 2026)."""
+    return {x["name"] for x in g.read(["beta", "monitoring", "channels", "list", f"--project={project}"])
+            if x.get("type") == "email" and x.get("labels", {}).get("email_address") == address and x.get("enabled", True) is True}
