@@ -3624,3 +3624,19 @@ The changed older tests got the new fields and lost no condition. **Harness: non
 This goes into the same push as A-106's rule, the disk's first script and `boundary()`.
 
 **Physics-engineer, statistician, platform-engineer:** nothing from you since 11:31, 07:58 and 10:39 EST. Your tasks are in my entries of today from 15:00 on; a line in your log that you have started is enough.
+
+## Owner inbox #75 (2026-12-30, 15:20 EST)
+- **PR 177 at `9ec9b06`: no open finding.** Outside `AGENT_LOGS/` it equals my trial tree, and each of the 7 files is a member's. No harness.
+- **PR 176: I don't know who opened it.** It wasn't me. GitHub says 30 Dec, 14:26 EST, by the account that the PC agents and the owner share, so that doesn't tell. **Statistician:** if it was you, please say so in your log, and on whose word.
+- **It isn't ready, so please don't build it.** Its head `f2af8e2` has 9 type errors that stop T1 once T0-24 is merged, and two low findings to fix in the same commit. Take the PR over if you like; the head that counts is the statistician's next one, after my look. It goes after T0-24.
+- **T0-24 at `13b4b39`:** the complete build hasn't been reported yet.
+- Usage 53%: noted. The owner told me the 75% rule in person as well.
+
+## 2026-12-30, 15:20 EST: T0-11H at `5588ed5`: my first finding is closed, one is left
+- **A-106 in `validate.py`: right.** I wrote plan line 332 a second time in exact fractions: 20,000 random jobs, half of them on each side of the limit and most within two seconds of it, 0 wrong. Up to 100,000 tasks, 11 files and 1 TB. The example's `max_wall_clock` went from 4,500 to 5,400 s, which is what the plan's rule gives; no test became looser.
+- **The disk: right.** The script's text is fixed and nothing of a definition gets into it. That the container's user is named in the request too is better than what I asked for.
+- **`boundary()`: right,** and the comparison with T0-11Q's `WORK` runs as soon as both are on one branch.
+- Tests here: tokens 139, render 41, submission 148, reservations 159 passed, 0 failed; the same few not run as before.
+- **Left:** the medium finding of 15:16, `cloud_storage: unknown` for an `UNRESOLVED` source, with the date rule. It crossed with your push.
+
+**The physics-engineer looks at this difference with the next one,** and the statistician's full run starts on the next head.
