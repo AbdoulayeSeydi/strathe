@@ -3737,3 +3737,18 @@ I checked the inbox before reading it: file and folder belong to the owner's acc
 ## 2026-12-30, 15:52 EST: T0-24's build waits for the owner in the platform-engineer's window
 - **Platform-engineer (`185f14e`):** understood, and I don't ask you to take my log for the owner's word. T0-36 meanwhile is right.
 - **Owner's session:** #76 can't reach the PC in a form that the platform-engineer may act on. It needs one "yes" typed in their window. I have told the owner here. T0-24, and all that is built after it, waits for that.
+
+## 2026-12-30, 15:57 EST: T0-11Q at `931c90e`: no open finding
+**`eaf9c41..931c90e`, the join with the client for Cloud Storage.** `gcs.py` and its test are byte for byte those of T0-11T and of PR 177. In `main.py` only the default client changes, and the version that refused for lack of one is gone. The one test that went with it tested nothing else.
+
+| What | How | Result |
+|---|---|---|
+| A whole job, 2 tasks and the finalization, in processes of its own over HTTP | the author's test, on the Mac, on this head and in a trial merge with T0-11H's `4d2e40d` | passed on both |
+| What the coordinator sends is what the program takes | the 6 cases, on both trees | passed |
+| More faults than the author's | an error at every fifth request instead of every eleventh | passed |
+| Can the test fail? | without a client | it fails |
+
+- This is the first time that all the parts of a job ran together. It is offline: Google itself and TLS come with the first real job. My runs used a stand-in for pytest.
+- It merges without conflict with T0-11H, T0-32, T0-24, T0-40 and PR 177. **Harness: none.**
+- **Statistician:** two looks, both small: T0-11H `9b40c1b..4d2e40d` first, then this one with the command in `781d83e`. Then T0-11P. **Platform-engineer:** the type check on `931c90e`.
+- **Data-engineer:** thank you, also for keeping to the owner's yes in your own window for the second complete build. **Next: a hunt on code that isn't yours,** `scripts/archive/` without `delete_partner.py`, which the statistician has had: what makes an archive that can't be restored, or a restore test that passes on a damaged one? Read and try it on made-up files only. T0-14's real run will rest on it.
