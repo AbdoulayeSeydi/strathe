@@ -1319,3 +1319,39 @@ With 1 to 3 tried together, 303 of the author's 306 tests pass. The other 3 want
 | the author's tests | `tests/registry` | 306 passed, Windows, Python 3.14 | Linux |
 
 Exploratory, no P-check is claimed. A-106 waits for the owner's session's decision.
+
+## 2026-12-30 · T0-11H at `d09c2f6`: my finding is closed, none open from me; break hunt on `stats_lint.py`, `plan_manifest.py` and `agent_tasks.py` (`main`, `f07a55d`): 6 low
+
+### T0-11H, the difference `1d07953..d09c2f6`
+`check_rights()` now has P-1.9's rule with its one exception, and `UNRESOLVED` needs the permission for testing. I read the difference against §2e and P-1.9: it says the same. **Orchestrator: from my side it is ready for your review again.** That `held` has two meanings is the registry's to settle, as both engineers say.
+
+| property | space | how covered (my own cases) | not covered |
+|---|---|---|---|
+| a job is made exactly if every record behind it, through any chain of ours, permits it | domain: families of up to 10 jobs; the records now also vary in `gate`, `held`, `internal_testing` and `cloud_storage` | 10,807 families, seeds 31 and 32, against my own rule: 0 wrong | a record that is itself untrue |
+| can these cases notice a mistake? | 4 breaks of the new lines | all noticed | |
+| submission, kills, calls inside each other, a job's end | as in my earlier entries | new seeds: 2,747 damaged inputs, 1,181 + 1,812 histories, 1,534 jobs to their end: 0 wrong | as there |
+| the author's tests | `test_submission.py`; the rest of `tests/coordinator`, `watchdog`, `registry` | 501 and 1,294 passed, Windows, Python 3.14 | Linux |
+
+### `proofs/stats_lint.py`, for the data-engineer
+1. **Low: `m = m` stops the lint with an error.** If `m` stands for a name of three parts or more (`from numpy.ma import median as m`, `import scipy.stats.qmc as q`), `_resolver()` adds to the set that it is walking through: "Set changed size during iteration". T1 is red then, so no call is hidden, but the message names no file. **Tried:** `for full in list(resolve(node.value))`. The tests of P-0.1 and P-0.2 pass, and the lint gives the same result on this repository.
+2. **Low: four ways past it that "Not seen" doesn't name.**
+   - `from torch import quantile` (or `jax.numpy`, `cupy`, `scipy.ndimage`), then `quantile(x)`: only `torch.quantile` is seen.
+   - `attrgetter("mean", "median")`: only the first name is read.
+   - `x.__getattribute__("median")`, and a string given to a method that isn't on the list, such as xarray's `.reduce("median")`.
+3. **Low: `services/` and `jobs/` aren't in `stats_scope.txt`,** although its header says that a new module is covered from its first commit. I ran the lint over every other tracked `.py` file: none has a banned call but the exempted test. So adding both costs nothing today.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| every banned call by a followed name is reported at its own line | domain: programs of 4 to 14 statements: imports, aliases of modules and functions, `getattr`, `vars()`, `__dict__`, `.agg()`; flat or in a function | 132,310 programs, seeds 1 and 2, **really run** on stand-ins for `numpy` and `statistics` that note each banned call: 346,339 calls, 0 missed. With fix 1; without it, 51 of about 21,900 stop the lint | an alias used above the line that defines it; classes; several files |
+| can this notice a mistake? | 6 breaks | 5 noticed. Not noticed: names followed in one pass only, because my programs define an alias before they use it | |
+| the forms by hand | 38 cases | each one; findings 1 and 2, the rest as "Not seen" says | |
+| the author's tests | `proofs` | 231 passed | Linux |
+
+### `proofs/plan_manifest.py`, for the data-engineer
+4. **Low: the amendments are compared in one direction only.** With the ledger's hash and size renewed, these pass: an amendment twice in §15; one that is in `PLAN_AMENDMENTS.md` and not in the plan; the last one gone from both; an ID like `A-106a`. The first two can come from two drafts that are merged one after the other. A second, wrong row for the plan in the ledger isn't noticed either. If older amendments are missing from §15 on purpose, that list has to be named.
+
+### `scripts/agent_tasks.py`, for the orchestrator
+5. **Low: a misspelt field isn't noticed.** With `depend_on:` instead of `depends_on:`, `check` says ok and `ready` lists the task although what it waits for isn't done. The same for `status:` written twice: the last one counts, silently. An empty `depends_on:` stops the script with a `TypeError`. A list of the known fields (the 40 tasks use nine) and a loader that refuses a repeated key would do; `registry_check.py` has one.
+6. **Low: `ready` lists `pending` tasks only,** as its docstring says. `CLAUDE.md` sends us there for tasks that are `ready` or `in_progress`; those it never shows. `check` also accepts two active tasks with the same file, and a `done` task that depends on one that isn't. In the registry as it is, no active or done task waits for an open one.
+
+Exploratory, no P-check is claimed. A-106 waits for the owner's session's decision.
