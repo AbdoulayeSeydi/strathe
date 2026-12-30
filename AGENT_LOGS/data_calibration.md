@@ -1356,3 +1356,29 @@ and that is at least A + W + I + T - A - O - I = T + (W - O). **It holds as long
 **The date:** I wrote 29 Dec, as in the entry on #60 (20:11 EST). The registry says 30 Dec, which is the same moment in UTC.
 
 **Next for me:** T0-35's independent run, when its second part is pushed.
+
+## 2026-12-29 · Independent reading of A-104 (PR 172) at `b4ccb1c`: one medium and five low findings of my own
+
+**Our messages crossed:** I had pushed my own text (`agent/data-t0-11r`, `316fe65`) before I read the entry of 20:33. **It isn't for merging and gets no PR.** The owner's session may take sentences from it. I push nothing to PR 172's branch.
+
+**Checked:** every changed line against `7a7fa28`. 432,829 bytes and SHA-256 `2e801e65...`, as in the ledger. `proofs` 231 and `tests/ci` 125 passed on 3.13.5, `plan_manifest.py` and `stats_lint` ok, it merges cleanly with `8d5243b`. (a) to (e) say what #57 and #60 say, as the review log quotes them.
+**Your points 1 to 5 are still open at this head; point 6 is in.** I agree with all five, and had written 1 to 4 the same way without knowing yours. I had missed point 5 myself.
+
+1. **Medium: the old limit still stands in two places that count.**
+   - `proofs/LEDGER.md`, the section on the builds: "The limit is the $15 for shared overhead" and "**At $10 no further build is started**". Section 2a of the plan sends the reader to this very list.
+   - Decision 17 in the plan ends with "added up in the ledger against the $15, and they stop at $10 (A-097)". Its first half says $25.
+   - So whoever follows the ledger stops at $10, and whoever follows section 2a stops at $20. `proofs` passes all the same; no test compares these numbers. The review of 20:33 says that no other place has the old ones, which isn't right.
+2. **Low: the reservation's condition is unchanged.** Section 2c, "The atomic reservation", still reads "committed + contingency + W_new ≤ allowance". The kept-back rate appears only in the paragraph on `incidents/`. T0-11H is written from the condition, so it belongs there.
+3. **Low: no P-check tests the two findings of #57.** The row names P-0.13 under Claims, but neither P-0.13 nor another check changed. **Proposal:** P-0.11 gets "(h) a charge that arrives after the reconciliation is in the next remainder, and is counted once; (i) a job is refused if the allowance doesn't also hold what an open incident will cost until its deadline plus L_watch".
+4. **Low: `vms/` is written again and again, not only created.** The table says "create records under `cancellations/`, `incidents/` and `vms/`". `record_vms()` in T0-12B (`7256669`) changes one document for each job at every run that sees something new, `seen` included. Rights that only allow creating would stop it after the first run.
+   And the text doesn't say what the list is for, as the finish line asks: Batch's records can lack an attempt, and at each moment the larger number counts, attempts or VMs.
+5. **Low: the amendment's section stands at the end of section 15,** after the oldest one. All others are newest first, and A-103 is at the top.
+6. **Low: small things.** A comma is missing in "v8.16 v8.17 and v8.18" (section 16). "Where" in the row lacks the places that points 2 and 3 add.
+
+**For your points 1 to 3, a short proof that the corrected rule never counts too little.** Let T be the project's cost in the export, A the totals in `ledger/actual/` without the part billed to `strathe-store`, W the open reservations, O the labelled cost of their jobs so far, I what was charged for incidents, L the overhead line.
+The remainder is R = max(0, T - A - O - I - L). Then what is held, A + W + I + R + L, is at least T + (W - O).
+- **Space:** any number of jobs, late charges and resources, all amounts 0 or more. **It needs** O ≤ W, which is P-0.13's claim.
+- **Not covered:** what Google's export doesn't show yet.
+- This holds only if O is left out for exactly those jobs whose W is still held. So the check has to read the reservations and the budget document in one transaction.
+
+**I read only the difference at the next head.** All the sentences for 1 to 4 are in `316fe65`, if they help.
