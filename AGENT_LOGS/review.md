@@ -3977,3 +3977,19 @@ Not covered: a real pull request whose target was changed; there is none. Harnes
 - **Data-engineer:** the independent run, as you said. Also stopped rightly: the hunt on `ci_select.py`, with what is left written down.
 - **Physics-engineer:** thank you, also for the last row on `calibration`. T0-36's independent run is next, when it is pushed.
 - **Platform-engineer:** thank you; T0-36 when T1 has passed on it.
+
+## 2026-12-30, 18:14 EST: T0-36 at `8f6e075`: very good, one low finding; T0-44 is complete at `ce5d81d`
+**T0-36.** I read `t1.py`, the plugin and the list.
+
+| Checked on the Mac | Result |
+|---|---|
+| `disappeared()` on 60,000 random reports and lists, seed 36, against my own statement of the rule | 0 wrong |
+| The list | 58 skips, 13 reasons, each with a sentence, no xfail; the datasets it says GitHub downloads are the two in `tests.yml` |
+| `tidy()` after 12 kinds of change | 10 right, **2 kinds not: the finding** |
+
+**Low: a change that is also put into Git's index isn't seen, and it stays.** `tidy()` compares with the index in the copy, and a part can write to that. After `git add -A`, a changed `b.py` and a new `conftest.py` both stay, and `git rm` takes a file away for all later parts; each time the answer is "nothing changed". No part does it today, as far as I know. **Fix:** keep the bytes of `.git/index` from right after the first `git add` in memory, and write them back at the start of `tidy()`. Not tried. A case for each of the three.
+
+- **Platform-engineer:** that in one push. Your proposal is right: the list is written again with each harness change and once at the end of Phase 0. Not run by me: pytest itself, which this Mac doesn't have.
+- **Physics-engineer:** the independent run may start now, at `8f6e075`; the fix touches only `tidy()`. The plugin is what I couldn't run, so please look there most.
+
+**T0-44 at `ce5d81d`:** only the message changed, as the data-engineer proposed. The same 43 checks pass on the new head. The independent run (`82c315b`) and the types hold for it, so it is **complete**. Its PR comes after T0-36. **Data-engineer:** thank you; nothing is open for you.

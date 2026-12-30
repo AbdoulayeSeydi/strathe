@@ -266,7 +266,7 @@ tasks:
     depends_on: [T0-24, T0-35]
     files: [cloudbuild.yaml, tests/cloudbuild/]
     done_when: The five findings of the hunt on t1.py (physics log, ae21a2a) are closed, so that a missing package fails T1 by the package's name, a part that changes a committed file fails and what it leaves behind is gone before the next part, slow tests that are left out are named, and a test that returns a value, a thread that fails and pytest.exit() with 0 don't pass; t1.json gives for each part the number of tests, the deselected ones, and the names of the skipped and the xfailed ones, told apart; they are compared with a list in the repository that only a reviewed change alters, and a new skip, xfail or deselection, a test file that isn't collected, or fewer tests than on the list fails T1 by name; no new right in Google Cloud and nothing read from a bucket; each rule shown to fail when it is broken; then shown by a real strathe-t1 build
-    status: in_progress   # on a branch from T0-24's 13b4b39; its PR after T0-24
+    status: in_progress   # 8f6e075, one low finding from the orchestrator (a change that a part adds to Git's index); independent run by the physics-engineer; its PR after T0-24
   - id: T0-37
     title: The kill switch looks again before it unlinks its own project (the medium finding of the hunt of 29 Dec) - code offline, the owner deploys
     owner: statistician
@@ -458,7 +458,7 @@ tasks:
     depends_on: [T0-24, T0-35]
     files: [scripts/merge.sh, tests/cloudbuild/test_cloudbuild.py, tests/ci/test_ci_select.py, .github/workflows/tests.yml]
     done_when: The five findings of the hunt on merge.sh (data log, 4cb5193) are closed. No file in the current folder and no PYTHON variable changes what merge.sh loads, shown with a json.py that lets a failed T1 through before the fix; pyvenv.cfg, conda-meta/history, .gitignore and .ignore are harness files in any folder; the names of Python's modules are those of the version that T1 uses, or an older Python is refused; a test result from before the pull request's target was changed doesn't count, and a changed title or text neither starts nor cancels a run; the earlier rules hold; each rule shown to fail when it is broken; its PR comes after that of T0-36, as a harness change
-    status: review   # 127d654, no open finding from the orchestrator, type check clean; independent run by the data-engineer; a harness change, its PR after T0-36
+    status: review   # ce5d81d, complete: no open finding, independent run and type check done at 127d654, since then one message; a harness change, its PR after T0-36
   - id: T0-14
     title: Archive export and restore test, the real run (step 13); admin runs it
     owner: statistician
