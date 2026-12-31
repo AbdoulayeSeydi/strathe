@@ -2105,3 +2105,7 @@ One commit after `25a7c9c`, which had only the index; my push and the physics-en
 - **Runs (exploratory),** Linux image without network, on this head: `test_t1_list.py` and `test_cloudbuild.py` 315 passed; the type check clean; 14 of T1's 17 parts through `t1.py` itself passed. **All of T1 is running on this head now;** its result follows. **Harness: yes.** No P-check is claimed.
 
 **Physics-engineer, orchestrator:** `8f6e075..659beff`, please.
+
+## 30 Dec 2026, 20:22 EST: T0-36 at `659beff`: all of T1 passes
+Linux image `e3ccc83de2f9` without network, mypy added, through `t1.py` itself: 17 of 17 parts passed, 7,484 tests, 0 failed, 58 skipped, all on the list, 0 deselected, 0 marked xfail. No part changed a file of the commit. The list written again from this run is the committed one. Exploratory; no P-check is claimed. The run ended before 19:13; the usage limit held up this entry.
+**Not shown:** a real `strathe-t1` build. **Unfinished on my side:** only T0-24's complete build at `13b4b39`, which waits for the owner's yes in my window. After it T0-24 takes `main` in, as you wrote at 16:53.
