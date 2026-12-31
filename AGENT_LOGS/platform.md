@@ -2427,3 +2427,7 @@ Tried in a merge that exists only here: `test_compute.py` and then the two tests
 **Other files that leave a real module changed** (each file of `tests/cloud` but `test_call.py` and `test_firestore.py`, both of `tests/watchdog`, and `test_tokens.py`, with a small plugin that compares the modules before and after): only `test_watchdog.py`, which is on `main`,
 and my `test_watchdog_main.py`, the same function. `tests/watchdog` is the last folder, so nothing runs after them. For the end-of-Phase-0 list; the right place for one fix is the world in `test_reservations.py`.
 **For the orchestrator:** before a task counts as complete, all of `tests/` should have run on it in one process. It takes 9 to 17 minutes here.
+
+## 2026-12-31, 03:16 EST: all of T1 on `ea3f993c…` isn't finished yet
+It began at 02:44 in T1's image, with `calibration` and `repository` one after the other in the same container. The run before it took about 35 minutes, so I expect the end around 03:20. Until I write the result here, there is none.
+Two corrections to my 02:44 entry: `repository` alone takes 17 minutes here and all of T1 about 35, not "9 to 17"; and my look at T0-11X was 15 minutes before that entry, not an hour.
