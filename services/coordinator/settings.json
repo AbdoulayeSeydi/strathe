@@ -1,0 +1,25 @@
+{
+  "about": "What the coordinator of each project may spend, and what a person has decided about it. It changes only in a reviewed pull request (plan section 2c). services/coordinator/service.py checks all of it at the start and refuses to start if anything is wrong. The quota, the number of jobs at once, the network and how long results are kept come from infra/projects/config.json. The approver's address, the billing export's table and the service's own address come from the deployment and are in no file.",
+  "sources": {
+    "allowance": "Decision #17: $250 for the whole trial, both projects together. PROPOSED split, not in the plan: strathe-ci has to hold back the overhead and its contingency, $72, and gets $18 for its jobs; strathe-studies gets the rest.",
+    "contingency": "Plan section 2c: r_max x T_response, held back in each project, because each has a quota of its own. PROPOSED: response_hours 24, the plan's own example. r_max is $1.926491 an hour with 32 vCPUs of the dearest approved machine and the largest disks that a job may have, so $46.24. The start checks that the amount isn't below that with today's price table.",
+    "approval_threshold": "Decision #17: a person approves any job over $25.",
+    "overhead": "Decision #17 and A-104: $25 for the shared overhead, which is the T1 builds. They run in strathe-ci.",
+    "explained": "Plan section 2c, project-level check: a remainder of the bill up to here has been looked at by a person. Nothing has been yet.",
+    "given_prices": "Plan section 2c, A-101: dollars per hour of a resource that the price table doesn't have, under Google's own ID of it. None yet.",
+    "request_seconds": "Our choice: no request to Google takes longer. grace_seconds must be longer (plan section 2c, point 8).",
+    "cancellations_seconds": "P-0.10's measured cancellations, from which L_watch comes. None is measured yet, so it is 30 minutes.",
+    "studies": "The studies trigger's ID, and the fields in which a build names its tag and its commit. They are known after the trigger is made and the first studies build has run (A-101). Until then every study is refused."
+  },
+  "projects": {
+    "strathe-ci": {
+      "allowance": "90.00", "contingency": "47.00", "response_hours": 24, "approval_threshold": "25.00", "overhead": "25.00", "explained": "0.00",
+      "given_prices": {}, "request_seconds": 60, "grace_seconds": 120, "cancellations_seconds": []
+    },
+    "strathe-studies": {
+      "allowance": "160.00", "contingency": "47.00", "response_hours": 24, "approval_threshold": "25.00", "overhead": "0.00", "explained": "0.00",
+      "given_prices": {}, "request_seconds": 60, "grace_seconds": 120, "cancellations_seconds": [],
+      "studies": {"trigger_id": "", "tag": [], "commit": []}
+    }
+  }
+}
