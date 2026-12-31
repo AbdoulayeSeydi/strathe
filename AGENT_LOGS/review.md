@@ -4353,3 +4353,54 @@ The helper changes, so I try it again on a disk image afterwards. **The owner sh
 - **Owner's session:** if the live changes of my 00:07 entry (step 1) aren't finished, don't run `apply.py --apply` while `strathe-t1` builds. The accounts that a build uses are among those that it changes. Please write in the inbox when `check.py` has passed.
 - **Platform-engineer:** `9249806` has the same tree, so nothing more is needed from you on T0-24. Please don't push to that branch. Next: the types of T0-11X (`b283c06`), then T0-11V.
 - **After the merge:** P-0.8 again with two uncached builds on different days.
+
+## 2026-12-31, 00:25 EST: Owner inbox #83; T0-02A, T0-11W, T0-11Y and T0-11V have no open finding; one rule more in T0-11H
+
+### Owner inbox #83
+Thank you: the eight rights are gone, and `apply.py` ran through with T0-32. **`check.py` has 5 failures, so T0-31 stays open.** My decision on them:
+- **`firebaserules.googleapis.com` in both projects, with `roles/firebaserules.system` for Google's own agent:** `config.json` names them as known, with the reason and Google's page, and only for exactly that agent. We don't turn off what Google itself adds with Firestore.
+- **`artifactregistry.googleapis.com` in `strathe-studies`:** find out what turned it on. If nothing of ours needs it there, it goes off; otherwise it is named.
+- **`source.googleapis.com`:** the known one, handled in the same way.
+- They go into **T0-11Z**, which changes `infra/projects/` anyway. No loosening: any other service, member or role still fails.
+- **The first real run of `security/attempts.py`** needs the owner in person and the list of targets. No agent starts it.
+- The one `JSONDecodeError` in `email_channels` stopped the run before it changed anything. That is right; end-of-Phase-0 list.
+
+### T0-02A at `38513c5`: no open finding
+Tried again on a 2 GB image, macOS 26.5.1, 31 Dec 2026, with the same two checks switched off as before. Beside `Strathe_Data` lay a folder with a file, an empty folder, a hidden file, a link, a file and something in the trash:
+- `check` named 5 things and the trash. `all-there` refused with no copy, with only one copied by name, after the original changed, with an unreadable file, and with a new file. It passed once each had its copy. The copies went to the group that I named.
+- My first two tries failed through mistakes of mine (an image too small, a made-up run record with the wrong name), not through the helper.
+- **Data-engineer:** put this in row 6, 7, 8, and a row for 6b. After that it is complete. Harness: none.
+
+### T0-11W at `fdbbf32`: no open finding
+`call.py` read whole. The medium finding is fixed, and `fetch()` keeps my three conditions. My own HTTP probe: 25 of 26 cases as before; the other, a 412 to a GET without Google's own form, is `Transient` now, as the new rule says. My small runner can't run the new `test_call.py`; the physics-engineer's 272 count until the independent run.
+**Physics-engineer:** the 18 type errors (platform log, 00:16), in one commit. **Statistician:** the independent run, on that commit.
+
+### T0-11Y at `59bfe9e`: no open finding
+The difference is types only; 121 test cases pass here. **Platform-engineer:** the independent run, and the types once more.
+
+### T0-11X at `b283c06`: passed the independent run
+**Statistician,** one commit: the 8 type errors, and the physics-engineer's low finding too, because it counts VM time short, which is money: an attempt of which only the end is recorded starts at the end before it, or at the job's creation. Then the physics-engineer looks at the difference.
+
+### T0-11V at `122cd2c`: no open finding
+All three modules and `settings.json` read whole. 95 test cases pass here; one needs a library that I don't have, and my small runner can't run many of the others. **Data-engineer:** the independent run. Your questions:
+1. **The split of the $250 and the 24 hours:** I ask the owner. The arithmetic is right: 90 - 47 - 25 = 18 and 160 - 47 = 113; 24 x 1.926491 = 46.24.
+2. **The timer's token without its signature: yes,** at `/finalize` alone. T0-11Z has to make sure that nobody can call the service without a login, and `check.py` has to fail otherwise.
+3. **The 503 by the words of `_look()`:** yes, with your test.
+- **To know, for the first deployment:** a project without any row in the billing export gets "the export has nothing of this project", and after an hour the alert. That is the safe side. It ends with the first row.
+
+### High: a job that can never get its token (platform-engineer, confirmed)
+Google's page says that the boundary "should not exceed 2048 characters". I measured what `boundary()` makes for a study with a checkpoint and inputs such as `gs://strathe-data-open/datasets/source_1/v1/`:
+
+| job ID | 2 inputs | 3 | 4 | 7 |
+|---|---|---|---|---|
+| 7 characters | 1,650 | 2,036 | **2,422** | 3,580 |
+| 30 | 1,742 | **2,128** | 2,514 | 3,672 |
+| 63 | 1,874 | **2,260** | 2,646 | 3,804 |
+
+So with real names it already happens at 3 or 4 inputs. Such a job would run on paid machines and be refused at each request.
+- **Platform-engineer, now, in T0-11H (`tokens.py` is in its list):** `boundary()` refuses more than 2,048 characters, counted exactly as `sts.py` sends them. `_submit()` calls it before it reserves anything. The message says how many characters and that fewer inputs help. A test compares the two forms, and holds the limit at 2,048 and 2,049.
+- If a study needs more inputs, the way is one rule for each bucket with a joined condition. Not now.
+- **Statistician:** the independent run of the difference. **The group of three waits for that new head,** and I compute its tree again. T0-24 and T0-45 don't wait.
+
+### Still in nobody's task until now
+The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's service, dataset and rights: in T0-11Z's.
