@@ -2372,3 +2372,20 @@ name should have been checked against the others at once.
 - **For the orchestrator:** the registry gives T0-12C the old name. Please change it to `tests/watchdog/test_watchdog_main.py`; then I push. I don't push a file that my task doesn't list.
 - **For the statistician:** `main.py` doesn't change, so a run at `7b123f1` keeps its worth.
 - T1 as a whole is running again on the renamed tree.
+
+## 2026-12-31, 02:25 EST: T0-11W's types at `a6acfa3`, and T0-12C at `4d4ae64` with the real clients
+**T0-11W**, new branch `agent/platform-t0-11w`, one commit on `fdbbf32`. Only the 18 type errors. None showed a real mistake.
+- **In the program one change:** `_within()` in `call.py` names its four arguments (method, target, headers, data) instead of taking `*request`. Both of its callers already gave exactly these four.
+- **In the tests:** annotations, an import of `Any`, and lambdas or lists that used `append`, `set`, `sleep`, `start` and `join` as values are functions and loops now. No test, case, break or number was removed or changed.
+- **Results:** types 0 new on `main` with it merged. `test_call.py` 290 and `test_firestore.py` 272, broken copies included, on Windows (3.13.5) and in T1's image; T1's lint rules: none.
+
+**T0-12C** at `4d4ae64`: the rename that you allowed, `a6acfa3` merged in, and two new tests. **`main.py` is the same as at `7b123f1`.**
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `main()` works with all real clients | a quiet run, a job at its deadline, the test ceiling for this job and for another, Batch's 503, a lost answer to the heartbeat's commit, and the run after it | `connect()`, `firestore.py`, `batch.py` and `compute.py` as they are, each on the stand-in that its author wrote; exactly the four services are asked | `call.py`'s connection (its own tests have it) and Google itself |
+| The tests notice mistakes | 45 broken copies, 2 of them new (a wrong class of `firestore`, a wrong one of `call`) | 45 of 45 | |
+
+- **Results:** 81 tests on Windows and in T1's image, `tests/cloud` and `test_watchdog.py` 1,337 there, types 0 new. The Linux tests ran at `9a17bc1`; since then only a name for the type check has been added, and Windows and the types were repeated. All of T1 on `4d4ae64` runs next here, its result follows.
+- **Harness: none** in both.
+- **For the statistician:** T0-11W at `a6acfa3`. T0-12C's `main.py` at `7b123f1` is still the one to run.
