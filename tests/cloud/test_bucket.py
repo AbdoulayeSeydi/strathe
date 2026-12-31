@@ -77,7 +77,7 @@ class Cloud:
         n = min(query["maxResults"], self.cap)
         found = sorted((x for x in self.all if x[0] == bucket and x[1].startswith(query["prefix"])), key=lambda x: x[1].encode())
         found = [x for x in found if x[1].encode() > base64.b64decode(query.get("pageToken", ""))]
-        out = {"items": [{"name": x[1], "size": str(len(self.all[x][1])), "md5Hash": md5(self.all[x][1])} for x in found[:n]]} if found else {}
+        out: dict[str, Any] = {"items": [{"name": x[1], "size": str(len(self.all[x][1])), "md5Hash": md5(self.all[x][1])} for x in found[:n]]} if found else {}
         if len(found) > n:
             out["nextPageToken"] = base64.b64encode(found[n - 1][1].encode()).decode()
         return out
@@ -97,7 +97,7 @@ class Cloud:
         bucket, _ = self.split(url, "/upload/storage/v1/b/")
         self.before("create")
         m = email.message_from_bytes(b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n" + data, policy=email.policy.HTTP)      # Python's own reader, not my writer
-        parts = [x.get_payload(decode=True) for x in m.iter_parts()]
+        parts: list[Any] = [x.get_payload(decode=True) for x in m.iter_parts()]
         assert len(parts) == 2
         entry = json.loads(parts[0])
         if md5(parts[1]) != entry["md5Hash"]:
@@ -238,6 +238,7 @@ def lists_whole_or_not(m):
         return m.Bucket(lambda *_: left.pop(0), None)
     assert [x.name for x in pages({"items": [item("a/1")], "nextPageToken": "t"}, {"nextPageToken": "u"}, {"items": [item("a/2")]}).list(HERE, "a/")] == ["a/1", "a/2"]      # an empty page isn't the end
     assert pages({"items": [{"name": "a/1", "size": "3"}]}).list(HERE, "a/") == [Item("a/1", 3, "")]
+    bad: Any
     for bad in (({"items": [item("a/1")], "nextPageToken": "t"}, {"items": [item("a/1")]}), ({"items": [item("a/2"), item("a/1")]},), ({"items": [item("b/1")]},),
                 ({"items": [{"size": "1"}]},), ({"items": [{"name": 1, "size": "1"}]},), ({"items": [{"name": "a/1"}]},), ({"items": None},), ({"items": ["x"]},), ([],), (None,),
                 ({"nextPageToken": 5},), ({"nextPageToken": ""},), ({"items": [{"name": "a/1", "size": "1", "md5Hash": "?"}]},)):
@@ -257,6 +258,7 @@ def metadata_is_text(m):
     cloud.put(HERE, "a", b"")
     assert bucket.metadata(HERE, "a") == {}
     refused(bucket.metadata, HERE, "b", kind=Missing)
+    bad: Any
     for bad in ({"name": "a", "metadata": []}, {"name": "a", "metadata": {"k": 1}}, {"name": "a", "metadata": None}, {"name": "b"}, {}, []):
         refused(m.Bucket(lambda *_: bad, None).metadata, HERE, "a")
 

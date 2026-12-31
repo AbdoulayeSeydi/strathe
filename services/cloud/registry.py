@@ -64,7 +64,7 @@ class Registry:
         """Of exactly this image@digest, which must be one of our repository."""
         name, _, digest = image.partition("@")
         _need(name == self._name and DIGEST.fullmatch(digest), "the image isn't one of our repository, named by its digest")
-        config = self._json("manifests", digest, {"Accept": ", ".join(MANIFESTS)}).get("config")
+        config: Any = self._json("manifests", digest, {"Accept": ", ".join(MANIFESTS)}).get("config")
         _need(isinstance(config, dict) and config.get("mediaType") in CONFIGS and isinstance(config.get("digest"), str) and DIGEST.fullmatch(config["digest"]),
               "that is no single image")                 # an index has no config
         inner = self._json("blobs", config["digest"], {}).get("config")

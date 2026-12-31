@@ -58,6 +58,7 @@ def failures(m):
         def ask(*_):
             raise given
         refused(m.Builds(ask, "strathe-studies", "global").get, ID, kind=expected)
+    answer: Any
     for answer in ([], None, "x"):
         refused(m.Builds(lambda *_: answer, "strathe-studies", "global").get, ID)
 

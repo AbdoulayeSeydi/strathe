@@ -100,6 +100,7 @@ def branches_refuses(m):
         hub, hubs = world(m)
         hub.tips = tips
         refused(hubs.branches)
+    page: Any
     for page in ({}, [1], [{"name": "x"}], [{"name": "x", "commit": A}], None, "x"):
         refused(m.GitHub(lambda *_: page).branches)
     calls: list = []
@@ -112,6 +113,7 @@ def branches_refuses(m):
 
 
 def compare(m):
+    status: Any
     for status in ("ahead", "behind", "diverged", "identical"):
         hub, hubs = world(m)
         hub.status = status
@@ -134,6 +136,7 @@ def check_runs(m):
     assert hub.seen == [(f"/commits/{A}/check-runs", {"check_name": "strathe-t1 (strathe-ci)", "app_id": 10529, "filter": "latest", "per_page": 100})]
     hub.runs = []
     assert runner.check_errors(hubs.check_runs(A), A)
+    bad: Any
     for bad in ({"total_count": 2, "check_runs": [1]}, {"check_runs": []}, {"total_count": 0}, {"total_count": True, "check_runs": [1]}, []):
         refused(m.GitHub(lambda *_: bad).check_runs, A)
     refused(hubs.check_runs, "main")

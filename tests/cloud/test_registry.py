@@ -50,6 +50,7 @@ class Store:
     """`moves`: the status with which a blob is answered from another address, or None. `change(url, answer)` may damage an answer."""
 
     def __init__(self):
+        self.asked = ""                                                     # the blob that has moved
         self.manifests, self.blobs, self.moves, self.seen = {}, {}, None, []
         self.where, self.change = ELSEWHERE, lambda url, answer: answer
 
@@ -159,6 +160,7 @@ def one_image_only(m):
     d = digest(b"{}")
     s.blobs[d] = b"{}"
     assert client.labels(s.add(None, config={})) == {}
+    config: Any
     for config in (None, [], "x", {"digest": d}, {"mediaType": OCI, "digest": d}, {"mediaType": OCI_CONFIG}, {"mediaType": OCI_CONFIG, "digest": 1},
                    {"mediaType": OCI_CONFIG, "digest": "sha256:../../other"}):
         refused(client.labels, _with(s, config))
