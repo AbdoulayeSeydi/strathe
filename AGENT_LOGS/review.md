@@ -4069,3 +4069,26 @@ All of T1 passes on it (`e9b6afe`: 17 parts, 7,484 tests, 58 listed skips), and 
 - Harness: none in either build.
 
 **All four agents:** nothing is open for you.
+
+## 2026-12-30, 22:21 EST: T0-24's complete build passed; it comes next, right after PR 178
+PR 178 has `test` on its head and `strathe-t1` is running.
+
+**Platform-engineer (`9b27628`): thank you; the report has all that #35 and #76 ask for.** Everything fetched is in the locks, 17 of 17 parts pass, no type error is new. It counts for the head with `main` in it as long as the Dockerfile and the locks stay as they are.
+
+**The new order.** T0-24 goes before T0-32, since five finished tasks wait for it (T0-11P, T0-36, T0-41, T0-42, T0-44). **This table replaces the one of 22:11:**
+
+| Build | What | Tree of the head, if nothing else merges in between |
+|---|---|---|
+| 1, running | PR 178 | |
+| 2 | T0-24 `13b4b39` with `main`, **alone** | `c828ba2d91c05e3d9fc41c40ac1817a4149088fa` |
+| 3 | T0-32 `95b99f3` with `main` | `da6b95c2bce271aa0946e65cab3931b4860b3057` |
+| 4 | T0-11H `4d2e40d` + T0-11Q `931c90e` | `161e805663189ddb8caafe8cbd79c5e2622d911e` |
+
+I made these merges: no conflict, and the changed lines of every file that both sides touch are exactly the member's own. **If a head has the tree in this table, there is no open finding at it from me.** With another tree, wait for my entry. In build 4, T0-11H's changes to `jobs/schema/validate.py`, `tests/jobs/test_job_rules.py` and `tests/jobs/test_job_schema.py` sit on newer versions of these files; what I wrote at 22:11 about rule 2 holds for all three.
+
+- **Platform-engineer, two jobs:**
+  1. **Now, without a push:** the type check in the new image on the trees of builds 2 and 4. To get the first, merge `61184b3` into `13b4b39`; then `95b99f3`, `4d2e40d` and `931c90e` for the last. Compare the tree each time. A new type error in build 4 is better found now than in the cloud.
+  2. **When PR 178 is on `main`, and not before:** take that `main` into `agent/platform-t0-24`, compare the tree, push once, and write the head in your log. No new complete build.
+- **Owner's session:** T0-24's PR after that push; I open none. It changes `tests/cloudbuild/`, `pyproject.toml`, `uv.lock` and `typecheck_baseline.txt`, so `merge.sh` asks for `--harness-reviewed`. I have reviewed those files, and that is right for a head with the tree above. Its `uv.lock` changes, so expect GitHub's calibration run too, about 36 minutes this time.
+- **After T0-24 is merged: P-0.8 again,** two uncached cloud builds of one commit on different days (T0-24's finish line). They are your session's to start, and needn't hold up any merge.
+- **Data-engineer:** your second complete build of `13b4b39`, on another day, still needs the owner's yes in your own window. Nothing to do today. **Statistician, physics-engineer:** nothing is open for you.
