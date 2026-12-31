@@ -3,7 +3,7 @@
     python3 infra/projects/check.py --billing-account XXXXXX-XXXXXX-XXXXXX
 
 Exit code 0 only if every check passes; 1 if any fails; 2 if none fails but something couldn't be
-checked yet, because T0-01 hasn't created it. A setting that can't be read is a FAIL, never a pass.
+checked yet, because T0-01 hasn't created it or the coordinator isn't deployed. A setting that can't be read is a FAIL, never a pass.
 """
 import argparse
 import json
@@ -19,12 +19,15 @@ class Checker:
     def __init__(self, g, cfg, account):
         self.g, self.cfg, self.account, self.results = g, cfg, account, []
         self.unchecked, self.holders = [], set()
+        self.read, self.ids = set(), {}         # every resource whose own policy was read, and the accounts' numbers
 
     def add(self, where, what, ok, detail=""):
         self.results.append((bool(ok), where, what, str(detail)))
 
-    def held(self, where, policy):
-        """Every role in a policy that was read, for the list at the end."""
+    def held(self, where, policy, resource):
+        """Every role in a policy that was read, for the list at the end. `resource` is Google's full name without the //
+        (https://docs.cloud.google.com/asset-inventory/docs/asset-names)."""
+        self.read.add(resource)
         rows = c.bindings(policy)
         self.holders |= {(where, *row) for row in rows}
         return rows
@@ -53,7 +56,26 @@ class Checker:
         self.section(self.cfg["kill_switch"]["project"], "kill switch's project", self.host)
         for name, spec in self.cfg["projects"].items():
             self.section(name, "project", self.project, name, spec)
+        for name in (self.cfg["kill_switch"]["project"], *self.cfg["projects"]):        # last: it needs to know what was read
+            self.section(name, "no right anywhere else", self.elsewhere, name)
         return all(r[0] for r in self.results)
+
+    def elsewhere(self, name):
+        """Google's search covers the policies of every kind of resource that it knows, so it finds a right on something that no check
+        above reads. Those that were read are judged there, from the resource itself, because the search can be behind."""
+        found = self.listed(["asset", "search-all-iam-policies", f"--scope=projects/{name}", f"--billing-project={self.cfg['asset_search_project']}"])
+        rows = [(self.full_name(x["resource"]), x["policy"]) for x in found]
+        if f"cloudresourcemanager.googleapis.com/projects/{name}" not in {r for r, _ in rows}:
+            raise ValueError("the search didn't even find the project's own policy, so its answer isn't complete")
+        bad = sorted(f"{r}: {role}: {m}" for r, policy in rows if r not in self.read for role, m, _ in c.bindings(policy))
+        self.add(name, "no right anywhere else", not bad, "; ".join(bad))
+
+    def full_name(self, resource):
+        """Google's search may give a project by its number, and an account by its own."""
+        numbers = {str(p["projectNumber"]): p["projectId"] for p in (
+            c.find_project(self.g, n) for n in (self.cfg["kill_switch"]["project"], *self.cfg["projects"])) if p}
+        name = re.sub(r"/projects/(\d+)(?=/|$)", lambda m: f"/projects/{numbers.get(m[1], m[1])}", resource.removeprefix("//"))
+        return re.sub(r"(?<=/serviceAccounts/)\d+$", lambda m: self.ids.get(m[0], m[0]), name)
 
     def one_login(self):
         """`only allowed roles` accepts the active login as Owner, so a second one would be accepted too."""
@@ -66,7 +88,8 @@ class Checker:
         k = self.cfg["kill_switch"]
         you = {("roles/billing.admin", f"user:{a['account']}", None) for a in self.listed(["auth", "list", "--filter=status:ACTIVE"])}
         needed = {(role, m, None) for role, members in k["billing_account_roles"].items() for m in members}
-        bad = c.differences(self.held("billing account", self.g.read(["billing", "accounts", "get-iam-policy", self.account])), you | needed, needed)
+        bad = c.differences(self.held("billing account", self.g.read(["billing", "accounts", "get-iam-policy", self.account]),
+                                      f"cloudbilling.googleapis.com/billingAccounts/{self.account}"), you | needed, needed)
         self.add("billing account", "only known members", not bad, "; ".join(bad))
 
     def host(self):
@@ -85,6 +108,32 @@ class Checker:
         self.section(host, "messages get to the function", self.host_delivery, host)
         self.section(host, "function", self.host_function, host)
         self.section(host, "image registries", self.host_registries, host)
+        self.section(host, "alert after a day without a message", self.alert, host, "alert after a day without a message", c.switch_alert(self.cfg))
+        self.section(host, "a message in the last day", self.recent, host, "a message in the last day", c.switch_calls(self.cfg), "1d")
+
+    def alert(self, name, what, want):
+        """The alert exists, is on, says exactly this, and sends an email to you."""
+        found = [p for p in self.listed(["monitoring", "policies", "list", f"--project={name}"]) if p.get("displayName") == want["displayName"]]
+        if len(found) != 1:
+            self.add(name, what, False, f"there isn't exactly one named '{want['displayName']}'")
+            return
+        p, bad = found[0], []
+        if p.get("enabled") is not True:
+            bad.append("is off")
+        condition, = want["conditions"]
+        have = [x.get("conditionThreshold", {}) for x in p.get("conditions", [])]
+        if len(have) != 1 or any(have[0].get(k) != v for k, v in condition["conditionThreshold"].items()) or \
+                set(have[0]) - set(condition["conditionThreshold"]) - {"trigger"} or have[0].get("trigger", {}) not in ({}, {"count": 1}):
+            bad.append("doesn't watch for what config.json and common.py say")
+        you = [a["account"] for a in self.listed(["auth", "list", "--filter=status:ACTIVE"])]
+        if not any(c.email_channels(self.g, name, a) & set(p.get("notificationChannels", [])) for a in you):
+            bad.append("sends no email to you")
+        self.add(name, what, not bad, "; ".join(bad))
+
+    def recent(self, name, what, log_filter, age):
+        """One such entry in the log. This also shows that the filter finds what it should."""
+        found = self.listed(["logging", "read", log_filter, f"--freshness={age}", "--limit=1", f"--project={name}"])
+        self.add(name, what, found, f"none in the last {age}")
 
     def host_runs(self, host):
         """Whatever runs here could run as the kill switch's account. The services limit what can run at all; then no VM and no
@@ -94,7 +143,10 @@ class Checker:
         missing = set(k["needed_services"]) - on
         self.add(host, "services enabled", not missing, "the kill switch can't work without: " + ", ".join(sorted(missing)))
         extra = self.unknown_services(on, {*k["needed_services"], *k["other_services"]})
-        self.add(host, "only known services", not extra, "not in config.json: " + ", ".join(extra))
+        spare = [s for s in extra if s in k["can_be_turned_off"]]
+        rest = [s for s in extra if s not in spare]
+        self.add(host, "only known services", not extra, "; ".join([*["not in config.json: " + ", ".join(rest)] * bool(rest),
+                                                                    *["you can turn off (README): " + ", ".join(spare)] * bool(spare)]))
         found = [f"VM {v['name']}" for v in self.listed(["compute", "instances", "list", f"--project={host}"])] if "compute.googleapis.com" in on else []
         found += [f"Cloud Run job {j['metadata']['name']}" for j in self.listed(["run", "jobs", "list", f"--project={host}"])]
         self.add(host, "nothing else runs", not found, ", ".join(sorted(found)))
@@ -124,7 +176,7 @@ class Checker:
             for x in names:
                 needed = {(r, m, None) for r, members in k["topic_roles"].items() for m in members} if (kind, x) == ("topics", k["topic"]) else set()
                 policy = self.g.read(["pubsub", kind, "get-iam-policy", x, f"--project={host}"])
-                bad += [f"{x}: {w}" for w in c.differences(self.held(f"{host} {kind[:-1]} {x}", policy), needed, needed)]
+                bad += [f"{x}: {w}" for w in c.differences(self.held(f"{host} {kind[:-1]} {x}", policy, f"pubsub.googleapis.com/projects/{host}/{kind}/{x}"), needed, needed)]
         self.add(host, "topics", not bad, "; ".join(bad))
 
     def host_delivery(self, host):
@@ -171,7 +223,9 @@ class Checker:
         for what, ok, command in (("function", set(), ["functions", "get-iam-policy", k["function"]]),
                                   ("Cloud Run service", may, ["run", "services", "get-iam-policy", service])):
             policy = self.g.read([*command, *where])
-            bad += [f"{what}: {w}" for w in c.differences(self.held(f"{host} {what}", policy), ok, set())]
+            full = f"projects/{host}/locations/{k['function_region']}/"
+            full = f"run.googleapis.com/{full}services/{service}" if what != "function" else f"cloudfunctions.googleapis.com/{full}functions/{k['function']}"
+            bad += [f"{what}: {w}" for w in c.differences(self.held(f"{host} {what}", policy, full), ok, set())]
         # `policy` is the service's now. Without this role there or on the project, every message is refused.
         if not any(c.has_binding(p, "roles/run.invoker", c.kill_member(self.cfg)) for p in (policy, c.iam_policy(self.g, host))):
             bad.append("sa-billing-stop may not call the service, so no message can start it")
@@ -183,7 +237,7 @@ class Checker:
         for r in self.registries(host):
             _, _, _, location, _, repo = r.split("/")
             policy = self.g.read(["artifacts", "repositories", "get-iam-policy", repo, f"--project={host}", f"--location={location}"])
-            bad += [f"{location}/{repo}: {w}" for w in c.differences(self.held(f"{host} registry {repo}", policy), set(), set())]
+            bad += [f"{location}/{repo}: {w}" for w in c.differences(self.held(f"{host} registry {repo}", policy, f"artifactregistry.googleapis.com/{r}"), set(), set())]
         self.add(host, "image registries", not bad, "; ".join(bad))
 
     def registries(self, name):
@@ -256,6 +310,9 @@ class Checker:
             self.section(name, "no external addresses", self.addresses, name)
             self.section(name, "VMs run only as runners", self.vm_accounts, name, spec)
             self.section(name, "Firestore", self.database, name)
+            self.section(name, "Batch's log view", self.log_views, name)
+            self.section(name, "who makes a token is logged", self.token_log, name)
+            self.section(name, "coordinator and its timer", self.coordinator, name, spec)
         for bucket, s in spec["buckets"].items():
             self.section(name, bucket, self.bucket, name, number, bucket, s)
         self.section(name, "only known registries", self.known_registries, name, spec)
@@ -305,7 +362,7 @@ class Checker:
         ours = c.our_access(self.cfg, name)["project"] if name in self.cfg["projects"] else set()
         ours = ours | {(c.custom_role(name, i), r["member"].format(number=number), None)
                        for i, r in self.cfg["projects"].get(name, {}).get("custom_roles", {}).items()}
-        bad = c.differences(self.held(name, c.iam_policy(self.g, name)), ok | ours, ours, extra="")
+        bad = c.differences(self.held(name, c.iam_policy(self.g, name), f"cloudresourcemanager.googleapis.com/projects/{name}"), ok | ours, ours, extra="")
         self.add(name, "only allowed roles", not bad, "; ".join(bad))
 
     def service_account(self, name, sa, ours):
@@ -328,7 +385,8 @@ class Checker:
                         f"--project={name}"]):
             bad.append("has a key, which could leave Google Cloud")
         return bad + c.differences(self.held(email, self.g.read(
-            ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"])), ours, ours)
+            ["iam", "service-accounts", "get-iam-policy", email, f"--project={name}"]),
+            f"iam.googleapis.com/projects/{name}/serviceAccounts/{email}"), ours, ours)
 
     def hmac_keys(self, name):
         """The other kind of key: it opens Cloud Storage with its account's rights, and isn't among the account's normal keys."""
@@ -338,7 +396,9 @@ class Checker:
     def known_accounts(self, name, ours, defaults):
         """An account that nobody listed could be given a role elsewhere. The default accounts may exist: Google makes them,
         and they have no role here. But nobody may have a key for one or act as it."""
-        have = {a["email"] for a in self.listed(["iam", "service-accounts", "list", f"--project={name}"])}
+        accounts = self.listed(["iam", "service-accounts", "list", f"--project={name}"])
+        have = {a["email"] for a in accounts}
+        self.ids |= {str(a["uniqueId"]): a["email"] for a in accounts if "uniqueId" in a}
         extra = sorted(have - ours - set(defaults))
         self.add(name, "only known service accounts", not extra, "not in config.json: " + ", ".join(extra))
         for email, label in defaults.items():
@@ -417,6 +477,100 @@ class Checker:
             bad.append("Google doesn't mark it for the free tier")
         self.add(name, "Firestore", not bad, "; ".join(bad))
 
+    def log_views(self, name):
+        """The coordinators read logs through one view, which shows Batch's two logs. Nobody has a right on any other view."""
+        v, seen, bad = self.cfg["logs"], [], []
+        ours = f"projects/{name}/locations/{v['location']}/buckets/{v['bucket']}/views/{v['view']}"
+        for bucket in self.listed(["logging", "buckets", "list", f"--project={name}"]):
+            _, _, _, location, _, b = bucket["name"].split("/")
+            where = [f"--bucket={b}", f"--location={location}", f"--project={name}"]
+            for x in self.listed(["logging", "views", "list", *where]):
+                view, short = x["name"], x["name"].rsplit("/", 1)[-1]
+                want = c.our_access(self.cfg, name)["logs"] if view == ours else set()
+                policy = self.g.read(["logging", "views", "get-iam-policy", short, *where])
+                bad += [f"{b}/{short}: {w}" for w in c.differences(self.held(f"{name} log view {b}/{short}", policy, f"logging.googleapis.com/{view}"), want, want)]
+                if view == ours:
+                    seen.append(x)
+        if len(seen) != 1:
+            bad.append(f"{v['view']} not found")
+        elif " ".join(seen[0].get("filter", "").split()) != v["filter"]:
+            bad.append(f"{v['view']} shows something else: {seen[0].get('filter')}")
+        self.add(name, "Batch's log view", not bad, "; ".join(bad))
+
+    def token_log(self, name):
+        """Google logs every token that is made of an account, and no setting of ours turns that off. Only the log's own way into its
+        bucket could lose it (README). Batch's logs and the timer's calls take the same way."""
+        where, bad = f"projects/{name}/locations/global/buckets/_Default", []
+        sinks = [s for s in self.listed(["logging", "sinks", "list", f"--project={name}"]) if s["name"] == "_Default"]
+        buckets = [b for b in self.listed(["logging", "buckets", "list", f"--project={name}"]) if b["name"] == where]
+        if len(sinks) != 1 or len(buckets) != 1:
+            self.add(name, "who makes a token is logged", False, "there isn't exactly one sink and one bucket _Default")
+            return
+        s, b = sinks[0], buckets[0]
+        if s.get("destination") != f"logging.googleapis.com/{where}" or s.get("disabled"):
+            bad.append("the sink _Default is off or goes elsewhere")
+        left_out = [x for x in re.split(r"\s+AND\s+", s.get("filter", "").strip()) if x and not re.fullmatch(
+            r'NOT LOG_ID\("(cloudaudit|externalaudit)\.googleapis\.com/(activity|system_event|access_transparency)"\)', x, re.I)]
+        if left_out or s.get("exclusions"):
+            bad.append("the sink _Default leaves something out: " + ", ".join([*left_out, *[str(x.get("name")) for x in s.get("exclusions", [])]]))
+        if b.get("retentionDays", 0) < 30 or b.get("lifecycleState") != "ACTIVE":
+            bad.append(f"_Default is {b.get('lifecycleState')} and keeps its entries for {b.get('retentionDays')} days, not 30")
+        self.add(name, "who makes a token is logged", not bad, "; ".join(bad))
+
+    def coordinator(self, name, spec):
+        """Only the coordinator's service runs here, as its own account, and only its timer may call it, at one address. The task that
+        lets others call it adds them."""
+        co, region, project = self.cfg["coordinator"], self.cfg["compute_region"], f"--project={name}"
+        services = self.listed(["run", "services", "list", project])
+        extra = [f"service {s['metadata']['name']}" for s in services if s["metadata"]["name"] != co["service"]]
+        extra += [f"job {j['metadata']['name']}" for j in self.listed(["run", "jobs", "list", project])]
+        jobs = self.listed(["scheduler", "jobs", "list", f"--location={region}", project])
+        mine = [s for s in services if s["metadata"]["name"] == co["service"]]
+        timer = f"projects/{name}/locations/{region}/jobs/{co['timer']}"
+        extra += [f"timer {j['name'].rsplit('/', 1)[-1]}" for j in jobs if j["name"] != timer or not mine]
+        self.add(name, "nothing else runs on Cloud Run or a timer", not extra, ", ".join(sorted(extra)))
+        if not mine:
+            self.unchecked.append((name, "coordinator and its timer", f"{co['service']} isn't deployed yet"))
+            return
+        if len(mine) != 1:
+            self.add(name, "coordinator's service", False, "is in more than one region")
+            return
+        s, bad = mine[0], []
+        if s["metadata"].get("labels", {}).get("cloud.googleapis.com/location") != region:
+            bad.append(f"isn't in {region}")
+        if s["spec"]["template"]["spec"].get("serviceAccountName") != c.account_email(name, c.coordinator_of(spec)):
+            bad.append(f"runs as {s['spec']['template']['spec'].get('serviceAccountName')}")
+        if str(s["metadata"].get("annotations", {}).get("run.googleapis.com/invoker-iam-disabled", "false")).lower() != "false":
+            bad.append("lets everybody call it, whatever the rights say")
+        policy = self.g.read(["run", "services", "get-iam-policy", co["service"], f"--region={region}", project])
+        ours = c.our_access(self.cfg, name)["service"]
+        bad += c.differences(self.held(f"{name} service {co['service']}", policy, f"run.googleapis.com/projects/{name}/locations/{region}/services/{co['service']}"), ours, ours)
+        self.add(name, "coordinator's service", not bad, "; ".join(bad))
+        self.section(name, "coordinator's timer", self.timer, name, [j for j in jobs if j["name"] == timer], s["status"]["url"])
+        self.section(name, "timer's metric", self.timer_metric, name)
+        self.section(name, "alert after 15 minutes without the timer", self.alert, name, "alert after 15 minutes without the timer", c.timer_alert())
+        self.section(name, "timer called in the last 15 minutes", self.recent, name, "timer called in the last 15 minutes", c.timer_calls(self.cfg, name), "15m")
+
+    def timer(self, name, jobs, url):
+        if not jobs:
+            self.add(name, "coordinator's timer", False, "not found")
+            return
+        j, want = jobs[0], c.timer_job(self.cfg, name, url)
+        http = j.get("httpTarget", {})
+        have = {"name": j["name"], "schedule": j.get("schedule"), "uri": http.get("uri"), "httpMethod": http.get("httpMethod"),
+                "account": http.get("oidcToken", {}).get("serviceAccountEmail"), "audience": http.get("oidcToken", {}).get("audience")}
+        bad = [f"{k} is {have[k]}, not {v}" for k, v in want.items() if have[k] != v]
+        if j.get("state") != "ENABLED":
+            bad.append(f"is {j.get('state')}")
+        if http.get("body"):
+            bad.append("sends an input")
+        self.add(name, "coordinator's timer", not bad, "; ".join(bad))
+
+    def timer_metric(self, name):
+        found = [m for m in self.listed(["logging", "metrics", "list", f"--project={name}"]) if m["name"] == c.TIMER_METRIC]
+        ok = len(found) == 1 and found[0].get("filter") == c.timer_calls(self.cfg, name) and not found[0].get("disabled")
+        self.add(name, "timer's metric", ok, f"{c.TIMER_METRIC} isn't there, is off, or counts something else")
+
     def custom_role(self, name, role_id, r):
         bad = c.live_role_problems(self.g, name, role_id, r["permissions"])
         self.add(name, f"custom role {role_id}", not bad, "; ".join(bad))
@@ -434,7 +588,7 @@ class Checker:
         ok = {(f"roles/storage.legacy{what}{level}", f"{who}:{name}", None) for what in ("Bucket", "Object")
               for who, level in (("projectOwner", "Owner"), ("projectEditor", "Owner"), ("projectViewer", "Reader"))}
         folders = sorted(str(f.get("name", f.get("url", f))) for f in self.listed(["storage", "managed-folders", "list", f"gs://{bucket}"]))
-        return c.differences(self.held(f"gs://{bucket}", policy), ok | ours, ours) + \
+        return c.differences(self.held(f"gs://{bucket}", policy, f"storage.googleapis.com/{bucket}"), ok | ours, ours) + \
             ["has managed folders, whose rights add to the bucket's: " + ", ".join(folders)] * bool(folders)
 
     def budget(self, name, number, spec):
@@ -528,7 +682,7 @@ class Checker:
         policy = self.g.read(["artifacts", "repositories", "get-iam-policy", repo, f"--project={name}",
                               f"--location={self.cfg['compute_region']}"])
         ours = c.our_access(self.cfg, name)["registry"]
-        bad += c.differences(self.held(f"{name} registry {repo}", policy), ours, ours)
+        bad += c.differences(self.held(f"{name} registry {repo}", policy, f"artifactregistry.googleapis.com/{r['name']}"), ours, ours)
         self.add(name, "image registry", not bad, "; ".join(bad))
 
     def archive(self, name, number, spec):
