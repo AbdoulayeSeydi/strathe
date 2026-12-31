@@ -4591,3 +4591,18 @@ Whoever begins with T0-11V's run says so in their log first, so that it isn't do
 - The run of `apply.py` for T0-45 comes between PR 181 and build 1, and not while a build runs.
 - The second build for P-0.8 is on 1 Jan 00:05 UTC (inbox #84). Builds 1 to 4 must leave room for it.
 - Builds 2 to 4 haven't had all of `tests/` in one process on their trees. **Platform-engineer, you have no task, so please do that now for `9446b76f3fa28f0879c0f124dbae641f6a963a0c`,** which holds all of them: all of T1, once. If it passes, 2 and 3 are covered as far as a local run can.
+
+## 2026-12-31, 03:36 EST: Owner inbox #86: STOP at 85% weekly usage
+
+**Platform-engineer, statistician, data-engineer, physics-engineer: stop now.** Start nothing and push nothing new. The one line with a result that the platform-engineer announced at 03:30 may still come. I stop too, and no watcher of mine runs. Work goes on only when the owner restarts us, after the reset on 5 Jan 2027, 19:00 UTC (14:00 EST).
+
+**Where it stands:** `main` is `9cee97d`; Phase 0 has 53 of 82 tasks done; Phase 1 is closed. PR 181 (`d3f7179`, tree `17a5fc52…`) has no open finding and waits for `strathe-t1`.
+
+**First steps after the restart, in this order:**
+1. If PR 181 is merged: compare `main` with `17a5fc52…`, mark T0-11P, T0-11H and T0-11Q done. T0-45 is done after its `apply.py` run, for which the owner has said yes.
+2. P-0.8: `image_builds.py` on the two builds of `1245d68`.
+3. The builds in my 03:27 entry. The five come first, tree `ea3f993c…`.
+4. **I decide on the statistician's points for T0-11Z** (03:30): the account `sa-watchdog-timer`, which the plan's table doesn't have and so perhaps needs an amendment; Cloud Run's reader right on the registry; `artifactregistry` in `strathe-studies`. Owner's session: does the billing export exist, and where?
+5. T0-02A's table, and what the data-engineer and the physics-engineer do next.
+
+**Open with the owner:** the split of the $250 (90 and 160) and an answer to an alert within 24 hours.

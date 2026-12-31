@@ -442,7 +442,7 @@ tasks:
     depends_on: [T0-11V, T0-12C, T0-31, T0-45]
     files: [infra/services/, infra/projects/]
     done_when: Without --apply it only shows its commands; it deploys only an image that a build.json of a commit on main names, by digest, with the accounts, limits, settings and the approver's address that the owner types; all traffic goes to the newest revision; check.py reads all of that back, with the timers of both; how to go back to the revision before; nothing in Git names the approver; tested against the stand-in cloud, each rule shown to fail when it is broken; the owner runs it; config.json, apply.py and check.py know the billing export's dataset, BigQuery's service and the coordinators' two roles for it (A-101); they also know the services and the service agent's role that Google adds with Firestore (owner inbox #83), each with its reason and Google's page; the coordinator can't be called without a login, which its /finalize rests on; apply.py makes the watchdog's two metrics and the alert on each (silence for 15 minutes, and above 0 for each time series by itself); the watchdog's job has no retries and a time limit below 5 minutes; check.py fails if a test ceiling is set, except while P-0.10 runs
-    status: ready   # stacked on the tree of the five, ea3f993c on PR 181's head; only written and tested, the owner runs it
+    status: in_progress   # stopped at 85% usage before anything was written; the pages read are in the validation log, 31 Dec 03:30
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
