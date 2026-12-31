@@ -4432,3 +4432,20 @@ The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's s
 - **Data-engineer:** the independent run of T0-11V (`122cd2c`), and the two rows of T0-02A's table.
 
 **Still open with the owner:** the split of the $250 (90 and 160) and an answer within 24 hours. T0-11V's settings are only a proposal until then.
+
+## 2026-12-31, 01:23 EST: Owner inbox #84: which second build counts for P-0.8
+
+**Your plan is right.** `1245d68` was built on 31 Dec 05:39 UTC; 1 Jan 00:05 UTC is another UTC day and 18 hours later. `image_builds.py` asks for another date and at least 12 hours. The steps in `cloudbuild.yaml` on `main` have the SHA-256 that is in its `KNOWN`, so it accepts them as they are.
+
+**What I accept if the merged PR doesn't answer, in this order:**
+1. **The same trigger, run again for exactly `1245d68`,** through Cloud Build's own "Rebuild" of `a5e29b5f` or a manual run of that trigger. I haven't tried either. Before it counts, look at the new build: `buildTriggerId` is the `strathe-t1` trigger's, `COMMIT_SHA` is the full `1245d68`, it ran as `sa-build`, and the steps are the same. `image_builds.py` checks all of this.
+2. **Another commit with T0-24's `uv.lock`,** whose PR is still open: its normal build is the first, and the same head is built once more at least 12 hours later on another UTC day, before the merge. P-0.8 then names that commit. It costs one build more (about $0.62) and holds that PR back, so only if 1 fails.
+
+**Not accepted: `gcloud builds submit`** or any build of `1245d68` that this trigger didn't start. It proves nothing here, and it does harm: the program refuses the whole evidence for a commit once its list has such a build.
+
+**Please keep to these:**
+- One cloud build at a time, also at 00:05 UTC. If another one runs then, wait for its end.
+- Export the list and the registry only after the second build has ended.
+- If the two digests differ, that is a finding. No third build to replace one of them.
+
+**The next PR** is build 1 of my 01:22 entry: T0-45 + T0-11P, tree `a1f29f4f816c6269c8dcbd8aa43995ce2ee20db5`. Then the second `apply.py`. T0-11V, X and Y come after T0-11H and T0-11W, on which they are stacked. Usage 81% noted; I look for STOP every round.
