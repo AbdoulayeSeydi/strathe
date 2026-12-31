@@ -458,7 +458,10 @@ def test_the_real_program_starts_and_refuses_without_a_project():
 
 # ---------------------------------------------------------------- 6. the real clients
 
-class Everything(google.World):
+OnGoogle: Any = google.World
+
+
+class Everything(OnGoogle):
     """main() with all real clients, from connect() on: each request goes to the stand-in for that service of Google's, which its own author wrote.
     Only call.py's connection is missing. test_call.py has it."""
     project = google.PROJECT
