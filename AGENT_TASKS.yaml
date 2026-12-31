@@ -16,7 +16,7 @@ tasks:
     depends_on: [T0-31, T0-32]
     files: [infra/projects/, scripts/archive/README.md]
     done_when: apply.py makes strathe-archive-open and strathe-archive-restricted from archive_buckets in the archive's own region and not in the compute region, with class ARCHIVE, uniform access, public access prevention, no lifecycle rule, soft delete of 30 days or off, and on the restricted one no versioning, retention or hold; what apply.py makes in the stand-in cloud passes check.py's own rules, and a second run changes nothing; an existing bucket is never changed; the README of scripts/archive says who makes the buckets and in which order; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # f850756, complete: no open finding, independent run done (5c909a0); built after T0-24
+    status: review   # f850756, complete; next build, with T0-11P
   - id: T0-01
     title: Encrypted cloud copy of today's drive (step 1, A-084, within the credit A-090)
     owner: admin
@@ -72,7 +72,7 @@ tasks:
     depends_on: []
     files: [scripts/agent_tasks.py, tests/ci/test_agent_tasks.py]
     done_when: A task that is ready, in progress, in review or done may depend on one in review, because branches are stacked and some tasks wait only for the owner, but on no other open one; check refuses an unknown field, a repeated field, an empty depends_on, a done or active task that depends on one that isn't at least in review, and one file in two active tasks unless the later one names it; ready lists what is ready or in progress as CLAUDE.md says; the registry of main passes or its faults are named; each rule shown to fail when it is broken
-    status: review   # ff5de09, complete: no open finding, independent run and type check done; its PR after T0-24, a harness change with the registry of that moment
+    status: review   # ff5de09, complete; built from agent/orchestrator-t0-41, which has this registry
   - id: T0-42
     title: Six low findings in stats_lint.py and plan_manifest.py (physics log, 5328857)
     owner: physics
@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # c0fa982, complete: no open finding, independent run, the look at its difference and the type check done; its PR after T0-24
+    status: review   # c0fa982, complete; next build, with T0-45
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data
@@ -410,7 +410,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/batch.py, services/cloud/compute.py, services/cloud/logs.py, tests/cloud/test_batch.py, tests/cloud/test_compute.py, tests/cloud/test_logs.py]
     done_when: Batch and Tasks of the coordinator, attempts(), compute.list() and compute.delete() of the watchdog and Logs are kept as their files describe them, with all pages read and a missing part raised and never left out; None only if Google says there is none; a VM's disks are joined with the disk list, None if they can't be; no call uses a permission that config.json doesn't give the account; each API page named; what only a real job can show is listed; no new package; each rule shown to fail when it is broken; independent run by the physics-engineer
-    status: in_progress   # b283c06, independent run passed; 8 type errors and one low finding to fix in one commit
+    status: review   # 340f0d7, no open finding; the physics-engineer's look at the difference and the type check are left
   - id: T0-11Y
     title: GitHub, the image registry, Cloud Build and Cloud Storage behind the coordinator's interfaces
     owner: data
@@ -610,7 +610,7 @@ tasks:
     depends_on: [T0-08A, T0-11L, T0-11M]
     files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt, scripts/cloud_batch_runner.py, security/attempts.py, tests/runner/test_cloud_batch_runner.py, jobs/schema/validate.py, tests/jobs/test_job_rules.py, services/task/finalize.py, services/task/storage.py, tests/task/test_task.py, proofs/LEDGER.md]
     done_when: Its PR comes after that of T0-11U; P-0.8 is repeated on two builds of one commit after the merge, on different days, because uv.lock changes (section 2c), before an image built with it is used for a result that counts; T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline and on a changed baseline; shown offline in the image, then by a real strathe-t1 build (stays in review until that)
-    status: review   # PR 180, 1245d68, no open finding; waiting for test, calibration and strathe-t1
+    status: review   # merged with PR 180, 9cee97d; P-0.8 on two builds of different days is left, the owner's session runs them
   - id: T0-25
     title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
     owner: platform
