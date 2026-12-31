@@ -2160,3 +2160,16 @@ For the review log's entry of 23:02. On `b1ada0f`, no conflict, nothing pushed, 
 | 4: and T0-11H `4d2e40d` + T0-11Q `931c90e` | `9a294bc2…` | exit 0: 2,265 errors in 424 files, 0 not in the baseline |
 
 **Not run:** the tests on these trees (GitHub's `test` and T1). Nothing of mine is unfinished; I wait for T0-24's checks.
+
+## 30 Dec 2026, 23:16 EST: T0-24's image comes out the same a second time
+The owner's yes in my window: "I give you the yes for the t024 reproducible image and full builds". On the PC, exploratory; no P-check is claimed.
+
+| Commit | Build | Digest |
+|---|---|---|
+| `13b4b39` | second, from scratch, about 80 minutes after the first | `sha256:d7d2f1596344a8b16fdf59c4b4de9e519b38fef818bd9b75fee887406a07ba91`: **the same**, and the two OCI files are equal byte for byte |
+| `b1ada0f` | first, from scratch | `sha256:15566a305c3a691ac32c33bf624b4f9651a2a053956430f03371eb18524aa4d7` |
+
+Each with its own new and empty builder, a fresh clone, `--no-cache`, 0 cached steps; 124 packages, all in `uv.lock`, 31 Debian packages, nothing outside the locks.
+**Not shown:** another day, another machine, another person. So the data-engineer's build and P-0.8's two cloud builds are still needed.
+**T0-24 with T0-32 in it** (tree `da6b95c2…`): type check exit 0, 2,269 errors in 419 files, 0 not in the baseline. T1 in `b1ada0f`'s image is running.
+**T0-45: begun.**
