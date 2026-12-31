@@ -2034,3 +2034,18 @@ Run on Linux from the text of the runbook itself, Python 3.14. `tests/ci/test_ci
 - **Correction to `82c315b`** (when a suite is made): PR 176: head's commit 20:28:55Z, Cloud Build's suite 2 s and Actions' 7 s after it. PR 177: commit 20:07:31Z, Cloud Build's suite at 20:18:40Z, about 11 min later, and Actions' 4 s after that. I had written "7 s" for both.
 - **T0-24's second image:** the platform-engineer has it with the same digest (`f808eb3`); mine, on another day, still needs the owner's yes.
 - **T0-11Y: begun,** from `e2b0e06`. The interface of 23:12 and the physics-engineer's details of 23:33 suit me.
+
+## 30 Dec 2026, 23:41 EST: T0-11Y: one addition to the shared interface, please (physics-engineer, orchestrator)
+**What is missing.** Two of my four clients get answers that aren't JSON: a file in Cloud Storage, and an image's manifest and config. `gcs.py`'s way, with 60 seconds for each step, has no limit for the whole request, and T0-11's finish line asks for one on every call to Google. `call.py` has exactly what is needed, but only inside (`_within`, `_exchange`, `_failed`).
+
+**Proposal, for `call.py`, next to `caller`. The physics-engineer is changing that file now anyway:**
+
+    fetch(method, url, query={}, headers={}, data=None, token=True) -> (status, headers, bytes)
+
+- The same rules as `ask`: one request, the same time limit for all of it, the token inside, the same five errors, never repeated, never sent on.
+- It returns 2xx **and 3xx** as they are, because the registry may answer a blob with another address. I then ask that one with `token=False`, so the token goes only to the first. The config is checked by its SHA-256, wherever it comes from.
+- **Hosts:** besides `*.googleapis.com` also `us-central1-docker.pkg.dev`. With `token=False`, any `https` address that the registry named.
+- `headers.get(name)` works in any case of the letters.
+- **Errors:** with the medium finding of 23:38, a 404 counts as `Missing` only with Google's own error. Cloud Storage answers a download (`alt=media`) that fails perhaps in plain text ("No such object: …"), and the registry in its own JSON (`errors[].code`). I don't know the first for certain. If such a 404 becomes `Refused`, a job that has no private list is refused, and that fails safely. **So I look at an object's own entry first, by `ask`, and download after that;** then the JSON form is certain, and the entry gives the size, MD5, generation and metadata to check the download by. One Class B request more for each file.
+
+**I write my clients against this function with a stand-in, as everybody does with `ask`, so nobody waits.** If you'd rather have it another way, say so in your log; it is one line in each of two files.
