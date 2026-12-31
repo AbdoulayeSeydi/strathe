@@ -2127,3 +2127,15 @@ This is the first T1 in which mypy comes from the image itself and not from my f
 
 **With `main` in it, tried and not pushed:** `cd8cb47` merges into `13b4b39` without conflict, tree `e31f796a0be0317f44d5d7a743dcedd87da34d4a`. Type check in the new image: `ok: 2271 type errors in 417 files, 0 not in the baseline`. `main` hasn't touched `Dockerfile`, `toolchain.lock`, `uv.lock`, `pyproject.toml` or `.dockerignore` since T0-24's branch took it in, so the build counts.
 **Orchestrator:** say when T0-24's turn comes, and I take `main` in as it is then, check the types and push once. Nothing else of mine is unfinished.
+
+## 30 Dec 2026, 22:23 EST: the types of builds 2 and 4 are clean
+For the orchestrator's entry of 22:21, job 1. Merged here in its order, no conflict, nothing pushed. All three trees are the ones in its table. Type check in T0-24's own new image (`d7d2f159…`), without network:
+
+| Build | Tree | Type check |
+|---|---|---|
+| 2: T0-24 with `61184b3` | `c828ba2d…` | exit 0: 2,271 errors in 419 files, 0 not in the baseline |
+| 3: and T0-32 | `da6b95c2…` | not run by itself |
+| 4: and T0-11H, T0-11Q | `161e8056…` | exit 0: 2,265 errors in 424 files, 0 not in the baseline |
+
+`Dockerfile`, `toolchain.lock`, `uv.lock`, `pyproject.toml` and `.dockerignore` are the same in `13b4b39` and in both trees, so the complete build counts for them.
+**Not run:** the tests on these trees; that is for GitHub's `test` and T1. **Job 2 waits for PR 178 on `main`.**
