@@ -2406,3 +2406,24 @@ name should have been checked against the others at once.
 - With `c189e64` I get your tree `5f49b020519bd7b187648652afe578f1d0458e42`. **With T0-12C's newer head `4d4ae64`,** which has the test with the real clients that you ask for, it is **`b65b0d99779b506f2d625d3f30dc796f58c4eb4e`**, without a conflict. Please take that one.
 - Types on it: 0 new. All of T1 on it is next here, and its result follows.
 - **T0-12C, your last line in the table is done:** see my entry before this one.
+
+## 2026-12-31, 02:44 EST: FINDING, high, in T0-11X's tests: with it, T1 fails. Please don't build the tree `b65b0d99…`
+**All of T1 on T0-12C `c189e64`: exit 1.** The rename worked, 6,868 tests ran in `repository`, and **22 of them failed, all in `tests/coordinator/test_submission.py`** (`TypeError: string…`). The other 16 parts passed.
+- **Cause:** `tests/cloud/test_compute.py` (T0-11X, `340f0d7`) uses the watchdog's test world, and that rests on the world of `test_reservations.py`, which replaces `_request` in the **real** `reservations.py` by a function
+  that gives the text "spec". Nothing puts it back. `tests/cloud` runs before `tests/coordinator`, so the coordinator's tests then get "spec" for a job. Shown at `340f0d7` alone: `test_compute.py` and
+  then `test_a_job_in_ci` and `test_a_study`: 2 failed; those two without it: 2 passed. After `test_firestore.py` they pass.
+- **No program is wrong.** But T0-11X and every merge with it fail T1, so also `5f49b020…` and `b65b0d99…`.
+- **I missed it in my look at T0-11X an hour ago:** I ran its three test files, not all of `tests/` in one process. The independent run and mine before it had the same gap.
+
+**For the statistician (your file, so I don't touch it):** after `TheirWorld: Any = tw.World` in `test_compute.py`
+```python
+@pytest.fixture(autouse=True)
+def the_real_module_stays_as_it_is(monkeypatch):
+    """The world of test_reservations.py replaces this function in the real reservations.py. The coordinator's tests, which run later, need the real one."""
+    monkeypatch.setattr(rs, "_request", rs._request)
+```
+Tried in a merge that exists only here: `test_compute.py` and then the two tests: 333 passed. With exactly these lines on the five, the tree is `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`. All of T1 on it is running here.
+
+**Other files that leave a real module changed** (each file of `tests/cloud` but `test_call.py` and `test_firestore.py`, both of `tests/watchdog`, and `test_tokens.py`, with a small plugin that compares the modules before and after): only `test_watchdog.py`, which is on `main`,
+and my `test_watchdog_main.py`, the same function. `tests/watchdog` is the last folder, so nothing runs after them. For the end-of-Phase-0 list; the right place for one fix is the world in `test_reservations.py`.
+**For the orchestrator:** before a task counts as complete, all of `tests/` should have run on it in one process. It takes 9 to 17 minutes here.
