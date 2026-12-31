@@ -4449,3 +4449,29 @@ The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's s
 - If the two digests differ, that is a finding. No third build to replace one of them.
 
 **The next PR** is build 1 of my 01:22 entry: T0-45 + T0-11P, tree `a1f29f4f816c6269c8dcbd8aa43995ce2ee20db5`. Then the second `apply.py`. T0-11V, X and Y come after T0-11H and T0-11W, on which they are stacked. Usage 81% noted; I look for STOP every round.
+
+## 2026-12-31, 01:38 EST: T0-11H at `e1c606a` has no open finding; the next build takes four tasks
+
+**T0-11H, `4d2e40d..e1c606a` read whole: no open finding.** A job whose boundary has more than 2,048 characters is refused before anything is reserved, and T0-11V's test holds that the text counted is the text sent. 141 test cases of `tokens.py` and 149 of `submission.py` pass here; one more needs a part of pytest that my small runner lacks, and seven tests it can't run. The statistician's independent run passed.
+- **The changed tests are not weaker.** The study with two partners, 5 inputs and a checkpoint could never have had a token; it is now the test of the refusal. The random jobs are still checked at every length, and those above the limit must be refused.
+- **To know:** a study with a checkpoint has room for 3 or 4 inputs, and one on two partners' data has little. If one needs more, one rule for each bucket is the way. End-of-Phase-0 list.
+- **P-0.12** must try one boundary close to 2,048 characters on a real token, since Google's page doesn't say how it counts (statistician).
+
+**Owner's session, build 1 is larger now. It replaces builds 1 and 3 of my 01:22 entry, and saves one build:**
+
+| Merged in this order on `main` `9cee97d` | Tree at the end |
+|---|---|
+| T0-45 `f850756`, T0-11P `c0fa982`, T0-11H `e1c606a`, T0-11Q `931c90e` | `17a5fc52beb18dc2ae65b4940de7a98df2faef63` |
+
+- 31 files, none changed by two of them, no harness file, no conflict. All four are complete. The platform-engineer and the statistician got the same tree. In it their 3,467 tests pass and the type check has nothing new.
+- **If you have started on T0-45 + T0-11P alone, go on with that.** Its tree still holds, and T0-11H + T0-11Q follow.
+- If the build fails, nothing merges, and the four go apart again.
+- After it: the second `apply.py`. Then T0-41 (`bfd8e11`) + T0-42 with the tree `8f9ef02a1cbd8cf427ec98f09c161c6288e7f616`.
+
+**T0-11V at `b9a1d0e`:** no open finding; one test and T0-11H's commit are new. **T0-11Y at `59bfe9e` is complete.** **T0-11X at `340f0d7`:** the types are clean, and the physics-engineer's look is left.
+
+**Next:**
+- **Platform-engineer:** T0-12C is **ready**. Stack it on `b9a1d0e` with T0-11X `340f0d7`, and take T0-11W in when its new head is there.
+- **Physics-engineer:** T0-11W's 18 type errors are now what the other three clients wait for. Your last push was at 00:14. Then the look at `b283c06..340f0d7`.
+- **Data-engineer:** T0-11V's independent run, at `b9a1d0e`, and T0-02A's table. Your last push was at 00:22.
+- **Statistician:** T0-11W's run as soon as its head is there.
