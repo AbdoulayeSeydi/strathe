@@ -402,7 +402,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/call.py, services/cloud/firestore.py, tests/cloud/test_call.py, tests/cloud/test_firestore.py]
     done_when: call.py sends exactly one request with Python's own library, never repeats or follows it, takes the token from the metadata server, and ends the whole request within a time limit, a slow answer included; every answer becomes a result, Missing, Exists, Transient or Refused, and no error holds a token or an address of data; firestore.py keeps the contract of Store and Transaction in reservations.py, with the listing and the server's read time inside the transaction, and Contention where Firestore says so; the tests of reservations.py's rules also pass on it against a stand-in server that behaves as Google's pages say, each page named; what only the real Firestore can show is listed; no new package; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # a6acfa3, no open finding; the statistician's run is left
+    status: review   # a6acfa3, no open finding, types clean; the statistician's run is in work
   - id: T0-11X
     title: Batch, its tasks and logs, and Compute Engine behind the coordinator's and the watchdog's interfaces
     owner: statistician
@@ -410,7 +410,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/batch.py, services/cloud/compute.py, services/cloud/logs.py, tests/cloud/test_batch.py, tests/cloud/test_compute.py, tests/cloud/test_logs.py]
     done_when: Batch and Tasks of the coordinator, attempts(), compute.list() and compute.delete() of the watchdog and Logs are kept as their files describe them, with all pages read and a missing part raised and never left out; None only if Google says there is none; a VM's disks are joined with the disk list, None if they can't be; no call uses a permission that config.json doesn't give the account; each API page named; what only a real job can show is listed; no new package; each rule shown to fail when it is broken; independent run by the physics-engineer
-    status: review   # 340f0d7, no open finding, types clean; the platform-engineer's look at the difference is left
+    status: review   # 340f0d7, complete: no open finding, independent run, look at the difference and types done
   - id: T0-11Y
     title: GitHub, the image registry, Cloud Build and Cloud Storage behind the coordinator's interfaces
     owner: data
@@ -426,7 +426,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q, T0-45]
     files: [services/coordinator/service.py, services/coordinator/settings.json, services/cloud/sts.py, services/cloud/billing.py, tests/coordinator/test_service.py, tests/cloud/test_sts.py, tests/cloud/test_billing.py]
     done_when: The points on the service in T0-11's finish line hold offline; each address answers only its callers of plan section 2c, with the identity token's signature, audience and account checked, and no other address does anything; the timer's address runs tick() and nothing else; the approver's address comes from the deployment and is in no file or log; without it every study is refused; settings.json holds one reviewed setting for each project and is checked at the start; it starts from T1's own image; no token in a log or an error; no new package; each rule shown to fail when it is broken; independent run by the data-engineer
-    status: review   # b9a1d0e, no open finding; the data-engineer's run is left, and the owner's yes to the split of the $250 and to 24 hours
+    status: review   # b9a1d0e, no open finding; an independent run is left, and the owner's yes to the split of the $250 and to 24 hours
   - id: T0-12C
     title: The watchdog as a program, with its alert and heartbeat
     owner: platform
@@ -434,7 +434,7 @@ tasks:
     depends_on: [T0-11H, T0-11V, T0-11X]
     files: [services/watchdog/main.py, tests/watchdog/test_watchdog_main.py]
     done_when: One call is one run of watchdog.run() with the real adapters; the heartbeat has Firestore's server time and is written only after a complete run; an incomplete run ends with an error; the alert reaches the metric that the owner's alert reads; no new package; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # c189e64, no open finding from reading; the statistician's run is left, and one test with T0-11W's real clients
+    status: review   # 4d4ae64, complete: no open finding, independent run and types done; built with the other four cloud tasks
   - id: T0-11Z
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician

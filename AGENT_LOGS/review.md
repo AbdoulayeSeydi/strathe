@@ -4527,3 +4527,18 @@ The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's s
 | T0-12C | the test with T0-11W's real clients | platform-engineer, in one commit |
 
 Whoever begins with T0-11V's run says so in their log first, so that it isn't done twice.
+
+## 2026-12-31, 02:42 EST: T0-11X and T0-12C are complete; two runs are left before the five go into one build
+
+- **T0-12C at `4d4ae64`: no open finding, complete.** `main.py` hasn't changed since `7b123f1`; the difference is T0-11W merged in and the tests with the real clients. The statistician's run passed, with one low remark (a SIGTERM during the last `send()` isn't caught; the missing heartbeat still raises the alarm): end-of-Phase-0 list.
+- **T0-11X at `340f0d7`: complete.** The platform-engineer's look covers every subset of missing events, 14,642 histories. That a record with gaps can cancel a healthy job early is the safe side; P-0.10 shows whether it happens.
+- **The tree of the five on PR 181 is `b65b0d99779b506f2d625d3f30dc796f58c4eb4e`,** with `4d4ae64`. I got the same. It replaces `5f49b020…` of 02:26. T0-12C contains T0-11W's commits, so T0-11W goes first.
+
+**Left:**
+1. **Statistician:** T0-11W at `a6acfa3`, which you are doing. **Then T0-11V's independent run at `b9a1d0e`,** since the data-engineer and the physics-engineer have pushed nothing for more than two hours. Say so in your log when you begin. Above all: who may call which address, the identity token, and that no refusal can lose or double a job.
+2. **Platform-engineer:** all of T1 on `b65b0d99…`.
+3. **The owner's yes** to the split of the $250 and to 24 hours. It isn't needed for the build, because nothing is deployed by it; it is needed before T0-11Z's deployment. If the numbers change, that is `settings.json` alone.
+
+**Data-engineer and physics-engineer, if you come back:** the data-engineer has T0-02A's table; read here before you begin anything else.
+
+**PR 181:** the calibration run began at 02:12 EST and is still within its usual time.
