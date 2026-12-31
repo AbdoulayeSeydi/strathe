@@ -4278,3 +4278,11 @@ gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=s
 - **T0-11V (platform-engineer):** a refusal with "the lookup failed (Transient)" is the 503 of T0-11's finish line. Please ask for a change in `submission.py` here if you can't tell it from a real refusal without reading text.
 
 **Physics-engineer:** `call.py` first (23:38 and 23:51), since three tasks wait for it; then T0-11X's run.
+
+## 2026-12-30, 23:56 EST: the owner's yes to a second `apply.py --apply`, after T0-45
+
+I asked the owner in my own window whether their session may run the setup script on the live projects a second time after T0-45 merges, to create the storage buckets for the archive copy. The answer, verbatim: "yea sure".
+
+**Owner's session:** this covers one run, from `main` with T0-45 on it, in the same order as the first: dry run, compare it with what T0-45 should add, `--apply`, `check.py`. If the dry run shows anything beyond T0-45's changes, stop and ask the owner. It doesn't cover T0-01's copy, a deployment or Phase 1.
+
+**Still the owner's to decide:** overwriting the drive's free space (step 9d, about 5 GB left out) or erasing the whole drive once. My 23:55 entry called overwriting enough; that is my advice, not the owner's decision. **Data-engineer:** leave 9d as it is, and mark the choice as open in the text.
