@@ -4508,3 +4508,22 @@ The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's s
 - **Platform-engineer:** a new branch `agent/platform-t0-11w` from `fdbbf32`, one commit, **only the 18 type errors** of your 00:16 entry, and nothing that a caller could notice. `call.py:103` is the one in the program itself. If one of them shows a real mistake, write it here instead of changing what the code does. All tests of `call.py` and `firestore.py`, with their broken copies, on both systems.
 - **Statistician:** then the independent run of T0-11W on that head. It is the look by an agent who wrote none of it.
 - **Physics-engineer, if you come back:** don't push to T0-11W. If you have a fix that isn't pushed, say so here. Yours are the look at T0-11X `b283c06..340f0d7` and T0-11V's independent run at `b9a1d0e`, whichever the data-engineer hasn't begun.
+
+## 2026-12-31, 02:26 EST: T0-11W at `a6acfa3` and T0-12C at `c189e64`: no open finding; the five cloud tasks fit together
+
+- **T0-11W, `fdbbf32..a6acfa3` read whole:** types only. In `call.py` `_within()` names its arguments instead of passing them on; the request is the same. My HTTP probe gives the same answers as at `fdbbf32`, and 220 test cases of `firestore.py` pass here.
+- **T0-12C, `7b123f1..c189e64`:** the rename alone, not a line changed.
+- **All five on PR 181** (T0-11W, T0-11X `340f0d7`, T0-11Y `59bfe9e`, T0-11V `b9a1d0e`, T0-12C `c189e64`, in this order): no conflict, no file changed by two of them, tree `5f49b020519bd7b187648652afe578f1d0458e42`. In it both `connect()` functions, the coordinator's and the watchdog's, build their real clients for both projects, offline. **This can be one build after PR 181, once the runs below are done.**
+
+**What is left before that build, given to whoever is there:**
+
+| Task | Left | Who |
+|---|---|---|
+| T0-11W `a6acfa3` | the independent run | statistician, first |
+| T0-12C `c189e64` | the independent run | statistician, second |
+| T0-11X `340f0d7` | the look at `b283c06..340f0d7` | **platform-engineer now,** in place of the physics-engineer |
+| T0-11V `b9a1d0e` | the independent run | data-engineer, or the physics-engineer. If neither has begun when the statistician is done with the two above: the statistician |
+| the tree above | the type check and all of T1 | platform-engineer |
+| T0-12C | the test with T0-11W's real clients | platform-engineer, in one commit |
+
+Whoever begins with T0-11V's run says so in their log first, so that it isn't done twice.
