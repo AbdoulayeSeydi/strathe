@@ -391,13 +391,14 @@ had to pass. First a rehearsal, with `OLD` from step 1a:
 ```bash
 diskutil apfs convert OLD -dryrun
 ```
-**Expect** that it finishes without an error. **Stop** otherwise. **The volume is detached now, and `/Volumes/Expansion` is gone. That is
-normal:** the next command takes the device and not the folder. (To go no further: `diskutil mount OLD` brings it back.) Then, with the Mac on
+**Expect** that it finishes without an error. **Stop** otherwise. `/Volumes/Expansion` is
+normally still there. If it isn't, that does no harm: the next command takes the device and not the folder, and `diskutil mount OLD` brings
+it back. Then, with the Mac on
 power and nobody touching the cable:
 ```bash
 diskutil apfs convert OLD
 ```
-**Expect** that it finishes without an error, and that `/Volumes/Expansion` is back. **Its device has another name now, so forget `OLD`;** step
+**Expect** that it finishes without an error, and that `/Volumes/Expansion` is there. **Its device can have another name now, so forget `OLD`;** step
 9b looks it up again. Do step 3 again; it must still say `OK`. Then do 4a.
 
 **Undo:** 4a has nothing to undo. 4b can't be undone, and needn't be.
@@ -624,12 +625,13 @@ Fill `/Volumes/Expansion/Strathe_Data` with a few made-up files, a `MANIFEST.sha
 check. In 7a, `hdiutil detach` and `attach` stand for the cable. **Add `-owners` to neither:** whether step 5c survives a second attach is one
 of the things to find out. At the end detach the image and delete it.
 
-Results: macOS 26.5.1, 30 Dec 2026, images of 2 GB (APFS) and 1 GB (HFS+), mounted in a folder of their own and not under `/Volumes`.
+Results: macOS 26.5.1, 30 Dec 2026, images of 2 GB (APFS) and 1 GB (HFS+), mounted in a folder of their own and not under `/Volumes`,
+and for steps 1 and 4b also mounted normally (600 MB each).
 
 | Step | Result |
 |---|---|
 | 1 | the lines are as named; `verifyVolume` detaches the volume while it checks, and attaches it again |
-| 4a, 4b | `APFS Container` is there, also after a conversion. The rehearsal and the conversion end without an error; the files keep their SHA-256, also after detaching. The rehearsal leaves the volume detached; the conversion attaches it under another device name |
+| 4a, 4b | `APFS Container` is there, also after a conversion. The rehearsal and the conversion end without an error; the files keep their SHA-256, also after detaching. After the rehearsal the volume is still attached if it was mounted normally; it was detached only in the trial with a folder of its own. The conversion attaches it under another device name; this was tried only with a folder of its own |
 | 5a | asks twice, ends with `Finished APFS operation`; nothing of the passphrase is in the command |
 | 5b | `lockVolume` takes the folder, `unlockVolume` asks, and a wrong passphrase is refused |
 | 5c, 5d | **at the owner's run.** Without `sudo`, 5c is refused. Whether it survives a second attach is unknown; step 7b notices if not |
