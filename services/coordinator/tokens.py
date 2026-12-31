@@ -7,12 +7,14 @@ Whoever holds it can use it until it expires, so it lives for less than 15 minut
 
 A Credential Access Boundary has at most 10 rules, each for one bucket. It only takes rights away: the account it is made from must
 have them. https://docs.cloud.google.com/iam/docs/downscoping-short-lived-credentials, read 29 Dec 2026. That page doesn't say how rules on the
-same bucket add up; P-0.12 tries it on real tokens.
+same bucket add up; P-0.12 tries it on real tokens. And it "should not exceed 2048 characters", so a job with a longer one is refused before
+anything is reserved for it: https://docs.cloud.google.com/iam/docs/reference/sts/rest/v1/Options, read 30 Dec 2026.
 
 A reason names no address, because an input's address can be a partner's (A-101)."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -24,6 +26,7 @@ from services.coordinator.reservations import TOKEN_LIFE, Settings, Store, defin
 PROGRAM = ("python", "-m", "services.task.main")    # T0-11Q. In any other program no deadline guard runs
 WORK = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*"       # module:function, in ASCII, as that program wants its first argument
 MAX_RULES = 10
+MAX_LENGTH = 2048                                   # characters, on Google's page of the exchange
 READ, CREATE = "inRole:roles/storage.objectViewer", "inRole:roles/storage.objectCreator"      # the second can't overwrite or delete
 ASK_FOR = 840                                       # seconds: a minute below TOKEN_LIFE, for the way and for clocks that differ
 ISSUER = "https://accounts.google.com"
@@ -74,6 +77,11 @@ def results_bucket(d: dict) -> str:
     return "strathe-results-restricted" if restricted else "strathe-results"
 
 
+def options(boundary: dict) -> str:
+    """The boundary as the exchange sends it (services/cloud/sts.py), in ASCII: a letter outside it takes 6 characters, or 12."""
+    return json.dumps(boundary, separators=(",", ":"))
+
+
 def boundary(d: dict, project: str) -> dict:
     """The access boundary of the job with this merged definition. Raises Refused, also for a job that could never get a token, so the
     coordinator can ask before it reserves anything."""
@@ -102,7 +110,10 @@ def boundary(d: dict, project: str) -> dict:
     if d["checkpoint"] is not None:
         rules.append(_rule(limits.checkpoint_bucket(d["tier"]), f"checkpoints/{job}/", READ, CREATE))
     _need(len(rules) <= MAX_RULES, f"definition: it needs {len(rules)} access rules, and a token has at most {MAX_RULES}")
-    return {"accessBoundary": {"accessBoundaryRules": rules}}
+    out = {"accessBoundary": {"accessBoundaryRules": rules}}
+    n = len(options(out))
+    _need(n <= MAX_LENGTH, f"definition: its access rules take {n} characters, and Google takes {MAX_LENGTH}; fewer inputs, or shorter names, help")
+    return out
 
 
 # ---------------------------------------------------------------- who gets it

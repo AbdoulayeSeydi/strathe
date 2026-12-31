@@ -234,9 +234,11 @@ class World:
         self.sent = runner.fill_in(copy.deepcopy(d), SHA, IMAGE, "pilot-1")
         return d
 
-    def private(self, *codes, job="pilot-1", meta=None, **changes):
-        """The definition names these partners' records, and the private list has two files for each."""
-        self.define(inputs=[*example()["inputs"], *({"registry_code": c} for c in codes)], approval="human")
+    def private(self, *codes, job="pilot-1", meta=None, checkpoint=False, **changes):
+        """The definition names these partners' records, and the private list has two files for each. With two partners it has no checkpoint,
+        because Google takes no access boundary for all of it: test_a_study_that_could_never_get_its_token."""
+        none = {} if checkpoint or len(codes) < 2 else {"checkpoint": None, "max_checkpoint_bytes": 0, "provisioning": "STANDARD", "resource_gate": {**example()["resource_gate"], "checkpoint_bytes": 0}}
+        self.define(inputs=[*example()["inputs"], *({"registry_code": c} for c in codes)], approval="human", **none)
         entries = [{"registry_code": c, "uri": f"gs://strathe-data-partner/secret-name/{c}/{i}", "sha256": "c" * 64, "data_use_entry": "use-2", **changes} for c in codes for i in range(2)]
         self.bucket.put("strathe-data-partner", LIST, json.dumps({"job_id": job, "inputs": entries}).encode(), sorted(codes) if meta is None else meta)
 
@@ -318,6 +320,13 @@ def test_a_study_on_partner_data():
     assert [x["rights_record"] for x in json.loads(raw)["inputs"]] == ["ntnu_ariel", B, B, A, A] and rs.definition_sha256(json.loads(raw)) == r["definition_sha256"]
     assert ("strathe-results", MERGED) not in w.bucket.all
     assert "secret-name" not in json.dumps([w.store.docs, w.batch.specs]) + w.bucket.all["strathe-results", "ledger/spend/pilot-1.json"].decode()
+
+
+def test_a_study_that_could_never_get_its_token():
+    """The same study with a checkpoint. Its VMs would run and be refused at every request, so nothing is reserved for it. refused() looks at that."""
+    w = study()
+    w.private(B, A, checkpoint=True)
+    refused(w, "its access rules take ", " characters, and Google takes 2048; fewer inputs, or shorter names, help")
 
 
 # ---------------------------------------------------------------- the commit, T1 and the image
