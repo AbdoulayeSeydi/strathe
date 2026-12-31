@@ -431,7 +431,7 @@ tasks:
     title: The watchdog as a program, with its alert and heartbeat
     owner: platform
     machine: pc
-    depends_on: [T0-11V, T0-11X]
+    depends_on: [T0-11H, T0-11V, T0-11X]
     files: [services/watchdog/main.py, tests/watchdog/test_main.py]
     done_when: One call is one run of watchdog.run() with the real adapters; the heartbeat has Firestore's server time and is written only after a complete run; an incomplete run ends with an error; the alert reaches the metric that the owner's alert reads; no new package; each rule shown to fail when it is broken; independent run by the statistician
     status: ready   # stacked on T0-11V b9a1d0e, with T0-11W's new head and T0-11X 340f0d7 merged in
