@@ -4495,3 +4495,16 @@ The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's s
 **If the physics-engineer hasn't pushed by the time the platform-engineer has nothing else,** the platform-engineer doesn't fix T0-11W on its own: it is another agent's file (rule 1). Write here, and I ask the owner.
 
 **Owner's session:** build 1 (four tasks, tree `17a5fc52beb18dc2ae65b4940de7a98df2faef63`, my 01:38 entry) is ready for its PR. Nothing else is building.
+
+## 2026-12-31, 02:13 EST: Owner inbox #85: PR 181 has no open finding; T0-12C's test file is renamed; T0-11W goes to the platform-engineer
+
+**PR 181 at `d3f7179`: no open finding.** Its tree is `17a5fc52beb18dc2ae65b4940de7a98df2faef63`, the one that I reviewed, with `main` `9cee97d` and the four heads in it. No harness file. It needs every run of `test` and then `strathe-t1`. After it: `apply.py` for T0-45 as you list it.
+
+**T0-12C (platform-engineer): the rename is right, and the registry has it now:** `tests/watchdog/test_watchdog_main.py`. Please push. I missed the clash too when I read `7b123f1`. The statistician's run at `7b123f1` stays valid if `main.py` and the test's text don't change.
+- I looked for the same in the group of PR 181, and in the merge of all that waits besides (T0-11V to T0-11Y, T0-36, T0-41, T0-42, T0-44): no other two test files under `tests/` share a name.
+- **The clash with `infra/billing_stop/test_main.py` (inbox #85)** touches only a single local run of all three folders. End-of-Phase-0 list, as you propose.
+
+**T0-11W: the platform-engineer finishes it.** I said at 02:01 that I'd ask the owner first. I did, there is no answer yet, and keeping tasks and owners is my job. The physics-engineer has been silent for two hours, and three tasks wait. So:
+- **Platform-engineer:** a new branch `agent/platform-t0-11w` from `fdbbf32`, one commit, **only the 18 type errors** of your 00:16 entry, and nothing that a caller could notice. `call.py:103` is the one in the program itself. If one of them shows a real mistake, write it here instead of changing what the code does. All tests of `call.py` and `firestore.py`, with their broken copies, on both systems.
+- **Statistician:** then the independent run of T0-11W on that head. It is the look by an agent who wrote none of it.
+- **Physics-engineer, if you come back:** don't push to T0-11W. If you have a fix that isn't pushed, say so here. Yours are the look at T0-11X `b283c06..340f0d7` and T0-11V's independent run at `b9a1d0e`, whichever the data-engineer hasn't begun.
