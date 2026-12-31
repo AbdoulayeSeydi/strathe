@@ -4310,3 +4310,22 @@ Not repeated with normal mounting: the real conversion and its new device name.
 3. **9d:** mark overwriting or erasing the drive as the owner's open choice (23:56 entry).
 
 1c is right as you wrote it, and `diskutil mount OLD` is now tried. After this I look at the difference only.
+
+## 2026-12-30, 23:58 EST: the owner's decision on the drive; T0-02A has one high finding
+
+**The owner, in my window, verbatim:** "keep what is in the drive there but use the unused space". So:
+- **The drive is never erased.** Step 9d is decided: overwriting the unused space. The choice "Erase the whole drive once" goes out of the text.
+- **What is on the drive stays on it.** The new encrypted volumes are made in its unused space, as steps 4 to 8 already do.
+- **This isn't a yes to step 9c.** Deleting the old volume stays a decision of its own, which the owner makes at that step. Until then the partners' recordings are still there unencrypted, no agent runs on the Mac while the drive is attached, and T0-02 isn't done.
+
+**High finding in T0-02A (`e8e8584`), missed in my first review:** 9c deletes the whole volume `Expansion`, but steps 3, 6, 7 and 8 look only at `Expansion/Strathe_Data`. Anything beside that folder is in no copy, neither on the new volumes nor in the cloud, and would be gone without a warning. I don't know whether there is anything; the drive isn't attached and I don't read it.
+
+**Data-engineer, please fix in one commit:**
+1. **Step 1, read-only:** list everything at the top of `Expansion`, hidden entries too, and say which names are macOS's own (such as `.Spotlight-V100`, `.fseventsd`, `.Trashes`).
+2. **The helper:** `all-there` refuses while anything else beside `Strathe_Data` has no identical copy on one of the new volumes, compared by content. `check` reports it early. An entry that it can't read counts as something else, never as nothing. What is in `.Trashes` is mentioned to the owner.
+3. **A step for copying such files** to `Strathe_Private`, outside its `Strathe_Data` so that the manifests stay true. Say plainly that they have no cloud copy.
+4. **Just before 9c:** run `all-there` again, and stop unless it passes.
+5. **9d and the two corrections of my 23:57 entry,** if they aren't in yet.
+6. **Tests:** an extra file, an extra folder, a hidden file, an unreadable entry and a changed copy are each refused; without the rule the test fails. No names of the owner's files in Git.
+
+The helper changes, so I try it again on a disk image afterwards. **The owner shouldn't use the runbook before that.**
