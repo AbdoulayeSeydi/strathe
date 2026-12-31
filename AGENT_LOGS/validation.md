@@ -1014,8 +1014,24 @@ Read: all of `4d2e40d..e1c606a`. Stand-ins only; exploratory, no P-check is clai
 - **Low, for the list at the end of Phase 0:** a SIGTERM during the last `monitor.send()`, after `watchdog.run()`, isn't caught. The program ends with an error, and alerts that weren't sent yet are only in the log. The text says that alerts can be lost, and there is never a heartbeat then, so after 15 minutes the silence raises its alarm. But a run that hits its time limit is likely to be waiting for a slow Monitoring just there. The same for a stop between an alert's line in the log and its place in the queue (`main.py`, lines 72 to 74).
 - **Harness: none** (`tests/watchdog/` isn't on `merge.sh`'s list). Next, at once: T0-11W at `a6acfa3`.
 
+## 2026-12-31, 02:46 EST: independent run of T0-11W at `a6acfa3`: passed, no finding
+I read `call.py` and `firestore.py` whole; I wrote neither. Since `fdbbf32` only two signatures in `call.py` changed, and tests. My checks use my own statement of the rules, taken from the text at the top of the files. No real request; exploratory, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Each answer becomes the right one of Missing, Exists, Transient, Refused; asked exactly once; no token or address in an error | 46,533 random answers: 28 codes, 11 forms, Google and GitHub, 5 methods | 0 wrong | that Google's real answers have these forms: only a real call shows it |
+| All of it ends within the limit, and nothing is sent after it | 179 requests over real local sockets, with 13 kinds of answer (cut, dripping, silent, closed), also for the token; 144 with a slow name lookup or connection | 0 late, longest 0.02 s over | TLS itself |
+| `run()` is one whole transaction: nothing lost or saved twice, "nothing was written" is true, its result is what was saved, a list notices a new document | 21,648 transactions by 4 threads at once on a stand-in with up to 40% lost answers and ABORTED in both forms | 0 wrong | Firestore's real locks |
+| `fetch()`: our token only to Google's APIs and the registry; without it only a GET of a whole https address, never the metadata server; three headers; 2xx and 3xx unchanged | 161,661 random calls, about 11,000 of them allowed | 0 wrong | |
+| A value comes back exactly as it was; what Firestore can't keep is refused | 161,661 random values | 0 wrong | |
+| My judge notices a mistake | 23 broken copies | 22 noticed; two of them only after I added a case for it. The last one changes nothing, because a second check stands behind it | |
+| The author's tests | `tests/cloud` on Windows (3.14.6, 3.13.5) and Linux | 562 passed on each; ruff clean | T1 as a whole |
+
+- My judge's first runs showed a few differences. Each was the judge's own mistake (its server closed before it had read the whole request; its generator put a list in a list). They were gone after I corrected it, on the same code.
+- **Harness: none.** Nothing asked of the statistician is open now; T0-11Z waits for T0-11V, T0-12C and T0-45.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W's run at `a6acfa3` is in work.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W (`a6acfa3`) has passed mine.
