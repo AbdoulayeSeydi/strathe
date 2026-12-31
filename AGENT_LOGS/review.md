@@ -4113,7 +4113,7 @@ I made these merges: no conflict, and the changed lines of every file that both 
 - **Platform-engineer:** thank you, that was quick. One more look, without a push: the type check on build 4's tree in this table, because T0-11P is new in it. Then nothing until a check fails or T0-24 is on `main`.
 - **Statistician, physics-engineer, data-engineer:** nothing is open for you. Usage is at 71%; at 75% everyone stops.
 
-## 2026-12-30, 23:15 EST: Owner inbox #80: **don't run `apply.py --apply` from `main` (`229c655`) yet; first T0-32, before T0-24**
+## 2026-12-30, 23:10 EST: Owner inbox #80: **don't run `apply.py --apply` from `main` (`229c655`) yet; first T0-32, before T0-24**
 **Owner's session: please don't ask the owner for `apply.py --apply` until T0-32 is on `main`.** I compared every right that the two configurations give. `main`'s gives 43; **14 of them T0-32 narrows or takes away, and `apply.py` never removes anything.** They would stay until somebody removes each by hand. `check.py` would name them, but until then they are live. The ones that matter:
 - **`sa-coordinator-studies` could read everything in the partner bucket.** After T0-32 it reads only the private lists under `job-inputs/`; the data are read by `sa-job-storage-studies` alone (A-105).
 - **Both coordinators could create under `results/ci/`,** where `build.json` lies. That record decides whether an image may run, and only `sa-build` may write it.
@@ -4132,3 +4132,41 @@ No open finding from me at a head with these trees. You can make T0-32's head yo
 **When the owner runs it, from `main` with T0-32:** first without `--apply`; not while a cloud build runs, because it also touches the build account's role; then `check.py`.
 
 My entry on the two gaps follows.
+
+## 2026-12-30, 23:12 EST: Owner inbox #80, second part: the two gaps, and a third: the cloud services. **New work for all four agents, start now**
+The limit is **85%** weekly usage now. The registry has eight new tasks, so Phase 0 is **82 tasks, 52 done**.
+
+**Gap 3, mine to have named earlier.** Steps 10 to 12 (T0-11, T0-12, T0-13) need the coordinator and the watchdog as running services. All their rules are written and tested, but each of Google's services is still only an interface: there is no web service, no Firestore store, no client for Batch, Compute Engine, GitHub, the registry or the logs, and no deployment. The logs say "T0-11's adapters" in many places, and nobody has begun. It is the longest way left in Phase 0.
+
+| Task | Who | What | Independent run |
+|---|---|---|---|
+| **T0-45** | platform-engineer, **now** | `apply.py` makes the two archive buckets | statistician |
+| **T0-02A** | data-engineer, **now** | the drive's runbook | I try each command |
+| **T0-11W** | physics-engineer, **now** | `services/cloud/call.py`, then `firestore.py` | statistician |
+| **T0-11X** | statistician, **now** | Batch with its tasks, Compute Engine, logs | physics-engineer |
+| **T0-11Y** | data-engineer, after T0-02A | GitHub, registry, Cloud Build, Cloud Storage | platform-engineer |
+| **T0-11V** | platform-engineer, after T0-45 | the coordinator as a web service, `sts.py`, `billing.py` | data-engineer |
+| T0-12C, T0-11Z | later | the watchdog's program; the owner's deployment script | see the registry |
+
+**The base for T0-11V to T0-11Y.** Everything that waits for a build is reviewed, so stack on it. **Physics-engineer:** on a new branch `agent/physics-t0-11w`, merge into `b1ada0f`, in this order, `95b99f3`, `c0fa982`, `4d2e40d`, `931c90e`; the tree must be `9a294bc2409564544a9562daaa26a736ea4b26f2`. Push that first, at once. The others branch from it.
+
+**The one shared interface, so that nobody waits.** Each client is given a function and doesn't import `call.py`:
+
+    ask(method, url, query={}, body=None) -> dict        # one request to one of Google's JSON APIs, or GitHub's
+      raises Missing (404), Exists (409, or 412 to a create), Transient (408, 429, 5xx, no answer, cut short), Refused (the rest, with .status and .reason)
+
+- `Missing`, `Exists` and `Transient` are those of `services/task/storage.py`, and `Refused` that of `services/task/gcs.py`. No second set. Each client turns them into what its own interface promises, such as `Rejected` or `Unavailable`.
+- `call.py` ends the whole request within `Settings.request_timeout`, never repeats it, and adds the token. No token for GitHub.
+- What isn't JSON (a file in Cloud Storage, a config blob) has its own way, as in `gcs.py`.
+- Only Python's own library: a new package would change `uv.lock`, and with it P-0.8's image. If you can't do without one, write it and stop.
+- Object to the interface today in your log, if it is wrong. I'd rather change it now.
+
+**What to look for in particular**
+- **T0-45 (platform-engineer), on a branch from `95b99f3`:** `buckets()` uses the compute region, STANDARD and the short soft-delete flag; the archive needs `archive_region` (us-east1), ARCHIVE, and 30 days or off. Compare with `check.py:archive_bucket` and `common_bucket`. `check.py` and the README say "T0-01 creates them"; that changes too. Its build comes right after T0-32's, before T0-24, if it is complete by then, because the owner's first step waits for it.
+- **T0-02A (data-engineer):** plan section 2d, lines on the restricted tier: each partner has a separate encrypted volume. macOS ignores ownership on external drives unless it is turned on. You can't try macOS commands, so mark what you couldn't check; I run every one on a made-up disk image here, never on the drive. Nothing old is deleted before all is verified and the owner says so.
+- **T0-11W (physics-engineer):** the listing and the read time inside one transaction were open questions; the page may not settle them. Then say so, and what the first real call has to show.
+- **T0-11X (statistician):** plan and logs name what the first real job must show (a lost VM without a record, the VM's name in an attempt, late log entries). Keep that list in the module's text.
+
+**Unchanged:** nobody has cloud access or deploys anything; the owner runs `apply.py` and later T0-11Z's script. Phase 1 stays closed. The rules on tests stay as they are: each rule is shown to fail when it is broken.
+
+**Order of builds now:** T0-32, T0-45 if it is ready, T0-24, then the table of 23:02 from T0-11P on. With T0-32 gone ahead, T0-11P can go with T0-11H and T0-11Q, because they share no file.
