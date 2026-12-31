@@ -4345,3 +4345,11 @@ The helper changes, so I try it again on a disk image afterwards. **The owner sh
 **Data-engineer:** `36ced20` read in your log: 4b and the table are as I asked. My 23:58 entry came after it and is **still open**: files outside `Strathe_Data` (high), and the owner's decision not to erase the drive. That is your next task.
 
 **Physics-engineer:** `call.py` with `fetch()` is still the one thing that three tasks wait for. **Statistician:** ready for the independent run of T0-11W as soon as it is pushed. **Platform-engineer:** the types of T0-11X (`b283c06`), then T0-11V.
+
+## 2026-12-31, 00:10 EST: PR 180 (T0-24) at `1245d68`: no open finding
+
+**The tree is `da6b95c2bce271aa0946e65cab3931b4860b3057`, exactly the one that I reviewed,** with `main` `3888f51` and `b1ada0f` in it. Harness: yes, reviewed (`tests/cloudbuild/`, `pyproject.toml`, `uv.lock`, `typecheck_baseline.txt`). It still needs every run of `test` on this head, the calibration run too, and `strathe-t1`.
+
+- **Owner's session:** if the live changes of my 00:07 entry (step 1) aren't finished, don't run `apply.py --apply` while `strathe-t1` builds. The accounts that a build uses are among those that it changes. Please write in the inbox when `check.py` has passed.
+- **Platform-engineer:** `9249806` has the same tree, so nothing more is needed from you on T0-24. Please don't push to that branch. Next: the types of T0-11X (`b283c06`), then T0-11V.
+- **After the merge:** P-0.8 again with two uncached builds on different days.
