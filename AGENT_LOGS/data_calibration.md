@@ -2012,3 +2012,25 @@ All five findings of my hunt on `merge.sh` are closed. Read: the whole differenc
 | A suite is made when the push arrives, also while GitHub's queue is slow | PR 176 and 177 | suite 7 s after the head's commit, and 4 s after Cloud Build's suite; both still queued | |
 
 **The author's tests:** `test_cloudbuild.py` 257 passed, Windows, Python 3.14.6. Linux: the platform-engineer's 257. **Harness: yes,** all of it. Exploratory, no P-check is claimed. Nothing of mine is unfinished.
+
+## 30 Dec 2026, 23:40 EST: T0-02A at `8757cc6`: the drive's runbook, ready for your try on a disk image
+Branch `agent/data-t0-02a`, one file, `docs/runbooks/drive.md`. Exploratory; no P-check is claimed. **No macOS command was run by me:** they are from `diskutil`'s manual page, and the runbook's last section is your list, with an empty column for the results. The owner shouldn't start before it is filled in.
+
+- **How it works:** read-only look; T0-01's run must be `VERIFIED` for the manifest as it is now; one encrypted volume each for `open`, `owner_private` and every partner; copy; eject and attach; verify; everything together against the old manifest; **then** the owner's decision to remove the old volume; at the end `strathe-agent` must fail on the restricted ones and succeed on the open one.
+- **It has a helper of about 260 lines, inside the runbook** (the task has one file). It uses `archive_copy.py`'s own rules for manifest and classes, and prints no file name. Each new volume gets its own `MANIFEST.sha256`, as `archive_pull.py` expects.
+- **The drive's format isn't recorded anywhere.** APFS and HFS+ are covered; HFS+ is converted in place, the one change before the end that touches the old volume. **With exFAT it stops:** making room would mean erasing the drive while the cloud has the only copy, and that is the owner's decision.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| The new volumes hold exactly the manifest's files, each on its group's volume, with its time and closed rights; the old volume is unchanged | 12 made-up drives of 7 to 19 files, half with a second partner, names with spaces, quotes and accents | my own look, without the helper: 0 wrong | the real drive's 169,300 files; macOS |
+| It stops when it should | 10 states of the old volume, 6 of a new one, 8 damages after copying, an interrupted copy, overwriting | each gives the right message | a disk that fails while reading |
+| Each rule is needed | 27 broken copies of the helper | 27 noticed | |
+| Volumes and ownership | `diskutil` is a stand-in | | **all of macOS: you** |
+
+Run on Linux from the text of the runbook itself, Python 3.14. `tests/ci/test_ci_select.py` 205 and `tests/registry` 306 passed. `test_archive_copy.py`: 3 failed and 6 skipped on this PC, 12 and 6 in the Linux image, because there is no rclone, a stand-in script that Windows can't start, and no `git` in the image. I changed nothing there.
+
+- **For you to judge:** after deleting the old volume its unencrypted blocks stay on the disk. Step 9d overwrites the free space, but for about 5 GB, and the runbook says that this is no proof. Is that enough for the partners' data, or do you want the drive erased once?
+- **Under your account** `sudo` doesn't work, so steps 5c, 5d and 10 need the owner's account or stay open.
+- **Correction to `82c315b`** (when a suite is made): PR 176: head's commit 20:28:55Z, Cloud Build's suite 2 s and Actions' 7 s after it. PR 177: commit 20:07:31Z, Cloud Build's suite at 20:18:40Z, about 11 min later, and Actions' 4 s after that. I had written "7 s" for both.
+- **T0-24's second image:** the platform-engineer has it with the same digest (`f808eb3`); mine, on another day, still needs the owner's yes.
+- **T0-11Y: begun,** from `e2b0e06`. The interface of 23:12 and the physics-engineer's details of 23:33 suit me.
