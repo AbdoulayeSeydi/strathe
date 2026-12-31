@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Job manifest",
-  "description": "results/<job_id>/manifest.json (plan section 2c). outputs and logs together list every file in the job's folder but manifest.json. The rules between fields are in jobs/schema/validate.py",
+  "description": "results/<job_id>/manifest.json (plan section 2c). outputs and logs together list every file in the job's folder but manifest.json. definition.json is the merged definition, and job_definition_sha256 is the hash of it without its last line break. The rules between fields are in jobs/schema/validate.py",
   "type": "object",
   "properties": {
     "job_id": {
@@ -37,7 +37,8 @@
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]*$"
       },
-      "uniqueItems": true
+      "uniqueItems": true,
+      "description": "The records of the inputs, and the partners' codes that came with our own earlier results"
     },
     "data_use_entries": {
       "description": "The data-use-ledger entries this job updated",
@@ -187,7 +188,7 @@
           "attempts": {
             "type": "array",
             "items": {
-              "description": "ended_at and exit_code are null if the VM vanished before either was recorded",
+              "description": "ended_at, exit_code and preempted are null if and only if ending is unknown",
               "type": "object",
               "properties": {
                 "attempt_id": {
@@ -213,13 +214,25 @@
                   ]
                 },
                 "preempted": {
-                  "type": "boolean"
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 },
                 "outcome": {
                   "type": "string",
                   "enum": [
                     "committed",
                     "orphaned"
+                  ]
+                },
+                "ending": {
+                  "description": "Who says how it ended: attempt, its own end.json; batch, Batch's list of the task's events, matched by the number that Batch gave the attempt; unknown, nobody",
+                  "type": "string",
+                  "enum": [
+                    "attempt",
+                    "batch",
+                    "unknown"
                   ]
                 }
               },
@@ -229,16 +242,26 @@
                 "ended_at",
                 "exit_code",
                 "preempted",
-                "outcome"
+                "outcome",
+                "ending"
               ],
               "additionalProperties": false
             }
+          },
+          "differing": {
+            "description": "The output files that its attempts don't agree on (P-4.6). Only a cancelled job's manifest may name any; otherwise there is none",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
           }
         },
         "required": [
           "index",
           "seed",
-          "attempts"
+          "attempts",
+          "differing"
         ],
         "additionalProperties": false
       },
@@ -256,11 +279,16 @@
         },
         "reason": {
           "type": "string"
+        },
+        "uid": {
+          "description": "Batch's uid of the job that was cancelled, as in cancellations/<uid> in Firestore",
+          "type": "string"
         }
       },
       "required": [
         "at",
-        "reason"
+        "reason",
+        "uid"
       ],
       "additionalProperties": false
     },

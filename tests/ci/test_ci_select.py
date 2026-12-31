@@ -345,7 +345,9 @@ def test_the_bare_word_jobs_is_excused_only_in_the_web_apps_files():
 # ---------------------------------------------------------------- names that Windows refuses (T0-34)
 
 RESERVED = re.compile(r"(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]) *(\..*)?", re.IGNORECASE)
-LONGEST = 150                                               # Windows allows 260 with the folder that the repository is in
+# "LONGFI~1.TXT" is what Windows also calls a file with a long name, so a file that really has this name can be taken for it, or replace it
+SHORT = re.compile(r"(?=[^.]{2,8}(\.|$))[^.]+~[0-9]+(\.[^.]{0,3})?")
+LONGEST = 150                                               # UTF-16 units: Windows allows 260 with the folder that the repository is in
 
 
 def why_windows_refuses(paths):
@@ -361,11 +363,13 @@ def why_windows_refuses(paths):
                 out[path] = "a name that ends in a dot or a space"
             elif RESERVED.fullmatch(part):
                 out[path] = "a name that Windows keeps for a device"
+            elif SHORT.fullmatch(part):
+                out[path] = "a name that can be another file's short name"
             here = "/".join(parts[:i + 1])
             other = seen.setdefault(unicodedata.normalize("NFC", here).casefold(), here)
             if other != here:
                 out[path] = f"differs from {other!r} only in case or in how a letter is written"
-        if len(path) > LONGEST:
+        if len(path.encode("utf-16-le", "surrogatepass")) // 2 > LONGEST:
             out[path] = f"longer than {LONGEST} characters"
     return out
 
@@ -378,14 +382,16 @@ def test_windows_can_check_out_every_file():
 @pytest.mark.parametrize("name", [
     "AGENT_LOGS/run 14:30.md", "proofs/what?.md", "a/b*", "a/<b", "a/b>", 'a/b"c', "a|b", "a\\b", "a/tab\t", "a/line\nbreak", "a:b/c.md",
     "infra/aux", "infra/con.md", "NUL", "nul.tar.gz", "x/Com1.txt", "x/lpt9", "x/com\u00b9", "x/aux .txt", "aux/x.md", "CONIN$", "prn/a",
-    "x/end.", "x/end ", "x./end", "x /end", "a/" + "b" * 149])
+    "x/end.", "x/end ", "x./end", "x /end", "a/" + "b" * 149,
+    "a/" + "\U0001f41f" * 75,                                    # 77 characters, 152 units
+    "x/LONGFI~1.TXT", "longf~12", "a~1/b.md", "x/ab1c2d~1.h", "x/A~123456.JSO"])
 def test_a_name_that_windows_refuses_is_found(name):
     assert list(why_windows_refuses(["ok.md", name])) == [name]
 
 
 @pytest.mark.parametrize("name", [
     "console.md", "x/aux_1.md", "x/com10.txt", "x/com", "auxiliary/a", "x/a con.md", ".gitignore", "a/.b", "a b/c d.md", "\u00e9/\u00fc.md",
-    "x/nul-1", "a/" + "b" * 148])
+    "x/nul-1", "a/" + "b" * 148, "a/" + "\U0001f41f" * 74, "x/a~b.md", "x/notes.md~", "x/long_name~1.txt", "longfi~12", "x/a~1.text", "~1", "x/1~x", "x/a.b~1"])
 def test_an_ordinary_name_is_fine(name):
     assert why_windows_refuses(["ok.md", name]) == {}
 
