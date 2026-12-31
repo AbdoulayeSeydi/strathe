@@ -13,7 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parents[1] / "scripts" / "archive_pull.py"
 E, H, T = "test_archive_export.py", "test_archive_health.py", "test_archive_transport.py"
-N = "test_archive_answers.py"
+N, B = "test_archive_answers.py", "test_archive_rebuild.py"
+COPY = SCRIPT.parent / "archive" / "archive_copy.py"          # its tests lie beside it
 
 # (code, what it becomes, file, test that must fail)
 STOPS = "test_a_private_record_that_is_missing_or_unreadable_stops_everything"
@@ -27,7 +28,82 @@ PLACED = "test_an_ended_job_that_cant_be_placed_is_refused"
 PARTNER_EMPTY = "test_partner_says_when_there_is_nothing_to_compare_or_the_original_is_gone"
 IMAGE = "test_a_restore_needs_the_whole_image"
 REPAIR, TWICE = "test_a_repair_that_the_second_copy_cant_make_ends_its_proof", "test_a_job_on_two_volumes_is_named_by_every_command"
+NAMES, CUT, RCLONE = "right_name", "was_cut_off", "through_rclone"
 BREAKS = [
+    # a rebuild from the second copy, and the break hunt of 30 Dec 2026 (T0-43)
+    ('"good" if sha == want else "damaged"', '"good"', B, "flipped_bit or " + NAMES),
+    ('"not listed" if want is None or ours else', '"good" if want is None else', B, NAMES),
+    ('"not listed" if want is None or ours else', '"not listed" if want is None else', B, "our_own_folders"),
+    ('if manifest.get(r) in dead or dead.holds(disk_hash(to), to):', 'if dead.holds(disk_hash(to), to):', B, "goes_too"),
+    ('if manifest.get(r) in dead or dead.holds(disk_hash(to), to):', 'if manifest.get(r) in dead:', B, "arrives_during_the_download and md5"),
+    ('if not is_manifest(r) and r not in odd}', 'if not r.startswith(MANIFESTS_DIR + "/") and r not in odd}', B, "among_the_manifests"),
+    ('there = {r for r in stored if not is_manifest(r)}', 'there = {r for r in stored if not r.startswith(MANIFESTS_DIR + "/")}', B, "the_check_names_such"),
+    ('there = {r for r in stored if not is_manifest(r)}', 'there = set(stored)', B, "the_check_names_such"),
+    ('odd = [r for r in stored if not is_safe(r)]', 'odd = list[str]()', B, "never_fetched"),
+    ('dict.fromkeys(odd, "not listed"), dict', 'dict[str, str](), dict', B, "never_fetched"),
+    ('{r if r.isprintable() else ascii(r)}', '{r}', B, "never_fetched"),
+    ('"missing" for r in gone}', '"good" for r in gone}', B, NAMES),
+    ('        found |= {r: "deleted on request" if manifest[r] in dead else "missing" for r in gone}\n', '', B, NAMES),
+    ('                    if want in dead or sha and dead.holds(sha, p):', '                    if want in dead:', B, NAMES),
+    ('                    if want in dead or sha and dead.holds(sha, p):', '                    if sha and dead.holds(sha, p):', B, "deletion_requests_first or " + NAMES),
+    ('        if (dict(dead), dead.md5s) != asked:', '        if False:', B, "arrives_during_the_download"),
+    ('        if (dict(dead), dead.md5s) != asked:', '        if dict(dead) != asked[0]:', B, "arrives_during_the_download"),
+    ('return "good" in found.values() and set(found', 'return set(found', B, NAMES + " or newest_manifest"),
+    ('<= {"good", "deleted on request"} and not strange', '<= {"good", "deleted on request"}', B, "cant_be_named"),
+    ('<= {"good", "deleted on request"} and', '<= {"good"} and', B, NAMES),
+    ('!= name[-23:-7]:', '== "":', B, "flipped_bit"),
+    ('when[h] == max(when.values())]', 'when[h] == min(when.values())]', B, "newest_manifest"),
+    ('when = {h: dt.datetime.fromisoformat(stored[r].created) for', 'when = {h: dt.datetime.fromisoformat(stored[r].created[:10]) for', B, "newest_manifest"),
+    ('if h not in whole}', '}', B, "t0_01"),
+    ('(?:open\\.)?([0-9a-f]{16})', '([0-9a-f]{16})', B, "t0_01"),
+    ('        if len(chosen) != 1:', '        if not chosen:', B, "newest_manifest"),
+    ('        if tier == RESTRICTED and not (d.encrypted and d.ownership):', '        if False:', B, "where_a_volume"),
+    ('not (d.encrypted and d.ownership)', 'not d.encrypted', B, "where_a_volume"),
+    ('        if tier == RESTRICTED and not (d.enc', '        if not (d.enc', B, "where_a_volume"),
+    ('        if not d.writable or d.free * 10 < need * 11:', '        if d.free * 10 < need * 11:', B, "where_a_volume"),
+    ('        if not d.writable or d.free * 10 < need * 11:', '        if not d.writable or d.free < need:', B, "where_a_volume"),
+    ('if (v.root / MANIFEST).is_file()])', 'if False])', B, "refuses_what_it_cant_do"),
+    ('        shutil.rmtree(real / INCOMING)\n        write_whole(real / MANIFEST, raw)\n', '        shutil.rmtree(real / INCOMING)\n', B, "rebuilt_whole or " + NAMES),
+    ('        found, placed, there =', '        write_whole(real / MANIFEST, raw)\n        found, placed, there =', B, CUT),
+    ('            return self._read_log(tier)\n        path', '            pass\n        path', B, "can_be_compared"),
+    ('for p in (a._log_path(args.tier), *args.log)', 'for p in (a._log_path(args.tier),)', B, "can_be_compared"),
+    ('log.reading([files[r].name for r in batch])', 'log.reading([])', B, "can_be_compared"),
+    ('            with log.reading([stored[name].name]):', '            with log.reading([]):', B, "can_be_compared"),
+    ('len(batch) >= 1000):\n                yield', 'len(batch) > 1000):\n                yield', B, "batches"),
+    ('(size + o.size > READBACK_BATCH', '(size > READBACK_BATCH', B, "batches"),
+    ('        if only_manifest:', '        if False:', B, "only_the_manifest"),
+    ('        if len(uris) != len(rels) or not set(uris) <= set(there):', '        if False:', B, "changes_while"),
+    ('len(there) - len(rels)\n', '0\n', B, RCLONE + " and partner"),
+    ('for o in store.list(bucket, prefix) if not o.name.endswith("/")}', 'for o in store.list(bucket, prefix)}', B, RCLONE),
+    ('(COPY_RESTRICTED, f"{group}/")', '(COPY_RESTRICTED, "")', B, RCLONE),
+    ('args.manifest, args.manifest_only) else 1', 'args.manifest, args.manifest_only) else 0', B, RCLONE),
+    ('        if args.group not in cfg.volumes or copy.is_empty(args.group):', '        if False:', B, RCLONE),
+    ('            if (vol.root / rel).exists() and not self._is(vol, rel, sha):', '            if False:', B, "loose_file_stops"),
+    ('            if (vol.root / rel).exists() and not self._is(vol, rel, sha):', '            if (vol.root / rel).exists():', B, "loose_file_stops"),
+    ('                        if not self._is(vol, rel, entries[rel]):', '                        if False:', B, "before_a_recovery"),
+    ('                        if not self._is(vol, rel, entries[rel]):', '                        if True:', B, "before_a_recovery"),
+    ('        if not (vol.root / MANIFEST).exists() and (found :=', '        if False and (found :=', B, "gets_no_new_one"),
+    ('    except (Refused, UnicodeDecodeError) as e:', '    except Refused as e:', B, "damaged_manifest"),
+    ('    except (Refused, UnicodeDecodeError) as e:', '    except UnicodeDecodeError as e:', B, "damaged_manifest"),
+    ('    healthy = not missing\n', '    healthy = True\n', B, "volumes_it_didnt_see"),
+    ('missing = [] if args.group else [', 'missing = [', B, "volumes_it_didnt_see"),
+    ('max(receipts) >= newest and not lost else', 'max(receipts) >= newest else', B, "gone_from_its_volume"),
+    ('        if not named or named - set(here):', '        if not named & set(here):', B, "isnt_attached_isnt_gone"),
+    ('                out[j] = State(GONE)\n', '                pass\n', B, "gone_from_its_volume"),
+    ('            if not any(self._under(self.manifest(v), f"04_cloud/results/{j}") for v in attached) and \\\n                    self',
+     '            if self', B, "gone_from_its_volume"),
+    ('        states |= {rel: "differs" for rel in unproven if states.get(rel) == "same"}\n', '', B, "without_a_hash"),
+    ('                if len(unproven) != int(m[1]):', '                if False:', B, "without_a_hash"),
+    (' if x in set(rels)}\n', '}\n', B, "without_a_hash"),
+    ('if wrong or unknown or not whole else 0', 'if wrong or not whole else 0', COPY, "did_not_compare"),
+    ('if wrong or unknown or not whole else 0', 'if wrong or unknown else 0', COPY, "cant_be_read"),
+    ('dict.fromkeys(ctx.classes[group], ""), {MANIFESTS_DIR})', 'dict.fromkeys(ctx.classes[group], ""))', COPY, "did_not_compare"),
+    ('        if d == root:\n', '        if True:\n', COPY, "did_not_compare"),
+    ('        except Refused as e:                               # e.g. one damaged object: the', '        except KeyError as e:                              # e.g. one damaged object: the', COPY, "cant_be_read"),
+    ('identical - int(unproven[1])', 'identical', COPY, "without_a_hash"),
+    ('if not OS_FILES.fullmatch(x)]', 'if not x.startswith(".")]', COPY, "whatever_their_name"),
+    ('and not OS_FILES.fullmatch(f) and', 'and not f.startswith(".") and', COPY, "whatever_their_name"),
+    ('and not OS_FILES.fullmatch(f) and', 'and', COPY, "whatever_their_name"),
     # the statistician's findings of 29 Dec 2026
     ('            self._events(vol, "copy", {rel: sha}, {rel})        # or', '            pass        # or', N, REPAIR + " and missing"),
     ('                self._events(vol, "copy", {rel: sha}, {rel})\n', '', N, REPAIR + " and wrong"),
@@ -107,7 +183,7 @@ BREAKS = [
     ('if not d.encrypted:', 'if False:', E, "test_a_wrong_full_or_unencrypted_drive_is_refused"),
     ('if not d.ownership:', 'if False:', E, "test_a_wrong_full_or_unencrypted_drive_is_refused"),
     ('if not d.writable:', 'if False:', E, "test_a_wrong_full_or_unencrypted_drive_is_refused"),
-    ('d.free * 10 < need * 11', 'd.free < need', E, "test_room_for_the_job_plus_ten_percent"),
+    ('if need and d.free * 10 < need * 11', 'if need and d.free < need', E, "test_room_for_the_job_plus_ten_percent"),
     ('d.get("EncryptionThisVolumeProper") is True', 'True', E, "test_what_diskutil_says_is_read_strictly"),
     ('d.get("CryptoMigrationOn") is not True', 'True', E, "test_what_diskutil_says_is_read_strictly"),
     # f, names, receipts, folders, repository, config
@@ -472,15 +548,20 @@ BREAKS = [
 
 def try_one(job):
     n, (old, new, file, test) = job
-    source = SCRIPT.read_text(encoding="utf-8")
+    script = COPY if file == COPY else SCRIPT
+    source = script.read_text(encoding="utf-8")
     if source.count(old) != 1:
         return f"NOT APPLIED ({source.count(old)} matches): {old!r}"
     with tempfile.TemporaryDirectory(prefix="strathe_mut_", ignore_cleanup_errors=True) as d:
-        broken = Path(d) / "archive_pull.py"
+        broken, more = Path(d) / script.name, list[str]()
+        if file == COPY:
+            file = Path(d) / "test_archive_copy.py"
+            file.write_bytes((COPY.parent / file.name).read_bytes())
+            more = ["--rootdir", d]                     # else pytest lists the whole temporary folder, where others come and go
         broken.write_text(source.replace(old, new), encoding="utf-8")
         compile(broken.read_text(encoding="utf-8"), "broken", "exec")
         r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "--basetemp",
-                            str(Path(d) / "t"), f"{HERE / file}", "-k", test], capture_output=True, text=True,
+                            str(Path(d) / "t"), f"{HERE / file}", "-k", test, *more], capture_output=True, text=True,
                            env={**os.environ, "ARCHIVE_PULL_SCRIPT": str(broken), "PYTHONDONTWRITEBYTECODE": "1"})
     if r.returncode != 1 or " failed" not in r.stdout or " error" in r.stdout.splitlines()[-1]:
         return f"NOT NOTICED by {test} (exit {r.returncode}): {old!r}"

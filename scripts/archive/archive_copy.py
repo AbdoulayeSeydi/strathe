@@ -59,6 +59,8 @@ MIN_PASSPHRASE = 20
 SAMPLE_BYTES_CAP = 500 * 2**20         # the Mac has little free space: restored samples stay under 500 MiB
 MANIFESTS_DIR = "_manifests"           # where the hash-named manifests go, in each bucket or group
 CONFIRM_OPEN = "UPLOAD OPEN"           # typed by the owner after reading the list of open folders
+OS_FILES = re.compile(r"\.DS_Store|\._.*|\.Spotlight-V100|\.fseventsd|\.Trashes|\.TemporaryItems|"
+                      r"\.DocumentRevisions-V100|\.apdisk|\.lock")                    # as in archive_pull.py
 HASH16 = re.compile(r"^MANIFEST\.([0-9a-f]{16})\.sha256$")
 CLASSES16 = re.compile(r"^CLASSES\.([0-9a-f]{16})\.([0-9a-f]{16})\.json$")
 # Archive storage, one region, from Google's price page as read on 26 Dec 2026; refresh before a run (A-076).
@@ -340,6 +342,9 @@ def cloud_check(ctx: Context, group: str, crypt_names: dict[str, str]) -> dict:
     if os.path.exists(report):
         with open(report, encoding="utf-8") as f:
             identical = sum(1 for line in f if line.startswith("= "))
+    # rclone reports a file whose object has no hash as identical if only the sizes agree, and says for how many it did so
+    unproven = re.search(r"(\d+) hashes could not be checked", r.stderr)
+    identical = max(0, identical - int(unproven[1])) if unproven else identical
     not_identical = len(paths) - identical                 # anything not reported identical counts as bad
     return {"files": len(paths), "cloud_check": cmd, "cloud_check_exit": r.returncode,
             "cloud_not_identical": not_identical}
@@ -444,14 +449,16 @@ def upload_manifests(ctx: Context, crypt_names: dict[str, str], log=print) -> No
         log(f"Manifest for {group} stored and checked")
 
 
-def unlisted_files(root: str, manifest: dict[str, str]) -> int:
-    """Files on the drive that the manifest doesn't list (they aren't copied: only counted)."""
+def unlisted_files(root: str, manifest: dict[str, str], skip=frozenset()) -> int:
+    """Files on the drive that the manifest doesn't list (they aren't copied: only counted), but for macOS's own."""
     n = 0
     for d, dirs, files in os.walk(root):
-        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        if d == root:
+            dirs[:] = [x for x in dirs if x not in skip]
+        dirs[:] = [x for x in dirs if not OS_FILES.fullmatch(x)]
         for f in files:
             rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
-            if rel != MANIFEST_NAME and not f.startswith(".") and rel not in manifest:
+            if rel != MANIFEST_NAME and not OS_FILES.fullmatch(f) and rel not in manifest:
                 n += 1
     return n
 
@@ -694,12 +701,21 @@ def cmd_restore(args, log=print, prompt=getpass.getpass) -> int:
             crypt_names[group] = ctx.rclone.add_crypt(group, ask_passphrase(group, prompt))
             check_key(ctx.rclone, group, crypt_names[group])
         args.dest = _check_dest(args.dest, ctx.root)
-        ctx.rclone.run(["copy", remote_for(group, crypt_names), args.dest, *COPY_FLAGS[1:],
-                        *(["--exclude", f"/{MANIFESTS_DIR}/**"] if group == ctx.manifest_group else [])])
+        try:
+            ctx.rclone.run(["copy", remote_for(group, crypt_names), args.dest, *COPY_FLAGS[1:],
+                            *(["--exclude", f"/{MANIFESTS_DIR}/**"] if group == ctx.manifest_group else [])])
+            whole = True
+        except Refused as e:                               # e.g. one damaged object: the others are there, so compare them
+            log(f"The download wasn't complete: {e}")
+            whole = False
         wrong = sum(1 for p in ctx.classes[group] if not os.path.isfile(os.path.join(args.dest, p))
                     or sha256_file(os.path.join(args.dest, p)) != ctx.manifest[p])
         log(f"Restored {group}: {len(ctx.classes[group]) - wrong} of {len(ctx.classes[group])} files match")
-        return 1 if wrong else 0
+        unknown = unlisted_files(args.dest, dict.fromkeys(ctx.classes[group], ""), {MANIFESTS_DIR})
+        if unknown:
+            log(f"NOT COMPARED: {unknown} more files came with it that this manifest doesn't list, so nothing shows whether they "
+                "are damaged. archive_pull.py added them later: its rebuild command compares them")
+        return 1 if wrong or unknown or not whole else 0
     finally:
         shutil.rmtree(ctx.work, ignore_errors=True)
 
