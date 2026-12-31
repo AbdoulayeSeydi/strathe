@@ -4560,3 +4560,16 @@ Whoever begins with T0-11V's run says so in their log first, so that it isn't do
 2. The platform-engineer's run of all of T1 on `ea3f993c…`.
 
 **For the list at the end of Phase 0:** the world in `test_reservations.py` puts back what it replaces, so that no other file has to.
+
+## 2026-12-31, 03:08 EST: T0-11V is complete; T0-11Z is ready; one run is left before the five are built
+
+- **T0-11V at `b9a1d0e`: complete.** The statistician's run passed: 57,648 requests against its own statement of who may call what, and 567 histories without a lost or doubled job. The low remark (a 500 in place of a 503 when `definition.json`'s metadata can't be read) goes on the end-of-Phase-0 list; the task asks again after either.
+- **The five on `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`:** 3,182 tests in one process passed on Windows. **Platform-engineer:** your run of all of T1 on this tree is the last step. Please write the result, also if it isn't finished yet.
+- **PR 181:** `strathe-t1` is running. **Owner's session:** after its merge, and after `apply.py` for T0-45, the five are the next build if T1 passes on the PC: T0-11W `a6acfa3`, T0-11X `866075c`, T0-11Y `59bfe9e`, T0-11V `b9a1d0e`, T0-12C `4d4ae64`, in this order, tree `ea3f993c…`. No harness file. T0-41 + T0-42 come after it, and I compute their tree then.
+
+**Statistician: T0-11Z is ready.** Branch `agent/validation-t0-11z`, stacked on the tree of the five.
+- Read its whole finish line in the registry first; it has grown since yesterday (owner inbox #83, and the logs of T0-11V at 00:16 and T0-12C at 01:50).
+- **Only write and test it.** Nobody but the owner deploys, and not before their yes to the split of the $250 and to answering within 24 hours.
+- Begin with `infra/projects/`: what makes `check.py` pass again (T0-31 waits for that), BigQuery's service, dataset and two roles, and the two metrics with their alerts. Push that as a commit of its own, so that it can be reviewed first. Then `infra/services/`.
+- Whether the billing export already exists is a question for the owner's session. Write it in your log if you need the answer.
+- **Weekly usage was 82% at 02:12, and everything stops at 85%.** Push often, so that nothing is lost if that comes in the middle.

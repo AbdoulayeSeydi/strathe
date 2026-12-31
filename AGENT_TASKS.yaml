@@ -426,7 +426,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q, T0-45]
     files: [services/coordinator/service.py, services/coordinator/settings.json, services/cloud/sts.py, services/cloud/billing.py, tests/coordinator/test_service.py, tests/cloud/test_sts.py, tests/cloud/test_billing.py]
     done_when: The points on the service in T0-11's finish line hold offline; each address answers only its callers of plan section 2c, with the identity token's signature, audience and account checked, and no other address does anything; the timer's address runs tick() and nothing else; the approver's address comes from the deployment and is in no file or log; without it every study is refused; settings.json holds one reviewed setting for each project and is checked at the start; it starts from T1's own image; no token in a log or an error; no new package; each rule shown to fail when it is broken; independent run by the data-engineer
-    status: review   # b9a1d0e, no open finding; the statistician's run is in work; the owner's yes to the split of the $250 and to 24 hours is left
+    status: review   # b9a1d0e, complete: no open finding, independent run and types done; before any deployment the owner's yes to the split of the $250 and to 24 hours
   - id: T0-12C
     title: The watchdog as a program, with its alert and heartbeat
     owner: platform
@@ -439,10 +439,10 @@ tasks:
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician
     machine: pc
-    depends_on: [T0-11V, T0-12C, T0-45]
+    depends_on: [T0-11V, T0-12C, T0-31, T0-45]
     files: [infra/services/, infra/projects/]
     done_when: Without --apply it only shows its commands; it deploys only an image that a build.json of a commit on main names, by digest, with the accounts, limits, settings and the approver's address that the owner types; all traffic goes to the newest revision; check.py reads all of that back, with the timers of both; how to go back to the revision before; nothing in Git names the approver; tested against the stand-in cloud, each rule shown to fail when it is broken; the owner runs it; config.json, apply.py and check.py know the billing export's dataset, BigQuery's service and the coordinators' two roles for it (A-101); they also know the services and the service agent's role that Google adds with Firestore (owner inbox #83), each with its reason and Google's page; the coordinator can't be called without a login, which its /finalize rests on; apply.py makes the watchdog's two metrics and the alert on each (silence for 15 minutes, and above 0 for each time series by itself); the watchdog's job has no retries and a time limit below 5 minutes; check.py fails if a test ceiling is set, except while P-0.10 runs
-    status: pending
+    status: ready   # stacked on the tree of the five, ea3f993c on PR 181's head; only written and tested, the owner runs it
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
