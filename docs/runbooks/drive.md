@@ -19,10 +19,9 @@ command here asks for it, and shows nothing while you paste it.
 
 **Time.** Tens of GB in many small files: allow an evening. Steps 6, 7 and 8 run alone. Plug the Mac into power.
 
-**Not checked by the author.** This was written without a Mac. The `diskutil` commands and their options are from its manual page
-(`man diskutil`), and the exact words that they print can differ. The helper of step 2 was tested on Linux with a stand-in for
-`diskutil`. The last section says how the orchestrator tries everything on a made-up disk image first. **Don't start before the
-table there is filled in.**
+**What was tried.** The orchestrator ran the steps on made-up disk images on macOS 26.5.1, on 30 Dec 2026, never on the drive; the table
+at the end has the results. **Not tried yet, because they need your password: steps 5c, 5d and 10.** Read their **Expect** lines with care.
+Another version of macOS can word its answers differently.
 
 ---
 
@@ -54,7 +53,7 @@ diskutil info /Volumes/Expansion
 | `Device Identifier` | such as `disk5s2`. Below it is called `OLD` |
 | `File System Personality` | decides step 4 |
 | `Device Location` | must say `External`. **If it says `Internal`, stop:** it is the wrong disk |
-| `Volume Free Space` | must be more than `Volume Used Space`, because both copies are on the drive for a while |
+| `Container Free Space` (APFS), or `Volume Free Space` (HFS+) | must be more than `Volume Used Space`, because both copies are on the drive for a while |
 
 **1b.** Which volumes does the drive have already?
 ```bash
@@ -63,12 +62,14 @@ diskutil list external
 **Expect** the drive with `Expansion` on it. **Stop** if you see a volume named `Strathe_...` that you didn't make in an earlier try, or
 other volumes that you don't know.
 
-**1c.** Is the old volume sound? It can take some minutes.
+**1c.** Is the old volume sound? It can take some minutes. **The volume disappears from Finder while it is checked,** and comes back afterwards.
 ```bash
 diskutil verifyVolume /Volumes/Expansion
 ```
 **Expect** a last line such as `Finished file system verification`, and before it that the volume `appears to be OK`. **Stop** at any
 error: a failing drive is no place for the only local copy. Tell the orchestrator.
+
+`ls /Volumes/Expansion` must work again now. If it doesn't: `diskutil mount OLD`
 
 **Undo:** nothing to undo.
 
@@ -390,11 +391,14 @@ had to pass. First a rehearsal, with `OLD` from step 1a:
 ```bash
 diskutil apfs convert OLD -dryrun
 ```
-**Expect** that it finishes without an error. **Stop** otherwise. Then, with the Mac on power and nobody touching the cable:
+**Expect** that it finishes without an error. **Stop** otherwise. **The volume is detached now, and `/Volumes/Expansion` is gone. That is
+normal:** the next command takes the device and not the folder. (To go no further: `diskutil mount OLD` brings it back.) Then, with the Mac on
+power and nobody touching the cable:
 ```bash
 diskutil apfs convert OLD
 ```
-**Expect** that it finishes without an error. Do step 3 again; it must still say `OK`. Then do 4a.
+**Expect** that it finishes without an error, and that `/Volumes/Expansion` is back. **Its device has another name now, so forget `OLD`;** step
+9b looks it up again. Do step 3 again; it must still say `OK`. Then do 4a.
 
 **Undo:** 4a has nothing to undo. 4b can't be undone, and needn't be.
 
@@ -404,14 +408,14 @@ diskutil apfs convert OLD
 
 Do 5a to 5f for **each** volume of the table that step 3 printed, with its name in place of `VOLUME`.
 
-**5a.** Make it. It asks for the new passphrase twice; paste it from your password manager:
+**5a.** Make it. It asks `Passphrase:` and then `Repeat passphrase:`; paste it from your password manager both times:
 ```bash
 diskutil apfs addVolume CONTAINER APFS VOLUME -passprompt
 ```
-**Expect** a last line that says it finished, and a new volume in Finder. If a window offers to remember the password in your keychain,
+**Expect** `Finished APFS operation` as last line, and a new volume in Finder. If a window offers to remember the password in your keychain,
 don't let it for a restricted volume. **If the new volume is on another disk than `CONTAINER`, stop.**
 
-**5b.** Does the saved passphrase really open it? Lock it:
+**5b.** Does the saved passphrase really open it? Lock it; it says that the volume is `unmounted and locked`:
 ```bash
 diskutil apfs lockVolume /Volumes/VOLUME
 ```
@@ -603,7 +607,7 @@ file names, counts, hashes or volume IDs** (A-082).
 ## For the orchestrator: try it on a made-up disk image
 
 Never on the drive, and with the real drive unplugged: the image has the same volume name. Under your own account you can't run `sudo`, so
-**5c, 5d and 10 need the owner's account** or stay open in the table. Make the image, `HFS+J` in place of `APFS` for the second round:
+**5c, 5d and 10 need the owner's account.** Make the image, `HFS+J` in place of `APFS` for the second round:
 ```bash
 hdiutil create -size 8g -type SPARSE -fs APFS -volname Expansion /tmp/t002.sparseimage && hdiutil attach -owners off /tmp/t002.sparseimage
 ```
@@ -613,15 +617,18 @@ Fill `/Volumes/Expansion/Strathe_Data` with a few made-up files, a `MANIFEST.sha
 check. In 7a, `hdiutil detach` and `attach` stand for the cable. **Add `-owners` to neither:** whether step 5c survives a second attach is one
 of the things to find out. At the end detach the image and delete it.
 
-| Step | What to look at, because the author couldn't | macOS version, date, result |
-|---|---|---|
-| 1 | the names of the four lines; `verifyVolume` on a mounted volume | open |
-| 4a, 4b | the line `APFS Container`; `convert` with `-dryrun` on a mounted volume, and after it | open |
-| 5a | `-passprompt` asks twice, and nothing of it is in the shell's history | open |
-| 5b | `lockVolume` by mount point; `unlockVolume` asks | open |
-| 5c | it takes a mount point, and it holds after detaching and attaching | open |
-| 5e | what `ls -lde` prints for a new volume | open |
-| 6, 7, 8 | the helper with the real `diskutil`: the keys `Encryption`, `EncryptionThisVolumeProper`, `GlobalPermissionsEnabled` | open |
-| 9c | it deletes without asking; the space is free afterwards | open |
-| 9d | it fills and frees the space | open |
-| 10 | `Permission denied`, and not `Operation not permitted` | open |
+Results: macOS 26.5.1, 30 Dec 2026, images of 2 GB (APFS) and 1 GB (HFS+), mounted in a folder of their own and not under `/Volumes`.
+
+| Step | Result |
+|---|---|
+| 1 | the lines are as named; `verifyVolume` detaches the volume while it checks, and attaches it again |
+| 4a, 4b | `APFS Container` is there, also after a conversion. The rehearsal and the conversion end without an error; the files keep their SHA-256, also after detaching. The rehearsal leaves the volume detached; the conversion attaches it under another device name |
+| 5a | asks twice, ends with `Finished APFS operation`; nothing of the passphrase is in the command |
+| 5b | `lockVolume` takes the folder, `unlockVolume` asks, and a wrong passphrase is refused |
+| 5c, 5d | **at the owner's run.** Without `sudo`, 5c is refused. Whether it survives a second attach is unknown; step 7b notices if not |
+| 5e | one line, `drwx------@` |
+| 6, 7, 8 | the helper reads the real `diskutil`, and refused while ownership was off. With only that check and the one for agents switched off: 61 files on 3 volumes copied, detached, attached, verified, `ALL THERE`. A changed byte was noticed, and copying again repaired it |
+| 7a | `eject` with one volume's folder takes the whole drive off |
+| 9c | deletes at once without asking; the space is free afterwards |
+| 9d | refuses while the old volume is there; then it filled and freed the space, and every file still verified (0.3 GB left out in place of 5) |
+| 10 | **at the owner's run** |
