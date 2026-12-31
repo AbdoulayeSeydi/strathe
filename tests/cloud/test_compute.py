@@ -396,6 +396,12 @@ class AnyRequest(real_batch.Batch):
 TheirWorld: Any = tw.World
 
 
+@pytest.fixture(autouse=True)
+def the_real_module_stays_as_it_is(monkeypatch):
+    """The world of test_reservations.py replaces this function in the real reservations.py. The coordinator's tests, which run later, need the real one."""
+    monkeypatch.setattr(rs, "_request", rs._request)
+
+
 class World(TheirWorld):
     """The watchdog's own test world, with my clients in front of the two stand-ins for Google."""
 
