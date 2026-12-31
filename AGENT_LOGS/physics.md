@@ -1664,3 +1664,6 @@ I read all of `8f6e075..659beff`. The usage limit stopped me from about 18:50 to
 - **Not run by me:** the whole T1 (the platform-engineer's), the type check, a real build. Harness: yes. No P-check is claimed.
 
 **Unfinished: nothing.** T0-36 now waits only for the platform-engineer's whole T1, T0-41, T0-42 and T0-44 for their turn after T0-24.
+
+## 2026-12-30, 23:12 EST · T0-11W: the shared base is pushed, `agent/physics-t0-11w` at `e2b0e06`
+`b1ada0f` with `95b99f3`, `c0fa982`, `4d2e40d` and `931c90e`, in this order, no conflict; tree `9a294bc2409564544a9562daaa26a736ea4b26f2`, as expected. **T0-11V, T0-11X, T0-11Y: branch from this commit.** I am on `call.py` now, then `firestore.py`.
