@@ -19,11 +19,20 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT)]
-_spec = importlib.util.spec_from_file_location("watchdog_standins", ROOT / "tests" / "watchdog" / "test_watchdog.py")
-assert _spec and _spec.loader
-theirs: Any = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = theirs
-_spec.loader.exec_module(theirs)
+
+
+def _load(name, path) -> Any:
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    assert spec and spec.loader
+    found = importlib.util.module_from_spec(spec)
+    sys.modules[name] = found
+    spec.loader.exec_module(found)
+    return found
+
+
+theirs = _load("watchdog_standins", "tests/watchdog/test_watchdog.py")
+google, fire = _load("watchdog_compute", "tests/cloud/test_compute.py"), _load("watchdog_firestore", "tests/cloud/test_firestore.py")
+from services.cloud import call  # noqa: E402
 from services.coordinator import cost, service  # noqa: E402
 from services.coordinator import reservations as rs  # noqa: E402
 from services.task.gcs import Refused as GoogleRefused  # noqa: E402
@@ -449,9 +458,86 @@ def test_the_real_program_starts_and_refuses_without_a_project():
 
 # ---------------------------------------------------------------- 6. the real clients
 
+class Everything(google.World):
+    """main() with all real clients, from connect() on: each request goes to the stand-in for that service of Google's, which its own author wrote.
+    Only call.py's connection is missing. test_call.py has it."""
+    project = google.PROJECT
+
+    def __init__(self):
+        super().__init__()
+        self.server = lambda: self.now + AHEAD
+        self.store.clock = self.server
+        self.fire = fire.Google(self.store)
+        self.monitoring = Monitoring(Bag(now=self.now, story=[]), self.project)
+        self.asked: list = []
+
+    def ask(self, method, url, query={}, body=None):
+        host = url.split("/")[2]
+        self.asked.append((host, method))
+        if host == "monitoring.googleapis.com":
+            self.monitoring.world.now = self.now
+            return self.monitoring.ask(method, url, query, body)
+        if host != "firestore.googleapis.com":
+            return {"batch.googleapis.com": self.google, "compute.googleapis.com": self.engine}[host](method, url, query, body)
+        here, there = f"projects/{self.project}/", "projects/strathe-studies/"                    # the only project that its stand-in knows
+        answer = self.fire.ask(method, url.replace(here, there), query, json.loads(json.dumps(body).replace(here, there)))
+        return json.loads(json.dumps(answer).replace(there, here))
+
+    def main(self, monkeypatch, after, environ={}):
+        self.now += after
+        self.monitoring.points.clear()
+        self.store.docs.pop(rs.HEARTBEAT, None)
+        runners = tuple(x.replace(self.settings.project, self.project) for x in self.settings.runners)
+        config = Bag(settings=theirs.dataclasses.replace(self.settings, project=self.project, runners=runners),
+                     prices=theirs.dataclasses.replace(theirs.PRICES, region=google.REGION))
+        monkeypatch.setattr(service, "load", lambda project, address: config)
+        monkeypatch.setattr(call, "caller", lambda limit: self.ask)
+        before = signal.getsignal(signal.SIGTERM)
+        try:
+            return v.main(environ, clock=lambda: self.now)
+        finally:
+            signal.signal(signal.SIGTERM, before)
+
+    def state(self, name):
+        return self.google.jobs[google.REGION, name]["status"]["state"]
+
+
+def test_with_every_real_client(monkeypatch):
+    x = Everything()
+    name = x.begin("job-a")
+    assert x.main(monkeypatch, 5 * MIN) == 0 and x.monitoring.beats() == 1 and x.monitoring.troubles() == []
+    assert x.store.docs[rs.HEARTBEAT] == {"at": x.server().isoformat()} and x.state(name) == "RUNNING"
+    assert {host for host, _ in x.asked} == {f"{s}.googleapis.com" for s in ("batch", "compute", "firestore", "monitoring")}
+    assert x.main(monkeypatch, HOUR, {"STRATHE_TEST_JOB": "job-b", "STRATHE_TEST_CEILING": "0.01"}) == 0 and x.state(name) == "RUNNING"
+    assert x.main(monkeypatch, LIFE) == 0 and x.state(name) == "CANCELLATION_IN_PROGRESS"          # past its deadline
+    x = Everything()
+    name = x.begin("job-a")
+    assert x.main(monkeypatch, HOUR, {"STRATHE_TEST_JOB": "job-a", "STRATHE_TEST_CEILING": "0.01"}) == 0 and x.state(name) == "CANCELLATION_IN_PROGRESS"
+
+
+def test_with_every_real_client_and_a_service_that_fails(monkeypatch):
+    x = Everything()
+    name = x.begin("job-a")
+    x.google.fail["batch.tasks.list"] = google.tb.UNCLEAR["503"]
+    assert x.main(monkeypatch, 5 * MIN) == 1 and rs.HEARTBEAT not in x.store.docs and x.monitoring.troubles() == [f"watchdog: checking {name}"]
+    x.google.fail.clear()
+    answer = x.fire.answer
+
+    def lost(what, body):
+        """Firestore saves the heartbeat, but nobody hears of it."""
+        out = answer(what, body)
+        if what == "commit" and rs.HEARTBEAT in json.dumps(body):
+            raise call.failure(Transient, "lost")
+        return out
+    x.fire.answer = lost
+    assert x.main(monkeypatch, 5 * MIN) == 1 and x.monitoring.troubles() == ["watchdog: the heartbeat"]
+    x.fire.answer = answer
+    assert x.main(monkeypatch, 5 * MIN) == 0 and x.monitoring.troubles() == []
+
+
 @pytest.mark.parametrize("project", PROJECTS)
 def test_connect_makes_each_client_for_this_project(project, monkeypatch):
-    """batch.py and compute.py are the real ones. call.py and firestore.py come with T0-11W; here only what they are given is looked at."""
+    """Of call.py and firestore.py only what they are given is looked at here."""
     config = service.load(project, "https://coordinator.example.org")
     asked = []
 
@@ -542,6 +628,8 @@ BREAKS: list = [
     ("batch.Tasks(ask, s.project, region)", "batch.Tasks(ask, s.project, 'us-east1')", "test_connect_makes"),
     ("compute.Compute(ask, s.project, region)", "compute.Compute(ask, 'strathe-other', region)", "test_connect_makes"),
     ("(s.request_timeout)", "(2 * s.request_timeout)", "test_connect_makes"),
+    ("of(\"firestore\", \"Store\")", "of(\"firestore\", \"Stores\")", "test_with_every_real_client_and"),
+    ("of(\"call\", \"caller\")", "of(\"call\", \"fetcher\")", "test_with_every_real_client_and"),
     ("strathe/watchdog_alerts\"", "strathe/watchdog_alert\"", "test_the_metrics_are_named"),
 ]
 
