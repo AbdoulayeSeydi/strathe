@@ -18,6 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT)]
+from services.coordinator import tokens  # noqa: E402
 from services.task.gcs import Refused  # noqa: E402
 from services.task.storage import Transient  # noqa: E402
 
@@ -106,6 +107,13 @@ def test_the_two_requests():
     form = {k: x[0] for k, x in parse_qs(body.decode("ascii"), strict_parsing=True).items() if len(x) == 1}
     assert json.loads(form.pop("options")) == BOUNDARY
     assert form == {"grant_type": "urn:ietf:params:oauth:grant-type:token-exchange", "requested_token_type": KIND, "subject_token_type": KIND, "subject_token": FIRST}
+
+
+def test_the_length_that_was_checked_is_the_length_that_is_sent():
+    """tokens.boundary() counts options() before a job may reserve anything. This is the same text, letters outside ASCII included."""
+    w = World()
+    w.token()
+    assert parse_qs(w.seen[0][2].decode("ascii"))["options"] == [tokens.options(BOUNDARY)] and "\\u00e9" in tokens.options(BOUNDARY)
 
 
 def test_the_address_of_the_exchange():
@@ -236,6 +244,8 @@ BREAKS: list = [
     ('"options": json.dumps(boundary, separators=(",", ":"))}', "}", [test_the_two_requests]),
     ('"options": json.dumps(boundary, separators=(",", ":"))}', '"options": json.dumps(boundary["accessBoundary"])}', [test_the_two_requests]),
     ('{"Content-Type": "application/x-www-form-urlencoded", "Connection": "close"}', '{"Content-Type": "application/x-www-form-urlencoded", "Authorization": f"Bearer {form[\'subject_token\']}"}', [test_the_two_requests]),
+    ('json.dumps(boundary, separators=(",", ":"))', "json.dumps(boundary)", [test_the_length_that_was_checked_is_the_length_that_is_sent]),
+    ('json.dumps(boundary, separators=(",", ":"))', 'json.dumps(boundary, separators=(",", ":"), ensure_ascii=False)', [test_the_length_that_was_checked_is_the_length_that_is_sent]),
     ("urlencode(form).encode", '"&".join(f"{k}={x}" for k, x in form.items()).encode', [test_the_two_requests]),
     ("context=ssl.create_default_context()", "context=ssl._create_unverified_context()", [test_the_address_of_the_exchange]),
     ('HOST, PATH = "sts.googleapis.com"', 'HOST, PATH = "sts.example.org"', [test_the_address_of_the_exchange]),
