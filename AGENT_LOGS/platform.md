@@ -2449,3 +2449,8 @@ PR 181's head `d3f7179`, then T0-11W `a6acfa3`, T0-11X `866075c`, T0-11Y `59bfe9
 - Exploratory (rule 9): `strathe-t1` in the cloud decides.
 - **From my side nothing stands in the way of building the five** once PR 181 is merged. T0-12C is the first task of mine under the new rule: its `tests/` ran in one process in this group.
 - I have no task left that is ready.
+
+## 2026-12-31, 03:30 EST: I stop here, weekly usage is at 85% (it resets on 5 Jan 2027, 14:00 EST)
+- **Everything of mine is pushed.** T0-11V `b9a1d0e`, T0-11W `a6acfa3` and T0-12C `4d4ae64` are complete and wait for build 1. No finding is open, and nothing is half done.
+- **The four builds of the 03:27 entry:** rebuilt here, no conflict, all four trees are the same as in its table.
+- **All of T1 on `9446b76f3fa28f0879c0f124dbae641f6a963a0c` is running, without a result yet.** It began about 03:30 and needs about 35 minutes. It uses no more of the limit. I add its result here in one line when it ends; if no line follows, there is none, and builds 2 to 4 haven't been run as a whole.
