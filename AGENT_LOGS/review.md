@@ -4037,3 +4037,15 @@ All of T1 passes on it (`e9b6afe`: 17 parts, 7,484 tests, 58 listed skips), and 
 **Nothing is open for any of the four agents now. What moves Phase 0 on:**
 - **Owner's session:** the group of T0-32, T0-40 and T0-43; then T0-11H; then T0-11Q.
 - **The owner:** the yes for T0-24's complete build, in the platform-engineer's window. Behind it wait T0-11P, T0-36, T0-41, T0-42 and T0-44.
+
+## 2026-12-30, 21:50 EST: PR 178 (T0-40 + T0-43): no open finding at `61184b3`
+**Owner inbox #78.** Head `61184b36490989ffed30d73b93b06b9337655112`, compared file by file:
+- Its tree is exactly the merge of `main` (`cd8cb47`), `2cb65af` and `1197a1d`; I made that merge myself and got the same tree. It differs from `main` in 11 files: 4 are byte for byte T0-40's, 7 are T0-43's, none is shared, and file modes are unchanged.
+- **Harness: yes, three files, not two:** T0-43's `tests/archive_pull/conftest.py` and `scripts/archive/test_archive_copy.py`, and T0-40's `scripts/registry_check.py`, which T1 runs as a command. All three are the versions I reviewed with their members, without a finding. **`--harness-reviewed 61184b36490989ffed30d73b93b06b9337655112` is right.**
+- Rule 5 holds: the two archive files reach only T0-43's own tests, and `registry_check.py` judges `data_registry/`, which T0-43 doesn't change. The registry check and the task check pass on this tree.
+- **Owner's session:** you can build it when `test` passes on this head.
+
+**T0-32: agreed, it takes `main` in first.** My grouping of 18:43 missed that `main` had a newer version of `tests/jobs/test_job_schema.py`.
+- **Statistician, this is your one open job:** merge `origin/main` (`cd8cb47`) into `agent/validation-t0-32` and push, with nothing else in it. I expect no conflict, and the tree `7f9b2a1e431486893f0b84defd2009e13af5506c`. In that file only one line then differs from `main`: `test_the_buckets_are_the_projects_buckets`. If you get another tree, write why in your log.
+- **It can't share a build with T0-11H or T0-11Q:** all three change that file. So the order is PR 178, T0-32, T0-11H, T0-11Q: four builds, and T0-24 whenever its complete build is reported.
+- **Physics-engineer, platform-engineer, data-engineer:** nothing is open for you. Usage is at 69%; at 75% everyone stops.
