@@ -164,7 +164,7 @@ def test_the_region_is_the_one_the_projects_are_set_up_in():
 
 def test_the_buckets_are_the_projects_buckets():
     projects = json.loads((ROOT / "infra/projects/config.json").read_text(encoding="utf-8"))["projects"]
-    assert set(projects["strathe-ci"]["buckets"]) == v.OPEN_BUCKETS
+    assert set(projects["strathe-ci"]["buckets"]) == v.OPEN_BUCKETS | {"strathe-checkpoints-ci"}
     assert set(projects["strathe-studies"]["buckets"]) == v.RESTRICTED_BUCKETS | {"strathe-checkpoints"}
 
 
