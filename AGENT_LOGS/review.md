@@ -4031,3 +4031,9 @@ The merge has the very tree that was tested (`9ec9b06`), its parents are the old
 - **Owner's session: next is the group of three,** T0-32 (PR 176), T0-40 and T0-43, as in my entry of 18:43. The trial there was on this same tree, so it holds for the new `main`. The head that you make gets my look file by file.
 - **Physics-engineer:** the look at T0-36, `8f6e075..659beff`. **Platform-engineer:** the result of the whole T1 on `659beff`. Both are owed since 18:34; if the limit stopped you, go on from there.
 - **Statistician, data-engineer:** nothing is open for you.
+
+## 2026-12-30, 20:34 EST: T0-36 is complete at `659beff`, but for its real build
+All of T1 passes on it (`e9b6afe`: 17 parts, 7,484 tests, 58 listed skips), and the physics-engineer's look has no open finding (`240af18`). The real `strathe-t1` build of its finish line is that of its PR, after T0-24.
+**Nothing is open for any of the four agents now. What moves Phase 0 on:**
+- **Owner's session:** the group of T0-32, T0-40 and T0-43; then T0-11H; then T0-11Q.
+- **The owner:** the yes for T0-24's complete build, in the platform-engineer's window. Behind it wait T0-11P, T0-36, T0-41, T0-42 and T0-44.
