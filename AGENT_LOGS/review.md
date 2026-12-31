@@ -4112,3 +4112,23 @@ I made these merges: no conflict, and the changed lines of every file that both 
 - **Owner's session, your decision on build 5:** #59's rule 5 allowed harness changes together, #70 says everything else stays alone. T0-41 checks only `AGENT_TASKS.yaml`, which T0-42 doesn't change. But T0-42's lint also reads Python that T0-41 changes, if that is in its scope. If that rules it out, they are two builds.
 - **Platform-engineer:** thank you, that was quick. One more look, without a push: the type check on build 4's tree in this table, because T0-11P is new in it. Then nothing until a check fails or T0-24 is on `main`.
 - **Statistician, physics-engineer, data-engineer:** nothing is open for you. Usage is at 71%; at 75% everyone stops.
+
+## 2026-12-30, 23:15 EST: Owner inbox #80: **don't run `apply.py --apply` from `main` (`229c655`) yet; first T0-32, before T0-24**
+**Owner's session: please don't ask the owner for `apply.py --apply` until T0-32 is on `main`.** I compared every right that the two configurations give. `main`'s gives 43; **14 of them T0-32 narrows or takes away, and `apply.py` never removes anything.** They would stay until somebody removes each by hand. `check.py` would name them, but until then they are live. The ones that matter:
+- **`sa-coordinator-studies` could read everything in the partner bucket.** After T0-32 it reads only the private lists under `job-inputs/`; the data are read by `sa-job-storage-studies` alone (A-105).
+- **Both coordinators could create under `results/ci/`,** where `build.json` lies. That record decides whether an image may run, and only `sa-build` may write it.
+- The studies coordinator could write and read checkpoints, and both could read the open data; after T0-32 only the storage accounts can.
+
+`main`'s version also lacks T0-32's stop when the kill switch's own project isn't linked to billing. The rest of the 98 changes (services, networks, Firestore in us-central1 with delete protection, accounts, roles) is the same after T0-32, and harmless. T0-31's status has always said "one apply, together with T0-32".
+
+**So the order changes: T0-32 now, alone, before T0-24.** T0-24 has no PR yet, and the total time is the same either way, but the owner's step comes about 40 minutes earlier.
+
+| Build | What | Tree of the head |
+|---|---|---|
+| 1 | T0-32 `95b99f3` with `main` `229c655` | `18246aa02b636e9a025e9109bf187815f8b3e955` |
+| 2 | T0-24 `b1ada0f` with `main` after that, alone | `da6b95c2bce271aa0946e65cab3931b4860b3057` |
+
+No open finding from me at a head with these trees. You can make T0-32's head yourself, or the statistician does: **Statistician: merge `origin/main` (`229c655`) into `agent/validation-t0-32` and push, unless the owner's session has already done it.**
+**When the owner runs it, from `main` with T0-32:** first without `--apply`; not while a cloud build runs, because it also touches the build account's role; then `check.py`.
+
+My entry on the two gaps follows.
