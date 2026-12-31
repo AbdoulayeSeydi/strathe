@@ -349,8 +349,9 @@ def _attempt(io, d, index, seed, reservation, bucket, attempt_id, folder, work, 
 
 
 def run_task(d: dict, index: int, *, reservation: str, store, bucket: str, deadline: Deadline, folder: Path, work, seed_rules=None,
-             cpu=cpu_model, new_id=new_attempt_id, sleep=time.sleep, say=print, environ=os.environ) -> int:
-    """`bucket` is the results bucket that the coordinator chose. `folder` is on the task's own disk. Returns the exit code."""
+             cpu=cpu_model, new_id=new_attempt_id, sleep=time.sleep, say=print, environ=os.environ, before: int = 0) -> int:
+    """`bucket` is the results bucket that the coordinator chose. `folder` is on the task's own disk. `before`: the Class B requests that this attempt
+    sent already, to read its definition. Returns the exit code."""
     io = start = None
     try:
         deadline.check()
@@ -369,6 +370,7 @@ def run_task(d: dict, index: int, *, reservation: str, store, bucket: str, deadl
         began = deadline.now()
         attempt_id = new_id(began)
         io = Metered(store, share, deadline, RESERVE, sleep)
+        io.used["class_b"] = before
         own = f"{task_folder(d, index)}attempts/{attempt_id}/{OWN}/"
         io.create(bucket, own + "start.json", encode({"started_at": stamp(began), "cpu_model": cpu(), "batch_attempt": batch_attempt(d, environ)}))
         start = own

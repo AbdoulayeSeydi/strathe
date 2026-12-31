@@ -44,7 +44,7 @@ def definition():
         "outputs": {"prefix": "results/pilot-1/", "files": ["summary.json", "tables/cost.csv"]},
         "resource_gate": {"runtime_per_task": 640, "memory_bytes": 8 * GIB, "failure_rate": 0.02, "agent_log_bytes": 2**14,
                           "output_bytes": 2**20, "checkpoint_bytes": 2**20},
-        "max_estimated_cost_usd": "2.50", "max_cost_usd_hard": "9.00", "max_wall_clock": 4500, "boot_allowance": 110, "vm_overhead": "0.10",
+        "max_estimated_cost_usd": "2.50", "max_cost_usd_hard": "9.00", "max_wall_clock": 5400, "boot_allowance": 110, "vm_overhead": "0.10",
         "tasks_per_vm": 1,
         "disks": [{"kind": "boot", "type": "pd-balanced", "size_bytes": 50 * GIB}, {"kind": "new", "type": "pd-ssd", "size_bytes": 100 * GIB}],
         "resources": ["cpu_vm", "boot_disk", "new_disk"],
@@ -330,7 +330,7 @@ def test_something_else_than_an_object_is_refused(value):
 # and lists that may repeat themselves. Every other number must be at least 1, all other text follows a pattern or a list of choices.
 MAY_BE_ZERO = {"output_bytes", "checkpoint_bytes", "max_retry_count", "boot_allowance", "max_checkpoint_bytes", "max_class_b_ops", "job_seed", "size_bytes of a file", "index", "seed",
                "class_a_ops", "class_b_ops"}
-FREE_TEXT = {"purpose", "command", "args", "min_cpu_platform", "OPENBLAS_CORETYPE", "MKL_CBWR", "uri_prefix", "fingerprint_fields", "data_use_entry", "prefix",
+FREE_TEXT = {"purpose", "args", "min_cpu_platform", "OPENBLAS_CORETYPE", "uri_prefix", "fingerprint_fields", "data_use_entry", "prefix",
              "files", "data_use_entries", "cpu_models", "reason", "account", "build_id", "path", "service", "uid", "differing"}
 MAY_REPEAT = {"args", "files", "inputs", "disks", "outputs", "logs", "tasks", "attempts", "actual_usd"}
 
@@ -384,13 +384,17 @@ REFUSED = [
     ("ledger_claims", [], "ledger_claims"), ("ledger_claims", ["P-2.12", "P-2.12"], "ledger_claims"), ("ledger_claims.0", "p 2", "ledger_claims[0]"),
     ("tier", "T4", "tier"), ("git_sha", "1" * 39, "git_sha"), ("git_sha", "1" * 40 + "\n", "git_sha"), ("git_sha", "main", "git_sha"),
     ("image", f"{IMAGE}:latest", "image"), ("image", f"{IMAGE}:v1@sha256:{A}", "image"), ("image", IMAGE, "image"), ("image", f"docker.io/x/y/z@sha256:{A}", "image"),
+    # The physics-engineer's findings of 30 Dec 2026 (8a6d605): Docker refuses such names, and nobody knows how Batch passes such text on
+    *(("image", f"us-central1-docker.pkg.dev/strathe-ci/strathe/{x}@sha256:{A}", "image") for x in ("../../other/repo/img", "a//b", "-x", "a/", "a/-b", "x-", "a..b", "a._b", "a___b", ".a", "a/.", "")),
+    *(("command", x, "command") for x in ("python --privileged", "-c", "--privileged", "python\n", "python\n-c", "", " python", "a;b", "$(a)", "pyth\u00f6n", "a\tb", "a=b")),
+    *(("threads.MKL_CBWR", x, "threads.MKL_CBWR") for x in ("COMPATIBLE\nSTRATHE_DEADLINE=2099-01-01T00:00:00Z", "COMPATIBLE\n", "", "avx2", "AVX2,", "AVX2,STRICT,STRICT", "A B", "A=B")),
     ("machine.type", "a2-highgpu-1g", "machine.type"), ("machine.type", "n9-standard-8", "machine.type"), ("machine.type", "n9-custom-4-16384", "machine.type"),
     ("machine.vcpu", 8, "machine.vcpu"), ("machine.memory_bytes", 32 * GIB, "machine.memory_bytes"), ("machine.min_cpu_platform", "Other Lake", "machine.min_cpu_platform"),
     ("threads.OMP_NUM_THREADS", 0, "threads.OMP_NUM_THREADS"),
     ("region", "europe-west1", "region"), ("provisioning", "PREEMPTIBLE", "provisioning"),
-    ("task_count", 0, "task_count"), ("task_count", 100001, "task_count"), ("parallelism", 0, "parallelism"), ("parallelism", 5001, "parallelism"),
-    ("parallelism", 11, "parallelism"), ("timeout_per_task", 639, "timeout_per_task"), ("timeout_per_task", 4501, "timeout_per_task"),
-    ("max_wall_clock", 4499, "max_wall_clock"), ("max_wall_clock", 14 * DAY + 1, "max_wall_clock"), ("boot_allowance", 111, "max_wall_clock"),
+    ("task_count", 0, "task_count"), ("task_count", 100001, "task_count"), ("parallelism", 0, "parallelism"), ("parallelism", 4001, "parallelism"),
+    ("parallelism", 11, "parallelism"), ("timeout_per_task", 639, "timeout_per_task"), ("timeout_per_task", 5401, "timeout_per_task"),
+    ("max_wall_clock", 5399, "max_wall_clock"), ("max_wall_clock", 14 * DAY + 1, "max_wall_clock"), ("boot_allowance", 111, "max_wall_clock"),
     ("boot_allowance", -1, "boot_allowance"), ("vm_overhead", "-0.1", "vm_overhead"), ("vm_overhead", "10%", "vm_overhead"), ("vm_overhead", 0.1, "vm_overhead"),
     ("resource_gate.failure_rate", float("nan"), "resource_gate.failure_rate"), ("resource_gate.failure_rate", float("inf"), "resource_gate.failure_rate"),
     ("max_retry_count", 11, "max_retry_count"), ("max_retry_count", -1, "max_retry_count"), ("max_retry_count", 0, "retry_exit_codes"),
@@ -445,12 +449,14 @@ NO_CHECKPOINT = {"checkpoint": None, "max_checkpoint_bytes": 0, "resource_gate__
 
 @pytest.mark.parametrize("changes", [
     {"provisioning": "STANDARD", **NO_CHECKPOINT}, {"provisioning": "STANDARD", "max_retry_count": 0, "retry_exit_codes": []},
-    {"retry_exit_codes": [50001, 50002, 50003, 50006], "max_retry_count": 10, "max_class_a_ops": 1500, "max_objects": 1000}, {"max_wall_clock": 14 * DAY}, {"timeout_per_task": 640}, {"timeout_per_task": 4500},
+    {"retry_exit_codes": [50001, 50002, 50003, 50006], "max_retry_count": 10, "max_class_a_ops": 1500, "max_objects": 1000}, {"max_wall_clock": 14 * DAY}, {"timeout_per_task": 640}, {"timeout_per_task": 5400},
     {"parallelism": 10}, {"vm_overhead": "0"}, {"resource_gate__failure_rate": 1}, {"resource_gate__memory_bytes": 16 * GIB}, {"inputs": []},
     {"inputs": [{**INPUT, "uri": f"gs://strathe-data-open/f{i}"} for i in range(7)]},
     {"inputs__0": {"uri": "gs://strathe-results/results/old/summary.json", "sha256": A, "rights_record": None, "data_use_entry": None}},
     {"inputs__0__uri": "gs://strathe-data-partner/x", "approval": "human"}, {"disks": [BOOT], "resources": ["boot_disk", "cpu_vm"]},
-    T1, {"labels__ledger_claim": "p-4_6"}, {"threads__MKL_CBWR": "COMPATIBLE"}, {"args": []},
+    T1, {"labels__ledger_claim": "p-4_6"}, {"threads__MKL_CBWR": "COMPATIBLE"}, {"threads__MKL_CBWR": "AVX2,STRICT"}, {"args": []},
+    {"command": "/opt/venv/bin/python3.14"}, {"command": "sh"}, *({"image": f"us-central1-docker.pkg.dev/strathe-ci/strathe/{x}@sha256:{A}"} for x in ("a", "a/b/c", "a-b", "a--b", "a.b_c__d", "0/1")),
+    {"args": ["-c", "one\nline"]},
 ], ids=str)
 def test_what_the_plan_allows_is_accepted(changes):
     assert check(edited(**changes)) == []
@@ -498,7 +504,7 @@ def test_a_folder_follows_its_buckets_rules():
     ({"tier": "T1", "labels__tier": "t1"}, "checkpoint.uri_prefix"), ({"checkpoint__uri_prefix": T1["checkpoint__uri_prefix"]}, "checkpoint.uri_prefix"),
     ({"provisioning": "STANDARD", "retry_exit_codes": []}, "retry_exit_codes"),
     ({**T1, "approval": "human", "inputs__0__uri": "gs://strathe-data-partner/x"}, "inputs[0].uri"),
-    ({"task_count": 6000, "parallelism": 5001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
+    ({"task_count": 6000, "parallelism": 4001}, "parallelism"), ({"resources": ["cpu_vm", "boot_disk", "new_disk", "new_disk"]}, "resources"),
     ({"disks": []}, "disks"),
     *[({"labels__job_id": j, "outputs__prefix": f"results/{j}/", "checkpoint__uri_prefix": f"gs://strathe-checkpoints/checkpoints/{j}/"}, "labels.job_id") for j in ("ci", "ledger", "results")],
 ], ids=str)
