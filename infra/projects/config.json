@@ -14,6 +14,7 @@
     "accounts": ["sa-billing-stop", "sa-fn-build"],
     "needed_services": ["cloudbilling.googleapis.com", "eventarc.googleapis.com", "pubsub.googleapis.com", "run.googleapis.com"],
     "other_services": ["artifactregistry.googleapis.com", "billingbudgets.googleapis.com", "cloudbuild.googleapis.com", "cloudfunctions.googleapis.com", "cloudresourcemanager.googleapis.com", "iam.googleapis.com"],
+    "can_be_turned_off": ["source.googleapis.com"],
     "topic_roles": {"roles/pubsub.publisher": ["serviceAccount:billing-budget-alert@system.gserviceaccount.com"]},
     "billing_account_roles": {"roles/billing.viewer": ["serviceAccount:sa-billing-stop@strathe-remediation-plan.iam.gserviceaccount.com"]},
     "other_roles": {
@@ -33,12 +34,18 @@
     }
   },
   "jobs_network": {"name": "strathe-jobs", "subnet": "strathe-jobs", "range": "10.10.0.0/24"},
+  "logs": {"bucket": "_Default", "location": "global", "view": "strathe-batch", "filter": "log_id(\"batch_task_logs\") OR log_id(\"batch_agent_logs\")"},
+  "coordinator": {"service": "strathe-coordinator", "path": "/finalize", "timer": "strathe-coordinator-timer", "timer_account": "sa-coordinator-timer", "schedule": "*/5 * * * *"},
+  "asset_search_project": "strathe-ci",
   "roles": {
     "stratheObjectCreator": ["storage.objects.create"],
     "stratheObjectGetter": ["storage.objects.get"],
     "stratheObjectLister": ["storage.objects.list"],
     "stratheJobCreator": ["batch.jobs.create", "batch.jobs.get"],
+    "stratheTaskReader": ["batch.tasks.get", "batch.tasks.list"],
+    "stratheRunner": ["batch.states.report", "logging.logEntries.create"],
     "stratheRunnerUser": ["iam.serviceAccounts.actAs"],
+    "stratheTokenMaker": ["iam.serviceAccounts.getAccessToken"],
     "stratheBuildReader": ["cloudbuild.builds.get"],
     "stratheRecordWriter": ["datastore.databases.get", "datastore.entities.create", "datastore.entities.get", "datastore.entities.list", "datastore.entities.update"],
     "stratheWatchdog": ["batch.jobs.delete", "batch.jobs.get", "batch.jobs.list", "batch.tasks.get", "batch.tasks.list", "compute.addresses.list", "compute.disks.delete", "compute.disks.list", "compute.instances.list", "compute.snapshots.list", "monitoring.timeSeries.create"]
@@ -66,6 +73,15 @@
     "batch.googleapis.com": {
       "roles/batch.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-cloudbatch.iam.gserviceaccount.com"]
     },
+    "cloudasset.googleapis.com": {
+      "roles/cloudasset.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-cloudasset.iam.gserviceaccount.com"]
+    },
+    "cloudscheduler.googleapis.com": {
+      "roles/cloudscheduler.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-cloudscheduler.iam.gserviceaccount.com"]
+    },
+    "run.googleapis.com": {
+      "roles/run.serviceAgent": ["serviceAccount:service-{number}@serverless-robot-prod.iam.gserviceaccount.com"]
+    },
     "firestore.googleapis.com": {
       "roles/firestore.serviceAgent": ["serviceAccount:service-{number}@gcp-sa-firestore.iam.gserviceaccount.com"]
     },
@@ -81,6 +97,7 @@
   },
   "sources": {
     "kill_switch services": "infra/billing_stop/main.py calls cloudbilling and cloudresourcemanager; https://docs.cloud.google.com/functions/docs/building (Cloud Build, Artifact Registry); the service agents in other_roles, which the owner read on 26 Dec 2026; README (billingbudgets). Compute Engine is off there (the owner, 29 Dec 2026) and stays off. The live list isn't known here, so the first live run may name more",
+    "kill_switch can_be_turned_off": "source.googleapis.com is the old API of Cloud Source Repositories. It was on there on 30 Dec 2026 (the owner, inbox #69). Nothing of ours uses it: the function is deployed from files. None of Google's pages on Cloud Functions, its builds, Service Usage or Cloud Source Repositories says which service brings it, read 30 Dec 2026; only a company's blog (https://xebia.com/blog/how-to-find-google-cloud-platform-services-dependencies/) saw it come with Cloud Functions. So it isn't in services_enabled_with",
     "topic_roles roles/pubsub.publisher": "https://docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications (Cloud Billing gets the Publisher role on the topic), read 29 Dec 2026. The page doesn't give the account's address: it is from memory, so the first live run shows it",
     "billing_account_roles roles/billing.viewer": "https://docs.cloud.google.com/billing/docs/reference/rest/v1/billingAccounts.projects/list (billing-stop lists the linked projects, which needs billing.resourceAssociations.list on the billing account; often given to its viewers), read 29 Dec 2026. Which role it has live isn't known here",
     "google_agents compute.googleapis.com roles/compute.serviceAgent": "https://cloud.google.com/iam/docs/service-agents (Compute Engine Service Agent)",
@@ -93,6 +110,16 @@
     "google_agents batch.googleapis.com roles/batch.serviceAgent": "https://docs.cloud.google.com/iam/docs/service-agents (Batch Service Account), read 27 Dec 2026; it appears with the first job",
     "google_agents firestore.googleapis.com roles/firestore.serviceAgent": "https://docs.cloud.google.com/iam/docs/service-agents (Cloud Firestore Service Agent), read 27 Dec 2026",
     "custom_roles strathe-studies stratheBuildStarter": "As in strathe-ci; the studies trigger creates its builds the same way (plan A-098, A-101)",
+    "google_agents cloudasset.googleapis.com roles/cloudasset.serviceAgent": "https://docs.cloud.google.com/iam/docs/service-agents (Cloud Asset Service Agent), read 30 Dec 2026",
+    "google_agents cloudscheduler.googleapis.com roles/cloudscheduler.serviceAgent": "https://docs.cloud.google.com/iam/docs/service-agents (Cloud Scheduler Service Account), read 30 Dec 2026. Without this role every timer gets 403: https://docs.cloud.google.com/scheduler/docs/http-target-auth",
+    "google_agents run.googleapis.com roles/run.serviceAgent": "https://docs.cloud.google.com/iam/docs/service-agents (Google Cloud Run Service Agent), read 30 Dec 2026",
+    "role roles/artifactregistry.reader": "https://docs.cloud.google.com/artifact-registry/docs/access-control (view and get artifacts), read 30 Dec 2026; given on the one repository (A-103 a and g)",
+    "role roles/artifactregistry.writer": "https://docs.cloud.google.com/artifact-registry/docs/access-control (read and write artifacts), read 30 Dec 2026; given on the one repository (T0-25)",
+    "role roles/logging.logWriter": "https://docs.cloud.google.com/logging/docs/access-control (write log entries), read 30 Dec 2026; for sa-build (T0-25)",
+    "role roles/logging.viewAccessor": "https://docs.cloud.google.com/logging/docs/logs-views (an IAM policy for one log view), read 30 Dec 2026; given on our view only (A-103 h)",
+    "role roles/run.invoker": "https://docs.cloud.google.com/run/docs/securing/managing-access (request.path in a condition), read 30 Dec 2026; given on the coordinator's service only (A-103 j)",
+    "role roles/storage.objectCreator": "https://docs.cloud.google.com/storage/docs/access-control/iam-roles (create objects, not read, replace or delete them); for sa-build (T0-25)",
+    "permission batch.states.report": "https://docs.cloud.google.com/batch/docs/get-started asks for the role Batch Agent Reporter, which holds only this: https://docs.cloud.google.com/iam/docs/roles-permissions/batch, read 30 Dec 2026",
     "permission batch.jobs.create": "https://docs.cloud.google.com/iam/docs/roles-permissions/batch; needed to create a job: https://docs.cloud.google.com/batch/docs/get-started, read 27 Dec 2026",
     "permission batch.jobs.delete": "https://docs.cloud.google.com/iam/docs/roles-permissions/batch. For cancelling: https://docs.cloud.google.com/batch/docs/cancel-job names only the role roles/batch.jobsEditor, and no permission is called cancel. Of that role, only this one and batch.jobs.create change a job, and the watchdog may not create. NOT CONFIRMED by a page; P-0.10 cancels real jobs, read 27 Dec 2026",
     "permission batch.jobs.get": "https://docs.cloud.google.com/iam/docs/roles-permissions/batch, read 27 Dec 2026",
@@ -111,6 +138,8 @@
     "permission datastore.entities.list": "https://docs.cloud.google.com/firestore/native/docs/security/iam (required permissions for API methods), read 27 Dec 2026",
     "permission datastore.entities.update": "https://docs.cloud.google.com/firestore/native/docs/security/iam (required permissions for API methods), read 27 Dec 2026",
     "permission iam.serviceAccounts.actAs": "https://docs.cloud.google.com/iam/docs/service-account-permissions (attaching an account to a resource), read 27 Dec 2026",
+    "permission iam.serviceAccounts.getAccessToken": "https://docs.cloud.google.com/iam/docs/roles-permissions/iam (Service Account Token Creator holds it together with four ways to act or sign as the account, which A-105 rules out), read 30 Dec 2026",
+    "permission logging.logEntries.create": "https://docs.cloud.google.com/logging/docs/access-control, read 30 Dec 2026; Batch asks for the role Logs Writer, which also holds logging.logEntries.route: https://docs.cloud.google.com/batch/docs/get-started",
     "permission monitoring.timeSeries.create": "https://docs.cloud.google.com/monitoring/access-control, read 27 Dec 2026",
     "permission storage.objects.create": "https://docs.cloud.google.com/storage/docs/access-control/iam-json, read 27 Dec 2026",
     "permission storage.objects.get": "https://docs.cloud.google.com/storage/docs/access-control/iam-json, read 27 Dec 2026",
@@ -121,14 +150,15 @@
   "projects": {
     "strathe-ci": {
       "compute": true,
-      "services": ["artifactregistry.googleapis.com", "batch.googleapis.com", "cloudbuild.googleapis.com", "cloudquotas.googleapis.com", "compute.googleapis.com", "firestore.googleapis.com", "iam.googleapis.com", "storage.googleapis.com"],
+      "services": ["artifactregistry.googleapis.com", "batch.googleapis.com", "cloudasset.googleapis.com", "cloudbuild.googleapis.com", "cloudquotas.googleapis.com", "cloudscheduler.googleapis.com", "compute.googleapis.com", "firestore.googleapis.com", "iam.googleapis.com", "iamcredentials.googleapis.com", "run.googleapis.com", "storage.googleapis.com"],
       "cpu_quota": 32,
       "max_concurrent_jobs": 4,
       "alert_budget_usd": 40,
       "registry": "strathe",
       "buckets": {
         "strathe-data-open": {"versioning": true},
-        "strathe-results": {"versioning": true, "retention_days": 90}
+        "strathe-results": {"versioning": true, "retention_days": 90},
+        "strathe-checkpoints-ci": {"versioning": false, "soft_delete": false, "delete_after_days": 30}
       },
       "service_accounts": {
         "sa-build": {
@@ -140,18 +170,36 @@
           "project_roles": [], "registry_roles": [], "bucket_roles": {},
           "grants": [
             {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/ci/"]}
-          ]
+          ],
+          "reads_registry": true
         },
         "sa-coordinator-ci": {
-          "project_roles": ["stratheJobCreator", "stratheRecordWriter"], "registry_roles": [], "bucket_roles": {},
+          "project_roles": ["stratheJobCreator", "stratheRecordWriter", "stratheTaskReader"], "registry_roles": [], "bucket_roles": {},
+          "grants": [
+            {"bucket": "strathe-results", "role": "stratheObjectLister", "under": []},
+            {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/", "ledger/actual/"]},
+            {"bucket": "strathe-results", "role": "stratheObjectCreator", "under": ["results/", "ledger/actual/", "ledger/spend/"], "except": ["results/ci/"]}
+          ],
+          "acts_as_runners": true,
+          "reads_registry": true,
+          "reads_batch_logs": true,
+          "makes_tokens_for": "sa-job-storage-ci"
+        },
+        "sa-job-storage-ci": {
+          "project_roles": [], "registry_roles": [], "bucket_roles": {},
           "grants": [
             {"bucket": "strathe-data-open", "role": "stratheObjectLister", "under": []},
             {"bucket": "strathe-data-open", "role": "stratheObjectGetter", "under": []},
             {"bucket": "strathe-results", "role": "stratheObjectLister", "under": []},
-            {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/"]},
-            {"bucket": "strathe-results", "role": "stratheObjectCreator", "under": ["results/", "ledger/actual/", "ledger/spend/"]}
-          ],
-          "acts_as_runners": true
+            {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/"], "except": ["results/ci/"]},
+            {"bucket": "strathe-results", "role": "stratheObjectCreator", "under": ["results/"], "except": ["results/ci/"]},
+            {"bucket": "strathe-checkpoints-ci", "role": "stratheObjectLister", "under": []},
+            {"bucket": "strathe-checkpoints-ci", "role": "stratheObjectGetter", "under": ["checkpoints/"]},
+            {"bucket": "strathe-checkpoints-ci", "role": "stratheObjectCreator", "under": ["checkpoints/"]}
+          ]
+        },
+        "sa-coordinator-timer": {
+          "project_roles": [], "registry_roles": [], "bucket_roles": {}
         },
         "sa-watchdog": {
           "project_roles": ["stratheRecordWriter", "stratheWatchdog"], "registry_roles": [], "bucket_roles": {}
@@ -167,7 +215,7 @@
     },
     "strathe-studies": {
       "compute": true,
-      "services": ["batch.googleapis.com", "cloudbuild.googleapis.com", "cloudquotas.googleapis.com", "compute.googleapis.com", "firestore.googleapis.com", "iam.googleapis.com", "storage.googleapis.com"],
+      "services": ["batch.googleapis.com", "cloudbuild.googleapis.com", "cloudquotas.googleapis.com", "cloudscheduler.googleapis.com", "compute.googleapis.com", "firestore.googleapis.com", "iam.googleapis.com", "iamcredentials.googleapis.com", "run.googleapis.com", "storage.googleapis.com"],
       "cpu_quota": 32,
       "max_concurrent_jobs": 2,
       "alert_budget_usd": 200,
@@ -182,23 +230,41 @@
           "project_roles": [], "registry_roles": [], "bucket_roles": {}
         },
         "sa-coordinator-studies": {
-          "project_roles": ["stratheBuildReader", "stratheJobCreator", "stratheRecordWriter"], "registry_roles": [], "bucket_roles": {},
+          "project_roles": ["stratheBuildReader", "stratheJobCreator", "stratheRecordWriter", "stratheTaskReader"], "registry_roles": [], "bucket_roles": {},
+          "grants": [
+            {"bucket": "strathe-results", "role": "stratheObjectLister", "under": []},
+            {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/", "ledger/actual/"]},
+            {"bucket": "strathe-results", "role": "stratheObjectCreator", "under": ["results/", "ledger/actual/", "ledger/spend/"], "except": ["results/ci/"]},
+            {"bucket": "strathe-results-restricted", "role": "stratheObjectLister", "under": []},
+            {"bucket": "strathe-results-restricted", "role": "stratheObjectGetter", "under": ["results/"]},
+            {"bucket": "strathe-results-restricted", "role": "stratheObjectCreator", "under": ["results/"], "except": ["results/ci/"]},
+            {"bucket": "strathe-data-partner", "role": "stratheObjectGetter", "under": ["job-inputs/"]}
+          ],
+          "acts_as_runners": true,
+          "reads_registry": true,
+          "reads_batch_logs": true,
+          "makes_tokens_for": "sa-job-storage-studies"
+        },
+        "sa-job-storage-studies": {
+          "project_roles": [], "registry_roles": [], "bucket_roles": {},
           "grants": [
             {"bucket": "strathe-data-open", "role": "stratheObjectLister", "under": []},
             {"bucket": "strathe-data-open", "role": "stratheObjectGetter", "under": []},
             {"bucket": "strathe-data-partner", "role": "stratheObjectLister", "under": []},
-            {"bucket": "strathe-data-partner", "role": "stratheObjectGetter", "under": []},
+            {"bucket": "strathe-data-partner", "role": "stratheObjectGetter", "under": [], "except": ["job-inputs/"]},
             {"bucket": "strathe-results", "role": "stratheObjectLister", "under": []},
-            {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/"]},
-            {"bucket": "strathe-results", "role": "stratheObjectCreator", "under": ["results/", "ledger/actual/", "ledger/spend/"]},
+            {"bucket": "strathe-results", "role": "stratheObjectGetter", "under": ["results/"], "except": ["results/ci/"]},
+            {"bucket": "strathe-results", "role": "stratheObjectCreator", "under": ["results/"], "except": ["results/ci/"]},
             {"bucket": "strathe-results-restricted", "role": "stratheObjectLister", "under": []},
-            {"bucket": "strathe-results-restricted", "role": "stratheObjectGetter", "under": ["results/"]},
-            {"bucket": "strathe-results-restricted", "role": "stratheObjectCreator", "under": ["results/"]},
+            {"bucket": "strathe-results-restricted", "role": "stratheObjectGetter", "under": ["results/"], "except": ["results/ci/"]},
+            {"bucket": "strathe-results-restricted", "role": "stratheObjectCreator", "under": ["results/"], "except": ["results/ci/"]},
             {"bucket": "strathe-checkpoints", "role": "stratheObjectLister", "under": []},
             {"bucket": "strathe-checkpoints", "role": "stratheObjectGetter", "under": ["checkpoints/"]},
             {"bucket": "strathe-checkpoints", "role": "stratheObjectCreator", "under": ["checkpoints/"]}
-          ],
-          "acts_as_runners": true
+          ]
+        },
+        "sa-coordinator-timer": {
+          "project_roles": [], "registry_roles": [], "bucket_roles": {}
         },
         "sa-watchdog": {
           "project_roles": ["stratheRecordWriter", "stratheWatchdog"], "registry_roles": [], "bucket_roles": {}
