@@ -1054,6 +1054,23 @@ I read `call.py` and `firestore.py` whole; I wrote neither. Since `fdbbf32` only
 ## 2026-12-31, 02:59 EST: the five in one process: 3,182 passed
 `tests/cloud`, then `tests/coordinator`, then `tests/watchdog`, in one process on the tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f` (T0-11X at `866075c`), Windows, Python 3.14.6: **3,182 passed, none failed or skipped, 11:54 minutes.** These are not all of `tests/`: that is the platform-engineer's run of T1 on the same tree, which the new rule of 02:50 asks for.
 
+## 2026-12-31, 03:30 EST: T0-11Z has begun and stops here: weekly usage is at 85%
+
+**Nothing of T0-11Z is written yet.** The branch `agent/validation-t0-11z` (`1d2dd88`) is only the five on PR 181's head, tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`. I have read `infra/projects/` and Google's pages (all below https://docs.cloud.google.com/, read 31 Dec 2026). What I found, so that nobody has to read it again:
+
+| Point | What the page says, and what I would do |
+|---|---|
+| Firebase Rules | `iam/docs/service-agents`: `service-{number}@firebase-rules.iam.gserviceaccount.com` has `roles/firebaserules.system`. `firestore/docs/security/iam`: Google makes this binding itself. Goes into `google_agents` and `services_enabled_with` under Firestore, so nowhere without Firestore |
+| `artifactregistry` in `strathe-studies` | **Not found out what turned it on.** The pages that I read don't say. The runners there use the registry in `strathe-ci`. Proposal: named as "you can turn off", as `source` is, for this project only. `gcloud services disable` without `--force` is refused if another enabled service needs it (`service-usage/docs/enable-disable`) |
+| The images for `strathe-studies` | **New:** Cloud Run there may take an image from `strathe-ci` only if its own service agent (`service-{number}@serverless-robot-prod`) has `roles/artifactregistry.reader` on that registry (`run/docs/deploying`). `config.json` doesn't give it, and `check.py` would refuse it today |
+| The export's dataset | `us-central1` is allowed (`billing/docs/how-to/export-data-bigquery`). Google adds `billing-export-bigquery@system.gserviceaccount.com` as an owner of the dataset. Only a person can turn the export on, in the console |
+| The coordinators' two roles | `bigquery.jobUser` on their own project, `bigquery.dataViewer` on the dataset. The API gives the second back as `READER`. `bq add-iam-policy-binding` can't do datasets, so `apply.py` needs BigQuery's REST API |
+| The watchdog's two metrics | I found no command for them in `gcloud monitoring` or `gcloud beta monitoring`, so REST as well. They must be made before its first run, because a first point makes them with Google's own defaults. The alerts come once the job is there, otherwise the one for silence fires at once |
+| The watchdog's timer | It calls `run.googleapis.com/v2/.../jobs/strathe-watchdog:run` with an OAuth token, not OIDC. It needs an account with `run.invoker` on that job. `sa-coordinator-timer` may only call `/finalize`, so I would add `sa-watchdog-timer`: **please decide, because the plan's identity table doesn't have it** |
+| The job's limits | Google's defaults are 3 retries and 10 minutes, so both must be set |
+
+**Questions for the owner's session:** does the billing export exist already? If so, in which project, dataset and location? If not, I propose the dataset `strathe_billing` in `strathe-ci`, `us-central1`. **So T0-31 still waits:** `check.py` goes on failing on the 5 points of inbox #83. Harness: none.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
