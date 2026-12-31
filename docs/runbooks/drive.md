@@ -71,6 +71,15 @@ error: a failing drive is no place for the only local copy. Tell the orchestrato
 
 `ls /Volumes/Expansion` must work again now. If it doesn't: `diskutil mount OLD`
 
+**1d.** What lies on the old volume beside `Strathe_Data`? Step 9 deletes the **whole** volume, and the cloud copy holds only
+`Strathe_Data`:
+```bash
+ls -lA /Volumes/Expansion
+```
+**Expect** `Strathe_Data`, and perhaps these, which are macOS's own and may go: `.Spotlight-V100`, `.fseventsd`, `.TemporaryItems`,
+`.DocumentRevisions-V100`, `.apdisk`, `.DS_Store`. In `.Trashes` is what you have put in the trash: look there in Finder. **Everything else is
+yours.** Step 6b copies it, and step 9 doesn't begin before each of these has a copy.
+
 **Undo:** nothing to undo.
 
 ---
@@ -95,7 +104,9 @@ sys.path.append(os.path.join(os.getcwd(), "scripts", "archive"))
 import archive_copy as ac
 
 VOLUMES = "/Volumes"
-OLD = "Expansion/Strathe_Data"
+OLD_VOLUME, DATA = "Expansion", "Strathe_Data"
+BESIDE = "Beside_Strathe_Data"                          # on a new volume: what lay on the old one beside its data folder
+SYSTEM = {".Spotlight-V100", ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100", ".apdisk", ".DS_Store", ".Trashes"}      # macOS's own
 RUNS = "04_cloud/archive_runs"                          # T0-01's run records: in no manifest, by design
 PART = ".t0-02.part"
 WORK = os.path.dirname(os.path.abspath(__file__))
@@ -135,7 +146,7 @@ def is_run(rel):
 
 def old(classes_path):
     """(root, manifest, {group: files}, the manifest's group), all checked."""
-    root = os.path.join(VOLUMES, OLD)
+    root = os.path.join(VOLUMES, OLD_VOLUME, DATA)
     man = os.path.join(root, ac.MANIFEST_NAME)
     if not os.path.isfile(man):
         stop(f"no {ac.MANIFEST_NAME} in {root}: is the drive attached?")
@@ -152,6 +163,75 @@ def old(classes_path):
         stop(f"{ac.MANIFEST_NAME} must be in the group owner_private of the classes file")
     groups[own].remove(ac.MANIFEST_NAME)
     return root, hashlib.sha256(raw).hexdigest(), manifest, {g: f for g, f in groups.items() if f or g == own}, own
+
+
+def beside():
+    """{path: "file", "link", "folder" (an empty one) or "unreadable"}: all that step 9 would delete with the old volume and that isn't in its
+    data folder. Only macOS's own names at the top are left out, and .DS_Store. What can't be read is never taken for nothing."""
+    top, out = os.path.join(VOLUMES, OLD_VOLUME), {}
+
+    def look(rel):
+        p = os.path.join(top, rel)
+        try:
+            mode = os.lstat(p).st_mode
+            if stat.S_ISLNK(mode):
+                out[rel] = "link"
+            elif stat.S_ISREG(mode):
+                with open(p, "rb"):
+                    out[rel] = "file"
+            elif stat.S_ISDIR(mode):
+                inside = [x for x in os.listdir(p) if x != ".DS_Store"]
+                if not inside:
+                    out[rel] = "folder"
+                for x in inside:
+                    look(os.path.join(rel, x))
+            else:
+                out[rel] = "unreadable"
+        except OSError:
+            out[rel] = "unreadable"
+    for x in sorted(os.listdir(top)):
+        if x != DATA and x not in SYSTEM:
+            look(x)
+    return out
+
+
+def same(a, b, kind):
+    try:
+        if kind == "link":
+            return os.path.islink(b) and os.readlink(a) == os.readlink(b)
+        if kind == "folder":
+            return os.path.isdir(b) and not os.path.islink(b)
+        return kind == "file" and stat.S_ISREG(os.lstat(b).st_mode) and ac.sha256_file(a) == ac.sha256_file(b)
+    except OSError:
+        return False
+
+
+def without_a_copy(found, groups):
+    a = os.path.join(VOLUMES, OLD_VOLUME)
+    return [r for r, kind in found.items() if not any(same(os.path.join(a, r), os.path.join(VOLUMES, volume(g), BESIDE, r), kind) for g in groups)]
+
+
+def trash():
+    """What the owner should know about the old volume's trash."""
+    n, top = 0, os.path.join(VOLUMES, OLD_VOLUME, ".Trashes")
+    if not os.path.lexists(top):
+        return
+    try:
+        folders = os.listdir(top)
+    except OSError:
+        folders = [str(os.getuid())]                    # macOS lets nobody list it, but everybody open his own part
+    try:
+        for x in folders:
+            p = os.path.join(top, x)
+            if os.path.isdir(p):
+                n += len([y for y in os.listdir(p) if y != ".DS_Store"])
+    except FileNotFoundError:
+        pass
+    except OSError:
+        print("NOTE: the old volume's trash can't be read. Look into it in Finder; step 9 deletes it too")
+        return
+    if n:
+        print(f"NOTE: {n} things lie in the old volume's trash. They have no copy, and step 9 deletes them too")
 
 
 def check(classes_path, room=True):
@@ -178,6 +258,13 @@ def check(classes_path, room=True):
     same = [r for v in seen.values() if len(v) > 1 for r in v]
     if same:
         problems("have names that differ only in case, which the new volumes can't tell apart", same)
+    found, top = beside(), os.path.join(VOLUMES, OLD_VOLUME)
+    if found:
+        with open(os.path.join(WORK, "beside.txt"), "w", encoding="utf-8") as f:
+            f.write("".join(f"{kind}  {r}\n" for r, kind in found.items()))
+        print(f"NOTE: {len(found)} things lie on the old volume beside {DATA}, {list(found.values()).count('unreadable')} of them unreadable. "
+              f"They are in no copy, not in the cloud either. Their names are in {os.path.join(WORK, 'beside.txt')}. Step 6b copies them")
+    trash()
     print(f"{'group':16} {'volume':20} {'files':>9} {'GB':>9}")
     total = 0
     for g, files in groups.items():
@@ -185,6 +272,7 @@ def check(classes_path, room=True):
         total += size
         print(f"{g:16} {volume(g):20} {len(files):9,} {size / 1e9:9.2f}")
     free = shutil.disk_usage(root).free
+    total += sum(os.lstat(os.path.join(top, r)).st_size for r, kind in found.items() if kind == "file")
     print(f"together {total / 1e9:.2f} GB; free on the drive {free / 1e9:.2f} GB")
     if room and free * 10 < total * 11:
         stop("not enough room for a second copy on the drive, plus 10%")
@@ -205,7 +293,7 @@ def ready(group):
     s = os.stat(mount)
     if s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != (0o755 if group == "open" else 0o700):
         stop(f"{volume(group)} has another owner or other rights than step 5d sets")
-    return os.path.join(mount, "Strathe_Data"), d.get("VolumeUUID")
+    return os.path.join(mount, DATA), d.get("VolumeUUID")
 
 
 def copy(group, classes_path):
@@ -254,6 +342,53 @@ def copy(group, classes_path):
     print(f"COPIED {group}: {len(groups[group]):,} files. Not proved yet: eject, attach again, then verify")
 
 
+def copy_beside(group, name, classes_path):
+    """What lies beside the data folder, or one part of it, to this group's volume, outside its data folder, so that its manifest stays true."""
+    _, _, _, groups, _ = old(classes_path)
+    if group not in groups:
+        stop(f"the groups are {', '.join(groups)}")
+    root, _ = ready(group)
+    top, to = os.path.join(VOLUMES, OLD_VOLUME), os.path.join(os.path.dirname(root), BESIDE)
+    found = {r: kind for r, kind in beside().items() if name is None or r == name or r.startswith(name + "/")}
+    if not found:
+        stop("there is nothing of this name beside the data folder" if name else "there is nothing beside the data folder")
+    unreadable = [r for r, kind in found.items() if kind == "unreadable"]
+    if unreadable:
+        problems("beside the data folder can't be read", unreadable)
+    if shutil.disk_usage(root if os.path.isdir(root) else os.path.dirname(root)).free * 10 < 11 * sum(os.lstat(os.path.join(top, r)).st_size for r in found):
+        stop("not enough room for them, plus 10%")
+    folder = 0o755 if group == "open" else 0o700
+    os.umask(0o777 & ~folder)
+    os.makedirs(to, exist_ok=True)
+    part, bad = os.path.join(to, PART), []
+    for r, kind in found.items():
+        a, b = os.path.join(top, r), os.path.join(to, r)
+        if same(a, b, kind):
+            continue
+        os.makedirs(b if kind == "folder" else os.path.dirname(b), exist_ok=True)
+        if kind == "folder":
+            continue
+        if os.path.lexists(part):
+            os.remove(part)
+        if kind == "link":
+            os.symlink(os.readlink(a), part)
+        else:
+            shutil.copyfile(a, part)
+            s = os.stat(a)
+            os.utime(part, ns=(s.st_atime_ns, s.st_mtime_ns))
+            os.chmod(part, (0o444 if group == "open" else 0o400) | (s.st_mode & 0o100))
+        if same(a, part, kind):
+            os.replace(part, b)
+        else:
+            bad.append(r)
+    if os.path.lexists(part):
+        os.remove(part)
+    if bad:
+        problems("beside the data folder can't be copied exactly", bad)
+    os.sync()
+    print(f"COPIED: {len(found)} things from beside the data folder to {volume(group)}/{BESIDE}. They have no cloud copy")
+
+
 def verify(group):
     """Reads every file. Returns {path: hash}."""
     root, uuid = ready(group)
@@ -292,12 +427,17 @@ def all_there(classes_path):
         if is_run(r) and not (os.path.isfile(os.path.join(new, r)) and
                               ac.sha256_file(os.path.join(new, r)) == ac.sha256_file(os.path.join(source, r))):
             stop(f"a run record of T0-01 isn't on {volume(own)}: copy that group again")
+    found = beside()
+    left = without_a_copy(found, groups)
+    if left:
+        problems(f"or other things beside {DATA} have no identical copy on a new volume (step 6b)", left)
+    print(f"beside {DATA}: {len(found)} things, each with an identical copy")
     print(f"ALL THERE: {len(manifest):,} files on {len(groups)} volumes. The old volume may go, if you decide so")
 
 
 def overwrite():
     """Fills the drive's free space, but for KEEP_FREE, through an encrypted volume, and frees it again."""
-    if os.path.lexists(os.path.join(VOLUMES, OLD)):
+    if os.path.lexists(os.path.join(VOLUMES, OLD_VOLUME)):
         stop("the old volume is still there")
     root, _ = ready("owner_private")
     p, block, n = os.path.join(root, PART), os.urandom(1 << 24), 0
@@ -319,15 +459,17 @@ def overwrite():
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("command", choices=["check", "copy", "verify", "all-there", "overwrite"])
+    a.add_argument("command", choices=["check", "copy", "copy-beside", "verify", "all-there", "overwrite"])
     a.add_argument("group", nargs="?")
+    a.add_argument("name", nargs="?", help="for copy-beside: only this file or folder")
     a.add_argument("--classes", default=os.path.expanduser("~/strathe_private_pending/archive_classes.json"))
     x = a.parse_args()
-    if (x.command in ("copy", "verify")) != bool(x.group):
-        a.error("copy and verify need a group, the others none")
+    if (x.command in ("copy", "copy-beside", "verify")) != bool(x.group) or x.name and x.command != "copy-beside":
+        a.error("copy, copy-beside and verify need a group, the others none, and only copy-beside takes a name")
     try:
         ac._guard_agents()
-        {"check": lambda: check(x.classes), "copy": lambda: copy(x.group, x.classes), "verify": lambda: verify(x.group),
+        {"check": lambda: check(x.classes), "copy": lambda: copy(x.group, x.classes),
+         "copy-beside": lambda: copy_beside(x.group, x.name, x.classes), "verify": lambda: verify(x.group),
          "all-there": lambda: all_there(x.classes), "overwrite": overwrite}[x.command]()
     except (ac.Refused, OSError, ValueError) as e:
         sys.exit(f"STOP: {e}")
@@ -349,7 +491,8 @@ END_OF_HELPER
 python3 ~/strathe_private_pending/t0-02/drive.py check
 ```
 **Expect** a table of groups, volumes, files and GB, and as last line
-`OK: T0-01's copy is verified for this manifest, and every file has one volume`.
+`OK: T0-01's copy is verified for this manifest, and every file has one volume`. A line that begins with `NOTE` tells you what lies beside
+`Strathe_Data` or in the trash. It doesn't stop you here.
 
 **If it says `STOP`:**
 
@@ -476,6 +619,18 @@ stays. Each file is compared with the manifest while it is copied, and becomes r
 **It says `STOP: ... differ from the manifest`:** the old volume has a damaged file. Don't go on. Bring that file back from the cloud copy
 (`archive_copy.py restore`), and tell the orchestrator: a drive that damages files may be failing.
 
+**6b. Only if step 3 said that things lie beside `Strathe_Data`.** Their names are in `~/strathe_private_pending/t0-02/beside.txt`. For each, or
+for all together, decide:
+- **Keep it:** copy it. Without `NAME` this takes everything; with it, one file or folder of the old volume's top. **If something belongs to a
+  partner, copy it by name to that partner's group,** and all the rest to `owner_private`:
+  ```bash
+  python3 ~/strathe_private_pending/t0-02/drive.py copy-beside owner_private "NAME"
+  ```
+  **Expect** `COPIED: ... things`. They are now in the folder `Beside_Strathe_Data` of that volume. **They have no cloud copy:** after step 9 the
+  drive holds the only one. Contents, names and times are copied; Finder's tags and comments aren't.
+- **You don't want it:** delete it yourself, in Finder.
+- **It says that something `can't be read`:** look at it yourself. As long as it is there, step 8 doesn't pass.
+
 **Undo:** run step 5's undo for that volume, or leave it: the old volume is as it was.
 
 ---
@@ -509,7 +664,8 @@ All volumes attached, the old one too:
 python3 ~/strathe_private_pending/t0-02/drive.py all-there
 ```
 It reads every new file again, and checks that the volumes together hold exactly what the old manifest lists, each file on its own
-volume. **Expect** as last line `ALL THERE: ... files on ... volumes`. **Don't do step 9 without that line from today.**
+volume, and that everything beside `Strathe_Data` has an identical copy. **Expect** as last line `ALL THERE: ... files on ... volumes`. If it stops
+at things beside `Strathe_Data`, do step 6b, then 7a, then this again.
 
 ---
 
@@ -534,8 +690,13 @@ diskutil info /Volumes/Expansion | grep -E "Device Identifier|Volume Name|Device
 ```
 **Expect** the name `Expansion`, `External`, and a device. Below it is `OLD`.
 
-**9c.** Decide. If you want to wait, wait: nothing is lost by it, but the rule about agents stays. If yes, this deletes the old volume **at
-once and without asking**:
+**9c.** Decide. If you want to wait, wait: nothing is lost by it, but the rule about agents stays, and T0-02 isn't done. If yes, first once
+more, because something may have changed since step 8:
+```bash
+python3 ~/strathe_private_pending/t0-02/drive.py all-there
+```
+**Stop unless its last line begins with `ALL THERE`.** Only then, and right after it, this deletes the old volume **at once and without
+asking**:
 ```bash
 diskutil apfs deleteVolume OLD
 ```
@@ -545,17 +706,12 @@ diskutil apfs deleteVolume OLD
 of contents, not the recordings: with a recovery program somebody who has the drive could read them. Overwriting fills the free space and frees
 it again; `Strathe_Private` must be attached.
 
-**Open: this is your decision, and it isn't made yet.** The two ways are:
-- **Overwrite,** as below. The orchestrator advises this one. It leaves the gaps named below.
-- **Erase the whole drive once,** and copy everything back from the cloud. That leaves less behind, but for hours the cloud copy is the only
-  one. This runbook has no steps for it, so ask for them first.
-
-To overwrite:
+You decided on 30 Dec 2026 that the drive is never erased, and that its unused space is used. So this overwrites only the unused space:
 ```bash
 python3 ~/strathe_private_pending/t0-02/drive.py overwrite
 ```
 **Expect** `OVERWRITTEN: ... GB`. It leaves about 5 GB out, since a completely full APFS volume may refuse to delete. **So it isn't a proof that
-nothing is left,** and on a solid-state drive even less so. Only erasing the whole drive, or never having written it unencrypted, would be.
+nothing is left,** and on a solid-state drive even less so.
 If it is interrupted: run it again. If `Strathe_Private` then holds a big file `.t0-02.part`, the next run removes it.
 
 **Undo:** none. If something turns out to be missing, `scripts/archive/README.md`, "Restoring", brings it back from the cloud copy. It still
@@ -636,7 +792,7 @@ and for steps 1 and 4b also mounted normally (600 MB each).
 | 5b | `lockVolume` takes the folder, `unlockVolume` asks, and a wrong passphrase is refused |
 | 5c, 5d | **at the owner's run.** Without `sudo`, 5c is refused. Whether it survives a second attach is unknown; step 7b notices if not |
 | 5e | one line, `drwx------@` |
-| 6, 7, 8 | the helper reads the real `diskutil`, and refused while ownership was off. With only that check and the one for agents switched off: 61 files on 3 volumes copied, detached, attached, verified, `ALL THERE`. A changed byte was noticed, and copying again repaired it |
+| 6, 7, 8 | **of the helper before 6b existed; to be tried again.** It reads the real `diskutil`, and refused while ownership was off. With only that check and the one for agents switched off: 61 files on 3 volumes copied, detached, attached, verified, `ALL THERE`. A changed byte was noticed, and copying again repaired it |
 | 7a | `eject` with one volume's folder takes the whole drive off |
 | 9c | deletes at once without asking; the space is free afterwards |
 | 9d | refuses while the old volume is there; then it filled and freed the space, and every file still verified (0.3 GB left out in place of 5) |
