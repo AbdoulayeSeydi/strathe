@@ -41,6 +41,11 @@
           "description": "A copy is already on the drive, the Mac or the PC (A-082)",
           "type": "boolean"
         },
+        "held_since": {
+          "description": "The earliest day on which we know that we had a copy; needed if held is true. It isn't a guess at when we got it. Without a licence that passed G2, only data held on 22 Dec 2026 may be used for testing (P-1.9, A-085)",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
         "version": {
           "description": "Version, commit or DOI",
           "type": "string",
@@ -122,6 +127,7 @@
               "pattern": "\\S"
             },
             "text_sha256": {
+              "description": "The saved licence text. Where there is no licence file, the saved page on which the owner declares the licence; the scope is then declared_on_dataset",
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             },
@@ -244,6 +250,15 @@
                   "noise_study",
                   "other"
                 ]
+              },
+              "sessions": {
+                "description": "The session_id of every session that this use touched. Needed in every entry once the sessions are split",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "minItems": 1
               },
               "note": {
                 "type": "string",
@@ -489,6 +504,11 @@
         "held": {
           "description": "A copy is already on the drive, the Mac or the PC (A-082)",
           "type": "boolean"
+        },
+        "held_since": {
+          "description": "The earliest day on which we know that we had a copy; needed if held is true. It isn't a guess at when we got it. Without a licence that passed G2, only data held on 22 Dec 2026 may be used for testing (P-1.9, A-085)",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "state": {
           "enum": [

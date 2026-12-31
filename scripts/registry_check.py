@@ -10,12 +10,17 @@ Each record is checked against its schema in data_registry/schema.json, then:
   cleared    CLEARED needs a licence scope that covers the data (explicit_data, or declared_on_dataset with the owner's written
              confirmation), the saved licence text or confirmation, attribution, and all four permissions allowed. A partner record
              can't be CLEARED yet: it has nowhere to put the evidence
-  gates      G2 on needs a scope that covers the data; G3 on needs files; G4 on channels; G5 on a use class; G6 on sessions that all have
-             a role; G7 a converted file; BLOCKED_RIGHTS stays at G1; a state
-             other than ACTIVE needs its reason; REFUSED can't be ACTIVE or used for testing
-  unlicensed licence scope 'none' may be used for testing only if the data are already held (A-085)
-  history    a session's uses are all in its source's history, and are ones its role allows; a sealed session has no use, or was
-             scored once; a source with a sealed or calibration session has a complete history that its sessions explain
+  gates      G2 on needs a scope that covers the data, the saved text or confirmation, attribution, and no permission that is
+             not_allowed; one that is unknown is enough only while the source is UNRESOLVED; G3 on needs files; G4 on channels; G5 on a use
+             class; G6 on sessions that all have a role; G7 a converted file; BLOCKED_RIGHTS stays at G1; a state other than ACTIVE needs
+             its reason; REFUSED can't be ACTIVE or used for testing
+  held       a source that is held says since when, and only a held one lists files; a file is in the cloud only if that is allowed, or
+             unknown for an UNRESOLVED source that may be used for testing
+  unlicensed what has no licence (scope 'none' or 'code_only'), or hasn't passed G2 yet, may be used for testing only if the data were
+             held on 22 Dec 2026 (P-1.9, A-085). A partner's record can't show that it passed G2, so there it is always by that day
+  history    a session's uses are all in its source's history, and are ones its role allows; an entry that names sessions and those
+             sessions' uses agree, and once a source is split every entry names them; a sealed session has no use, or is in one score
+             entry; a source with a sealed or calibration session has a complete history that its sessions explain
   leakage    all sessions cut from one raw file, or in one independent unit, have the same role
   sealing    a split source has at least 3 independent units, each session naming its own, and at least a third of them, rounded up,
              is sealed; no vehicle starts at the same instant in two units, as far as the start times say
@@ -26,8 +31,9 @@ Each record is checked against its schema in data_registry/schema.json, then:
   vehicles   used_in_development may be false only if every use of the vehicle's sources is explained by the frozen procedure (see
              development_reasons()) and it can't be the same as a development vehicle, through any chain of possible_same_as;
              possible_same_as is recorded on both sides
-  files      a converted file names a raw file of the same record, a raw file belongs to one record, and a session's raw file is listed; a
-             hash given as evidence (licence, confirmation, private record) isn't a data file's
+  files      a converted file names a raw file of the same record, a raw file belongs to one record and is no other's
+             converted file, and a session's raw file is listed; a hash given as evidence (licence, confirmation, private record) isn't a
+             data file's
   links      vehicles, sources, configurations and repeats exist, and vehicle and source records name each other
 """
 import datetime
@@ -47,6 +53,7 @@ NOT_RECORDS = {"listings", "deletions"}
 FROZEN_USES = {"proper_training": {"ingestion", "fit", "score"}, "conformal_calibration": {"ingestion", "score"},
                "sealed": {"ingestion", "score"}}
 FRESH = {"sealed", "conformal_calibration"}     # roles whose sessions nothing may have seen before (plan section 5e)
+HELD_BY = "2026-12-22"                          # the day of A-085: what we held then may be used for testing without a licence
 MIN_UNITS = 3                                   # plan section 2e, sealing rule: below this, everything is for development
 WHEN = re.compile(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(?:Z|[+-](\d\d:\d\d))?)?", re.ASCII)
 LATEST_ZONE = datetime.timedelta(hours=14)      # the zone furthest ahead of UTC (IANA tz database: Pacific/Kiritimati, UTC+14)
@@ -57,7 +64,7 @@ TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer
 
 
 class Loader(yaml.SafeLoader):
-    """Plain YAML, except that a repeated key is an error and dates stay text."""
+    """Plain YAML, except that a repeated key is an error, dates stay text, and a number means what it looks like."""
 
 
 def _mapping(loader, node, deep=False):
@@ -68,7 +75,19 @@ def _mapping(loader, node, deep=False):
     return yaml.SafeLoader.construct_mapping(loader, node, deep=True)
 
 
+def _number(construct):
+    def number(loader, node):
+        """YAML reads 010 as 8 and 1:30 as 90."""
+        if re.match(r"[-+]?0[0-9_]|.*:", str(node.value)):
+            raise yaml.constructor.ConstructorError(None, None, f"{node.value!r} has a leading zero or a colon, so it isn't a plain number",
+                                                    node.start_mark)
+        return construct(loader, node)
+    return number
+
+
 Loader.add_constructor("tag:yaml.org,2002:map", _mapping)
+Loader.add_constructor("tag:yaml.org,2002:int", _number(yaml.SafeLoader.construct_yaml_int))
+Loader.add_constructor("tag:yaml.org,2002:float", _number(yaml.SafeLoader.construct_yaml_float))
 Loader.yaml_implicit_resolvers = {c: [r for r in rs if r[0] != "tag:yaml.org,2002:timestamp"]
                                   for c, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
 
@@ -193,8 +212,12 @@ def rights_errors(r, today):
         out.append("rights_status: REFUSED, but the source is still active or permitted for testing")
     if r["state"] == "WITHDRAWN" and testing:
         out.append("internal_testing: a WITHDRAWN source can't be used")
-    if testing and r["licence_scope"] in ("none", "code_only") and not r["held"]:
-        out.append("internal_testing: data without a licence may be tested on only if already held (A-085)")
+    if r["held"] != ("held_since" in r):
+        out.append("held_since: missing, and the source is held" if r["held"] else "held_since: the source isn't held")
+    out += when_errors("held_since", r.get("held_since", "unknown"), today)
+    licensed = covers_data(r) and r.get("gate", "G1") != "G1"        # a partner's record has no gate, and no place for evidence
+    if testing and not licensed and not (r["held"] and r.get("held_since", HELD_BY) <= HELD_BY):
+        out.append(f"internal_testing: data without a licence that passed G2 may be tested on only if held on {HELD_BY} (P-1.9, A-085)")
     if r["confirmatory_eligible"] and (r["state"] != "ACTIVE" or r["rights_status"] == "REFUSED"):
         out.append("confirmatory_eligible: needs an ACTIVE source that isn't REFUSED")
     if r["confirmatory_eligible"] and (r["use_history"] or not r["use_history_complete"]):
@@ -254,14 +277,16 @@ def source_errors(r, today):
         out += when_errors("licence.owner_confirmation.date", licence["owner_confirmation"]["date"], today)
     out += repeat_errors("vehicle_ids", r["vehicle_ids"])
     if r["rights_status"] == "CLEARED":
-        confirmed = "owner_confirmation" in licence
-        if r["licence_scope"] == "declared_on_dataset" and not confirmed:
+        if r["licence_scope"] == "declared_on_dataset" and "owner_confirmation" not in licence:
             out.append("rights_status: CLEARED with scope declared_on_dataset needs the owner's written confirmation (A-081)")
-        if not confirmed and "text_sha256" not in licence:
-            out.append("licence.text_sha256: CLEARED needs the saved licence text or the owner's confirmation")
+    if r["rights_status"] == "CLEARED" or gate >= 2:                # gate G2, and CLEARED at any gate
+        what = "CLEARED" if r["rights_status"] == "CLEARED" else r["gate"]
+        if not {"text_sha256", "owner_confirmation"} & set(licence):
+            out.append(f"licence.text_sha256: {what} needs the saved licence text or the owner's confirmation")
         if "attribution" not in licence:
-            out.append("licence.attribution: CLEARED needs the attribution wording")
-        out += [f"permissions.{k}: CLEARED needs 'allowed', not {v!r}" for k, v in r["permissions"].items() if v != "allowed"]
+            out.append(f"licence.attribution: {what} needs the attribution wording")
+        enough = ("allowed", "unknown") if r["rights_status"] == "UNRESOLVED" else ("allowed",)
+        out += [f"permissions.{k}: {what} needs {' or '.join(map(repr, enough))}, not {v!r}" for k, v in r["permissions"].items() if v not in enough]
     if gate >= 2 and not covers_data(r):
         out.append(f"gate: {r['gate']} needs G2, and licence_scope {r['licence_scope']} fails it")
     if gate >= 2 and r["state"] == "BLOCKED_RIGHTS":
@@ -280,6 +305,11 @@ def source_errors(r, today):
     if r["state"] != "ACTIVE" and "state_reason" not in r:
         out.append(f"state_reason: missing, and the state is {r['state']}")
     files = r.get("files", [])
+    if files and not r["held"]:
+        out.append("held: false, but the record lists files that we have")
+    may = r["permissions"]["cloud_storage"]
+    if not (may == "allowed" or may == "unknown" and r["rights_status"] == "UNRESOLVED" and r["internal_testing"]["permitted"]):
+        out += [f"files[{i}].places: in the cloud, but permissions.cloud_storage is {may}" for i, f in enumerate(files) if "cloud" in f["places"]]
     out += repeat_errors("files", [f["sha256"] for f in files])
     out += repeat_errors("sessions", [s["session_id"] for s in sessions])
     raw = {f["sha256"] for f in files if f["form"] == "raw"}
@@ -289,6 +319,16 @@ def source_errors(r, today):
         if f["form"] == "raw" and "raw_sha256" in f:
             out.append(f"files[{i}].raw_sha256: only a converted file has one")
     history = {use["use"] for use in r["use_history"]}
+    known = {s["session_id"]: s for s in sessions}
+    split = {s["role"] for s in sessions} & set(FROZEN_USES)
+    for i, use in enumerate(r["use_history"]):
+        names = use.get("sessions", [])
+        out += repeat_errors(f"use_history[{i}].sessions", names)
+        out += [f"use_history[{i}].sessions: this record has no session {n}" for n in sorted(set(names) - set(known))]
+        out += [f"use_history[{i}].sessions: {n} is named, but its uses don't have {use['use']}" for n in sorted(set(names) & set(known))
+                if use["use"] not in known[n]["uses"]]
+        if split and not names:
+            out.append(f"use_history[{i}].sessions: missing, and the sessions are split")
     for h in sorted({s["raw_sha256"] for s in sessions}):
         roles = sorted({s["role"] for s in sessions if s["raw_sha256"] == h})
         if len(roles) > 1:
@@ -301,6 +341,12 @@ def source_errors(r, today):
             out.append(f"sessions[{i}].uses: this session was used, but the source's record says otherwise")
         elif set(s["uses"]) - history:
             out.append(f"sessions[{i}].uses: {', '.join(sorted(set(s['uses']) - history))} isn't in the source's use_history")
+        named = [use["use"] for use in r["use_history"] if s["session_id"] in use.get("sessions", [])]
+        open_ = {use["use"] for use in r["use_history"] if "sessions" not in use}           # it may have touched any session
+        if unnamed := sorted(set(s["uses"]) & history - open_ - set(named)):
+            out.append(f"sessions[{i}].uses: no entry of use_history for {', '.join(unnamed)} names this session")
+        if s["role"] == "sealed" and named.count("score") > 1:
+            out.append(f"sessions[{i}]: a sealed session may only be scored once, and use_history has {named.count('score')} score entries for it")
         wrong = sorted(set(s["uses"]) - FROZEN_USES[s["role"]]) if s["role"] in FROZEN_USES else []
         if s["role"] != "sealed" and wrong:
             out.append(f"sessions[{i}].uses: a {s['role']} session can't have been used for {', '.join(wrong)}")
@@ -365,6 +411,9 @@ def link_errors(records):
             if h in raw:
                 out.append((name, f"files: raw file {h[:12]}... already belongs to {raw[h]}"))
             raw.setdefault(h, name)
+    for name, r in records.items():
+        out += [(name, f"files: converted file {h[:12]}... is a raw file of {raw[h]}")
+                for h in sorted({f["sha256"] for f in r.get("files", []) if f["form"] == "converted"}) if raw.get(h, name) != name]
 
     def get(group, key):
         return ids.get((group, key), (None, None))[1]

@@ -19,7 +19,7 @@ import registry_check as rc  # noqa: E402
 
 A, B, C, D = ("a" * 64, "b" * 64, "c" * 64, "d" * 64)
 SOURCE = dict(
-    kind="source", source_id="lake_rov", title="Lake ROV runs", owner="A university", held=True, version="v1",
+    kind="source", source_id="lake_rov", title="Lake ROV runs", owner="A university", held=True, held_since="2026-09-01", version="v1",
     access_route="direct download", citation="Someone, 2025", size_bytes=10, vehicle_ids=["rov_one"], gate="G5", state="ACTIVE",
     rights_status="CLEARED", licence_scope="explicit_data",
     licence=dict(name="CC BY 4.0", text_sha256=A, page="https://example.org/data", read_on="2026-12-25", attribution="Someone, 2025"),
@@ -32,7 +32,7 @@ SOURCE = dict(
     sessions=[dict(session_id="s1", raw_sha256=B, start_time="unknown", vehicle_id="rov_one", configuration_id="plain",
                    role="development", uses=["fit"])])
 PARTNER = dict(
-    kind="partner_source", source_id="partner_x_pool", held=True, state="ACTIVE", rights_status="UNRESOLVED", licence_scope="none",
+    kind="partner_source", source_id="partner_x_pool", held=True, held_since="2026-12-22", state="ACTIVE", rights_status="UNRESOLVED", licence_scope="none",
     internal_testing=dict(permitted=True, basis="A-085"), use_history=[dict(date="unknown", use="score")],
     use_history_complete=False, confirmatory_eligible=False, fitted_models_on_withdrawal="not_agreed", archive_copies="unknown",
     private_record_sha256=D)
@@ -63,13 +63,22 @@ def edited(record, changes):
     return r
 
 
+def named(record):
+    """The record, with each entry of its history naming the sessions that say they had that use. An entry that none explains stays as it is."""
+    r = copy.deepcopy(record)
+    for entry in r["use_history"]:
+        if ids := [s["session_id"] for s in r.get("sessions", []) if entry["use"] in s["uses"]]:
+            entry["sessions"] = ids
+    return r
+
+
 E, F = "e" * 64, "f" * 64
 # three dives, split by the plan's sealing rule; the frozen procedure has fitted the training one
-SPLIT = edited(SOURCE, {
+SPLIT = named(edited(SOURCE, {
     "gate": "G7", "files": SOURCE["files"] + [dict(sha256=h, bytes=9, form="raw", places=["drive"]) for h in (E, F)],
     "sessions": [dict(session_id=f"s{i + 1}", raw_sha256=h, start_time="unknown", independent_unit=f"dive_{i + 1}", vehicle_id="rov_one",
                       configuration_id="plain", role=role, uses=uses)
-                 for i, (h, role, uses) in enumerate([(B, "proper_training", ["fit"]), (E, "conformal_calibration", []), (F, "sealed", [])])]})
+                 for i, (h, role, uses) in enumerate([(B, "proper_training", ["fit"]), (E, "conformal_calibration", []), (F, "sealed", [])])]}))
 READY = edited(SPLIT, {"use_history": [], "sessions.0.uses": [], "confirmatory_eligible": True})                   # split, unused
 UNSPLIT = edited(READY, {"gate": "G5", **{f"sessions.{i}.role": "unassigned" for i in range(3)}})                  # not split yet
 
@@ -118,6 +127,7 @@ def test_every_required_field_is_needed_and_cant_be_blank(tmp_path, record):
 
 # --- one wrong thing at a time: (changes to SOURCE, the start of the only problem) ---
 OPEN = {"rights_status": "UNRESOLVED"}
+NOT_HELD = {"held": False, "held_since": GONE, "files": GONE, "sessions": GONE}
 @pytest.mark.parametrize("changes, problem", [
     ({"licence_scope": "none", "gate": "G1"}, "rights_status: CLEARED, but licence_scope none"),
     ({"licence_scope": "code_only", "gate": "G1"}, "rights_status: CLEARED, but licence_scope code_only"),
@@ -128,7 +138,7 @@ OPEN = {"rights_status": "UNRESOLVED"}
     ({"licence.attribution": GONE}, "licence.attribution: CLEARED needs"),
     ({**OPEN, "licence_scope": "none"}, "gate: G5 needs G2"),
     ({**OPEN, "state": "BLOCKED_RIGHTS", "state_reason": "no reply"}, "gate: a BLOCKED_RIGHTS source"),
-    ({**OPEN, "licence_scope": "none", "gate": "G1", "held": False}, "internal_testing: data without a licence"),
+    ({**OPEN, "licence_scope": "none", "gate": "G1", **NOT_HELD}, "internal_testing: data without a licence"),
     ({"rights_status": "REFUSED"}, "rights_status: REFUSED, but"),
     ({"state": "WITHDRAWN", "state_reason": "asked"}, "internal_testing: a WITHDRAWN source"),
     ({"state": "PARKED"}, "state_reason: missing"),
@@ -220,11 +230,16 @@ def test_one_wrong_thing(tmp_path, changes, problem):
       for use in ("model_selection", "threshold_choice", "noise_study", "human_inspection", "other")],
     # uses nobody can place
     (SPLIT, {"use_history_complete": False}, "sessions: sealed or calibration sessions need a complete use history"),
-    (SPLIT, {"use_history": used("fit", "score")}, "sessions: sealed or calibration sessions need a complete use history"),
 ])
 def test_one_wrong_thing_about_a_split(tmp_path, base, changes, problem):
-    found = problems(tmp_path, VEHICLE, edited(base, changes))
+    found = problems(tmp_path, VEHICLE, named(edited(base, changes)))
     assert len(found) == 1 and found[0].startswith("sources/lake_rov.yaml: " + problem)
+
+
+def test_a_use_that_no_session_of_a_split_explains(tmp_path):
+    assert problems(tmp_path, VEHICLE, named(edited(SPLIT, {"use_history": used("fit", "score")}))) == [
+        "sources/lake_rov.yaml: use_history[1].sessions: missing, and the sessions are split",
+        "sources/lake_rov.yaml: sessions: sealed or calibration sessions need a complete use history that the sessions explain"]
 
 
 def split(roles):
@@ -328,9 +343,9 @@ def test_one_dive_has_one_role(tmp_path):
         "sources/lake_rov.yaml: sessions: independent unit dive_2 has sessions in more than one role (proper_training, sealed)"]
 
 
-@pytest.mark.parametrize("record", [SPLIT, READY, UNSPLIT, split("d"), split("dddd"), split("dds"), edited(SPLIT, {
+@pytest.mark.parametrize("record", [SPLIT, READY, UNSPLIT, split("d"), split("dddd"), split("dds"), named(edited(SPLIT, {
     "sessions.0.uses": ["ingestion", "fit", "score"], "sessions.1.uses": ["ingestion", "score"], "sessions.2.uses": ["score"],
-    "use_history": used("ingestion", "fit", "score")})], ids=["split", "ready", "unsplit", "one dive", "development", "development and sealed", "scored"])
+    "use_history": used("ingestion", "fit", "score")}))], ids=["split", "ready", "unsplit", "one dive", "development", "development and sealed", "scored"])
 def test_splits_the_plan_allows(tmp_path, record):
     assert problems(tmp_path, VEHICLE, record) == []
 
@@ -339,8 +354,8 @@ def test_splits_the_plan_allows(tmp_path, record):
     {"licence_scope": "declared_on_dataset", "licence.owner_confirmation": dict(date="2026-12-30", sha256=A)},
     {"licence_scope": "declared_on_dataset", **OPEN},                                    # testing only, until the owner confirms
     {"licence_scope": "none", "gate": "G1", **OPEN, "licence.name": "none"},             # like the reference dataset today
-    {"licence_scope": "none", "gate": "G1", **OPEN, "held": False, "internal_testing.permitted": False},   # found, not used
-    {"held": False},                                                                     # licensed, not downloaded yet
+    {"licence_scope": "none", "gate": "G1", **OPEN, **NOT_HELD, "internal_testing.permitted": False},   # found, not used
+    {"gate": "G2", **NOT_HELD, "use_history": []},                                       # licensed, not downloaded yet
     {**OPEN, "gate": "G1", "state": "BLOCKED_RIGHTS", "state_reason": "no reply"},
     {"gate": "G1", "files": GONE, "sessions": GONE, "channels": GONE, "use_class": GONE},
     {"licence.text_sha256": GONE, "licence.owner_confirmation": dict(date="2026-12-25", sha256=A)},
@@ -416,7 +431,7 @@ def test_a_development_vehicle_cant_be_called_fresh(tmp_path, changes, why):
 
 @pytest.mark.parametrize("i, role, use", [(1, "conformal_calibration", "fit"), (0, "proper_training", "threshold_choice")])
 def test_a_use_outside_the_frozen_procedure_counts_twice(tmp_path, i, role, use):
-    source = edited(SPLIT, {"sessions.0.uses": [], f"sessions.{i}.uses": [use], "use_history": used(use)})
+    source = named(edited(SPLIT, {"sessions.0.uses": [], f"sessions.{i}.uses": [use], "use_history": used(use)}))
     found = problems(tmp_path, FRESH, source)
     assert found == [f"sources/lake_rov.yaml: sessions[{i}].uses: a {role} session can't have been used for {use}",
                      f"vehicles/rov_one.yaml: used_in_development: can't be false, because of lake_rov: session s{i + 1} ({role}) was used for {use}"]
@@ -425,7 +440,7 @@ def test_a_use_outside_the_frozen_procedure_counts_twice(tmp_path, i, role, use)
 @pytest.mark.parametrize("source", [
     edited(SOURCE, {"use_history": [], "sessions.0.uses": []}),                          # never used
     SPLIT,                                                                               # calibrated with the frozen procedure
-    edited(SPLIT, {"sessions.1.uses": ["score"], "sessions.2.uses": ["ingestion", "score"], "use_history": used("fit", "ingestion", "score")}),
+    named(edited(SPLIT, {"sessions.1.uses": ["score"], "sessions.2.uses": ["ingestion", "score"], "use_history": used("fit", "ingestion", "score")})),
 ], ids=["unused", "fitted", "scored"])
 def test_a_fresh_vehicle_may_be_tested_with_the_frozen_procedure(tmp_path, source):
     assert problems(tmp_path, FRESH, source) == []
