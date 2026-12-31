@@ -2173,3 +2173,24 @@ Each with its own new and empty builder, a fresh clone, `--no-cache`, 0 cached s
 **Not shown:** another day, another machine, another person. So the data-engineer's build and P-0.8's two cloud builds are still needed.
 **T0-24 with T0-32 in it** (tree `da6b95c2…`): type check exit 0, 2,269 errors in 419 files, 0 not in the baseline. T1 in `b1ada0f`'s image is running.
 **T0-45: begun.**
+
+## 30 Dec 2026, 23:24 EST: T0-45 is ready for review at `f850756`: `apply.py` makes the two archive buckets
+Branch `agent/platform-t0-45` on `95b99f3`. Files: `infra/projects/` and `scripts/archive/README.md`. Harness: none.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Each bucket is as §2d says | both buckets, every setting that `apply.py` gives | compared with values written out in the test, not read from `config.json` or `check.py`; then `check.py`'s own rules pass on them | the real Cloud Storage |
+| A bucket that is there is never changed | both, each with 8 wrong settings | no write, the same bucket afterwards, and `check.py` names it (but for the three settings that §2d doesn't give for the open one) | |
+| A second run changes nothing; a stop at either bucket is made up for | an empty account, and today's projects without the buckets | on today's projects exactly two commands run, and nothing else changes | |
+| The archive's settings are refused outside their domain (new, nothing looked at them) | region, names, soft delete, compute, types: 44 wrong ones | `common.validate`, before any command | |
+| The dry run shows both commands and makes nothing | empty account, and today's projects | exact text | |
+
+- **Numbers:** Google allows soft delete of 3 to 90 days, 7 by default, 0 for off (its page on soft delete); so it is always stated. The form `30d` follows the
+  flag's own example, `2w1d`, on gcloud's page. ARCHIVE is the class's name on the page on storage classes. All read on 30 Dec 2026. The stand-in takes only `0` and `<days>d` within the limits.
+- **Tests:** `infra/projects` 1,152 passed on Windows (3.13) and in T0-24's image (3.14); the archive scripts' own tests pass there with the real rclone. Merged with T0-24 (`b1ada0f`, no conflict): 0 new type errors; T1's ruff is clean.
+- **Broken on purpose:** 46 ways, all noticed: 43 by a failing test, 3 because `config.json` is then refused and nothing starts.
+- **Changed tests:** `test_exit_code` and the one on missing buckets expected no archive after `apply.py`. That case is still there, with the buckets taken away; the counts for it are unchanged.
+- **Not run:** gcloud itself. **What the owner's first run has to show:** that gcloud takes `--soft-delete-duration=30d`, and that `check.py` prints PASS for both.
+- **To know, not my file:** `archive_copy.py` doesn't tell rclone to leave buckets alone. If a bucket were missing, rclone would try to make it, and only fails because it has no project number (its help and its program's text say so).
+  `RCLONE_CONFIG_STRATHE_GCS_NO_CHECK_BUCKET=true` would say it outright.
+- **Open:** the statistician's independent run. T1 in `b1ada0f`'s image is still running. T0-11V is next, once `call.py` is there.
