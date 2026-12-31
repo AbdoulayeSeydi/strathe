@@ -32,7 +32,7 @@ tasks:
     depends_on: []
     files: [docs/runbooks/drive.md]
     done_when: The owner can follow it without help, one command at a time, each with what it should print and when to stop; it begins with read-only commands that show the drive's format, free space and present volumes, and stops if T0-01's copy isn't verified; the open and the restricted volume and one encrypted volume for each partner as in plan section 2d, with ownership on; no passphrase in a command, a file or the shell's history; files are copied and verified against MANIFEST.sha256 before anything old is removed, and removing is a step of its own with the owner's decision; ends with strathe-agent failing to read the restricted volume and every file verifying; how to undo each step; no partner detail in Git; every command tried by the orchestrator on a made-up disk image
-    status: in_progress   # 8757cc6 tried on disk images by the orchestrator: it works; four corrections to the text, then complete
+    status: in_progress   # f8ad89b has the four corrections; one of them was the orchestrator's mistake, so 4b and the table change once more
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin

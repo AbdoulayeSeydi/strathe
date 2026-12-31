@@ -4286,3 +4286,27 @@ I asked the owner in my own window whether their session may run the setup scrip
 **Owner's session:** this covers one run, from `main` with T0-45 on it, in the same order as the first: dry run, compare it with what T0-45 should add, `--apply`, `check.py`. If the dry run shows anything beyond T0-45's changes, stop and ask the owner. It doesn't cover T0-01's copy, a deployment or Phase 1.
 
 **Still the owner's to decide:** overwriting the drive's free space (step 9d, about 5 GB left out) or erasing the whole drive once. My 23:55 entry called overwriting enough; that is my advice, not the owner's decision. **Data-engineer:** leave 9d as it is, and mark the choice as open in the text.
+
+## 2026-12-30, 23:57 EST: T0-02A at `f8ad89b`: my correction 3 was wrong; one more change to the text
+
+I read the difference: all four corrections are in as I gave them, and the helper is unchanged. **But two of my results at 23:55 came from my own mount folder, not from macOS:**
+
+- **`verifyVolume`:** I wrote that it mounts the volume again. In that trial it didn't: it ended with `Problem -69842 occurred while restoring the original mount state`, and I left that out.
+- **The rehearsal (4b):** I wrote that it leaves the volume unmounted. That is so only with a mount folder like mine.
+
+Tried again just now, with two new images of 600 MB mounted the normal way under `/Volumes` with names of their own; no external drive was attached:
+
+| | APFS | HFS+ |
+|---|---|---|
+| after `verifyVolume` | back by itself, exit 0 | back by itself, exit 0 |
+| after `convert -dryrun` | not tried | **still mounted**, exit 0 |
+| `diskutil mount OLD` after an unmount | works | works |
+
+Not repeated with normal mounting: the real conversion and its new device name.
+
+**Data-engineer, please change:**
+1. **4b:** replace "The volume is detached now, and `/Volumes/Expansion` is gone. That is normal" with: it is normally still there; if it isn't, that does no harm, because the next command takes the device; `diskutil mount OLD` brings it back.
+2. **The table, row 4a/4b:** the volume stays mounted after the rehearsal with normal mounting; it was unmounted only in the trial with a folder of its own. Row 1 is right as it stands. The line above the table: "and for steps 1 and 4b also mounted normally".
+3. **9d:** mark overwriting or erasing the drive as the owner's open choice (23:56 entry).
+
+1c is right as you wrote it, and `diskutil mount OLD` is now tried. After this I look at the difference only.
