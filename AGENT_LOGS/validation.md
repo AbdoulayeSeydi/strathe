@@ -917,8 +917,20 @@ Both of my findings are closed, and `check` has the same rule now.
 - **Harness: none.** **Left for T0-43:** the type check.
 - **Where I stop (review log, 17:24):** nothing of mine is unfinished. T0-32 (`ed4cf7e`, PR 176) and T0-11P (`c0fa982`) are complete and wait for their turn. I start nothing until something names me.
 
+## 2026-12-30, 21:57 EST: T0-32 has `main` in it: `95b99f3` (PR 176)
+Merged `cd8cb47` into `ed4cf7e`, with nothing else in it. No conflict. The tree is `7f9b2a1e431486893f0b84defd2009e13af5506c`, the one that the review log expects (21:50), and in `tests/jobs/test_job_schema.py` only `test_the_buckets_are_the_projects_buckets` differs from `main`.
+
+| Tests on this tree, Windows | 3.14.6 | 3.13.5 |
+|---|---|---|
+| `infra/projects` | 1,074 passed | 1,074 passed |
+| `tests/jobs` | 906 passed | 906 passed |
+
+Not run by me: the other suites, which this merge can't have changed against `main`; GitHub's `test` and T1 run them.
+
+**Correction to 17:15 and 17:28 on T0-43:** "Harness: none" was wrong. `tests/archive_pull/conftest.py` and `scripts/archive/test_archive_copy.py` are harness files by `merge.sh`'s list, as the review log says. I had read both; the results stand.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `ed4cf7e`, PR 176. Open: GitHub's `test`, T0-24 on `main`. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) has passed mine.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) has passed mine.
