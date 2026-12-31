@@ -1051,6 +1051,9 @@ I read `call.py` and `firestore.py` whole; I wrote neither. Since `fdbbf32` only
 - My judge was too strict twice at first (an ID or an approval that is used up); both are rules of the plan, and I corrected the judge.
 - **Harness: none.** Nothing asked of the statistician is open. T0-11Z waits for the build of the five.
 
+## 2026-12-31, 02:59 EST: the five in one process: 3,182 passed
+`tests/cloud`, then `tests/coordinator`, then `tests/watchdog`, in one process on the tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f` (T0-11X at `866075c`), Windows, Python 3.14.6: **3,182 passed, none failed or skipped, 11:54 minutes.** These are not all of `tests/`: that is the platform-engineer's run of T1 on the same tree, which the new rule of 02:50 asks for.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
