@@ -1,6 +1,7 @@
 """T0-13A: which storage token a runner gets (plan section 2c; the offline part of P-0.12). Google is a stand-in here, so this shows what we
 ask for and whom we refuse, not what a real token can do: no P-check is claimed. BREAKS, at the end, breaks each rule on purpose."""
 import ast
+import contextlib
 import copy
 import datetime as dt
 import itertools
@@ -133,7 +134,7 @@ def near(name):
 
 def test_random_jobs_reach_what_they_declared_and_nothing_else():
     rng, names = random.Random(13), ["a", "run1.csv", "pool", "o'brien", "é ü", "a\"b", "x' || true", "results", "checkpoints", "ci", "run 1"]
-    asked = allowed = most = 0
+    asked = allowed = most = long = 0
     for _ in range(600):
         ci = rng.random() < 0.3
         job = rng.choice(["pilot-1", "pilot-10", "pilot", "a_b", "1"])
@@ -143,7 +144,15 @@ def test_random_jobs_reach_what_they_declared_and_nothing_else():
         d = definition("T1" if ci else rng.choice(["T2", "T3"]), uris, job)
         if rng.random() < 0.4:
             d["checkpoint"] = None
-        b = s.boundary(d, "strathe-ci" if ci else "strathe-studies")
+        project = "strathe-ci" if ci else "strathe-studies"
+        with no_limit():                                # what the rules allow is right at any length
+            b = s.boundary(d, project)
+        if len(json.dumps(b, separators=(",", ":"))) > 2048:       # and no longer one is given to anybody
+            long += 1
+            with pytest.raises(cost.Refused, match="characters"):
+                s.boundary(d, project)
+        else:
+            assert s.boundary(d, project) == b
         most = max(most, len(b["accessBoundary"]["accessBoundaryRules"]))
         real = [u[5:].split("/", 1) for u in uris] + [(b, f"{b.split('-')[1]}/{j}/") for j in (job, "pilot-10") for b in BUCKETS if "results" in b or "check" in b]
         probes = [(b, n) for b, name in real for n in sorted(near(name))]
@@ -154,7 +163,7 @@ def test_random_jobs_reach_what_they_declared_and_nothing_else():
             want = expected(d, action, bucket, name)
             assert allows(b, action, bucket, name) == want, (action, bucket, name, uris, job)
             asked, allowed = asked + 1, allowed + want
-    assert asked == 24_000 and allowed > 1500 and most == 9
+    assert asked == 24_000 and allowed > 1500 and most == 9 and 60 < long < 540
 
 
 def test_no_role_can_overwrite_or_delete():
@@ -174,12 +183,57 @@ def test_the_most_restrictive_input_picks_the_results_bucket(uris, bucket):
     assert [x for x in BUCKETS if allows(b, "create", x, "results/pilot-1/x")] == [bucket]
 
 
+@contextlib.contextmanager
+def no_limit():
+    """boundary() without the limit on its length, for the tests of its other rules."""
+    kept, s.MAX_LENGTH = s.MAX_LENGTH, 10**9
+    try:
+        yield
+    finally:
+        s.MAX_LENGTH = kept
+
+
 def test_seven_inputs_fit_and_nine_dont():
+    """By the number of the rules. Their length is the closer limit: see the next test."""
     uris = [f"gs://strathe-data-open/{i}" for i in range(9)]
-    assert len(s.boundary(definition(uris=uris[:8]), "strathe-studies")["accessBoundary"]["accessBoundaryRules"]) == 10
-    with pytest.raises(cost.Refused, match="11 access rules"):
-        s.boundary(definition(uris=uris), "strathe-studies")
+    with no_limit():
+        assert len(s.boundary(definition(uris=uris[:8]), "strathe-studies")["accessBoundary"]["accessBoundaryRules"]) == 10
+        with pytest.raises(cost.Refused, match="11 access rules"):
+            s.boundary(definition(uris=uris), "strathe-studies")
     assert validate.load_schema("job.schema.json")["properties"]["inputs"]["maxItems"] == 7
+
+
+def test_a_boundary_has_at_most_2048_characters():
+    """Exactly the length that is sent, and the reason names no address. The two lengths are of the whole text, written out here by hand."""
+    def text(name):
+        rule = '{"availableResource":"//storage.googleapis.com/projects/_/buckets/%s","availablePermissions":[%s],"availabilityCondition":{"expression":"%s"}}'
+        own = "resource.name.startsWith('projects/_/buckets/%s/objects/%s') || api.getAttribute('storage.googleapis.com/objectListPrefix', '').startsWith('%s')"
+        read, create = '"inRole:roles/storage.objectViewer"', '"inRole:roles/storage.objectCreator"'
+        return '{"accessBoundary":{"accessBoundaryRules":[%s]}}' % ",".join(
+            [rule % ("strathe-data-open", read, "resource.name == 'projects/_/buckets/strathe-data-open/objects/%s'" % name)]
+            + [rule % (b, read + "," + create, own % (b, p, p)) for b, p in (("strathe-results", "results/pilot-1/"), ("strathe-checkpoints", "checkpoints/pilot-1/"))])
+    room = 2048 - len(text(""))
+    for name, sent in (("a" * room, "a" * room), ("\u00e9" * (room // 6) + "a" * (room % 6), "\\u00e9" * (room // 6) + "a" * (room % 6)), ('"' * (room // 2) + "a" * (room % 2), '\\"' * (room // 2) + "a" * (room % 2))):
+        b = s.boundary(definition(uris=["gs://strathe-data-open/" + name]), "strathe-studies")
+        assert s.options(b) == text(sent) and len(text(sent)) == 2048 and json.loads(text(sent)) == b
+        with pytest.raises(cost.Refused) as e:
+            s.boundary(definition(uris=["gs://strathe-data-open/" + name + "a"]), "strathe-studies")
+        assert str(e.value) == "definition: its access rules take 2049 characters, and Google takes 2048; fewer inputs, or shorter names, help"
+
+
+def test_how_many_inputs_fit():
+    """For whoever writes a definition: files such as datasets/source_1/v1/run_1.csv, in a study with and without a checkpoint."""
+    fit = {}
+    for job in ("pilot-1", "j" * 63):
+        for checkpoint in (True, False):
+            for n in range(8):
+                d = definition(uris=[f"gs://strathe-data-open/datasets/source_1/v1/run_{i}.csv" for i in range(n)], job=job)
+                try:
+                    s.boundary(d if checkpoint else {**d, "checkpoint": None}, "strathe-studies")
+                except cost.Refused:
+                    break
+                fit[len(job), checkpoint] = n
+    assert fit == {(7, True): 4, (7, False): 5, (63, True): 3, (63, False): 5}
 
 
 @pytest.mark.parametrize("bucket", BUCKETS[2:] + ["someone-elses"])
@@ -590,6 +644,10 @@ BREAKS = [
     ("roles/storage.objectCreator", "roles/storage.objectUser", test_no_role_can_overwrite_or_delete),
     ("restricted = any(", "restricted = all(", cases(test_the_most_restrictive_input_picks_the_results_bucket)),
     ("MAX_RULES = 10", "MAX_RULES = 11", test_seven_inputs_fit_and_nine_dont), ("MAX_RULES = 10", "MAX_RULES = 9", test_seven_inputs_fit_and_nine_dont),
+    ("MAX_LENGTH = 2048 ", "MAX_LENGTH = 2049 ", test_a_boundary_has_at_most_2048_characters), ("MAX_LENGTH = 2048 ", "MAX_LENGTH = 2047 ", test_a_boundary_has_at_most_2048_characters),
+    ("_need(n <= MAX_LENGTH,", "_need(True,", RANDOM), ('json.dumps(boundary, separators=(",", ":"))', "json.dumps(boundary)", test_a_boundary_has_at_most_2048_characters),
+    ('separators=(",", ":"))', 'separators=(",", ":"), ensure_ascii=False)', test_a_boundary_has_at_most_2048_characters),
+    ("n = len(options(out))", "n = len(str(out))", test_a_boundary_has_at_most_2048_characters),
     ('[:len(PROGRAM)] == PROGRAM', '[1:3] == PROGRAM[1:]', PROGRAM), ('[:len(PROGRAM)] == PROGRAM', '[:2] == PROGRAM[:2]', PROGRAM),
     ('(d["command"], *d["args"])[:len(PROGRAM)] == PROGRAM', "True", PROGRAM), ('(d["command"], *d["args"])[:len(PROGRAM)] ==', '(d["command"], *d["args"]) ==', PROGRAM),
     ('re.fullmatch(WORK, work[0], re.ASCII)', 'True', test_the_first_argument_is_the_work), ('work[0], re.ASCII)', 'work[0])', test_the_first_argument_is_the_work),
