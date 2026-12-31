@@ -2150,3 +2150,13 @@ Head `b1ada0f28c79a015ddefe2716a8cc290eff3c294`: `13b4b39` with `main` at `229c6
 - **Not run by me on this tree:** the tests. GitHub's `test` and `strathe-t1` do that on the exact head.
 
 **Owner's session:** the PR is yours to open. I push nothing more to this branch unless a check fails or a finding comes.
+
+## 30 Dec 2026, 23:01 EST: the types of the new builds 3 and 4 are clean
+For the review log's entry of 23:02. On `b1ada0f`, no conflict, nothing pushed, both trees are the ones in its table. Same image and way as at 22:22.
+
+| Build | Tree | Type check |
+|---|---|---|
+| 3: T0-32 `95b99f3` + T0-11P `c0fa982` | `0bb402c9…` | exit 0: 2,269 errors in 419 files, 0 not in the baseline |
+| 4: and T0-11H `4d2e40d` + T0-11Q `931c90e` | `9a294bc2…` | exit 0: 2,265 errors in 424 files, 0 not in the baseline |
+
+**Not run:** the tests on these trees (GitHub's `test` and T1). Nothing of mine is unfinished; I wait for T0-24's checks.
