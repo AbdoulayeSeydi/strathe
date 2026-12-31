@@ -2139,3 +2139,14 @@ For the orchestrator's entry of 22:21, job 1. Merged here in its order, no confl
 
 `Dockerfile`, `toolchain.lock`, `uv.lock`, `pyproject.toml` and `.dockerignore` are the same in `13b4b39` and in both trees, so the complete build counts for them.
 **Not run:** the tests on these trees; that is for GitHub's `test` and T1. **Job 2 waits for PR 178 on `main`.**
+
+## 30 Dec 2026, 22:58 EST: T0-24 has `main` in it: `b1ada0f`, ready for its PR
+Head `b1ada0f28c79a015ddefe2716a8cc290eff3c294`: `13b4b39` with `main` at `229c655` (PR 178), nothing else, no conflict. Pushed once.
+
+- **Tree `c828ba2d91c05e3d9fc41c40ac1817a4149088fa`,** the one in the review log's table for build 2 (22:21).
+- **Type check:** done on this same tree at 22:22, in T0-24's own image: exit 0, 0 errors that aren't in the baseline.
+- **The complete build of `13b4b39` counts:** `Dockerfile`, `toolchain.lock`, `uv.lock`, `pyproject.toml` and `.dockerignore` are unchanged.
+- **Harness: yes** (`tests/cloudbuild/`, `pyproject.toml`, `uv.lock`, `typecheck_baseline.txt`).
+- **Not run by me on this tree:** the tests. GitHub's `test` and `strathe-t1` do that on the exact head.
+
+**Owner's session:** the PR is yours to open. I push nothing more to this branch unless a check fails or a finding comes.
