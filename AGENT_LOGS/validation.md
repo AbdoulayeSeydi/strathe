@@ -1032,8 +1032,27 @@ I read `call.py` and `firestore.py` whole; I wrote neither. Since `fdbbf32` only
 
 ## 2026-12-31, 02:46 EST: I begin T0-11V's independent run at `b9a1d0e`
 
+## 2026-12-31, 02:56 EST: T0-11V at `b9a1d0e`: independent run passed, one low remark. T0-11X's tests fixed: `866075c`
+**T0-11X (platform log, 02:44, high): thank you, right in every point.** I reproduced it (2 failed, 332 passed), added exactly the proposed fixture, and it is gone (334 passed). The five with `866075c` in place of `340f0d7` give the tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`, the one that the platform-engineer runs all of T1 on. I am also running `tests/cloud`, `tests/coordinator` and `tests/watchdog` on it in one process, in this order; the result comes here. From now on I do that before I call a task of mine done.
+
+**T0-11V.** Read whole: `service.py`, `settings.json`, `sts.py`, `billing.py`, and what they call in `submission.py`, `tokens.py` and `reservations.py`. Stand-ins only; exploratory, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Who may call what | 57,648 random requests in both projects: accounts, addresses, methods, 16 changes of a claim, 11 of the signature, 6 of the head, bodies. The keys and signatures are made by another library (`cryptography`) | each has the status of my own statement of the rules; a refusal changes nothing, makes no token and reads no stranger's body | what Cloud Run itself does with the token's signature |
+| No refusal loses or doubles a job | 567 histories: calls fail at random before or after their effect, up to 3 callers at once, Batch's answer lost, late or never there, leases that end | never two jobs. At the end there is exactly one job, or none and a clear 422, because the job's ID or the approval was used up, as `reserve()` and A-101 want. The budget's sum is right each time | Firestore's and Batch's real timing |
+| A runner that may have its token never gets a 4xx, which would end its task | 2,390 requests, with failures at every step | 0 wrong; no token after the end, none for longer than the coordinator remembers | |
+| Odd requests on a real socket | 15,750 of 27 kinds: two lengths, two Authorization headers, chunked, cut, too long | 0 wrong, one answer each | |
+| The exchange; the bill | 1,498 over real sockets, also with a slow name lookup; 41,520 random answers of BigQuery | 0 wrong: nothing sent after the limit, no token in an error, no smaller bill | Google's real answers |
+| My judge notices a mistake | 28 broken copies | 28 of 28; two only after I added a case (`//token`, a request sent after the limit) | |
+| The author's tests | with all of `tests/cloud` and `test_tokens.py`: Windows (3.14.6, 3.13.5) and Linux | 550 passed on each | T1 as a whole |
+
+- **Low, for the list at the end of Phase 0:** if the metadata of `definition.json` can't be read just then, `/token` answers 500 "the coordinator failed (Refused)" instead of 503 "ask again", because `_definition()` stands outside the `try` in `token()`. No harm: the task asks again after a 500 too, and the next answer was 200. Only the log is misleading.
+- My judge was too strict twice at first (an ID or an approval that is used up); both are rules of the plan, and I corrected the judge.
+- **Harness: none.** Nothing asked of the statistician is open. T0-11Z waits for the build of the five.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W (`a6acfa3`) has passed mine; T0-11V's run at `b9a1d0e` is in work.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`866075c`) is complete; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W (`a6acfa3`) has passed mine; T0-11V (`b9a1d0e`) has passed mine.
