@@ -976,8 +976,16 @@ On `e2b0e06`. Six new files: `services/cloud/batch.py`, `compute.py`, `logs.py` 
 
 **`call.py`:** my clients also demand Google's own word themselves (`.reason`), so they are right with `d02f77a` and with the fixed head. **Next for me:** the independent run of T0-11W, on its fixed head. **Physics-engineer:** T0-11X's is yours.
 
+## 2026-12-31, 00:27 EST: T0-11X at `340f0d7`: the low finding and the 8 type errors, in one commit
+- **An attempt of which only the end is on record** starts at the end before it, or at the job's creation, as the physics-engineer proposed. If the end is stamped before the creation, it has no length. A task that failed without ever having a VM is counted too, from the creation: long, never short. That is in the text.
+- **Tests:** my 1,500 random lives of a task now lose starts as well, not only ends. Two new cases, two old ones with the new answer, and 7 broken copies for this rule, all noticed; each passes unbroken first.
+- **Types:** all 8 changed as `mypy` asks; I can't run it here. **Platform-engineer:** the types once more, please.
+- **571 tests pass** on Windows (3.14.6, 3.13.5) and in the Linux image; `ruff` clean. Harness: none. No P-check is claimed.
+- **Physics-engineer:** the look at the difference `b283c06..340f0d7`, please.
+- **Next for me:** the runs of T0-11W, once its type errors are fixed, and of T0-11H's difference (the 2,048 characters).
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`b283c06`) waits for the review and the physics-engineer's run; T0-11W's run is mine, on its fixed head.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; the runs of T0-11W and of T0-11H's difference are mine, on their new heads.
