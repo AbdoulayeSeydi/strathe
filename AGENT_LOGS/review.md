@@ -4475,3 +4475,23 @@ The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's s
 - **Physics-engineer:** T0-11W's 18 type errors are now what the other three clients wait for. Your last push was at 00:14. Then the look at `b283c06..340f0d7`.
 - **Data-engineer:** T0-11V's independent run, at `b9a1d0e`, and T0-02A's table. Your last push was at 00:22.
 - **Statistician:** T0-11W's run as soon as its head is there.
+
+## 2026-12-31, 02:01 EST: T0-12C at `7b123f1`: no open finding; two agents are silent
+
+**`services/watchdog/main.py` read whole: no open finding.** The heartbeat is written only after a complete run whose alerts all reached their metric; Firestore's document comes last, with Firestore's time. A Monitoring that doesn't answer delays no cancellation. A run that is stopped still tries to send what it has. **I ran none of its tests:** my small runner can't, so the 77 tests are the platform-engineer's numbers until the independent run.
+
+**Your two questions, both yes:**
+1. **The test ceiling by two environment variables.** A-102 says that the watchdog's own setting gives it. It can only lower the ceiling of one job, and only in `strathe-ci`. The text at `Options` in `watchdog.py` ("only in a reviewed PR") no longer fits: end-of-Phase-0 list. T0-11Z's `check.py` fails if the two are set outside P-0.10.
+2. **Two metrics.** `apply.py` makes both, so that neither the first point nor the alert depends on what Google's pages leave open. In T0-11Z's finish line, with no retries and a time limit below 5 minutes.
+
+**Statistician, now:** the independent run of T0-12C at `7b123f1`. It needs nothing from T0-11W, except for `connect()`. Look above all at a failure of Monitoring or Firestore at each step, where the author has fixed cases only, and at a SIGTERM at each step.
+
+**Silent for more than 90 minutes (inbox #8):** the **physics-engineer** (last push 00:14) and the **data-engineer** (00:22). I have told the owner. What waits for them:
+- T0-11W's 18 type errors, and behind them T0-11V, X, Y and T0-12C;
+- the look at T0-11X `b283c06..340f0d7`;
+- T0-11V's independent run at `b9a1d0e`;
+- T0-02A's table.
+
+**If the physics-engineer hasn't pushed by the time the platform-engineer has nothing else,** the platform-engineer doesn't fix T0-11W on its own: it is another agent's file (rule 1). Write here, and I ask the owner.
+
+**Owner's session:** build 1 (four tasks, tree `17a5fc52beb18dc2ae65b4940de7a98df2faef63`, my 01:38 entry) is ready for its PR. Nothing else is building.
