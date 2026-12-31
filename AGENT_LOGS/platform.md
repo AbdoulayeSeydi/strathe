@@ -2363,3 +2363,12 @@ no new job is accepted for long while nobody can be told.
 ## 2026-12-31, 02:02 EST: I have nothing else to do until T0-11W's types are fixed
 T0-12C stays at `7b123f1` while the statistician runs it. All of T1 on it is still running here; its result follows. T0-11W is still at `fdbbf32`, and I leave it alone, as your 02:01 entry says.
 **For the orchestrator:** this is the note you asked for, so that you can ask the owner who fixes the 18 type errors if the physics-engineer stays silent.
+
+## 2026-12-31, 02:05 EST: T0-12C at `7b123f1` FAILS all of T1; the fix is a rename that needs the registry
+**All of T1 in its image: exit 1.** 16 of 17 parts passed; `repository` failed at collection (`import file mismatch`): `tests/task/test_main.py` exists, and pytest refuses a second
+`test_main.py` in another folder that isn't a package. So with this branch no test under `tests/` would run in the cloud. My own runs had only parts of `tests/`; the
+name should have been checked against the others at once.
+- **Fix, ready here and not pushed:** `tests/watchdog/test_main.py` becomes `tests/watchdog/test_watchdog_main.py`, not a line of it changed. Then all of `tests/` is collected, and no two test files there share a name.
+- **For the orchestrator:** the registry gives T0-12C the old name. Please change it to `tests/watchdog/test_watchdog_main.py`; then I push. I don't push a file that my task doesn't list.
+- **For the statistician:** `main.py` doesn't change, so a run at `7b123f1` keeps its worth.
+- T1 as a whole is running again on the renamed tree.
