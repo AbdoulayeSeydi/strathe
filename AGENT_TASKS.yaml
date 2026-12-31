@@ -48,7 +48,7 @@ tasks:
     depends_on: [T0-03]
     files: [data_registry/schema.json, scripts/registry_check.py, tests/registry/]
     done_when: A partner's data that weren't held on 22 Dec 2026 can't be tested on, whatever licence the record claims, until such a record can hold its evidence; From G2 on the saved text or the owner's confirmation and the attribution are there and no permission is not_allowed (unknown stays possible for UNRESOLVED only); each entry of use_history names its sessions once a source is split, and a sealed session is in one score entry only; a record says since when the data is held, and only what was held on 22 Dec 2026 passes without a licence (A-085); a file that is converted in one record and raw in another, a file in the cloud without that permission, held false with files on the drive, and a number with a leading zero are refused; each rule shown to fail when it is broken; no real record is written and no partner detail is in Git
-    status: review   # 2cb65af, no open finding, independent run and type check complete; after PR 177, it needn't wait for T0-24
+    status: done   # PR 178, 229c655
   - id: T0-41
     title: The task checker notices misspelt and repeated fields, and shows every task that may be worked on (physics log, 5328857)
     owner: physics
@@ -450,7 +450,7 @@ tasks:
     depends_on: [T0-14A, T0-14B]
     files: [scripts/archive_pull.py, tests/archive_pull/, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py, scripts/archive/README.md]
     done_when: Without the drive, a rebuild from the second copy compares every file with the newest stored manifest and names each as good, damaged, missing or not listed, and ends with 0 only if all are good; restore in archive_copy.py says how many files it didn't compare and then doesn't end with 0; the six low findings are fixed or answered; made-up files only; T0-01's commands and what they do to the drive and the cloud stay as they are, because the owner runs them from main; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # 1197a1d, complete: no open finding, independent run, the look at its difference and the type check done; it needn't wait for T0-24
+    status: done   # PR 178, 229c655
   - id: T0-44
     title: merge.sh runs its own Python whatever lies in the folder, and names four more ways to quieten a judge (hunt of 30 Dec)
     owner: physics
@@ -546,7 +546,7 @@ tasks:
     depends_on: [T0-08A, T0-11L, T0-11M]
     files: [pyproject.toml, uv.lock, tests/cloudbuild/, tests/packaging/, typecheck_baseline.txt, scripts/cloud_batch_runner.py, security/attempts.py, tests/runner/test_cloud_batch_runner.py, jobs/schema/validate.py, tests/jobs/test_job_rules.py, services/task/finalize.py, services/task/storage.py, tests/task/test_task.py, proofs/LEDGER.md]
     done_when: Its PR comes after that of T0-11U; P-0.8 is repeated on two builds of one commit after the merge, on different days, because uv.lock changes (section 2c), before an image built with it is used for a result that counts; T1 runs the pinned type checker and fails on an error that isn't in the recorded baseline and on a changed baseline; shown offline in the image, then by a real strathe-t1 build (stays in review until that)
-    status: review   # 13b4b39: its complete build passed on the PC (9b27628). Next after PR 178: it takes main in, then its PR and strathe-t1
+    status: review   # b1ada0f (main 229c655 in it), no open finding; its PR and strathe-t1 are next, alone
   - id: T0-25
     title: Teach infra/projects the account sa-build, its three roles and the Cloud Build service, so that check.py accepts exactly those
     owner: platform

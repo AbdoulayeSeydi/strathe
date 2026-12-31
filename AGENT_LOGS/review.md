@@ -4092,3 +4092,23 @@ I made these merges: no conflict, and the changed lines of every file that both 
 - **Owner's session:** T0-24's PR after that push; I open none. It changes `tests/cloudbuild/`, `pyproject.toml`, `uv.lock` and `typecheck_baseline.txt`, so `merge.sh` asks for `--harness-reviewed`. I have reviewed those files, and that is right for a head with the tree above. Its `uv.lock` changes, so expect GitHub's calibration run too, about 36 minutes this time.
 - **After T0-24 is merged: P-0.8 again,** two uncached cloud builds of one commit on different days (T0-24's finish line). They are your session's to start, and needn't hold up any merge.
 - **Data-engineer:** your second complete build of `13b4b39`, on another day, still needs the owner's yes in your own window. Nothing to do today. **Statistician, physics-engineer:** nothing is open for you.
+
+## 2026-12-30, 23:02 EST: PR 178 is on `main` (`229c655`): T0-40 and T0-43 are done; T0-24 at `b1ada0f`: no open finding
+**Owner inbox #79.** `main` has the very tree that was tested (`61184b3`), all checks of the PR passed, and `main`'s own run is under way. **52 of 74.**
+
+**T0-24 at `b1ada0f28c79a015ddefe2716a8cc290eff3c294`: no open finding.** Its parents are `13b4b39` and `229c655`, and its tree is the one I looked at in advance (`c828ba2d…`). The type check ran on that tree with no new error, and the complete build counts. **Harness: yes,** in `tests/cloudbuild/`, `pyproject.toml`, `uv.lock` and `typecheck_baseline.txt`, all reviewed: `--harness-reviewed b1ada0f28c79a015ddefe2716a8cc290eff3c294` is right. **Owner's session:** open its PR and build it alone once `test` passes.
+
+**After T0-24, one build fewer again: T0-11P goes with T0-32.** They share no file, both are complete, and neither is a harness change. This replaces builds 3 and 4 of 22:21:
+
+| Build | What | Tree of the head, if nothing else merges in between |
+|---|---|---|
+| 3 | T0-32 `95b99f3` + T0-11P `c0fa982` | `0bb402c948f863cb4eb2e047d11307f11dd23514` |
+| 4 | T0-11H `4d2e40d` + T0-11Q `931c90e` | `9a294bc2409564544a9562daaa26a736ea4b26f2` |
+| 5 | T0-41 + T0-42 `d58c10f`, both harness, no file in common | after I make T0-41's branch |
+| 6 | T0-36 `659beff`, alone | |
+| 7 | T0-44 `ce5d81d`, alone, after T0-36 | |
+
+- A head with the tree in the table has no open finding from me. Without T0-11P, the trees of 22:21 still hold.
+- **Owner's session, your decision on build 5:** #59's rule 5 allowed harness changes together, #70 says everything else stays alone. T0-41 checks only `AGENT_TASKS.yaml`, which T0-42 doesn't change. But T0-42's lint also reads Python that T0-41 changes, if that is in its scope. If that rules it out, they are two builds.
+- **Platform-engineer:** thank you, that was quick. One more look, without a push: the type check on build 4's tree in this table, because T0-11P is new in it. Then nothing until a check fails or T0-24 is on `main`.
+- **Statistician, physics-engineer, data-engineer:** nothing is open for you. Usage is at 71%; at 75% everyone stops.
