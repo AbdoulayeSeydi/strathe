@@ -3,6 +3,7 @@ at the end, breaks each rule on purpose and checks that its test notices."""
 import copy
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import random
 import re
@@ -25,7 +26,8 @@ PRICES = cost.load_prices((ROOT / "jobs" / "prices.yaml").read_text(encoding="ut
 KEEP, L, GIB = cost.Storage(365, 0), 1800, 2**30
 RID = "0123456789abcdef" * 2
 START = dt.datetime(2027, 1, 10, 12, 0, 0, 999_999, tzinfo=dt.timezone.utc)
-AT = {"project": "strathe-ci", "runner": "sa-runner-03@strathe-ci.iam.gserviceaccount.com", "network": "jobs", "subnetwork": "jobs-1"}
+AT = {"project": "strathe-ci", "runner": "sa-runner-03@strathe-ci.iam.gserviceaccount.com", "network": "jobs", "subnetwork": "jobs-1",
+      "coordinator": "https://strathe-coordinator-abc123-uc.a.run.app"}
 
 
 def module(source):
@@ -39,8 +41,13 @@ s = module(SOURCE)
 
 
 def definition(**changes):
-    d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"}}
+    d = {**example(), "machine": {"type": "n2-standard-4", "vcpu": 4, "memory_bytes": 16 * GIB, "min_cpu_platform": "Intel Ice Lake"},
+         "tier": "T1", "labels": {**example()["labels"], "tier": "t1"}, "checkpoint": {**example()["checkpoint"], "uri_prefix": "gs://strathe-checkpoints-ci/checkpoints/pilot-1/"}}
     return {**d, **changes}
+
+
+def study(**changes):
+    return definition(**{**{k: example()[k] for k in ("tier", "labels", "checkpoint")}, **changes})
 
 
 def small(**changes):
@@ -56,8 +63,8 @@ def reservation(d, **changes):
             "deadline": (START + dt.timedelta(seconds=d["max_wall_clock"])).isoformat(), **changes}
 
 
-def render(d, r=None, rid=RID, **at):
-    return s.batch_request(d, rid, reservation(d) if r is None else r, s.Place(**{**AT, **at}), PRICES, KEEP)
+def render(d, r=None, rid=RID, finalization=False, **at):
+    return s.batch_request(d, rid, reservation(d) if r is None else r, s.Place(**{**AT, **at}), PRICES, KEEP, finalization)
 
 
 def refused(because, *args, **kw):
@@ -71,30 +78,32 @@ def test_the_whole_request():
     """Written by hand from Google's reference. 4 vCPUs are 4,000 milliCPU, and 16 GiB are 16,384 MiB."""
     d = definition()
     before = copy.deepcopy(d)
-    labels = {"job_id": "pilot-1", "tier": "t2", "ledger_claim": "p-2_12"}
+    labels = {"job_id": "pilot-1", "tier": "t1", "ledger_claim": "p-2_12"}
     assert render(d) == {
         "parent": "projects/strathe-ci/locations/us-central1", "jobId": f"rsv-{RID}",
         "job": {
             "taskGroups": [{
                 "taskSpec": {
-                    "runnables": [{"container": {
+                    "runnables": [{"script": {"text": "chown 10001:10001 /mnt/disks/work"}}, {"container": {
                         "imageUri": "us-central1-docker.pkg.dev/strathe-ci/strathe/strathe@sha256:" + "a" * 64,
-                        "entrypoint": "python", "commands": ["-m", "study"]}}],
+                        "entrypoint": "python", "commands": ["-m", "study"], "options": "--user=10001:10001"}}],
                     "computeResource": {"cpuMilli": "4000", "memoryMib": "16384"},
                     "maxRunDuration": "1200s", "maxRetryCount": 3,
                     "lifecyclePolicies": [{"action": "RETRY_TASK", "actionCondition": {"exitCodes": [50001, 50003]}}],
                     "environment": {"variables": {
                         "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "OPENBLAS_CORETYPE": "Haswell",
                         "STRATHE_JOB_ID": "pilot-1", "STRATHE_RESERVATION_ID": RID, "STRATHE_WORK_DIR": "/mnt/disks/work",
-                        "STRATHE_DEADLINE": "2027-01-10T13:15:00Z"}},           # 4,500 s = 1 h 15 min later, without the 0.999999 s
-                    "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work"}]},
+                        "STRATHE_COMMIT": "1" * 40, "STRATHE_DEFINITION_SHA256": hashlib.sha256(json.dumps(d, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+                        "STRATHE_RESULTS_BUCKET": "strathe-results", "STRATHE_COORDINATOR": "https://strathe-coordinator-abc123-uc.a.run.app",
+                        "STRATHE_DEADLINE": "2027-01-10T13:30:00Z"}},           # 5,400 s = 1 h 30 min later, without the 0.999999 s
+                    "volumes": [{"deviceName": "work", "mountPath": "/mnt/disks/work", "mountOptions": ["rw", "async"]}]},
                 "taskCount": "10", "parallelism": "4", "taskCountPerNode": "1"}],
             "allocationPolicy": {
                 "location": {"allowedLocations": ["regions/us-central1"]},
                 "instances": [{"policy": {
                     "machineType": "n2-standard-4", "minCpuPlatform": "Intel Ice Lake", "provisioningModel": "SPOT",
                     "bootDisk": {"type": "pd-balanced", "sizeGb": "50", "image": "batch-cos"}, "reservation": "NO_RESERVATION",
-                    "disks": [{"deviceName": "work", "newDisk": {"type": "pd-ssd", "sizeGb": "100"}}]}}],
+                    "disks": [{"deviceName": "work", "newDisk": {"type": "pd-ssd", "sizeGb": "100"}}]}, "blockProjectSshKeys": True}],
                 "serviceAccount": {"email": "sa-runner-03@strathe-ci.iam.gserviceaccount.com"}, "labels": labels,
                 "network": {"networkInterfaces": [{
                     "network": "projects/strathe-ci/global/networks/jobs",
@@ -103,23 +112,90 @@ def test_the_whole_request():
     assert d == before
 
 
+def test_the_tier_decides_the_project_and_a_study_has_an_approval():
+    """The physics-engineer's finding of 30 Dec 2026: all eight were rendered. For a finalization too."""
+    for fin in (False, True):
+        more = {"state": "SUBMITTED", "job_gone_at": START.isoformat(), "no_finalization": False} if fin else {}
+        for d, home in ((definition(), "strathe-ci"), (study(), "strathe-studies"), (study(tier="T3", labels={**example()["labels"], "tier": "t3"}), "strathe-studies")):
+            for project in ("strathe-ci", "strathe-studies"):
+                for approval in (None, {"approver": "a", "time": "t", "build_id": "b"}):
+                    at = {"project": project, "runner": f"sa-runner-03@{project}.iam.gserviceaccount.com"}
+                    r = reservation(d, approval=approval, runner=at["runner"], **more)
+                    if project != home:
+                        refused("tier doesn't run in this project", d, r=r, finalization=fin, **at)
+                    elif project == "strathe-studies" and approval is None:
+                        refused("a study needs a person's approval", d, r=r, finalization=fin, **at)
+                    else:
+                        assert render(d, r=r, finalization=fin, **at)["parent"].startswith(f"projects/{home}/")
+
+
+def test_the_finalization_is_one_task_of_our_program_on_the_same_machine():
+    """Written by hand, as the differences from the job: plan section 2c, "Where it runs (A-101)"."""
+    d = definition()
+    gone = {"state": "SUBMITTED", "job_gone_at": START.isoformat(), "no_finalization": False}
+    job, fin = render(d), render(d, r=reservation(d, **gone), finalization=True)
+    group, first = fin["job"]["taskGroups"][0], job["job"]["taskGroups"][0]
+    assert fin["jobId"] == f"fin-{RID}" and (group.pop("taskCount"), group.pop("parallelism")) == ("1", "1")
+    assert (int(first.pop("taskCount")), int(first.pop("parallelism"))) == (d["task_count"], d["parallelism"]) != (1, 1)
+    container = {"imageUri": d["image"], "entrypoint": "python", "commands": ["-m", "services.task.main", "--finalize"], "options": "--user=10001:10001"}
+    assert group["taskSpec"].pop("runnables") == [{"script": {"text": "chown 10001:10001 /mnt/disks/work"}}, {"container": container}] != first["taskSpec"].pop("runnables")
+    assert (group["taskSpec"].pop("maxRunDuration"), first["taskSpec"].pop("maxRunDuration")) == (f"{d['max_wall_clock']}s", f"{d['timeout_per_task']}s")
+    assert d["max_wall_clock"] != d["timeout_per_task"]
+    assert fin["job"] == job["job"]             # the machine, the disks, the account, the labels, the variables and the retries
+    wrong: list = [("not SUBMITTED", {"state": "RESERVED"}), ("not SUBMITTED", {"state": "ENDED"}), ("isn't gone", {"job_gone_at": None}),
+                             ("isn't gone", {"no_finalization": True}), ("isn't the one that was reserved", {"definition_sha256": "0" * 64}),
+                             ("isn't the one that is leased", {"runner": "sa-runner-04@strathe-ci.iam.gserviceaccount.com"})]
+    for because, changes in wrong:
+        refused(because, d, r=reservation(d, **{**gone, **changes}), finalization=True)
+    refused("missing", d, r="x", finalization=True)
+    assert render(d, r=reservation(d, **gone, w="0.01", l_watch_s=None), finalization=True)      # its W was checked when it was reserved
+
+
+def test_the_job_is_told_its_results_bucket():
+    """The most restrictive input decides (A-071): so a job on our own restricted results writes there."""
+    runner = "sa-runner-03@strathe-studies.iam.gserviceaccount.com"
+    open_one = {"uri": "gs://strathe-data-open/a.csv", "sha256": "1" * 64, "rights_record": "ooi", "data_use_entry": "x"}
+    ours = {"uri": "gs://strathe-results-restricted/results/a/b.csv", "sha256": "2" * 64, "rights_record": "partner_a_pool", "data_use_entry": "y"}
+    for inputs, expected in (([], "strathe-results"), ([open_one], "strathe-results"), ([open_one, ours], "strathe-results-restricted")):
+        d = small(inputs=inputs, approval="human", tier="T2", labels=example()["labels"])
+        r = reservation(d, runner=runner, approval={"approver": "a", "time": "t", "build_id": "b"})
+        got = render(d, r=r, project="strathe-studies", runner=runner)
+        assert got["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]["STRATHE_RESULTS_BUCKET"] == expected
+
+
+def test_nothing_in_a_definition_reaches_the_script_that_runs_as_root():
+    """1,000 random definitions, and one with a shell's signs in its arguments. The user is the image's own, and never root."""
+    rng, seen = random.Random(7), set()
+    for d in [random_definition(rng) for _ in range(1000)] + [definition(args=["; id", "$(id)", "`id`"])]:
+        first, *rest = render(d)["job"]["taskGroups"][0]["taskSpec"]["runnables"]
+        disk = any(x["kind"] == "new" for x in d["disks"])
+        assert not disk or first == {"script": {"text": "chown 10001:10001 /mnt/disks/work"}}
+        container, = rest if disk else [first]
+        assert list(container) == ["container"] and container["container"]["options"] == "--user=10001:10001"
+        seen.add(disk)
+    assert seen == {True, False}
+    users = re.findall(r"^USER (.+)$", (ROOT / "Dockerfile").read_text(encoding="utf-8"), re.M)
+    assert users[-1].strip() == s.USER == "10001:10001"
+
+
 def test_a_small_job_asks_for_no_more():
     job = render(small())["job"]
     task, policy = job["taskGroups"][0]["taskSpec"], job["allocationPolicy"]["instances"][0]["policy"]
     assert task["maxRetryCount"] == 0 and "lifecyclePolicies" not in task and "volumes" not in task
+    assert [list(x) for x in task["runnables"]] == [["container"]]
     assert "STRATHE_WORK_DIR" not in task["environment"]["variables"]
     assert "disks" not in policy and policy["bootDisk"]["sizeGb"] == "30" and policy["provisioningModel"] == "STANDARD"
 
 
 def test_the_deadline_is_in_utc_whatever_the_reservations_time_zone():
-    """13:15 UTC is 18:45 at +05:30 and 08:15 at -05:00."""
+    """13:30 UTC is 19:00 at +05:30 and 08:30 at -05:00."""
     d = definition()
-    for hours, start, end in ((5.5, "17:30:00+05:30", "18:45:00+05:30"), (-5, "07:00:00-05:00", "08:15:00-05:00")):
+    for hours, start, end in ((5.5, "17:30:00+05:30", "19:00:00+05:30"), (-5, "07:00:00-05:00", "08:30:00-05:00")):
         r = reservation(d, reserved_at=f"2027-01-10T{start}", deadline=f"2027-01-10T{end}")
         assert dt.datetime.fromisoformat(r["deadline"]).utcoffset() == dt.timedelta(hours=hours)
         got = render(d, r=r)["job"]["taskGroups"][0]["taskSpec"]["environment"]["variables"]["STRATHE_DEADLINE"]
-        assert got == "2027-01-10T13:15:00Z"
-    refused("max_wall_clock", d, r=reservation(d, reserved_at="2027-01-10T12:00:00+00:00", deadline="2027-01-10T13:15:00-05:00"))
+        assert got == "2027-01-10T13:30:00Z"
+    refused("max_wall_clock", d, r=reservation(d, reserved_at="2027-01-10T12:00:00+00:00", deadline="2027-01-10T13:30:00-05:00"))
 
 
 def test_threads_reach_the_task():
@@ -131,11 +207,11 @@ def test_threads_reach_the_task():
 
 # Every place where a request may hold a value. [] is a list, * a label or variable. Anything else is refused by the test below
 FIELDS = set("""parent jobId job.labels.* job.logsPolicy.destination job.taskGroups[].taskCount job.taskGroups[].parallelism
-job.taskGroups[].taskCountPerNode""".split()) | {"job.taskGroups[].taskSpec." + f for f in """runnables[].container.imageUri
+job.taskGroups[].taskCountPerNode""".split()) | {"job.taskGroups[].taskSpec." + f for f in """runnables[].container.imageUri runnables[].container.options runnables[].script.text
 runnables[].container.entrypoint runnables[].container.commands[] computeResource.cpuMilli computeResource.memoryMib maxRunDuration maxRetryCount
 lifecyclePolicies[].action lifecyclePolicies[].actionCondition.exitCodes[] environment.variables.* volumes[].deviceName
-volumes[].mountPath""".split()} | {"job.allocationPolicy." + f for f in """location.allowedLocations[] serviceAccount.email labels.*
-network.networkInterfaces[].network network.networkInterfaces[].subnetwork network.networkInterfaces[].noExternalIpAddress
+volumes[].mountPath volumes[].mountOptions[]""".split()} | {"job.allocationPolicy." + f for f in """location.allowedLocations[] serviceAccount.email labels.*
+instances[].blockProjectSshKeys network.networkInterfaces[].network network.networkInterfaces[].subnetwork network.networkInterfaces[].noExternalIpAddress
 instances[].policy.machineType instances[].policy.minCpuPlatform instances[].policy.provisioningModel instances[].policy.reservation
 instances[].policy.bootDisk.type instances[].policy.bootDisk.sizeGb instances[].policy.bootDisk.image instances[].policy.disks[].deviceName
 instances[].policy.disks[].newDisk.type instances[].policy.disks[].newDisk.sizeGb""".split()}
@@ -159,19 +235,23 @@ def random_definition(rng):
     d = definition() if rng.random() < 0.5 else small()
     d["machine"] = {"type": kind, "vcpu": m["vcpu"], "memory_bytes": m["memory_bytes"], "min_cpu_platform": rng.choice(m["min_cpu_platforms"])}
     d["task_count"] = rng.choice([1, 2, 10, 999, 100_000])
-    d["parallelism"] = rng.randint(1, min(d["task_count"], 5000))
+    d["parallelism"] = rng.randint(1, min(d["task_count"], 4000))
     d["resource_gate"] = {"runtime_per_task": rng.randint(1, 30), "memory_bytes": GIB, "failure_rate": 0, "agent_log_bytes": rng.randint(1, 2**15),
                           "output_bytes": rng.randint(0, 2**20), "checkpoint_bytes": rng.randint(1, 2**20) if d["checkpoint"] else 0}
     d["boot_allowance"] = rng.randint(0, 5)
     planned = (-(-d["task_count"] // d["parallelism"]) + 1) * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
     if 3 * planned > 2 * 1_209_600:
-        d["parallelism"], planned = min(d["task_count"], 5000), 21 * 35
-    d["max_wall_clock"] = max(-(-3 * planned // 2), 1300) + rng.randint(0, 1000)
+        d["parallelism"], planned = min(d["task_count"], 4000), 26 * 35
     for x in d["disks"]:
         x["type"], x["size_bytes"] = rng.choice(["pd-standard", "pd-balanced", "pd-ssd"]), rng.randint(30, 100) * GIB
     # More than the least. max_output_bytes keeps back max_log_bytes and the merged definition with the limits' own digits, so it needs more again
     more = {k: rng.randint(100, 1000) for k in validate.limits.FIELDS.values()} | {"max_output_bytes": rng.randint(1100, 2000)}
-    return {k: v + more[k] if k in more and v else v for k, v in least(d).items()}
+    d = {k: v + more[k] if k in more and v else v for k, v in least(d).items()}
+    # A-106, in tenths of a second: the last round is as long as the finalization's reads and bytes, if that is more than one task
+    last = max(10 * d["resource_gate"]["runtime_per_task"], 2 + d["task_count"] * (len(d["outputs"]["files"]) + 3) + d["max_output_bytes"] // 5_000_000 + 1)
+    planned = 10 * (planned - d["resource_gate"]["runtime_per_task"]) + last
+    d["max_wall_clock"] = max(3 * planned // 20 + 901, 1300) + rng.randint(0, 1000)
+    return d
 
 
 def test_a_request_never_asks_for_more_than_w_prices():
@@ -244,8 +324,8 @@ def test_the_reservation_must_be_this_jobs_and_unused():
     d = small()
     for because, changes in [
             ("not RESERVED", {"state": "RECOVERING"}), ("not RESERVED", {"state": "RELEASED"}), ("not RESERVED", {"state": "SUBMITTED"}),
-            ("another job's", {"job_id": "pilot-2"}), ("max_wall_clock", {"deadline": (START + dt.timedelta(seconds=4501)).isoformat()}),
-            ("max_wall_clock", {"deadline": (START + dt.timedelta(seconds=4499)).isoformat()}), ("deadline isn't a time", {"deadline": None}),
+            ("another job's", {"job_id": "pilot-2"}), ("max_wall_clock", {"deadline": (START + dt.timedelta(seconds=5401)).isoformat()}),
+            ("max_wall_clock", {"deadline": (START + dt.timedelta(seconds=5399)).isoformat()}), ("deadline isn't a time", {"deadline": None}),
             ("deadline isn't a time", {"deadline": "2027-01-10T13:15:00"}), ("reserved_at isn't a time", {"reserved_at": "yesterday"}),
             ("holds W", {"w": "0.01"}), ("holds W", {"w": None}), ("L_watch", {"l_watch_s": None}), ("holds W", {"l_watch_s": 3600})]:
         refused(because, d, r=reservation(d, **changes))
@@ -297,7 +377,8 @@ def test_the_place_is_checked():
             ("runner", {"runner": "sa-runner-03@strathe-studies.iam.gserviceaccount.com"}),
             ("runner", {"runner": "sa-build@strathe-ci.iam.gserviceaccount.com"}), ("runner", {"runner": AT["runner"] + "\n"}),
             ("runner", {"runner": "123-compute@developer.gserviceaccount.com"}), ("^network", {"network": ""}),
-            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None})]
+            ("^network", {"network": "a/../b"}), ("subnetwork", {"subnetwork": "Jobs"}), ("subnetwork", {"subnetwork": None}),
+            *(("^coordinator", {"coordinator": x}) for x in ("", None, "http://a.run.app", "https://a", "https://a.run.app/x", "https://a.run.app\n"))]
     for because, at in places:
         refused(because, small(), r=reservation(small(), runner=at.get("runner", AT["runner"])), **at)     # even if it is the leased one
     assert [f.name for f in dataclasses.fields(s.Place)] == list(AT)    # nothing else can be passed in
@@ -308,7 +389,7 @@ def test_the_place_is_checked():
     "-----BEGIN RSA PRIVATE" + " KEY-----", "ghp_" + "d" * 36, "github_pat_" + "e" * 20, "AKIA" + "F" * 16, "GOOG1" + "G" * 20])
 def test_a_credential_is_refused_wherever_it_is(secret):
     refused("looks like a credential", small(args=["--token", f"x={secret}"]))
-    refused("looks like a credential", small(command=secret))
+    refused("looks like a credential|definition: command: ", small(command=secret))      # a key has spaces, so it isn't one word
 
 
 def test_ordinary_arguments_are_passed_as_they_are():
@@ -317,32 +398,76 @@ def test_ordinary_arguments_are_passed_as_they_are():
     assert render(d)["job"]["taskGroups"][0]["taskSpec"]["runnables"][0]["container"]["commands"] == args[:-1]
 
 
+def test_the_longest_request_that_is_accepted_fits_into_batch():
+    """Google's limit is 1 MB "roughly" (https://docs.cloud.google.com/batch/quotas), so we stay at half of it, and a few kB."""
+    d = definition()
+    room = validate.MAX_WORDS - len(json.dumps([d["image"], "python", *["x" * 120_000] * 3, *[""] * 1000]))
+    d["args"] = ["x" * 120_000] * 3 + ["y" * (room // 1000)] * 1000
+    assert 490_000 < len(json.dumps([d["image"], "python", *d["args"]])) <= 500_000
+    assert len(json.dumps(render(d))) < 505_000
+    refused("over 500000 bytes", {**d, "args": [*d["args"], "z" * 10_000]})
+
+
 def test_a_real_reservation_can_be_rendered():
     """The documents of reservations.py and this module fit together, from the reservation to the create request."""
     import test_reservations as t
     store, batch, d, sent = t.FakeStore(), t.FakeBatch(), definition(max_estimated_cost_usd="9.00"), []
     runners = tuple(f"sa-runner-{i:02}@strathe-ci.iam.gserviceaccount.com" for i in (3, 1, 2, 4))
-    settings = reservations.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN, runners)
-    t.r.open_budget(store)
-    rid = t.r.reserve(store, d, PRICES, KEEP, L, settings, lambda: START).reservation_id
+    r = t.module(t.SOURCE)                      # a copy whose _request() is no stand-in
+    settings = r.Settings("strathe-ci", "50.00", "1.00", "20.00", 2, t.MIN, 2 * t.MIN, runners, network=AT["network"], subnetwork=AT["subnetwork"],
+                          address=AT["coordinator"])
+    r.open_budget(store)
+    rid = r.reserve(store, d, PRICES, KEEP, L, settings, lambda: START).reservation_id
     request = render(d, r=store.docs[f"reservations/{rid}"], rid=rid)
     batch.create = lambda name, spec: sent.append((name, spec)) or "uid"
-    assert t.r.submit(store, batch, rid, request, lambda: START) == "SUBMITTED"
+    before = copy.deepcopy(store.docs)
+    for other in ({**d, "args": ["-m", "other"]}, {**d, "task_count": 0}):
+        with pytest.raises(cost.Refused):
+            r.submit(store, batch, rid, other, settings, PRICES, KEEP, lambda: START)
+    with pytest.raises(cost.Refused, match="network"):
+        r.submit(store, batch, rid, d, dataclasses.replace(settings, network=""), PRICES, KEEP, lambda: START)
+    assert sent == [] and store.docs == before          # so the reservation can still be given back
+    assert r.submit(store, batch, rid, d, settings, PRICES, KEEP, lambda: START) == "SUBMITTED"
     assert sent == [(request["jobId"], request)] and json.loads(json.dumps(request)) == request
     refused("not RESERVED", d, r=store.docs[f"reservations/{rid}"], rid=rid)
+
+    # and its finalization, days later, with a newer price table
+    dearer, sent[:] = dataclasses.replace(PRICES, price={k: 2 * v for k, v in PRICES.price.items()}), []
+    store.docs[f"reservations/{rid}"].update(job_ended_at=START.isoformat(), job_gone_at=START.isoformat())
+    before = copy.deepcopy(store.docs)
+    with pytest.raises(cost.Refused, match="isn't the one that was reserved"):
+        r.start_finalization(store, batch, rid, {**d, "args": ["-m", "other"]}, settings, dearer, KEEP, lambda: START)
+    assert sent == [] and store.docs == before
+    assert r.start_finalization(store, batch, rid, d, settings, dearer, KEEP, lambda: START) == "STARTED"
+    (name, fin), = sent
+    assert name == fin["jobId"] == f"fin-{rid}" and fin == render(d, r=before[f"reservations/{rid}"], rid=rid, finalization=True)
 
 
 # ---------------------------------------------------------------- each rule, broken on purpose
 
 W = test_the_whole_request
 MORE = test_a_request_never_asks_for_more_than_w_prices
+ROOTLESS = test_nothing_in_a_definition_reaches_the_script_that_runs_as_root
 OURS = test_the_reservation_must_be_this_jobs_and_unused
+FIN = test_the_finalization_is_one_task_of_our_program_on_the_same_machine
+TIER = test_the_tier_decides_the_project_and_a_study_has_an_approval
 BREAKS = [
+    ("if finalization else (d[\"command\"], *d[\"args\"])", "if False else (d['command'], *d['args'])", FIN), ('FINALIZE = "--finalize"', 'FINALIZE = "--finalise"', FIN),
+    ('"taskCount": "1" if finalization else', '"taskCount": "1" if False else', FIN), ('"parallelism": "1" if finalization else', '"parallelism": "1" if False else', FIN),
+    ("(finalization_name if finalization else job_name)", "job_name", FIN), ("state = RESERVED if first else SUBMITTED", "state = r.get('state')", FIN),
+    ('or r.get("job_gone_at") and not r.get("no_finalization")', 'or r.get("job_gone_at")', FIN), ('or r.get("job_gone_at") and not r.get("no_finalization")', 'or not r.get("no_finalization")', FIN),
+    ("    if first:\n        w = cost", "    if True:\n        w = cost", FIN), ("if first or not isinstance(r, dict) or", "if first or", FIN),
+    ('at.project == (validate.CI if d["tier"] == "T1" else validate.STUDIES)', "True", TIER), ('(validate.CI if d["tier"] == "T1" else validate.STUDIES)', '(validate.STUDIES if d["tier"] == "T2" else validate.CI)', TIER),
+    ('at.project != validate.STUDIES or r.get("approval")', "True", TIER), (', "blockProjectSshKeys": True}', "}", W), (', "blockProjectSshKeys": True}', ', "blockProjectSshKeys": False}', W),
+    ('"STRATHE_COMMIT": d["git_sha"], ', "", W), ('"STRATHE_DEFINITION_SHA256": reservation["definition_sha256"],', "", W),
+    ('"STRATHE_RESULTS_BUCKET": results_bucket(d)', '"STRATHE_RESULTS_BUCKET": "strathe-results"', test_the_job_is_told_its_results_bucket),
+    ('"STRATHE_COORDINATOR": at.coordinator', '"STRATHE_COORDINATOR": ""', test_the_whole_request), ('    _need(isinstance(at.coordinator, str) and', "    _need(True or", test_the_place_is_checked),
+    ('r"https://[a-z0-9-]+', 'r"https?://[a-z0-9-]+', test_the_place_is_checked),
     ("    _need(not wrong,", "    _need(True,", test_no_raw_batch_json_gets_in),
     ("    _need(not wrong,", "    _need(True,", test_a_boot_disk_that_batch_would_enlarge_is_refused),
     ("    _need(not wrong,", "    _need(True,", test_an_image_from_another_region_is_refused),
     ('r"[0-9a-f]{32}"', 'r"(?s).*"', OURS), ("    _need(isinstance(r, dict),", "    _need(True,", OURS),
-    ('r.get("state") == RESERVED,', "True,", OURS), ('r.get("job_id") == d["labels"]["job_id"],', "True,", OURS),
+    ('r.get("state") == state,', "True,", OURS), ('r.get("job_id") == d["labels"]["job_id"],', "True,", OURS),
     ('deadline - start == dt', "deadline - start <= dt", OURS), ('deadline - start == dt', "deadline - start >= dt", OURS),
     (" and t.tzinfo is not None", "", OURS), ('r.get("w") == str(w.total),', "True,", OURS),
     ('r.get("w") == str(w.total),', "True,", test_a_definition_that_grew_after_the_reservation_is_refused),
@@ -355,14 +480,17 @@ BREAKS = [
     ("sa-runner-[0-9]{{2}}@{at.project}", "sa-[a-z0-9-]+@{at.project}", test_the_place_is_checked),
     ("re.fullmatch(NAME, getattr(at, name))", "True", test_the_place_is_checked),
     ('("network", "subnetwork"):', '("network",):', test_the_place_is_checked),
-    ('"entrypoint": d["command"], ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
+    (', "mountOptions": ["rw", "async"]', "", W), ('"mountOptions": ["rw", ', '"mountOptions": ["ro", ', W),
+    (', "options": f"--user={USER}"', "", W), ('USER = "10001:10001"', 'USER = "0:0"', ROOTLESS), ('["runnables"].insert(0, ', '["runnables"].append(', ROOTLESS),
+    ('f"chown {USER} /mnt', 'f"chown -R {USER} /mnt', W), ('/mnt/disks/{WORK}"}})', '/mnt/disks/{WORK} # {d[\'args\']}"}})', ROOTLESS),
+    ('"entrypoint": program, ', "", W), ('x["size_bytes"] // GIB', 'x["size_bytes"] // 10**9', W),
     ('m["vcpu"] * 1000', 'm["vcpu"] * 500', MORE), ('m["memory_bytes"] // MIB', 'm["memory_bytes"] // 10**6', MORE),
-    ("{d['timeout_per_task']}s", "{d['max_wall_clock']}s", W), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
+    ("d['max_wall_clock' if finalization else 'timeout_per_task']", "d['max_wall_clock']", W), ("d['max_wall_clock' if finalization else 'timeout_per_task']", "d['timeout_per_task']", FIN), ('"maxRetryCount": retries,', '"maxRetryCount": 10,', W),
     ("    if retries:\n", "    if True:\n", test_a_small_job_asks_for_no_more), ("    if retries:\n", "    if False:\n", W),
     ('"RETRY_TASK"', '"FAIL_TASK"', W), ('"provisioningModel": d["provisioning"],', "", W), ('"minCpuPlatform": m["min_cpu_platform"], ', "", W),
     ('        "reservation": "NO_RESERVATION"}', "        }", MORE), ("    if new:", "    if False:", MORE),
     ('"taskCountPerNode": "1"', '"taskCountPerNode": "2"', MORE), ('                        "taskCountPerNode": "1"}],', "                        }],", MORE),
-    ('"parallelism": str(d["parallelism"])', '"parallelism": str(d["task_count"])', MORE),
+    ('else str(d["parallelism"])', 'else str(d["task_count"])', MORE),
     ("[f\"regions/{d['region']}\"]", '["regions/us-east1"]', W), ('            "serviceAccount": {"email": at.runner}, ', "            ", W),
     ('            "labels": dict(d["labels"]),    #', "            #", W), ('        "labels": dict(d["labels"]),        #', "        #", W),
     ('"noExternalIpAddress": True', '"noExternalIpAddress": False', MORE), ('"destination": "CLOUD_LOGGING"', '"destination": "PATH"', W),
@@ -372,7 +500,7 @@ BREAKS = [
     ("**{k: str(v) for k, v in d[\"threads\"].items()}", "**{}", test_threads_reach_the_task),
     ("**{k: str(v) for k", "**{k: v for k", test_threads_reach_the_task),
     ("_need(not SECRETS.search(json.dumps(job)),", "_need(True,", lambda: test_a_credential_is_refused_wherever_it_is("GOCSPX-x")),
-    ("job_name(reservation_id)", 'd["name"]', test_a_real_reservation_can_be_rendered),
+    ("(finalization_name if finalization else job_name)(reservation_id)", 'd["name"]', test_a_real_reservation_can_be_rendered),
 ]
 
 
