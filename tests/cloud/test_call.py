@@ -11,6 +11,7 @@ import time
 import traceback
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -36,12 +37,14 @@ class Server:
     of the handler. `seen` has what arrived."""
 
     def __init__(self):
-        self.answer, self.token = (200, {}, b"{}"), (200, {}, json.dumps({"access_token": TOKEN, "expires_in": 3599, "token_type": "Bearer"}).encode())
+        self.answer: Any = (200, {}, b"{}")
+        self.token: Any = (200, {}, json.dumps({"access_token": TOKEN, "expires_in": 3599, "token_type": "Bearer"}).encode())
         self.seen: list = []
         me = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            server: http.server.HTTPServer
 
             def do_GET(self):
                 self.close_connection = True
@@ -148,6 +151,7 @@ def test_nobody_else_is_asked(server, url):
 def test_what_cant_be_sent_is_an_error_before_anything_is(server):
     ask = asker(server)
     assert outcome(ask, "TRACE", URL) == ("Refused", None, "")
+    query: Any
     for query in ({"a": None}, {"a": 1.5}, {"a": [None]}, {"a": {}}):
         assert outcome(ask, "GET", URL, query)[0] == "TypeError"
     for body in ({"a": float("nan")}, {"a": b"x"}):
@@ -192,6 +196,7 @@ NOT_ITS_OWN = (b"", b"PRIVATE", b"<html>404 NOT_FOUND</html>", b"null", b"[]", b
 
 @pytest.mark.parametrize("status, kind", [(404, M), (409, X), (400, R), (403, R)])
 def test_a_reason_is_one_word_or_none(server, status, kind):
+    e: Any
     for e in ({"status": "PRIVATE of x"}, {"status": 5}, {"status": "x" * 64}, {"errors": []}, {"errors": [{"reason": "PRIVATE of x"}]}, {"errors": {}}):
         server.answer = (status, {}, json.dumps({"error": {"code": status, **e}}).encode())
         assert outcome(asker(server), "POST", URL) == (kind, status, "")
@@ -340,8 +345,15 @@ def test_nothing_is_sent_after_the_limit(server, step):
             time.sleep(0.6)
         k = real(host, timeout)
         connect, close = k.connect, k.close
-        k.connect = lambda: (time.sleep(0.6 if step == "connect" else 0), connect())[1]
-        k.close = lambda: (close(), done.set())[0]
+
+        def connecting():
+            time.sleep(0.6 if step == "connect" else 0)
+            return connect()
+
+        def closing():
+            close()
+            done.set()
+        k.connect, k.close = connecting, closing
         return k
     c.__dict__["_connection"] = slow
     start = time.monotonic()
@@ -412,7 +424,11 @@ def test_fetch_sends_and_gives_back_bytes_as_they_are(server):
 def test_only_one_header_says_which_encoding(server):
     """Python adds "identity" by itself; with both, Cloud Storage may unpack a file, and its MD5 is wrong."""
     raw: list = []
-    server.answer = lambda h: (raw.append(h.headers.get_all("Accept-Encoding")), h.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"))
+
+    def answer(h):
+        raw.append(h.headers.get_all("Accept-Encoding"))
+        h.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+    server.answer = answer
     fetcher(server)("GET", FILE, headers={"Accept-Encoding": "gzip"})
     asker(server)("GET", URL)
     assert raw == [["gzip"], ["identity"]]
@@ -512,23 +528,26 @@ def test_twenty_at_once_dont_mix(server):
     def one(i):
         out[i] = ask("GET", f"{URL}/{i}")["at"]
     threads = [threading.Thread(target=one, args=(i,)) for i in range(20)]
-    [t.start() for t in threads]
-    [t.join() for t in threads]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
     assert {i: x.rsplit("/", 1)[1] for i, x in out.items()} == {i: str(i) for i in range(20)}
 
 
 def test_the_connection_checks_who_answers(monkeypatch):
     m = module(SOURCE)
-    k = m._connection("batch.googleapis.com", 7)
+    k: Any = m._connection("batch.googleapis.com", 7)
+    tls = k._context
     assert type(k) is http.client.HTTPSConnection and (k.host, k.port, k.timeout) == ("batch.googleapis.com", 443, 7)
-    assert k._context.check_hostname and k._context.verify_mode == ssl.CERT_REQUIRED
+    assert tls.check_hostname and tls.verify_mode == ssl.CERT_REQUIRED
     k = m._connection("metadata.google.internal", 7)
     assert type(k) is http.client.HTTPConnection and (k.host, k.port, k.timeout) == ("metadata.google.internal", 80, 7)
 
 
 def test_only_pythons_own_library_and_ours():
     import ast
-    names = {n.module.split(".")[0] if isinstance(n, ast.ImportFrom) else a.name.split(".")[0] for f in ("call", "firestore")
+    names = {str(n.module).split(".")[0] if isinstance(n, ast.ImportFrom) else a.name.split(".")[0] for f in ("call", "firestore")
              for n in ast.walk(ast.parse((ROOT / f"services/cloud/{f}.py").read_text(encoding="utf-8"))) if isinstance(n, (ast.Import, ast.ImportFrom))
              for a in n.names}
     assert names <= sys.stdlib_module_names | {"services"}

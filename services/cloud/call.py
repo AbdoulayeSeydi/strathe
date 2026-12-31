@@ -92,7 +92,7 @@ def _exchange(host: str, method: str, target: str, headers: Mapping[str, str], d
         c.close()
 
 
-def _within(end: float, host: str, *request):
+def _within(end: float, host: str, method: str, target: str, headers: Mapping[str, str], data: bytes | None):
     """The same, or None if there was no whole answer by then. The time limit of a socket is only that of one step, and none at all while a
     name is looked up. So a thread does the work, and is left alone when the time is over."""
     got: list = []
@@ -100,7 +100,7 @@ def _within(end: float, host: str, *request):
 
     def work():
         try:
-            got.append(_exchange(host, *request, end, line))
+            got.append(_exchange(host, method, target, headers, data, end, line))
         except Exception:                                   # its text and its traceback could hold the request
             got.append(None)
     t = threading.Thread(target=work, daemon=True)

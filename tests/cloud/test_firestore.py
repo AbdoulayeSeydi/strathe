@@ -13,6 +13,7 @@ import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -386,6 +387,7 @@ def test_none_only_if_firestore_says_so(one):
     assert one.real().run(lambda tx: (tx.get("notes/a"), tx.get("notes/b"))) == ({}, None)
     name = {"name": f"{DOCS}/notes/b", "fields": {}}
     at = {"readTime": "2027-01-10T12:00:00Z"}
+    answer: Any
     for answer in ([], [{}], [at], {}, None, [at, at], [{"missing": name["name"]}], [{**at, "missing": f"{DOCS}/notes/c"}], [{**at, "missing": name["name"]}] * 2, "x", [None],
                    [{**at, "found": {"name": f"{DOCS}/notes/c"}}], [{**at, "found": {}}], [{**at, "found": None}], [{**at, "found": name, "missing": name["name"]}],
                    [{**at, "found": {**name, "name": "projects/strathe-studiex/databases/(default)/documents/notes/b"}}], [{"readTime": "yesterday", "found": name}], [{"readTime": 5, "found": name}],
@@ -412,6 +414,7 @@ def test_a_list_has_all_of_the_collection_and_nothing_else(one):
     one.docs |= {"notes/a": {"x": 1}, "notes/b": {}, "note/c": {}, "notesandmore/d": {}}
     assert one.real().run(lambda tx: tx.list("notes")) == {"notes/a": {"x": 1}, "notes/b": {}}
     at, a = {"readTime": "2027-01-10T12:00:00Z"}, {"name": f"{DOCS}/notes/a"}
+    answer: Any
     for answer in ([], [{}], {}, [{"document": a}], [{**at, "document": a}] * 2, [{**at, "document": {"name": f"{DOCS}/other/a"}}], [{**at, "document": {"name": f"{DOCS}/notes/a/b/c"}}], [{**at, "document": None}]):
         one.google.fault = lambda call, n, answer=answer: answer if call == "runQuery" else None
         with pytest.raises(Refused):
@@ -473,9 +476,14 @@ def test_a_commit_without_an_answer_is_never_called_contention_and_never_sent_ag
         one.docs.clear()
         one.google.calls.clear()
         ran: list = []
+
+        def change(tx, ran=ran):
+            ran.append(1)
+            tx.get("notes/a")
+            tx.set("notes/a", {"n": 1})
         one.google.fault = lambda call, n, fault=fault: fault if call == "commit" else None
         with pytest.raises(Transient):
-            one.real().run(lambda tx: (ran.append(1), tx.get("notes/a"), tx.set("notes/a", {"n": 1})))
+            one.real().run(change)
         assert names(one) == ["beginTransaction", "batchGet", "commit"] and len(ran) == 1 and bool(one.docs) == saved
     assert not one.slept
 
@@ -526,7 +534,11 @@ def test_an_aborted_transaction_runs_again_and_says_so(one, call):
 
 def test_it_waits_longer_each_time_and_then_gives_up(one, monkeypatch):
     asked: list = []
-    monkeypatch.setattr(f.random, "uniform", lambda a, b: asked.append((a, b)) or b)
+
+    def uniform(a, b):
+        asked.append((a, b))
+        return b
+    monkeypatch.setattr(f.random, "uniform", uniform)
     one.google.fault = lambda call, n: "before"
     with pytest.raises(Contention):
         one.real().run(lambda tx: None)
@@ -598,6 +610,7 @@ def test_a_failed_read_that_change_swallows_still_counts(one, other):
 
 
 def test_a_transaction_without_a_name(one):
+    answer: Any
     for answer in ({}, [], {"transaction": ""}, {"transaction": 5}):
         one.google.fault = lambda call, n, answer=answer: answer
         with pytest.raises(Refused):
@@ -627,7 +640,8 @@ def test_a_document_that_appears_after_the_list_is_noticed(kind):
 @pytest.mark.parametrize("seed", range(6))
 def test_any_order_is_as_one_after_the_other(seed):
     """Random changes in eight threads, with lost answers. Run one after the other in the order of their commits, they give the same."""
-    s, rng = (RealStore, Early)[seed % 2](), random.Random(seed)
+    s: Any = (RealStore, Early)[seed % 2]()
+    rng = random.Random(seed)
     s.clock = lambda: START
     order: list = []
     real = s.google.answer
@@ -658,7 +672,8 @@ def test_any_order_is_as_one_after_the_other(seed):
             pass                                            # saved or not: `order` knows
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(one, plans))
-    who, docs = dict(saw), {}
+    who = dict(saw)
+    docs: dict[str, dict] = {}
 
     class Plain:
         get = staticmethod(lambda p: copy.deepcopy(docs.get(p)))
