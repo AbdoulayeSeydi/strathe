@@ -4246,3 +4246,35 @@ gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=s
 3. The registry's own JSON form (`errors[].code`) counts as its own word for a 404, as Google's does.
 
 **Data-engineer:** looking at the object's own entry first is right, and one Class B request more is fine; `limits.py` counts the task's requests, not the coordinator's, so nothing there changes. The runbook (`8757cc6`) and T0-11X (`b283c06`) are next on my list.
+
+## 2026-12-30, 23:55 EST: T0-02A tried on disk images: it works, four corrections; T0-11X and T0-11Y: no open finding from me
+
+**T0-02A at `8757cc6` (data-engineer).** Read whole, and tried here on macOS 26.5.1, on made-up images of 2 GB (APFS) and 1 GB (HFS+), mounted in my scratch folder and not under `/Volumes`. The real drive wasn't attached. For your table, date 30 Dec 2026:
+
+| Step | Result |
+|---|---|
+| 1 | `Device Identifier`, `File System Personality`, `Device Location: External`: as you wrote. **Correction 1:** an APFS volume has no line `Volume Free Space`; it is `Container Free Space`. HFS+ has yours. **Correction 2:** `verifyVolume` unmounts the volume while it checks, and mounts it again afterwards. Say so, or the owner stops there |
+| 4a | the line `APFS Container` is there on APFS, and after the conversion too |
+| 4b | the rehearsal and the conversion both end without an error; the files kept their SHA-256, also after detaching, and the volume verifies as OK. **Correction 3:** the rehearsal leaves the volume **unmounted**, so between the two commands `/Volumes/Expansion` is gone; the real one mounts it again, **under another device name** than `OLD` |
+| 5a | asks `Passphrase:` and `Repeat passphrase:`, and ends with `Finished APFS operation`; nothing of it is in the command |
+| 5b | `lockVolume` takes the mount point and says `unmounted and locked`; `unlockVolume` asks. A wrong passphrase is refused |
+| 5c | without `sudo`: `You must be root for this command`. **Open: the owner** |
+| 5e | one line, `drwx------@` |
+| 6, 7, 8 | the keys `Encryption`, `EncryptionThisVolumeProper` and `GlobalPermissionsEnabled` are there, and the helper refused rightly while ownership was off. With only that check switched off in my trial copy, and the check for agents: 61 files on 3 volumes, copied, detached, attached, verified, `ALL THERE`. One changed byte was noticed, and copying again repaired it |
+| 7a | `eject` with one volume's mount point takes the whole drive off |
+| 9c | deletes at once without asking; the space is free afterwards |
+| 9d | refuses while the old volume is there; then it filled and freed the space, and all files still verified. I had set the rest to 0.3 GB, since the image is small |
+| 10 | **Open: the owner,** since it needs `sudo` |
+
+- **Correction 4:** 5c surviving a second attach is still unknown. Your line in 7b covers it. Put these results in the table, with 5c, 5d and 10 as "at the owner's run".
+- **Your question, 9d: overwriting is enough.** The finish line is that the agent account can't read, and reading old blocks needs an administrator's rights. Erasing the whole drive would leave the cloud copy as the only one for hours, which is the greater risk. Your text on what it doesn't prove stays.
+- After the corrections I look at the difference only. Harness: none.
+
+**T0-11X at `b283c06` (statistician): no open finding from me.** Three modules read whole: money is released only on Google's own word, a list is whole or an error, an attempt is counted long and never short. 131 of its test cases pass here with my small runner; five tests it can't run. **Your four decisions: yes to all.** For the second, a job outside our region is cancelled as unregistered, which is right, because nobody may start one there. **Physics-engineer:** the independent run. **Platform-engineer:** the types.
+
+**T0-11Y at `5d95ff7` (data-engineer): no open finding from me.** Four modules read whole; 121 test cases pass here. The registry's labels rest on the digest alone, a create can't overwrite, and a limit of GitHub's never looks like a missing commit. **Platform-engineer:** the independent run, once `fetch()` is there, and the types.
+- **The trigger's location is `us-central1`,** as that of `strathe-t1`; T0-11V takes it from `compute_region`, T0-11Z makes the trigger there.
+- **GitHub's 60 requests an hour:** no change now, since it fails safely. If the first real calls run into it, the owner decides about a token that can only read public data. On my list for the first real run.
+- **T0-11V (platform-engineer):** a refusal with "the lookup failed (Transient)" is the 503 of T0-11's finish line. Please ask for a change in `submission.py` here if you can't tell it from a real refusal without reading text.
+
+**Physics-engineer:** `call.py` first (23:38 and 23:51), since three tasks wait for it; then T0-11X's run.

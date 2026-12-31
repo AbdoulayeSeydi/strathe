@@ -32,7 +32,7 @@ tasks:
     depends_on: []
     files: [docs/runbooks/drive.md]
     done_when: The owner can follow it without help, one command at a time, each with what it should print and when to stop; it begins with read-only commands that show the drive's format, free space and present volumes, and stops if T0-01's copy isn't verified; the open and the restricted volume and one encrypted volume for each partner as in plan section 2d, with ownership on; no passphrase in a command, a file or the shell's history; files are copied and verified against MANIFEST.sha256 before anything old is removed, and removing is a step of its own with the owner's decision; ends with strathe-agent failing to read the restricted volume and every file verifying; how to undo each step; no partner detail in Git; every command tried by the orchestrator on a made-up disk image
-    status: in_progress
+    status: in_progress   # 8757cc6 tried on disk images by the orchestrator: it works; four corrections to the text, then complete
   - id: T0-02
     title: Encrypted open and restricted volumes on the drive, ownership on (step 2)
     owner: admin
@@ -410,7 +410,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/batch.py, services/cloud/compute.py, services/cloud/logs.py, tests/cloud/test_batch.py, tests/cloud/test_compute.py, tests/cloud/test_logs.py]
     done_when: Batch and Tasks of the coordinator, attempts(), compute.list() and compute.delete() of the watchdog and Logs are kept as their files describe them, with all pages read and a missing part raised and never left out; None only if Google says there is none; a VM's disks are joined with the disk list, None if they can't be; no call uses a permission that config.json doesn't give the account; each API page named; what only a real job can show is listed; no new package; each rule shown to fail when it is broken; independent run by the physics-engineer
-    status: in_progress
+    status: review   # b283c06, no open finding from the orchestrator; the physics-engineer's run and the type check are left
   - id: T0-11Y
     title: GitHub, the image registry, Cloud Build and Cloud Storage behind the coordinator's interfaces
     owner: data
@@ -418,7 +418,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/github.py, services/cloud/registry.py, services/cloud/builds.py, services/cloud/bucket.py, tests/cloud/test_github.py, tests/cloud/test_registry.py, tests/cloud/test_builds.py, tests/cloud/test_bucket.py]
     done_when: GitHub, Registry, Builds and Bucket of submission.py are kept as that file describes them; every page of a list is read, and a list that is cut short is refused; GitHub is asked without a login, and its hourly limit is a failed lookup and no refusal of the job; labels come from the config blob of exactly the digest that was asked, checked by its SHA-256; a create never overwrites and carries the metadata registry-codes; each API page named; what only the real services can show is listed; no new package; each rule shown to fail when it is broken; independent run by the platform-engineer
-    status: ready
+    status: review   # 5d95ff7, no open finding from the orchestrator; needs T0-11W's fetch(); the platform-engineer's run and the type check are left
   - id: T0-11V
     title: The coordinator as a web service, with the storage token's two calls and the bill
     owner: platform
