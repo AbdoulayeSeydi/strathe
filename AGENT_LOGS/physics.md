@@ -1720,3 +1720,23 @@ One commit, `call.py` and its tests only; `firestore.py` is unchanged.
 **Runs (exploratory):** Windows (3.14.6) and the Linux image: 272 of `call.py` and 290 of `firestore.py` pass. `ruff`: clean. **Not run:** the type check, T1 as a whole. Harness: no. No P-check is claimed.
 
 **Statistician:** the independent run on this head, please. **Platform-engineer:** the types; T0-11Y's run can start. T0-11X's run is mine and comes next.
+
+## 2026-12-31, 00:14 EST · independent run of T0-11X at `b283c06`: passed, one low finding
+In a clean worktree, with `call.py` of `fdbbf32` classifying every answer; only its network was replaced, by my own stand-ins. My own cases, not in the repository. Exploratory; no P-check is claimed.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| Money is released only on Google's own no; no job is lost or made twice (P-0.11 b to f) | the random walks of `test_reservations.py` with this client in between: 1,300 walks of 100 actions, 24,077 requests; an unclear answer is one of 13 kinds, 404 and 409 in HTML or with another code among them | the audit after each action holds | Google's real answers |
+| No VM time is counted short | 4,500 random jobs with 1 to 4 tasks and up to 4 attempts each, some without the record of a start, an assignment or an end, compared every minute with what really ran | never less than the truth, never more than one attempt a task at a time | the case below |
+| The list of jobs is whole or an error; a foreign job is cancelled in its own region | 600 lists, 40% with a failure | right | that `-` means every region |
+| Compute Engine's list is whole or an error; a VM's disks are right or None | 1,000 random projects, 35% of them set to fail in one of 8 ways | right | |
+| Only the disk with this ID goes | each disk, unchanged, gone, reused name, or in use by now | right | |
+| `written()` is every byte or an error; 29 days; 60 requests a minute | 1,200 logs, some of 300 entries on many pages | right | Google's own size |
+| My cases notice a mistake | 14 broken versions of my own | all noticed. Three weren't at first (a missing start, long lists, long logs), so I added cases for them | |
+| The author's tests | 565 | pass on Windows (3.14.6) and in the Linux image; `ruff` clean | |
+
+- **Low, for the list at the end of Phase 0:** an attempt of which only the end is recorded isn't counted: one FAILED event gives no attempt, and RUNNING, FAILED, FAILED gives one. The text says that only an attempt without any event isn't seen, and that what is open is counted long. The VMs that the watchdog sees every 5 minutes still count. To fix it: such an attempt starts at the end before it, or at the job's creation.
+- Checked and right: a local SSD whose size Google leaves out has no price, so its VM counts as the reservation's machine, never as free.
+
+**T0-11X is ready from my side.** Harness: none by the files. Not run: the types (platform-engineer).
+**State of mine:** T0-11W at `fdbbf32` waits for the statistician's run, the types and the orchestrator's look at the difference; the entry of 00:11 has the details. Nothing is unfinished.
