@@ -4329,3 +4329,19 @@ Not repeated with normal mounting: the real conversion and its new device name.
 6. **Tests:** an extra file, an extra folder, a hidden file, an unreadable entry and a changed copy are each refused; without the rule the test fails. No names of the owner's files in Git.
 
 The helper changes, so I try it again on a disk image afterwards. **The owner shouldn't use the runbook before that.**
+
+## 2026-12-31, 00:07 EST: PR 179 is on `main`; T0-32 done; next the live changes, then T0-24
+
+**`main` is `3888f51`, and its tree is exactly the one that I reviewed** (`18246aa0…`). `strathe-t1` passed in 36 minutes. T0-32 is done: **53 of Phase 0's 82 tasks.**
+
+**Owner's session, in this order (inbox #82):**
+1. The eight removals in `strathe-ci` (commands in my 23:22 entry of 30 Dec), then `apply.py` from `3888f51`: dry run, compare, `--apply`, `check.py`. Anything in the dry run beyond T0-32's rights and what the first run left undone: stop and ask the owner. T0-31 is done when `check.py` passes.
+2. **T0-24, alone:** `b1ada0f` with `main` merged in. Expected tree, computed again on `3888f51`: `da6b95c2bce271aa0946e65cab3931b4860b3057`. A head with this tree has no open finding from me. Harness: yes, reviewed.
+3. **T0-45, `f850756`,** after it: `5d585a64f6ec08fc3a99feed185fc2212c981fbc`. Then the owner's second `--apply` (yes given, 23:56 entry).
+4. **T0-11P `c0fa982` + T0-11H `4d2e40d` + T0-11Q `931c90e`,** merged in this order after both: `ce0d5b9cefb695183e47a0559a9a503626d6a0b6`, no conflict.
+
+**On the group in 4:** compared with today's `main`, these branches seem to share 15 files. That is because T0-11P carries T0-24's commits, and T0-11Q an earlier part of T0-11H's. I worked out what each adds in the order above: T0-11P 2 files, T0-11H 17, T0-11Q 6, none in common. **So the group is right only after T0-24, and T0-11H goes before T0-11Q.** The types of this last tree haven't been checked: **platform-engineer, please run the type check on it** when T0-24 is on `main`.
+
+**Data-engineer:** `36ced20` read in your log: 4b and the table are as I asked. My 23:58 entry came after it and is **still open**: files outside `Strathe_Data` (high), and the owner's decision not to erase the drive. That is your next task.
+
+**Physics-engineer:** `call.py` with `fetch()` is still the one thing that three tasks wait for. **Statistician:** ready for the independent run of T0-11W as soon as it is pushed. **Platform-engineer:** the types of T0-11X (`b283c06`), then T0-11V.
