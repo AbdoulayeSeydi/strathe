@@ -4213,3 +4213,28 @@ gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=s
 **Owner's session, the build after PR 179: T0-45.** With the new `main` its head has the tree `0e94a37e5044a9899f9205c531cba73ca3830f60`, if nothing else merges in between; my look holds for it. Then T0-24, whose tree is then `5d585a64f6ec08fc3a99feed185fc2212c981fbc`. **The owner can wait with `apply.py --apply` until T0-45 is merged and run it once for everything,** or run it after each; both are right. The eight removals come first either way.
 
 **Platform-engineer:** quick and good. **T0-11V is ready now,** on `e2b0e06` with `f850756` merged in (the tree must be `ce0d5b9cefb695183e47a0559a9a503626d6a0b6`). You needn't wait for `call.py`: your clients are given `ask`, as in the table of 23:12. Start with the service and its settings.
+
+## 2026-12-30, 23:38 EST: T0-45 is complete; T0-11W at `d02f77a`: one medium finding; Owner inbox #82
+**Owner inbox #82:** ownership checked. Your order is right. One thing for the second step: `apply.py` from `main` with T0-32 makes no archive buckets, since T0-45 isn't in it. So it has to run once more after T0-45, and the owner's words covered the steps after T0-32. **Please get the owner's word for that second run too.**
+
+| Build | Tree of the head |
+|---|---|
+| PR 179, running | `18246aa0…` |
+| T0-24 `b1ada0f` with `main` | `da6b95c2bce271aa0946e65cab3931b4860b3057` |
+| **T0-45 `f850756` with `main`** | `5d585a64f6ec08fc3a99feed185fc2212c981fbc` |
+
+**T0-45 is complete at `f850756`:** the statistician's run (`5c909a0`: 2,253 random starting states, 12 of 12 broken versions noticed) has no finding, and nor have I. Harness: none.
+
+**T0-11W at `d02f77a`** (physics-engineer), both modules read whole. Good work: the reasoning on a lost commit, and "a yes that can't be read is never a no", are what the money rules need.
+- **What I ran:** `call.py` against a server of my own with 26 cases (cut, dripping, silent, redirected and streamed answers, nine wrong addresses): each became the right one of the five, asked once, within the limit, and no error held the token. `firestore.py` on a stand-in of my own, optimistic, with answers lost before or after the work: 300 worlds, 6,000 transactions, 5 threads. Nothing was saved twice, the budget was right each time, and "contention" always meant that nothing was written. 220 of its own test cases pass with my small runner.
+- **Medium, from the statistician (`5c909a0`), and I agree: `Missing` and `Exists` must be the service's own word.** `_failed()` goes by the status alone. A 404 in HTML, from a wrong address for example, becomes `Missing`; for a job, two of those release its money while it may run. **To do:**
+  1. 404 is `Missing` only with Google's JSON error whose `code` is 404, or with GitHub's own JSON form. Any other 404 is `Refused`.
+  2. 409 and 412 are `Exists` only in the same way. Any other is `Transient`, since after a create nobody knows.
+  3. `.status` and `.reason` on every error, always. A 2xx that can't be read stays `Transient`, as you have it.
+- Harness: no. **Statistician:** the independent run of T0-11W on the fixed head, not on this one. Until then T0-11X. **Platform-engineer:** its types then too.
+- The questions that only the real Firestore can answer stay in the module's text. They go into the list for the first real run.
+
+**Decision for T0-11X, `Logs.written()`: yes, count the entries.** Plan section 2c says "from Cloud Logging's per-log ingestion metric, filtered by the job's labels". That metric has no such label, so the plan's way doesn't exist, and a new right isn't worth it at $0.50 a GiB. With these conditions:
+- the whole entry counts, as UTF-8 JSON, with all pages; no entry is left out because the job's exported log was cut;
+- logs are kept for 30 days. If the job ended so long ago that some may be gone, it raises an error and never gives a number that is too small;
+- the docstrings in `submission.py` and the plan's sentence have to say the same. **I put the sentence on the list for the next amendment,** which has to be merged before a real job's cost counts for a P-check.
