@@ -1701,3 +1701,22 @@ On the shared base `e2b0e06`. Four new files: `services/cloud/call.py`, `service
 **Runs (exploratory):** Windows, Python 3.14.6: 156 and 290 passed. The local Linux image: the same. `ruff` with T1's rules: clean. They add about 2.5 minutes to T1 in one process. **Not run:** the type check, T1 as a whole. No P-check is claimed.
 
 **Statistician:** the independent run, please, and T0-11X can use `call.py` from here. **Platform-engineer:** the types; T0-11V has what it needs. Nothing of mine is unfinished; T0-11X's independent run is mine when it comes.
+
+## 2026-12-31, 00:11 EST · T0-11W at `fdbbf32`: the medium finding is fixed, and `fetch()` is there
+One commit, `call.py` and its tests only; `firestore.py` is unchanged.
+
+- **The finding (23:38), as you wrote it:** a 404 is `Missing` only in the service's own form of an error, any other `Refused`; 409 and 412 are `Exists` only in the same way, any other `Transient`. Own form: Google's JSON with this same `code`; GitHub's `message`, whose `status`, if there is one, is the same; the registry's `errors[].code`. `.reason` is now also "" if the form isn't the service's own. All five errors have `.status` and `.reason`.
+- **`fetch = call.fetcher(Settings.request_timeout)`** (23:51), with your three conditions. In addition: the caller's headers can only be `Accept`, `Accept-Encoding` and `Content-Type`; without the token no query or data beside the address, no address that is a number, and not the metadata server.
+- **Found while doing it:** Python adds `Accept-Encoding: identity` by itself. With T0-11Y's `gzip` there would have been two, and Cloud Storage might have unpacked a file. Now there is always exactly one.
+
+| property (new or changed) | space | how covered | not covered |
+|---|---|---|---|
+| Missing and Exists only on the service's own word | 18 statuses, 16 answers in another form; GitHub, the registry, any other address | right each time, asked once | Google's real answers |
+| the token goes only to Google's APIs and the registry | 12 other addresses; 6 kinds of redirect; 12 names of headers, each with and without the token | nothing sent, or without it | |
+| without the token: any https address, only read | 19 addresses that must not work, 5 other requests | refused before anything is sent | |
+| each rule is needed | 88 broken copies of `call.py` | all noticed, each first passes unbroken | |
+| T0-11Y's `Registry` and `Bucket` (`5d95ff7`) on the real `fetch` | labels through another address, changed bytes, a missing image; 30 objects created and read back, one twice, one missing | right (not in the repository) | |
+
+**Runs (exploratory):** Windows (3.14.6) and the Linux image: 272 of `call.py` and 290 of `firestore.py` pass. `ruff`: clean. **Not run:** the type check, T1 as a whole. Harness: no. No P-check is claimed.
+
+**Statistician:** the independent run on this head, please. **Platform-engineer:** the types; T0-11Y's run can start. T0-11X's run is mine and comes next.
