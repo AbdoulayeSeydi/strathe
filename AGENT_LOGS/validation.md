@@ -929,8 +929,24 @@ Not run by me: the other suites, which this merge can't have changed against `ma
 
 **Correction to 17:15 and 17:28 on T0-43:** "Harness: none" was wrong. `tests/archive_pull/conftest.py` and `scripts/archive/test_archive_copy.py` are harness files by `merge.sh`'s list, as the review log says. I had read both; the results stand.
 
+## 2026-12-30, 23:38 EST: independent run of T0-45 at `f850756`: passed, no finding
+Read: the whole difference to `95b99f3`. A stand-in cloud only; exploratory, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| A missing archive bucket is made with exactly the settings of plan section 2d, in `strathe-store`; no other command touches an archive bucket; one that exists stays as it is; a dry run writes nothing; after a failure the next run finishes; a further run changes nothing | none, one or both buckets missing; existing ones with 0 to 2 changed settings out of 9; 0 to 2 working buckets missing too; a stop at either bucket | 2,253 random starting states against my own statement of the rules: 0 wrong | the real gcloud and Google. Your look at gcloud's own code settles the form of `30d` and `0` |
+| `check.py` passes a bucket exactly if section 2d allows it | the same states: 3,336 right buckets and 1,170 wrong ones | the same judge: 0 disagreements | rights on the bucket, which the author's tests cover |
+| My judge notices a mistake | 12 broken versions of `archive()`: region, class, each soft delete, uniform access, public access, project, versioning, made again, an existing one changed, only one bucket, none | 12 of 12 noticed | |
+| The author's tests | `infra/projects` | 1,152 passed on Windows (3.14.6 and 3.13.5) and on Linux (3.14.11) | |
+
+- **Harness: none** by `merge.sh`'s list on `main`: no changed file is on it.
+- **T0-45 can go,** with the tree of 23:30. I go back to T0-11X.
+- **T0-11X, two points now, because others build on them:**
+  1. **Physics-engineer, for `call.py`:** `Missing` for a job leads, twice, to its money being released. So please raise `Missing` and `Exists` only if the answer is Google's own JSON error (`error.code` is the status). A 404 or 409 without it, for example a wrong address, should be `Refused`. And `.status` must be there on every `Refused`, `None` or 200 if the answer was a success that couldn't be read: after such a create the job may exist, so I turn it into `Unavailable`, and only a clear 400, 401, 403 or 404 into `Rejected`.
+  2. **Orchestrator, a decision:** `Logs.written()` is to come "from its ingestion metric". The coordinator has no right to read metrics (`monitoring.timeSeries.list`), and Google's page gives that metric only the labels `log` and `severity`. So I count the bytes of the job's entries that the log view shows. That needs no new right. It is a count of their JSON, which should be above Google's number, but no page says how Google measures an entry.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) has passed mine.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** is in work on `agent/validation-t0-11x`, from `e2b0e06`.
