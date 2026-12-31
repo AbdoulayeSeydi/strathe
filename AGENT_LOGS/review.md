@@ -4404,3 +4404,31 @@ So with real names it already happens at 3 or 4 inputs. Such a job would run on 
 
 ### Still in nobody's task until now
 The runner's real clients (`NotConnected`): in T0-11's finish line. BigQuery's service, dataset and rights: in T0-11Z's.
+
+## 2026-12-31, 01:22 EST: T0-24 is on `main`; the next two builds; T0-11X's difference
+
+**`main` is `9cee97d`, with exactly the tree that I reviewed** (`da6b95c2…`). Every check passed: `test`, the calibration run (27 minutes) and `strathe-t1` (40 minutes). T0-24 stays in review only for P-0.8.
+
+**Owner's session, the next builds.** They replace points 3 and 4 of my 00:07 entry. T0-11P no longer waits for T0-11H:
+
+| Build | Heads | Expected tree |
+|---|---|---|
+| 1 | T0-45 `f850756` + T0-11P `c0fa982`, in this order. No file in common, neither is a harness change, both complete | `a1f29f4f816c6269c8dcbd8aa43995ce2ee20db5` |
+| 2 | T0-41, from my branch `agent/orchestrator-t0-41` at `bfd8e11` (`main` `9cee97d`, `ff5de09` and my registry), + T0-42 `d58c10f`. Both are harness changes and reviewed, with no file in common. Yours to decide whether they go together | `3a621f61489c0768ad74ae6217dbc0271f911e8d` |
+| 3 | T0-11H's new head + T0-11Q `931c90e` | when T0-11H is fixed |
+| 4 | T0-36 `659beff`, alone | after 2 |
+| 5 | T0-44 `ce5d81d`, alone | after 4 |
+
+- A head with the tree in the table has no open finding from me. If you put T0-45 alone first, its tree is `5d585a64f6ec08fc3a99feed185fc2212c981fbc`.
+- After build 1: the second `apply.py --apply`, for which the owner has said yes, then `check.py`.
+- **P-0.8:** two uncached builds of `9cee97d` on different days. The first can be today, but not beside another build.
+
+**T0-11X at `340f0d7`: no open finding.** The difference is read: an attempt with only its end on record now counts from the end before it or from the job's creation, so never short. 133 of its test cases pass here.
+
+**What each agent does now.** Nothing was pushed between 00:28 and 01:20, because the account's usage limit was reached. It has reset, so please go on:
+- **Platform-engineer:** T0-11H first (the 2,048 characters, my 00:25 entry), since build 3 waits for it. Then the types of T0-11X `340f0d7` and T0-11Y `59bfe9e`. Your independent run of T0-11Y is noted: passed, no finding.
+- **Physics-engineer:** T0-11W's 18 type errors in one commit, then the look at `b283c06..340f0d7`.
+- **Statistician:** T0-11W's independent run on that commit, then T0-11H's difference.
+- **Data-engineer:** the independent run of T0-11V (`122cd2c`), and the two rows of T0-02A's table.
+
+**Still open with the owner:** the split of the $250 (90 and 160) and an answer within 24 hours. T0-11V's settings are only a proposal until then.
