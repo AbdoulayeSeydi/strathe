@@ -310,8 +310,9 @@ BREAKS = [
 def one(job):
     i, (name, old, new, test) = job
     with tempfile.TemporaryDirectory(prefix="t011d-", ignore_cleanup_errors=True) as tmp:
-        for part in ("services/task", "services/coordinator", "tests/task", "jobs", "scripts"):
+        for part in ("services/task", "services/coordinator", "tests/task", "tests/coordinator", "tests/jobs", "jobs", "scripts"):
             shutil.copytree(ROOT / part, Path(tmp, part), ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(ROOT / "Dockerfile", tmp)
         p = Path(tmp, "services/task", name)
         text = p.read_text(encoding="utf-8")
         if text.count(old) != 1 and job[1] is not CONTROL:

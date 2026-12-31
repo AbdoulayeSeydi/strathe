@@ -396,11 +396,11 @@ def test_the_shares_of_all_attempts_and_the_finalization_fit_in_the_jobs_limits(
         assert a.log_share(d) * runs + (retries + 1) * 2**16 + (runs + retries + 1) * 2**14 <= d["max_log_bytes"]
 
 
-@pytest.mark.parametrize("field, share", [("class_a", 13), ("objects", 12), ("class_b", 7), ("checkpoint_bytes", 376), ("output_bytes", 2500)])
+@pytest.mark.parametrize("field, share", [("class_a", 13), ("objects", 12), ("class_b", 8), ("checkpoint_bytes", 376), ("output_bytes", 2500)])
 def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, share):
     real = a.shares(job.d)
     monkeypatch.setattr(a, "shares", lambda d: s.Limits(**{**real.__dict__, field: share}))
-    if field == "class_b":                                                    # seven are needed, and the two of a damaged checkpoint are too many
+    if field == "class_b":                                                    # eight are needed, one of them sent before for the definition, and the two of a damaged checkpoint are too many
         job.store.objects[CP, interrupted(job)[-1]] += b"!"
     at, objects = len(job.store.log), len(job.store.objects)
     size = {b: sum(len(v) for (k, _), v in job.store.objects.items() if k == b) for b in (RESULTS, CP)}
@@ -408,9 +408,9 @@ def test_a_task_over_a_limit_stops_before_the_request(job, monkeypatch, field, s
     def work(task):
         study(task)
         (task.out / "trace.bin").write_bytes(b"x" * 900)
-    assert job.run(work=work) == s.LIMIT, job.said
+    assert job.run(work=work, before=1) == s.LIMIT, job.said
     ops = [op for op, _ in job.store.log[at:]]
-    used = {"class_a": ops.count("create") + ops.count("list"), "class_b": ops.count("get"), "objects": len(job.store.objects) - objects,
+    used = {"class_a": ops.count("create") + ops.count("list"), "class_b": ops.count("get") + 1, "objects": len(job.store.objects) - objects,
             "output_bytes": sum(len(v) for (k, _), v in job.store.objects.items() if k == RESULTS) - size[RESULTS],
             "checkpoint_bytes": sum(len(v) for (k, _), v in job.store.objects.items() if k == CP) - size[CP]}
     assert used[field] <= share and field in job.said[-1] and not job.store.names("COMPLETE")
@@ -474,7 +474,7 @@ def test_the_limits_say_what_they_keep_back():
     kept, need = m.kept_back(d), m.needed(d)
     assert (kept["class_a"], kept["class_b"], kept["objects"]) == (5 * 12 + 14, 5 * 38 + 14, 6)
     assert kept["log_bytes"] == 4 * 2**16 + (4 + 8) * 2**14 and m.record_bytes(d) == 8192 + 24 and m.facts_bytes(d) > 16384 + 8 * 1024
-    assert (need["class_a"], need["class_b"], need["objects"]) == (4 + 3 + 1 + 1 + 4, 1 + 2 + 3 + 1, 7 + 4)       # 600 s and a checkpoint every 300 s
+    assert (need["class_a"], need["class_b"], need["objects"]) == (4 + 3 + 1 + 1 + 4, 1 + 1 + 2 + 3 + 1, 7 + 4)       # 600 s and a checkpoint every 300 s
     assert need["output_bytes"] == 512 + m.commit_bytes(d) + 1024 + 100 and need["log_bytes"] == 8192 and need["checkpoint_bytes"] == 2 * (148 + 40)
 
 
@@ -1303,7 +1303,7 @@ def least(job, monkeypatch, **more):
 @pytest.mark.parametrize("inputs", [0, 1, 4])
 @pytest.mark.parametrize("checkpoint", [False, True])
 def test_what_an_attempt_needs_is_enough_for_every_way_through(job, monkeypatch, outputs, inputs, checkpoint):
-    """An attempt that computes from a checkpoint and loses the race, and a retry after the commit."""
+    """An attempt that computes from a checkpoint and loses the race, and a retry after the commit. Each has read its definition before."""
     job.d["outputs"]["files"] = [f"{i}.bin" for i in range(outputs)]
     job.d["inputs"] = [{**job.d["inputs"][0], "uri": f"gs://strathe-data-open/pool/{i}"} for i in range(inputs)]
     for i in range(inputs):
@@ -1321,10 +1321,10 @@ def test_what_an_attempt_needs_is_enough_for_every_way_through(job, monkeypatch,
 
     def rival(task):
         assert (task.state is not None) == checkpoint
-        assert job.run(work=work, folder=job.tmp / "vm-2") == s.OK
+        assert job.run(work=work, folder=job.tmp / "vm-2", before=1) == s.OK
         work(task)
-    assert job.run(work=rival) == s.OK and "committed first, with the same files" in job.said[-1], job.said
-    assert job.run(work=lambda t: pytest.fail("the work ran")) == s.OK, job.said
+    assert job.run(work=rival, before=1) == s.OK and "committed first, with the same files" in job.said[-1], job.said
+    assert job.run(work=lambda t: pytest.fail("the work ran"), before=1) == s.OK, job.said
 
 
 @pytest.mark.parametrize("n, pages", [(None, 0), (0, 1), (1, 1), (1000, 1), (1001, 2), (2500, 3)])
