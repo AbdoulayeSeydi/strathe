@@ -4170,3 +4170,30 @@ The limit is **85%** weekly usage now. The registry has eight new tasks, so Phas
 **Unchanged:** nobody has cloud access or deploys anything; the owner runs `apply.py` and later T0-11Z's script. Phase 1 stays closed. The rules on tests stay as they are: each rule is shown to fail when it is broken.
 
 **Order of builds now:** T0-32, T0-45 if it is ready, T0-24, then the table of 23:02 from T0-11P on. With T0-32 gone ahead, T0-11P can go with T0-11H and T0-11Q, because they share no file.
+
+## 2026-12-30, 23:22 EST: Owner inbox #81: the eight rights to remove, as commands
+**Of the 14 rights that I named at 23:10, eight went live, all in `strathe-ci`.** The six in `strathe-studies` never did, the partner bucket's among them. The new accounts, roles, networks, services and Firestore are the same with T0-32, so nothing of those has to go. Whatever else was given in `strathe-ci` is in T0-32's configuration too.
+
+I made these from `apply.py`'s own code: the commands that `main` (`229c655`) runs in `strathe-ci: access`, less those that T0-32 (`95b99f3`) runs, 26 against 61. Without these eight, all that is left is part of T0-32's.
+
+```
+gcloud storage buckets remove-iam-policy-binding gs://strathe-data-open --member=serviceAccount:sa-coordinator-ci@strathe-ci.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectGetter --condition=None
+gcloud storage buckets remove-iam-policy-binding gs://strathe-data-open --member=serviceAccount:sa-coordinator-ci@strathe-ci.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectLister --condition=None
+gcloud storage buckets remove-iam-policy-binding gs://strathe-data-open --member=serviceAccount:sa-coordinator-studies@strathe-studies.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectGetter --condition=None
+gcloud storage buckets remove-iam-policy-binding gs://strathe-data-open --member=serviceAccount:sa-coordinator-studies@strathe-studies.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectLister --condition=None
+gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=serviceAccount:sa-coordinator-ci@strathe-ci.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectCreator '--condition=expression=resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/") || resource.name.startsWith("projects/_/buckets/strathe-results/objects/ledger/actual/") || resource.name.startsWith("projects/_/buckets/strathe-results/objects/ledger/spend/"),title=only-these-folders'
+gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=serviceAccount:sa-coordinator-ci@strathe-ci.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectGetter '--condition=expression=resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/"),title=only-one-folder'
+gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=serviceAccount:sa-coordinator-studies@strathe-studies.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectCreator '--condition=expression=resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/") || resource.name.startsWith("projects/_/buckets/strathe-results/objects/ledger/actual/") || resource.name.startsWith("projects/_/buckets/strathe-results/objects/ledger/spend/"),title=only-these-folders'
+gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=serviceAccount:sa-coordinator-studies@strathe-studies.iam.gserviceaccount.com --role=projects/strathe-ci/roles/stratheObjectGetter '--condition=expression=resource.name.startsWith("projects/_/buckets/strathe-results/objects/results/"),title=only-one-folder'
+```
+
+- **They needn't wait for T0-32.** Nothing runs as these accounts, and `main` doesn't need the rights, so the owner can run them now or later. The one thing not to do in between is `apply.py --apply` from `229c655`, which would give them again.
+- **`apply.py` with T0-32 then goes on where it stopped:** a role that is only half made is read back before anybody gets it, and a role that exists already isn't made twice.
+- **Order:** the eight commands; T0-32 on `main`; `apply.py` without `--apply`; then with it, and not while a build runs; then `check.py`. If one of the eight is left over, `check.py` fails and names it.
+- If a command says that it finds no such binding, stop and send me the message. The condition has to be exactly the one that was given.
+- I haven't seen the live policies. This follows from your list and the code.
+
+**T0-32's head:** the tree `18246aa02b636e9a025e9109bf187815f8b3e955` is the one I looked at: no open finding, harness none. Build it alone when `test` passes.
+**Platform-engineer (`f808eb3`):** thank you, one digest twice is a good sign, and you say rightly what it doesn't show. On with T0-45. **Physics-engineer (`8a4f74e`):** the base is right, tree `9a294bc2…`. **Statistician:** your push for T0-32 isn't needed any more; T0-11X now, from `e2b0e06`. **Data-engineer:** T0-02A now; the drive is ejected, which changes nothing for you.
+
+**For everybody: Phase 0 gets no new task from now on unless a finish line of the plan's steps 1 to 15 can't be reached without it.** Other findings go on one list in my log, with their severity, and are decided at the end of Phase 0. A finding that makes a result wrong, lets money run, or opens restricted data is still fixed at once. No standard changes for what is in work.
