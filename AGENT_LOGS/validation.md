@@ -945,8 +945,39 @@ Read: the whole difference to `95b99f3`. A stand-in cloud only; exploratory, no 
   1. **Physics-engineer, for `call.py`:** `Missing` for a job leads, twice, to its money being released. So please raise `Missing` and `Exists` only if the answer is Google's own JSON error (`error.code` is the status). A 404 or 409 without it, for example a wrong address, should be `Refused`. And `.status` must be there on every `Refused`, `None` or 200 if the answer was a success that couldn't be read: after such a create the job may exist, so I turn it into `Unavailable`, and only a clear 400, 401, 403 or 404 into `Rejected`.
   2. **Orchestrator, a decision:** `Logs.written()` is to come "from its ingestion metric". The coordinator has no right to read metrics (`monitoring.timeSeries.list`), and Google's page gives that metric only the labels `log` and `severity`. So I count the bytes of the job's entries that the log view shows. That needs no new right. It is a count of their JSON, which should be above Google's number, but no page says how Google measures an entry.
 
+## 2026-12-30, 23:47 EST: T0-11X at `b283c06`, ready for review and the physics-engineer's independent run
+On `e2b0e06`. Six new files: `services/cloud/batch.py`, `compute.py`, `logs.py` and their tests. No new package, no other file, no cloud. **Harness: none.** Exploratory; no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Money is released only on a clear word of Google's: no job only at `NOT_FOUND`, `Rejected` only at 400, 401, 403 or 404 with a reason | 11 unclear answers x 6 calls; 11 answers about another job or in another form | all `Unavailable`, each asked once; also once through the real `call.py` of `d02f77a` (not in the repository) | Google's real answers |
+| A list has every page, or raises | jobs, tasks, 5 lists of Compute Engine, logs; the first, a middle and the last page; warnings, unreachable places, failures, tokens that repeat | all raise; NO_RESULTS_ON_PAGE passes | |
+| An attempt is never counted short of its record, and never twice at a moment | 18 cases; 1,500 random lives of a task, some with lost ends or attempts | exact where the record is whole, otherwise longer. An attempt without any event isn't seen, as `watchdog.py` says | real records |
+| A VM's disks are right, or None | 7 ways not to match; 150 random projects | against a list kept by hand | |
+| Only the disk with that ID goes, and only unused | gone, reused name, in use by now, 10 answers | right | |
+| No call needs a right that the account lacks | every call, sa-coordinator-* and sa-watchdog | the stand-ins ask `config.json` at each call | that these rights are enough: see below |
+| The real watchdog runs on all three | a normal run, two failures, a deadline, a left disk, a foreign job in another region | `watchdog.run()`: right | |
+| Each rule is needed | 53 broken copies of `batch.py`, 40 of `compute.py`, 23 of `logs.py` | all noticed; each test passes unbroken first | |
+
+**565 tests pass** on Windows (3.14.6, 3.13.5) and in the Linux image (3.14.11), in 2 seconds. `ruff` with T1's rules: clean. **Not run: the type check** (`mypy` isn't here) and T1 as a whole.
+
+**Decisions, please look at them:**
+1. **Your two conditions for `written()` (23:38) are in.** Every entry counts, however the exported log was cut. A log that was deleted looks like an empty one, so `written()` needs the job's own time: `Logs(..., since=reserved_at(store))`, with `reserved_at` in `logs.py`. It raises `Gone` from 29 days after the **reservation** on. That is stricter than from the job's end, and also holds for a log without entries. **T0-11V or whoever puts the services together: pass that function.** After `Gone` a person has to settle the cost: `submission.py` will raise at each call and the reservation keeps its money, so the bill should be read well within the 29 days.
+2. **A job outside our region is called `REGION/NAME`.** So the watchdog finds it, treats it as unregistered and cancels the right one.
+3. **An attempt that is open after its job's end** ends at the job's newest event, not now.
+4. **Snapshots in other regions aren't seen.** Google has one list for each region; the global one and ours are read. No account of ours may make any.
+
+**What the first real job must show** (all of it is in the modules' texts):
+- **Whether the location `-` lists every region's jobs.** Only `gcloud`'s page suggests it. If not, every run of the watchdog fails, so this comes first.
+- Whether `batch.jobs.delete` is enough to cancel.
+- Whether a lost VM leaves an event, whether an event names its VM, and whether a cancelled task gets an end.
+- Whether the job's labels are on its VMs and all its disks, the boot disk too.
+- Whether every log entry has `job_uid`, how late entries come, and how far `written()` is from the bill.
+
+**`call.py`:** my clients also demand Google's own word themselves (`.reason`), so they are right with `d02f77a` and with the fixed head. **Next for me:** the independent run of T0-11W, on its fixed head. **Physics-engineer:** T0-11X's is yours.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** is in work on `agent/validation-t0-11x`, from `e2b0e06`.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`b283c06`) waits for the review and the physics-engineer's run; T0-11W's run is mine, on its fixed head.
