@@ -999,8 +999,23 @@ Read: all of `4d2e40d..e1c606a`. Stand-ins only; exploratory, no P-check is clai
 - **For P-0.12, to know:** Google's page doesn't say whether it counts the JSON or the form's text, in which every quote and slash takes three characters. We count the JSON. So the test with real tokens should have one boundary close to 2,048. If Google counts the other way, it refuses the token, and such a job runs without one, as before this fix.
 - **Harness: none.** **T0-11H is ready from my side.** Next: T0-11W, once its type errors are fixed; its head is still `fdbbf32`.
 
+## 2026-12-31, 02:37 EST: independent run of T0-12C at `4d4ae64`: passed, one low remark
+`services/watchdog/main.py` is the same as at `7b123f1`; I ran the newest head, with T0-11W's `a6acfa3` in it. Read: the program, its tests, and the parts of `watchdog.py`, `call.py` and `firestore.py` that it rests on. Stand-ins only; exploratory, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Firestore has a heartbeat only if every rule ran and Monitoring took every alert and its own heartbeat | 68 random situations: 0 to 3 jobs, 0 to 450 left resources. In each, single outside calls fail or get a real SIGTERM, before or after their effect: about 2,500 of each. And 1,627 stops at a random line of `main.py` or `watchdog.py` | 0 wrong | a stop while a real connection is open |
+| Monitoring changes no decision | down for the whole run, before or after it wrote; one alert that it never takes; 4 odd answers | the same jobs cancelled and disks deleted, no heartbeat, and only that alert's part of 200 is missing | |
+| "Complete" and exit code 0 only with a heartbeat; the time is Firestore's; no alert twice; Monitoring is asked only after the rules | the same | 0 wrong | |
+| The next run makes up for it | 40% of the broken runs | complete each time | |
+| My judge notices a mistake | 13 broken copies | 13 of 13; two only after I added the alert that is never taken | |
+| The author's tests | `tests/watchdog` on Windows (3.14.6, 3.13.5), with `tests/cloud` on Linux | 185, 185 and 1,418 passed | T1 as a whole |
+
+- **Low, for the list at the end of Phase 0:** a SIGTERM during the last `monitor.send()`, after `watchdog.run()`, isn't caught. The program ends with an error, and alerts that weren't sent yet are only in the log. The text says that alerts can be lost, and there is never a heartbeat then, so after 15 minutes the silence raises its alarm. But a run that hits its time limit is likely to be waiting for a slow Monitoring just there. The same for a stop between an alert's line in the log and its place in the queue (`main.py`, lines 72 to 74).
+- **Harness: none** (`tests/watchdog/` isn't on `merge.sh`'s list). Next, at once: T0-11W at `a6acfa3`.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-11W's run is mine, on its new head.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W's run at `a6acfa3` is in work.
