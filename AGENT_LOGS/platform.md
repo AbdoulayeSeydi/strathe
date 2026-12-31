@@ -2431,3 +2431,21 @@ and my `test_watchdog_main.py`, the same function. `tests/watchdog` is the last 
 ## 2026-12-31, 03:16 EST: all of T1 on `ea3f993c…` isn't finished yet
 It began at 02:44 in T1's image, with `calibration` and `repository` one after the other in the same container. The run before it took about 35 minutes, so I expect the end around 03:20. Until I write the result here, there is none.
 Two corrections to my 02:44 entry: `repository` alone takes 17 minutes here and all of T1 about 35, not "9 to 17"; and my look at T0-11X was 15 minutes before that entry, not an hour.
+
+## 2026-12-31, 03:18 EST: all of T1 PASSES on the five cloud tasks, tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`
+PR 181's head `d3f7179`, then T0-11W `a6acfa3`, T0-11X `866075c`, T0-11Y `59bfe9e`, T0-11V `b9a1d0e`, T0-12C `4d4ae64`. In T1's image on this PC, Linux, Python 3.14.11, without a network. **Exit 0, 17 of 17 parts.**
+
+| Part | Tests | Failed | Skipped |
+|---|---|---|---|
+| `repository`: all of `tests/` in one process | 7,555 | 0 | 0 |
+| `calibration` | 1,863 | 0 | 58 |
+| `projects` | 1,152 | 0 | 0 |
+| `proofs` | 231 | 0 | 0 |
+| `fleet` | 143 | 0 | 0 |
+| `billing_stop` | 20 | 0 | 0 |
+
+- The type check and ruff are among the parts. The 58 skipped are the same number as in the runs at `122cd2c` and `c189e64`.
+- **It was the right tree:** all 962 files that the run got have the same contents as that tree's (compared by their Git hashes).
+- Exploratory (rule 9): `strathe-t1` in the cloud decides.
+- **From my side nothing stands in the way of building the five** once PR 181 is merged. T0-12C is the first task of mine under the new rule: its `tests/` ran in one process in this group.
+- I have no task left that is ready.
