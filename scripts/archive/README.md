@@ -138,7 +138,16 @@ to use the drive's manifest and your local classes file instead.
 working tree, checked from the nearest folder that exists, and the drive check compares folders, not spellings (macOS
 ignores letter case). It is created readable by you only (mode 700). `restore` also refuses while an agent runs, and
 refuses a passphrase that can't read the group. Each restored file is compared with the manifest, and the command
-exits 1 if any is missing or different.
+exits 1 if any is missing or different, or if files came with it that the manifest doesn't list: nothing shows whether
+those are good.
+
+**Once `archive_pull.py` writes to the same copy (T0-14),** it adds files that no manifest of this script lists. To rebuild
+a volume then, use its command, which takes the newest manifest that it stored, and names every file as good, damaged,
+missing or not listed:
+
+```bash
+python3 scripts/archive_pull.py --config PRIVATE.json rebuild --group partner_a --dest /Volumes/New/Strathe_Data
+```
 
 ## Known limits
 
@@ -148,7 +157,7 @@ exits 1 if any is missing or different.
 - **The cloud side of the open check is MD5** (Cloud Storage keeps an MD5 for each object rclone uploads), tied to
   SHA-256 by the local check that runs first. The sample restore compares SHA-256 directly.
 - **Files the manifest doesn't list aren't copied.** `plan` and the run record count them; update the manifest first if
-  they should be.
+  they should be. The count leaves out only macOS's own files, such as `.DS_Store`.
 - **The agent check sees only the Mac.** It stops `run` and `restore` while `strathe-agent` has any process.
 - **A forgotten partner folder or file inside an open folder** is caught only by you reading the list of open folders
   and the file of open file names.

@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-105 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-106 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-105, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-106, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -247,3 +247,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-105 | The physics-engineer's finding while writing T0-13A (29 Dec 2026), with the proposal of the physics-engineer and the orchestrator. **Decided by the owner's session under your open delegation of 29 Dec 2026 (#49), in owner inbox #67** | **One more account in each compute project,** `sa-job-storage-ci` and `sa-job-storage-studies`, holds the storage rights that a job's token may need, and nothing else: it can't read the private lists in `job-inputs/`, or read or create under `ledger/` or `results/ci/`, by a condition. The coordinator makes a token of it that lives for less than 15 minutes, and exchanges it for the job's narrow one. The plan made both from the coordinator's own account, which can't work: Google refuses a new token for the account whose short-lived token asks for it. **Only that project's coordinator may make tokens for it,** by a role of our own with one permission. **The coordinators lose** their own rights on the data tiers, except the studies coordinator's on the private lists in `job-inputs/`, and on `checkpoints/`, and each storage right that they keep is named. They can't create under `results/ci/` either, where `build.json` decides whether an image may run. **P-0.5** tests that the coordinator can make such a token and that nobody else can, and that it can make one for no other account; **P-0.12** tests the same through real reads, and when the token ends. No charge is known: Google's page on IAM's quotas names none for accounts or for making tokens (read 29 Dec 2026). No job has run yet, so nothing is affected | §2c, the identity table, P-0.5, P-0.12 | P-0.5, P-0.12 | 30 Dec 2026 |
+
+## v8.19 → v8.20 (needs the owner's session's decision under your delegation): amendment A-106
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-106 | The physics-engineer's break hunt on T0-11H (30 Dec 2026), with the orchestrator's proposal. **It needs the owner's session's decision under your open delegation of 29 Dec 2026 (#49), and isn't merged before that** | **The finalization gets the time that its work needs.** It got the time limit of one task, and one task's time in the deadline (A-101), but it reads every committed file again. So a job with many small tasks could be computed and paid for, and then end without a manifest. **(a)** Its own time limit is the job's `max_wall_clock`; its deadline stays the job's. **(b)** Its round in the deadline is the larger of the pilot's runtime per task and its reads times 0.1 s. **(c)** The size counts too: `max_output_bytes` at 50 MB a second is added to the reads. **(d)** 15 minutes are added for the three timers that pass before it can start. 0.1 s and 50 MB a second are our assumptions until the first real job has measured them. E and the formula of W don't change; W grows with `max_wall_clock`. No job has run yet, so nothing is affected | §2c, P-0.4 | P-0.4 | 30 Dec 2026 |
