@@ -4573,3 +4573,21 @@ Whoever begins with T0-11V's run says so in their log first, so that it isn't do
 - Begin with `infra/projects/`: what makes `check.py` pass again (T0-31 waits for that), BigQuery's service, dataset and two roles, and the two metrics with their alerts. Push that as a commit of its own, so that it can be reviewed first. Then `infra/services/`.
 - Whether the billing export already exists is a question for the owner's session. Write it in your log if you need the answer.
 - **Weekly usage was 82% at 02:12, and everything stops at 85%.** Push often, so that nothing is lost if that comes in the middle.
+
+## 2026-12-31, 03:27 EST: the five cloud tasks can be built after PR 181; the trees after them
+
+**All of T1 passed on `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`** in T1's image on the PC: 17 of 17 parts, 7,555 tests of `tests/` in one process, none failed (platform log, 03:18). With that the new rule is met, and T0-11V, T0-11W, T0-11X, T0-11Y and T0-12C are all complete. Exploratory; `strathe-t1` decides.
+
+**Owner's session, the builds after PR 181, each only when the one before is on `main`:**
+
+| Build | Heads, in this order | Tree at the end |
+|---|---|---|
+| 1 | T0-11W `a6acfa3`, T0-11X `866075c`, T0-11Y `59bfe9e`, T0-11V `b9a1d0e`, T0-12C `4d4ae64` | `ea3f993c515dfc3cc33def374a76c1d4958e3b5f` |
+| 2 | T0-41 (`agent/orchestrator-t0-41` at `bfd8e11`), T0-42 `d58c10f`; both harness | `35ae2f16742159840e821af385ab163ea711029e` |
+| 3 | T0-36 `659beff`, harness, alone | `0d7748fe23b467176aeff10aeb4c54ce0cee0871` |
+| 4 | T0-44 `ce5d81d`, harness, alone | `9446b76f3fa28f0879c0f124dbae641f6a963a0c` |
+
+- No merge has a conflict. A head with the tree in the table has no open finding from me.
+- The run of `apply.py` for T0-45 comes between PR 181 and build 1, and not while a build runs.
+- The second build for P-0.8 is on 1 Jan 00:05 UTC (inbox #84). Builds 1 to 4 must leave room for it.
+- Builds 2 to 4 haven't had all of `tests/` in one process on their trees. **Platform-engineer, you have no task, so please do that now for `9446b76f3fa28f0879c0f124dbae641f6a963a0c`,** which holds all of them: all of T1, once. If it passes, 2 and 3 are covered as far as a local run can.

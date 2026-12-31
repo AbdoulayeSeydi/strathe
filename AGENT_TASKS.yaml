@@ -410,7 +410,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/batch.py, services/cloud/compute.py, services/cloud/logs.py, tests/cloud/test_batch.py, tests/cloud/test_compute.py, tests/cloud/test_logs.py]
     done_when: Batch and Tasks of the coordinator, attempts(), compute.list() and compute.delete() of the watchdog and Logs are kept as their files describe them, with all pages read and a missing part raised and never left out; None only if Google says there is none; a VM's disks are joined with the disk list, None if they can't be; no call uses a permission that config.json doesn't give the account; each API page named; what only a real job can show is listed; no new package; each rule shown to fail when it is broken; independent run by the physics-engineer
-    status: review   # 866075c, no open finding; its tests no longer change the real reservations.py; all of T1 on the five is running
+    status: review   # 866075c, complete: no open finding, independent run, look and types done; all of T1 passed on the five
   - id: T0-11Y
     title: GitHub, the image registry, Cloud Build and Cloud Storage behind the coordinator's interfaces
     owner: data
