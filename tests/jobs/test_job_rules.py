@@ -42,7 +42,7 @@ NULL = {"rights_record": None, "data_use_entry": None}
 PERSON = [("approval", "human")]
 FINGERPRINT, FILES, THREADS = "checkpoint.fingerprint_fields", "outputs.files", "threads.OPENBLAS_CORETYPE"
 # name: (changes to the definition on an approved machine, the field that is refused, or None if it is accepted)
-DEFINITIONS = {
+DEFINITIONS: dict = {
     "as it is": ([], None),
     "no checkpoint": ([("checkpoint", None), ("max_checkpoint_bytes", 0), ("resource_gate.checkpoint_bytes", 0), ("provisioning", "STANDARD")], None),
     "fingerprint: two real fields": ([(FINGERPRINT, ["inputs", "vm_overhead"])], None),
@@ -209,7 +209,7 @@ MANIFESTS = {
     "an orphan that disagreed": ([("tasks.0.attempts.0.exit_code", 43), ("tasks.0.attempts.0.preempted", False)], None),
     "seed over 64 bits": ([("seeds.job_seed", 2**64)], "seeds.job_seed"),
 }
-ALL = {("definition", k): (on_n2, x[0], x[1:]) for k, x in DEFINITIONS.items()} | {("manifest", k): (lambda *c: of(manifest, *c), x[0], x[1:]) for k, x in MANIFESTS.items()}
+ALL: dict = {("definition", k): (on_n2, x[0], x[1:]) for k, x in DEFINITIONS.items()} | {("manifest", k): (lambda *c: of(manifest, *c), x[0], x[1:]) for k, x in MANIFESTS.items()}
 
 
 def verdict(kind, name, module=v):

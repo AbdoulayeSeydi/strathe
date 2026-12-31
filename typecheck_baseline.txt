@@ -1,0 +1,1515 @@
+# Type errors that existed when the check started (T0-24). Only new ones fail. A new error is fixed, never added here.
+# Shortened by: python tests/cloudbuild/typecheck.py --write-baseline
+# count	path	code	message
+1	calibration/acoustic_network.py	arg-type	Argument 1 to "ModemConfig" has incompatible type "**dict[str, object]"; expected "float"
+1	calibration/acoustic_network.py	call-overload	No overload variant of "max" matches argument types "None", "float"
+1	calibration/acoustic_network.py	operator	Unsupported operand types for / ("float" and "None")
+1	calibration/acoustic_network.py	var-annotated	Need type annotation for "_arrivals"
+1	calibration/acoustic_network.py	var-annotated	Need type annotation for "_state" (hint: "_state: dict[<type>, <type>] = ...")
+1	calibration/acoustic_network.py	var-annotated	Need type annotation for "_tx"
+1	calibration/acoustic_network.py	var-annotated	Need type annotation for "out"
+1	calibration/actuator_dynamics.py	arg-type	Argument 1 to "float" has incompatible type "generic[Any] | complex | str | bytes | memoryview[int]"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+2	calibration/ardupilot_reader.py	attr-defined	"Collection[Any]" has no attribute "append"
+1	calibration/ardupilot_reader.py	var-annotated	Need type annotation for "report"
+1	calibration/ardupilot_reader.py	var-annotated	Need type annotation for "series"
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "MuJoCoArenaCore", variable has type "ArenaCore")
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "RollPitchDisturbance", variable has type "None")
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "SensorSuite", variable has type "None")
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "Tether", variable has type "None")
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "WaterCurrent", variable has type "None")
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "list[Any]", variable has type "None")
+3	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "str", target has type "float")
+1	calibration/arena.py	assignment	Incompatible types in assignment (expression has type "str", target has type "int")
+1	calibration/arena.py	attr-defined	"None" has no attribute "start"
+1	calibration/arena.py	attr-defined	"Space[Any]" has no attribute "high"
+1	calibration/arena.py	attr-defined	"Space[Any]" has no attribute "low"
+1	calibration/arena_core.py	assignment	Incompatible default for parameter "nu" (default has type "None", parameter has type "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/arena_core.py	assignment	Incompatible default for parameter "position" (default has type "None", parameter has type "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/automated_identifiability_report.py	arg-type	Argument 6 to "identifiability_for_result" has incompatible type "Any | None"; expected "str"
+1	calibration/automated_identifiability_report.py	assignment	Incompatible default for parameter "output" (default has type "None", parameter has type "str")
+1	calibration/automated_identifiability_report.py	attr-defined	"object" has no attribute "__iter__"; maybe "__dir__" or "__str__"? (not iterable)
+1	calibration/build_calibrated_parameters.py	arg-type	Argument "output_path" to "build_calibrated_parameters" has incompatible type "Any | None"; expected "str"
+1	calibration/build_calibrated_parameters.py	arg-type	Argument 1 to "from_vector" of "CalibrationParameters" has incompatible type "float"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/build_calibrated_parameters.py	assignment	Incompatible default for parameter "max_train_runs" (default has type "None", parameter has type "int")
+1	calibration/build_calibrated_parameters.py	assignment	Incompatible default for parameter "output_path" (default has type "None", parameter has type "str")
+1	calibration/build_calibrated_parameters.py	assignment	Incompatible types in assignment (expression has type "float | None", variable has type "float")
+1	calibration/calibration_report.py	dict-item	Dict entry 4 has incompatible type "str": "str"; expected "str": "bool"
+1	calibration/calibration_report.py	dict-item	Dict entry 5 has incompatible type "str": "list[str]"; expected "str": "bool"
+1	calibration/calibration_report.py	var-annotated	Need type annotation for "better" (hint: "better: list[<type>] = ...")
+1	calibration/calibration_report.py	var-annotated	Need type annotation for "kinds" (hint: "kinds: dict[<type>, <type>] = ...")
+1	calibration/calibration_report.py	var-annotated	Need type annotation for "worse" (hint: "worse: list[<type>] = ...")
+1	calibration/check_alternative_controller.py	var-annotated	Need type annotation for "sep_history" (hint: "sep_history: list[<type>] = ...")
+1	calibration/check_data_integrity.py	assignment	Incompatible types in assignment (expression has type "list[tuple[int, str, float]]", variable has type "list[int]")
+1	calibration/check_data_integrity.py	assignment	Incompatible types in assignment (expression has type "list[tuple[int, str, str]]", variable has type "list[int]")
+2	calibration/check_data_integrity.py	has-type	Cannot determine type of "c"
+2	calibration/check_data_integrity.py	has-type	Cannot determine type of "r"
+2	calibration/check_data_integrity.py	has-type	Cannot determine type of "v"
+2	calibration/check_data_integrity.py	misc	"int" object is not iterable
+1	calibration/check_sampling_rate_per_run.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[ndarray[tuple[Any, ...], dtype[Any]]]")
+1	calibration/check_sampling_rate_windowed.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[ndarray[tuple[Any, ...], dtype[Any]]]")
+1	calibration/clean_regression_check.py	assignment	Incompatible types in assignment (expression has type "list[dict[str, str | int]]", target has type "list[dict[str, Any | bool | None]]")
+1	calibration/comm_channel.py	arg-type	Argument 1 to "float" has incompatible type "float | None"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+1	calibration/comm_channel.py	assignment	Incompatible types in assignment (expression has type "dict[Any, Any] | Any", target has type "str")
+1	calibration/comm_channel.py	assignment	Incompatible types in assignment (expression has type "int", target has type "str")
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "attenuation"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "describe"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "omni"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "pointing_label"
+2	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "success_probability"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "symmetric"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "terminal_list"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "to_dict"
+1	calibration/comm_channel.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "water"
+1	calibration/comms_study.py	assignment	Incompatible types in assignment (expression has type "TextIOWrapper[_WrappedBuffer]", variable has type "Future[Any]")
+1	calibration/comms_study.py	var-annotated	Need type annotation for "_SIM_CACHE" (hint: "_SIM_CACHE: dict[<type>, <type>] = ...")
+1	calibration/data_ingestion.py	arg-type	Argument 1 to "dict" has incompatible type "dict[Any, Any] | Any | None"; expected "SupportsKeysAndGetItem[Any, Any]"
+1	calibration/data_ingestion.py	arg-type	Argument 1 to "float" has incompatible type "float | None"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+1	calibration/data_ingestion.py	arg-type	Argument 1 to "pull_along_track" has incompatible type "TetherConfig | None"; expected "TetherConfig"
+1	calibration/data_ingestion.py	arg-type	Argument 1 to "strptime" of "datetime" has incompatible type "str | None"; expected "str"
+1	calibration/data_ingestion.py	arg-type	Argument 3 to "read_bag" has incompatible type "float | None"; expected "float"
+1	calibration/data_ingestion.py	assignment	Incompatible types in assignment (expression has type "Literal['usbl', 'gps', 'lbl', 'mocap', 'odometry', 'other']", target has type "dict[Any, Any]")
+2	calibration/data_ingestion.py	assignment	Incompatible types in assignment (expression has type "None", target has type "float")
+1	calibration/data_ingestion.py	assignment	Incompatible types in assignment (expression has type "bool", target has type "str")
+1	calibration/data_ingestion.py	assignment	Incompatible types in assignment (expression has type "list[float]", target has type "dict[Any, Any]")
+1	calibration/data_ingestion.py	assignment	Incompatible types in assignment (expression has type "str", target has type "float")
+1	calibration/data_ingestion.py	call-arg	Too many arguments for "_sensor_channel"
+1	calibration/data_ingestion.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "float | Any", "float"
+1	calibration/data_ingestion.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "float", "float", "float"
+1	calibration/data_ingestion.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "str", "str | None", "list[str]", "dict[Any, Any]"
+4	calibration/data_ingestion.py	index	Invalid index type "str" for "dict[Literal['u', 'v', 'w', 'p', 'q', 'r'], str]"; expected type "Literal['u', 'v', 'w', 'p', 'q', 'r']"
+2	calibration/data_ingestion.py	operator	No overload variant of "__truediv__" of "ndarray" matches argument type "None"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "EulerSpec | None" has no attribute "unit"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "FinChannels | None" has no attribute "full_scale_deg"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "FinChannels | None" has no attribute "pwm_center_us"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "FinChannels | None" has no attribute "pwm_us_per_deg"
+3	calibration/data_ingestion.py	union-attr	Item "None" of "FinChannels | None" has no attribute "unit"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "PressureSpec | None" has no attribute "column"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherPositionColumns | Any | None" has no attribute "unit"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "anchor_m"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "attach_m"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "cable"
+3	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "drop_above_n"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "drop_margin_s"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "files"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "position"
+4	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "pull"
+3	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "tension_column"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "tension_delay_s"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "unreadable"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "ThrusterSpec | Any | None" has no attribute "block"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "ThrusterSpec | Any | None" has no attribute "voltage_column"
+3	calibration/data_ingestion.py	union-attr	Item "None" of "ThrusterSpec | None" has no attribute "pwm_columns"
+4	calibration/data_ingestion.py	union-attr	Item "None" of "ThrusterSpec | None" has no attribute "voltage_column"
+3	calibration/data_ingestion.py	union-attr	Item "None" of "TimeSpec | None" has no attribute "column"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TimeSpec | None" has no attribute "sampling_rate_hz"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "TimeSpec | None" has no attribute "unit"
+1	calibration/data_ingestion.py	union-attr	Item "None" of "VelocitySpec | None" has no attribute "angular_unit"
+2	calibration/data_ingestion.py	union-attr	Item "None" of "VelocitySpec | None" has no attribute "columns"
+2	calibration/data_ingestion.py	union-attr	Item "None" of "VelocitySpec | None" has no attribute "linear_frame"
+2	calibration/data_ingestion.py	union-attr	Item "None" of "VelocitySpec | None" has no attribute "linear_unit"
+2	calibration/data_ingestion.py	union-attr	Item "None" of "WrenchSpec | None" has no attribute "thrusters"
+1	calibration/data_ingestion.py	var-annotated	Need type annotation for "checks" (hint: "checks: dict[<type>, <type>] = ...")
+1	calibration/data_ingestion.py	var-annotated	Need type annotation for "counters" (hint: "counters: dict[<type>, <type>] = ...")
+1	calibration/data_ingestion.py	var-annotated	Need type annotation for "info"
+1	calibration/data_ingestion.py	var-annotated	Need type annotation for "out" (hint: "out: dict[<type>, <type>] = ...")
+1	calibration/data_ingestion.py	var-annotated	Need type annotation for "sensors" (hint: "sensors: dict[<type>, <type>] = ...")
+2	calibration/data_split.py	arg-type	Argument "key" to "sorted" has incompatible type "Callable[[str], object]"; expected "Callable[[Any], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
+1	calibration/data_split.py	var-annotated	Need type annotation for "heldout_files" (hint: "heldout_files: list[<type>] = ...")
+1	calibration/data_split.py	var-annotated	Need type annotation for "train" (hint: "train: dict[<type>, <type>] = ...")
+1	calibration/data_split.py	var-annotated	Need type annotation for "train_files" (hint: "train_files: list[<type>] = ...")
+1	calibration/dds_cdr.py	arg-type	Argument 1 to "append" of "list" has incompatible type "object"; expected "str"
+1	calibration/dds_cdr.py	arg-type	Argument 1 to "append" of "list" has incompatible type "tuple[list[Any], list[str], bool]"; expected "tuple[str, Any | None]"
+2	calibration/dds_cdr.py	assignment	Incompatible types in assignment (expression has type "Bits", variable has type "Enum")
+1	calibration/dds_cdr.py	assignment	Incompatible types in assignment (expression has type "Map", variable has type "Prim | Unsupported")
+1	calibration/dds_cdr.py	assignment	Incompatible types in assignment (expression has type "Seq | Arr", variable has type "Str | Prim | Struct | None")
+1	calibration/dds_cdr.py	assignment	Incompatible types in assignment (expression has type "Seq", variable has type "Prim | Unsupported")
+1	calibration/dds_cdr.py	assignment	Incompatible types in assignment (expression has type "Str", variable has type "Prim | Unsupported")
+1	calibration/dds_cdr.py	assignment	Incompatible types in assignment (expression has type "Struct | dds_cdr.Union", target has type "IdlError")
+2	calibration/dds_cdr.py	return-value	No return value expected
+1	calibration/dds_cdr.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/dds_cdr.py	var-annotated	Need type annotation for "blocks" (hint: "blocks: dict[<type>, <type>] = ...")
+1	calibration/dds_cdr.py	var-annotated	Need type annotation for "odd" (hint: "odd: list[<type>] = ...")
+1	calibration/dds_reader.py	arg-type	Argument "key" to "max" has incompatible type overloaded function; expected "Callable[[str], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
+4	calibration/dds_reader.py	attr-defined	"Collection[Any]" has no attribute "append"
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "counts" (hint: "counts: dict[<type>, <type>] = ...")
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "found" (hint: "found: dict[<type>, <type>] = ...")
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "keys" (hint: "keys: list[<type>] = ...")
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "messages" (hint: "messages: dict[<type>, <type>] = ...")
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "notes" (hint: "notes: dict[<type>, <type>] = ...")
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "own_of" (hint: "own_of: dict[<type>, <type>] = ...")
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "report"
+1	calibration/dds_reader.py	var-annotated	Need type annotation for "vals"
+3	calibration/diagnose_calibration.py	index	Value of type "dict[Any, Any] | None" is not indexable
+1	calibration/diagnose_noiseless_scenario.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/diagnose_noiseless_scenario.py	attr-defined	"list[Any]" has no attribute "mean"
+1	calibration/diagnose_noiseless_scenario.py	attr-defined	"list[Any]" has no attribute "std"
+1	calibration/diagnose_rotational_weakness.py	assignment	Incompatible default for parameter "engine_tick_s" (default has type "None", parameter has type "float")
+1	calibration/diagnose_rotational_weakness.py	var-annotated	Need type annotation for "res"
+1	calibration/diagnose_sensor_noise.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/diagnose_sensor_noise.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[ndarray[Any, Any]]")
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[Any]" has no attribute "max"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[Any]" has no attribute "mean"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[Any]" has no attribute "min"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[Any]" has no attribute "std"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[ndarray[Any, Any]]" has no attribute "max"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[ndarray[Any, Any]]" has no attribute "mean"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[ndarray[Any, Any]]" has no attribute "min"
+1	calibration/diagnose_sensor_noise.py	attr-defined	"list[ndarray[Any, Any]]" has no attribute "std"
+1	calibration/drag_reference.py	dict-item	Unpacked dict entry 0 has incompatible type "Collection[str]"; expected "SupportsKeysAndGetItem[Any, Any]"
+1	calibration/drag_reference.py	dict-item	Unpacked dict entry 1 has incompatible type "Collection[str]"; expected "SupportsKeysAndGetItem[Any, Any]"
+1	calibration/escort_beliefs.py	assignment	Incompatible types in assignment (expression has type "list[float]", variable has type "None")
+1	calibration/escort_beliefs.py	union-attr	Item "None" of "Beacon | None" has no attribute "orientation"
+1	calibration/escort_beliefs.py	union-attr	Item "None" of "Beacon | None" has no attribute "position"
+1	calibration/escort_env.py	arg-type	Argument "dtype" to "asarray" has incompatible type "type[float]"; expected "type[float64] | dtype[float64] | _HasDType[dtype[float64]] | _HasNumPyDType[dtype[float64]]"
+1	calibration/escort_env.py	arg-type	Argument 1 to "SensorSuite" has incompatible type "object"; expected "SensorNoiseConfig"
+1	calibration/escort_env.py	assignment	Incompatible types in assignment (expression has type "EscortEpisode", variable has type "None")
+1	calibration/escort_env.py	assignment	Incompatible types in assignment (expression has type "SensorSuite", variable has type "None")
+1	calibration/escort_env.py	assignment	Incompatible types in assignment (expression has type "list[float] | None", variable has type "None")
+1	calibration/escort_env.py	attr-defined	"None" has no attribute "start"
+1	calibration/escort_env.py	attr-defined	"TeammateBelief" has no attribute "_core"
+2	calibration/escort_env.py	attr-defined	"object" has no attribute "__iter__"; maybe "__dir__" or "__str__"? (not iterable)
+1	calibration/escort_env.py	attr-defined	"object" has no attribute "achievable_wrench"
+1	calibration/escort_env.py	attr-defined	"object" has no attribute "active"
+3	calibration/escort_env.py	attr-defined	"object" has no attribute "append"
+1	calibration/escort_env.py	attr-defined	"object" has no attribute "validate"
+1	calibration/escort_env.py	call-overload	No overload variant of "int" matches argument type "object"
+1	calibration/escort_env.py	call-overload	No overload variant of "max" matches argument types "object", "float"
+2	calibration/escort_env.py	call-overload	No overload variant of "max" matches argument types "object", "int"
+2	calibration/escort_env.py	operator	No overload variant of "__ror__" of "bool" matches argument type "object"
+1	calibration/escort_env.py	operator	Unsupported left operand type for / ("object")
+2	calibration/escort_env.py	operator	Unsupported operand types for + ("object" and "float")
+4	calibration/escort_env.py	operator	Unsupported operand types for + ("object" and "int")
+1	calibration/escort_env.py	operator	Unsupported operand types for / ("object" and "int")
+1	calibration/escort_env.py	union-attr	Item "None" of "Beacon | None" has no attribute "nu"
+1	calibration/escort_env.py	union-attr	Item "None" of "Beacon | None" has no attribute "orientation"
+1	calibration/escort_remus.py	arg-type	Argument 1 to "MissionConfig" has incompatible type "**dict[Any, tuple[Any, ...] | Any]"; expected "float"
+1	calibration/escort_remus.py	arg-type	Argument 1 to "makedirs" has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
+1	calibration/estimate_current.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "dict[Any, Any] | None")
+1	calibration/evaluate_baseline_sanity_mujoco.py	var-annotated	Need type annotation for "component_sums"
+1	calibration/evaluate_comm_degradation_curve.py	arg-type	Argument "bandwidth_config" to "TwoAgentFormationEnv" has incompatible type "object"; expected "BandwidthConfig | None"
+1	calibration/evaluate_comm_degradation_curve.py	arg-type	Argument "packet_loss_config" to "TwoAgentFormationEnv" has incompatible type "object"; expected "PacketLossConfig | None"
+2	calibration/evaluate_comm_degradation_curve.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[ndarray[tuple[Any, ...], dtype[Any]]]")
+1	calibration/evaluate_comm_degradation_curve.py	attr-defined	"object" has no attribute "bytes_per_tick"
+1	calibration/evaluate_comm_degradation_curve.py	attr-defined	"object" has no attribute "far_distance_m"
+1	calibration/evaluate_comm_degradation_curve.py	attr-defined	"object" has no attribute "far_field_prob"
+1	calibration/evaluate_comm_degradation_curve.py	attr-defined	"object" has no attribute "near_distance_m"
+1	calibration/evaluate_comm_degradation_curve.py	attr-defined	"object" has no attribute "near_field_prob"
+2	calibration/evaluate_comm_degradation_curve.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "tuple[int, slice[int, None, None]]"
+2	calibration/evaluate_comm_degradation_curve.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "tuple[slice[None, None, None], slice[int, None, None]]"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	arg-type	Argument "bandwidth_config" to "TwoAgentFormationEnv" has incompatible type "object"; expected "BandwidthConfig | None"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	arg-type	Argument "packet_loss_config" to "TwoAgentFormationEnv" has incompatible type "object"; expected "PacketLossConfig | None"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	attr-defined	"object" has no attribute "bytes_per_tick"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	attr-defined	"object" has no attribute "far_distance_m"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	attr-defined	"object" has no attribute "far_field_prob"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	attr-defined	"object" has no attribute "near_distance_m"
+1	calibration/evaluate_comm_degradation_curve_mujoco.py	attr-defined	"object" has no attribute "near_field_prob"
+1	calibration/evaluate_policy_arena.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "float")
+1	calibration/evaluate_policy_arena.py	attr-defined	"Space[Any]" has no attribute "high"
+1	calibration/evaluate_policy_arena.py	attr-defined	"Space[Any]" has no attribute "low"
+1	calibration/examples/dfki_tether/add_tether_force.py	assignment	Incompatible types in assignment (expression has type "TextIOWrapper[_WrappedBuffer]", variable has type "str")
+1	calibration/examples/dfki_tether/add_tether_force.py	attr-defined	"str" has no attribute "write"
+1	calibration/examples/dfki_tether/add_tether_force.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/examples/dfki_tether/check_tether_gain.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/examples/dfki_tether/check_tether_gain.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[ndarray[Any, Any]]")
+1	calibration/examples/dfki_tether/prepare_tether_study.py	dict-item	Unpacked dict entry 3 has incompatible type "object"; expected "SupportsKeysAndGetItem[Any, Any]"
+1	calibration/experiment_schema.py	attr-defined	"object" has no attribute "far_distance_m"
+1	calibration/experiment_schema.py	attr-defined	"object" has no attribute "far_field_prob"
+1	calibration/experiment_schema.py	attr-defined	"object" has no attribute "near_distance_m"
+1	calibration/experiment_schema.py	attr-defined	"object" has no attribute "near_field_prob"
+1	calibration/experiment_schema.py	return-value	Incompatible return value type (got "object", expected "BandwidthConfig")
+1	calibration/fast_dynamics.py	arg-type	Argument 1 to "loaded_wrench" has incompatible type "object"; expected "LoadedTerms"
+1	calibration/fin_check.py	index	Unsupported target for indexed assignment ("object")
+1	calibration/fin_fit.py	arg-type	Argument 1 to "append" of "list" has incompatible type "None"; expected "tuple[tuple[int, ...], Any]"
+1	calibration/fin_fit.py	call-overload	No overload variant of "__setitem__" of "list" matches argument types "str", "dict[str, float | list[float] | None]"
+1	calibration/fin_fit.py	index	Unsupported target for indexed assignment ("dict[Any, Any] | float | list[float] | None")
+1	calibration/fin_fit.py	var-annotated	Need type annotation for "out"
+1	calibration/fin_fit.py	var-annotated	Need type annotation for "plans" (hint: "plans: list[<type>] = ...")
+1	calibration/fin_force.py	attr-defined	"type[P]" has no attribute "thrust_scale"
+1	calibration/finalize_checkpoint.py	arg-type	Argument 1 to "sensor_suite_setup" has incompatible type "SimpleNamespace"; expected "PipelineConfig"
+1	calibration/finalize_checkpoint.py	arg-type	Argument 4 to "setup" has incompatible type "None"; expected "dict[Any, Any]"
+1	calibration/finalize_checkpoint.py	call-arg	Too many arguments for "held_by_bounds"
+5	calibration/finalize_checkpoint.py	index	Unsupported target for indexed assignment ("object")
+4	calibration/finalize_checkpoint.py	index	Value of type "object" is not indexable
+1	calibration/fit_rollpitch_disturbance.py	assignment	Incompatible types in assignment (expression has type "FastCore", variable has type "MuJoCoArenaCore")
+1	calibration/fit_rollpitch_disturbance.py	attr-defined	"MuJoCoArenaCore" has no attribute "nu_array"
+1	calibration/fit_rollpitch_disturbance.py	attr-defined	"MuJoCoArenaCore" has no attribute "roll_pitch"
+1	calibration/fit_rollpitch_disturbance.py	call-arg	Unexpected keyword argument "orientation" for "reset" of "MuJoCoArenaCore"
+1	calibration/fit_sensor_noise.py	assignment	Incompatible default for parameter "position" (default has type "None", parameter has type "str")
+1	calibration/fit_solaqua_noise.py	arg-type	Argument 1 to "median" has incompatible type "list[float | None]"; expected "_SupportsArray[dtype[Never]] | _NestedSequence[_SupportsArray[dtype[Never]]]"
+1	calibration/fit_solaqua_noise.py	assignment	Incompatible types in assignment (expression has type "Any | float", target has type "str")
+9	calibration/fit_solaqua_noise.py	assignment	Incompatible types in assignment (expression has type "float", target has type "str")
+3	calibration/fit_solaqua_noise.py	assignment	Incompatible types in assignment (expression has type "list[float]", target has type "str")
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "altitude"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "depth"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "east"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "header"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "north"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "pitch"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "pitchspeed"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "roll"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "rollspeed"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "sigma"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "velocity"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "velocity_valid"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "x"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "y"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "yaw"
+1	calibration/fit_solaqua_noise.py	attr-defined	"object" has no attribute "yawspeed"
+1	calibration/fit_solaqua_noise.py	var-annotated	Need type annotation for "s"
+1	calibration/fleet_belief.py	arg-type	Argument 2 to "PhysicsBelief" has incompatible type "CalibrationParameters | None"; expected "CalibrationParameters"
+2	calibration/fleet_belief.py	assignment	Incompatible types in assignment (expression has type "list[float] | None", variable has type "None")
+1	calibration/fleet_belief.py	union-attr	Item "None" of "Beacon | None" has no attribute "nu"
+2	calibration/fleet_belief.py	union-attr	Item "None" of "Beacon | None" has no attribute "orientation"
+3	calibration/fleet_belief.py	union-attr	Item "None" of "Beacon | None" has no attribute "position"
+1	calibration/fleet_belief.py	union-attr	Item "None" of "Beacon | None" has no attribute "tau"
+1	calibration/fleet_coordination.py	assignment	Incompatible types in assignment (expression has type "None", target has type "TeammateView")
+1	calibration/fleet_coordination.py	assignment	Incompatible types in assignment (expression has type "list[Any] | None", target has type "float")
+1	calibration/fleet_coordination.py	misc	List comprehension has incompatible type List[tuple[float, ...]]; expected List[tuple[float, float]]
+1	calibration/fleet_coordination.py	union-attr	Item "None" of "list[Any] | None" has no attribute "append"
+1	calibration/fleet_coordination.py	var-annotated	Need type annotation for "_integral" (hint: "_integral: dict[<type>, <type>] = ...")
+1	calibration/fleet_coordination.py	var-annotated	Need type annotation for "by_sender" (hint: "by_sender: dict[<type>, <type>] = ...")
+1	calibration/fleet_coordination.py	var-annotated	Need type annotation for "trace"
+1	calibration/fleet_coordination.py	var-annotated	Need type annotation for "view" (hint: "view: dict[<type>, <type>] = ...")
+1	calibration/fleet_env.py	arg-type	Argument "seed" to "OpticalChannel" has incompatible type "SeedSequence"; expected "int | None"
+1	calibration/fleet_env.py	arg-type	Argument 1 to "OpticalChannel" has incompatible type "OpticalLinkConfig | None"; expected "OpticalLinkConfig"
+1	calibration/fleet_env.py	assignment	Incompatible types in assignment (expression has type "WaterCurrent | None", variable has type "None")
+1	calibration/fleet_env.py	assignment	Incompatible types in assignment (expression has type "list[RollPitchDisturbance] | None", variable has type "None")
+1	calibration/fleet_env.py	assignment	Incompatible types in assignment (expression has type "list[SensorSuite] | None", variable has type "None")
+1	calibration/fleet_env.py	attr-defined	"object" has no attribute "achievable_wrench"
+1	calibration/fleet_env.py	call-overload	No overload variant of "__setitem__" of "list" matches argument types "int", "int"
+1	calibration/fleet_env.py	operator	Unsupported operand types for % ("int" and "None")
+1	calibration/fleet_env.py	union-attr	Item "None" of "OpticalChannel | None" has no attribute "receive"
+1	calibration/fleet_env.py	union-attr	Item "None" of "OpticalChannel | None" has no attribute "send"
+1	calibration/fleet_env.py	union-attr	Item "None" of "OpticalChannel | None" has no attribute "step"
+2	calibration/fleet_env.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "beacon_interval_s"
+1	calibration/fleet_env.py	union-attr	Item "_MuJoCoTruth" of "_FastTruth | _MuJoCoTruth" has no attribute "controls"
+1	calibration/fleet_env.py	var-annotated	Need type annotation for "msgs"
+1	calibration/fleet_env.py	var-annotated	Need type annotation for "skipped_by" (hint: "skipped_by: list[<type>] = ...")
+1	calibration/fleet_eval.py	var-annotated	Need type annotation for "nav_err" (hint: "nav_err: list[<type>] = ...")
+1	calibration/fleet_experiment_schema.py	arg-type	Argument "default_factory" to "Field" has incompatible type "Callable[[], list[str]]"; expected "Callable[[], list[Literal['calibrated', 'generic', 'last_beacon', 'constant_velocity', 'oracle'] | PhysicsAlphaBelief | PhysicsParamsBelief]] | Callable[[dict[str, Any]], list[Literal['calibrated', 'generic', 'last_beacon', 'constant_velocity', 'oracle'] | PhysicsAlphaBelief | PhysicsParamsBelief]]"
+1	calibration/fleet_experiment_schema.py	arg-type	Argument 1 to "load_link_calibration" has incompatible type "str | None"; expected "str"
+1	calibration/fleet_experiment_schema.py	assignment	Incompatible types in assignment (expression has type "str", variable has type "Literal['ppo', 'sac', 'td3'] | None")
+1	calibration/fleet_experiment_schema.py	attr-defined	"object" has no attribute "far_distance_m"
+1	calibration/fleet_experiment_schema.py	attr-defined	"object" has no attribute "far_field_prob"
+1	calibration/fleet_experiment_schema.py	attr-defined	"object" has no attribute "near_distance_m"
+1	calibration/fleet_experiment_schema.py	attr-defined	"object" has no attribute "near_field_prob"
+1	calibration/fleet_experiment_schema.py	return-value	Incompatible return value type (got "str | None", expected "str")
+1	calibration/fleet_experiment_schema.py	union-attr	Item "None" of "OpticalBlock | None" has no attribute "compare_omni"
+1	calibration/fleet_experiment_schema.py	union-attr	Item "None" of "OpticalBlock | None" has no attribute "configs"
+1	calibration/fleet_experiment_schema.py	union-attr	Item "None" of "list[Literal['L0', 'L1', 'L2', 'L3a', 'L3b']] | None" has no attribute "__iter__" (not iterable)
+1	calibration/fleet_stats.py	arg-type	Argument 1 to "mcnemar_exact_p" has incompatible type "int | None"; expected "int"
+1	calibration/fleet_stats.py	arg-type	Argument 2 to "mcnemar_exact_p" has incompatible type "int | None"; expected "int"
+1	calibration/fleet_stats.py	var-annotated	Need type annotation for "cells"
+1	calibration/fleet_stats.py	var-annotated	Need type annotation for "grouped"
+1	calibration/fleet_stats.py	var-annotated	Need type annotation for "table"
+1	calibration/fleet_vec_env.py	assignment	Incompatible types in assignment (expression has type "ndarray[Any, Any]", variable has type "None")
+1	calibration/fleet_vec_env.py	index	Value of type "None" is not indexable
+1	calibration/free_decay.py	attr-defined	"object" has no attribute "__iter__"; maybe "__dir__" or "__str__"? (not iterable)
+1	calibration/free_decay.py	union-attr	Item "None" of "Any | None" has no attribute "cost"
+1	calibration/free_decay.py	union-attr	Item "None" of "Any | None" has no attribute "fun"
+1	calibration/free_decay.py	union-attr	Item "None" of "Any | None" has no attribute "jac"
+1	calibration/free_decay.py	union-attr	Item "None" of "Any | None" has no attribute "success"
+3	calibration/free_decay.py	union-attr	Item "None" of "Any | None" has no attribute "x"
+1	calibration/holoocean_backend.py	var-annotated	Need type annotation for "_TICK_WARNED" (hint: "_TICK_WARNED: set[<type>] = ...")
+1	calibration/identifiability.py	assignment	Incompatible default for parameter "not_seen" (default has type "None", parameter has type "float")
+1	calibration/identifiability.py	assignment	Incompatible default for parameter "prior_scale" (default has type "None", parameter has type "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/identifiability.py	assignment	Incompatible default for parameter "prior_sigma" (default has type "None", parameter has type "ndarray[tuple[Any, ...], dtype[Any]]")
+3	calibration/keep_awake.py	attr-defined	Module has no attribute "windll"
+2	calibration/lcm_reader.py	attr-defined	"Collection[Any]" has no attribute "append"
+1	calibration/lcm_reader.py	var-annotated	Need type annotation for "counts" (hint: "counts: dict[<type>, <type>] = ...")
+1	calibration/lcm_reader.py	var-annotated	Need type annotation for "events" (hint: "events: dict[<type>, <type>] = ...")
+1	calibration/lcm_reader.py	var-annotated	Need type annotation for "report"
+1	calibration/lcm_reader.py	var-annotated	Need type annotation for "unknown" (hint: "unknown: dict[<type>, <type>] = ...")
+1	calibration/lcm_reader.py	var-annotated	Need type annotation for "vals"
+1	calibration/link_fit.py	arg-type	Argument 3 to "fit_latency" has incompatible type "object"; expected "list[Any]"
+1	calibration/link_fit.py	arg-type	Argument 3 to "fit_optical_delivery" has incompatible type "object"; expected "list[Any]"
+1	calibration/link_fit.py	assignment	Incompatible default for parameter "attenuation_per_m" (default has type "None", parameter has type "float")
+1	calibration/link_fit.py	assignment	Incompatible default for parameter "optical_attenuation" (default has type "None", parameter has type "float")
+1	calibration/link_fit.py	assignment	Incompatible default for parameter "optical_water" (default has type "None", parameter has type "str")
+1	calibration/link_fit.py	assignment	Incompatible default for parameter "water" (default has type "None", parameter has type "str")
+1	calibration/link_fit.py	assignment	Incompatible types in assignment (expression has type "dict[str, float | Any]", target has type "str")
+1	calibration/link_fit.py	assignment	Incompatible types in assignment (expression has type "dict[str, object]", target has type "str")
+4	calibration/link_fit.py	attr-defined	"object" has no attribute "append"
+1	calibration/link_fit.py	index	Value of type "object" is not indexable
+1	calibration/link_fit.py	misc	Assignment to variable "e" outside except: block
+1	calibration/link_fit.py	union-attr	Item "None" of "Any | None" has no attribute "x"
+1	calibration/measurements.py	arg-type	Argument 4 to "predicted" has incompatible type "None"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/measurements.py	arg-type	Argument 4 to "predicted" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/measurements.py	return-value	Incompatible return value type (got "dict[Any, float]", expected "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/measurements.py	var-annotated	Need type annotation for "kinds" (hint: "kinds: dict[<type>, <type>] = ...")
+1	calibration/measurements.py	var-annotated	Need type annotation for "parts"
+1	calibration/measurements.py	var-annotated	Need type annotation for "still_parts"
+2	calibration/moos_reader.py	attr-defined	"Collection[Any]" has no attribute "append"
+1	calibration/moos_reader.py	var-annotated	Need type annotation for "report"
+1	calibration/moos_reader.py	var-annotated	Need type annotation for "seen" (hint: "seen: dict[<type>, <type>] = ...")
+1	calibration/moos_reader.py	var-annotated	Need type annotation for "sources" (hint: "sources: dict[<type>, <type>] = ...")
+1	calibration/moos_reader.py	var-annotated	Need type annotation for "times"
+1	calibration/moos_reader.py	var-annotated	Need type annotation for "vals"
+1	calibration/mujoco_backend.py	assignment	Incompatible default for parameter "nu" (default has type "None", parameter has type "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/mujoco_backend.py	assignment	Incompatible default for parameter "position" (default has type "None", parameter has type "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/mujoco_calibration_experiment.py	attr-defined	"_Raw" has no attribute "nfev"
+1	calibration/objective.py	arg-type	Argument 1 to "check_allocation" has incompatible type "object"; expected "ThrusterDynamics"
+1	calibration/objective.py	arg-type	Argument 1 to "servo_angles" has incompatible type "object"; expected "Actuators"
+1	calibration/objective.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "object"; expected "Actuators"
+1	calibration/objective.py	arg-type	Argument 3 to "replay_residuals" has incompatible type "Any | None"; expected "VehicleConstants"
+1	calibration/objective.py	arg-type	Argument 3 to "residuals_for_run" has incompatible type "Any | None"; expected "VehicleConstants"
+2	calibration/objective.py	attr-defined	"object" has no attribute "columns"
+1	calibration/objective.py	attr-defined	"object" has no attribute "shifted"
+1	calibration/objective.py	attr-defined	"object" has no attribute "wrench"
+3	calibration/objective.py	index	Value of type "Any | None" is not indexable
+1	calibration/optimizer.py	attr-defined	"object" has no attribute "measure"
+1	calibration/payload.py	arg-type	Argument 1 to "float" has incompatible type "float | None"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+2	calibration/payload.py	arg-type	Argument 6 to "apply_payload" has incompatible type "object"; expected "LoadedTerms | None"
+1	calibration/payload.py	assignment	Incompatible types in assignment (expression has type "LoadedTerms | None", variable has type "LoadedTerms")
+1	calibration/payload.py	assignment	Incompatible types in assignment (expression has type "float", variable has type "TextIOWrapper[_WrappedBuffer]")
+2	calibration/payload_effects.py	attr-defined	"object" has no attribute "achievable_wrench"
+1	calibration/payload_effects.py	attr-defined	"object" has no attribute "cg_cb_offset_y"
+1	calibration/payload_effects.py	attr-defined	"object" has no attribute "drag"
+1	calibration/policy_io.py	attr-defined	"ABCMeta" has no attribute "load"
+1	calibration/profile_likelihood.py	assignment	Incompatible default for parameter "output" (default has type "None", parameter has type "str")
+1	calibration/replay_comparison.py	arg-type	Argument 1 to "write_checkpoint" has incompatible type "Path"; expected "str"
+1	calibration/rosbag_reader.py	assignment	Incompatible types in assignment (expression has type "set[str]", variable has type "Sequence[str]")
+2	calibration/rosbag_reader.py	attr-defined	"Collection[Any]" has no attribute "append"
+1	calibration/rosbag_reader.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/rosbag_reader.py	var-annotated	Need type annotation for "report"
+1	calibration/rosbag_reader.py	var-annotated	Need type annotation for "series"
+1	calibration/run_algorithm_study.py	arg-type	Argument 2 to "CellSpec" has incompatible type "str | None"; expected "str"
+1	calibration/run_algorithm_study.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_algorithm_study.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/run_algorithm_study.py	arg-type	Argument 4 to "FleetSim" has incompatible type "object"; expected "PacketLossConfig | None"
+1	calibration/run_algorithm_study.py	arg-type	Argument 5 to "FleetSim" has incompatible type "object"; expected "BandwidthConfig | None"
+2	calibration/run_algorithm_study.py	assignment	Incompatible types in assignment (expression has type "bool", target has type "str")
+1	calibration/run_algorithm_study.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "Any", "bool", "bool", "float"
+1	calibration/run_algorithm_study.py	var-annotated	Need type annotation for "obs_log" (hint: "obs_log: list[<type>] = ...")
+1	calibration/run_arena_experiment.py	assignment	Incompatible types in assignment (expression has type "list[Any]", variable has type "dict[Any, Any]")
+2	calibration/run_arena_experiment.py	misc	Assignment to variable "e" outside except: block
+2	calibration/run_arena_experiment.py	misc	Trying to read deleted variable "e"
+2	calibration/run_arena_experiment.py	var-annotated	Need type annotation for "by_seed" (hint: "by_seed: dict[<type>, <type>] = ...")
+1	calibration/run_arena_experiment.py	var-annotated	Need type annotation for "rows" (hint: "rows: list[<type>] = ...")
+1	calibration/run_calibration.py	arg-type	Argument 1 to "from_vector" of "CalibrationParameters" has incompatible type "float"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/run_calibration.py	arg-type	Argument 4 to "setup" has incompatible type "dict[Any, Any] | None"; expected "dict[Any, Any]"
+1	calibration/run_calibration.py	assignment	Incompatible types in assignment (expression has type "Any | float | str | int", target has type "float")
+1	calibration/run_calibration.py	attr-defined	"RestartsFailed" has no attribute "auto_restart"
+1	calibration/run_calibration.py	attr-defined	"ndarray[tuple[Any, ...], dtype[Any]]" has no attribute "items"; maybe "item"?
+2	calibration/run_calibration.py	attr-defined	"object" has no attribute "append"
+1	calibration/run_calibration.py	attr-defined	"object" has no attribute "source"
+1	calibration/run_calibration.py	call-arg	Too many arguments for "held_by_bounds"
+1	calibration/run_calibration.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "str"
+1	calibration/run_calibration.py	call-overload	No overload variant of "__setitem__" of "list" matches argument types "str", "Any | float | str | int"
+2	calibration/run_calibration.py	call-overload	No overload variant of "__setitem__" of "list" matches argument types "str", "Any"
+3	calibration/run_calibration.py	index	Unsupported target for indexed assignment ("bool | list[dict[str, Any]] | dict[str, float | str | int | list[Any] | dict[Any, Any] | list[list[Any]] | None] | dict[str, float] | dict[str, Any] | None")
+1	calibration/run_calibration.py	index	Value of type "bool | list[dict[str, Any]] | dict[str, float | str | int | list[Any] | dict[Any, Any] | list[list[Any]] | None] | dict[str, float] | dict[str, Any] | None" is not indexable
+1	calibration/run_calibration.py	index	Value of type "ndarray[tuple[Any, ...], dtype[Any]] | None" is not indexable
+1	calibration/run_calibration.py	misc	Exception must be derived from BaseException
+1	calibration/run_calibration.py	operator	No overload variant of "__add__" of "list" matches argument type "str"
+1	calibration/run_calibration.py	operator	Unsupported left operand type for + (some union)
+1	calibration/run_calibration.py	operator	Unsupported operand types for + (likely involving Union)
+3	calibration/run_calibration.py	union-attr	Item "None" of "ndarray[tuple[Any, ...], dtype[Any]] | None" has no attribute "tolist"
+1	calibration/run_calibration.py	var-annotated	Need type annotation for "only_heldout" (hint: "only_heldout: dict[<type>, <type>] = ...")
+1	calibration/run_calibration_holoocean.py	arg-type	Argument 1 to "from_vector" of "CalibrationParameters" has incompatible type "float"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/run_calibration_holoocean.py	assignment	Incompatible types in assignment (expression has type "None", variable has type "ndarray[tuple[Any, ...], dtype[Any]]")
+1	calibration/run_calibration_mujoco.py	arg-type	Argument 1 to "from_vector" of "CalibrationParameters" has incompatible type "float"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/run_current_study.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_current_study.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/run_disturbance_study.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_disturbance_study.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/run_escort_study.py	assignment	Incompatible types in assignment (expression has type "list[tuple[str, str]]", variable has type "tuple[tuple[str, str], tuple[str, str], tuple[str, str], tuple[str, str], tuple[str, str], tuple[str, str]] | tuple[tuple[str, str], tuple[str, str], tuple[str, str], tuple[str, str], tuple[str, str]]")
+1	calibration/run_escort_study.py	var-annotated	Need type annotation for "_W" (hint: "_W: dict[<type>, <type>] = ...")
+1	calibration/run_escort_study.py	var-annotated	Need type annotation for "by"
+1	calibration/run_escort_study.py	var-annotated	Need type annotation for "extra"
+1	calibration/run_escort_study.py	var-annotated	Need type annotation for "groups"
+2	calibration/run_fleet_experiment.py	arg-type	Argument 1 to "append" of "list" has incompatible type "tuple[BeliefSpec, None]"; expected "tuple[BeliefSpec, float]"
+1	calibration/run_fleet_experiment.py	assignment	Incompatible default for parameter "mode" (default has type "None", parameter has type "str")
+1	calibration/run_fleet_experiment.py	type-var	Value of type variable "AnyOrLiteralStr" of "basename" cannot be "str | None"
+1	calibration/run_fleet_experiment.py	union-attr	Item "None" of "CompareConfig | None" has no attribute "a"
+1	calibration/run_fleet_experiment.py	union-attr	Item "None" of "CompareConfig | None" has no attribute "b"
+1	calibration/run_fleet_experiment.py	union-attr	Item "None" of "Literal['ppo', 'sac', 'td3'] | None" has no attribute "upper"
+1	calibration/run_fleet_experiment.py	var-annotated	Need type annotation for "groups" (hint: "groups: dict[<type>, <type>] = ...")
+1	calibration/run_full_pipeline.py	arg-type	Argument 1 to "from_vector" of "CalibrationParameters" has incompatible type "float"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/run_full_pipeline.py	assignment	Incompatible types in assignment (expression has type "float | None", variable has type "float")
+2	calibration/run_full_pipeline.py	assignment	Incompatible types in assignment (expression has type "str", target has type "bool | None")
+1	calibration/run_noise_decomposition.py	arg-type	Argument 2 to "CellSpec" has incompatible type "None"; expected "str"
+1	calibration/run_noise_decomposition.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_noise_decomposition.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/run_noise_decomposition.py	arg-type	Argument 4 to "SensorNoiseConfig" has incompatible type "**dict[str, Any | float]"; expected "dict[Any, Any]"
+1	calibration/run_noise_study.py	arg-type	Argument 2 to "CellSpec" has incompatible type "None"; expected "str"
+1	calibration/run_noise_study.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_noise_study.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/run_noise_study.py	assignment	Incompatible types in assignment (expression has type "dict[str, Any]", variable has type "str")
+1	calibration/run_noise_study.py	index	Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
+1	calibration/run_optical_study.py	arg-type	Argument 2 to "CellSpec" has incompatible type "None"; expected "str"
+1	calibration/run_optical_study.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_optical_study.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/run_specialized_study.py	arg-type	Argument 2 to "CommSpec" has incompatible type "object"; expected "PacketLossConfig"
+1	calibration/run_specialized_study.py	arg-type	Argument 3 to "CommSpec" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/sensor_ingest.py	assignment	Incompatible types in assignment (expression has type "bool | None", target has type "int")
+1	calibration/sensor_ingest.py	assignment	Incompatible types in assignment (expression has type "float | None", target has type "int")
+1	calibration/sensor_ingest.py	assignment	Incompatible types in assignment (expression has type "list[float]", target has type "int")
+2	calibration/sensor_ingest.py	assignment	Incompatible types in assignment (expression has type "str", target has type "dict[Any, Any]")
+7	calibration/sensor_ingest.py	assignment	Incompatible types in assignment (expression has type "str", target has type "float")
+1	calibration/sensor_ingest.py	operator	Unsupported operand types for - ("int" and "SupportsDunderGT[Any]")
+1	calibration/sensor_ingest.py	operator	Unsupported operand types for - ("int" and "SupportsDunderLT[Any]")
+1	calibration/sensor_ingest.py	var-annotated	Need type annotation for "out"
+1	calibration/sensor_noise.py	arg-type	Argument 1 to "SensorNoiseConfig" has incompatible type "**dict[Any, float | Any]"; expected "str"
+1	calibration/sensor_noise.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "None")
+1	calibration/sensor_noise.py	index	Value of type "None" is not indexable
+1	calibration/sim_docker.py	union-attr	Item "None" of "str | None" has no attribute "startswith"
+2	calibration/sim_mode.py	union-attr	Item "None" of "OpticalLinkConfig | None" has no attribute "beacon_interval_s"
+3	calibration/simfit/adapters/__init__.py	arg-type	Argument 2 to "open_model" has incompatible type "str | None"; expected "str"
+2	calibration/simfit/adapters/__init__.py	attr-defined	"object" has no attribute "dt"
+1	calibration/simfit/adapters/__init__.py	attr-defined	"object" has no attribute "info"
+1	calibration/simfit/adapters/__init__.py	attr-defined	"object" has no attribute "run"
+1	calibration/simfit/adapters/external.py	misc	Assignment to variable "e" outside except: block
+1	calibration/simfit/adapters/gazebo.py	assignment	Incompatible types in assignment (expression has type "Match[str] | None", variable has type "str")
+1	calibration/simfit/adapters/gazebo.py	assignment	Incompatible types in assignment (expression has type "dict[Any, Any] | None", variable has type "None")
+1	calibration/simfit/adapters/gazebo.py	assignment	Incompatible types in assignment (expression has type "list[float]", target has type "str")
+1	calibration/simfit/adapters/gazebo.py	attr-defined	"str" has no attribute "group"
+2	calibration/simfit/adapters/gazebo.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/simfit/adapters/gazebo.py	var-annotated	Need type annotation for "notes" (hint: "notes: list[<type>] = ...")
+1	calibration/simfit/adapters/gazebo.py	var-annotated	Need type annotation for "v" (hint: "v: dict[<type>, <type>] = ...")
+1	calibration/simfit/adapters/holoocean.py	assignment	Incompatible types in assignment (expression has type "dict[Any, Any] | None", variable has type "None")
+1	calibration/simfit/adapters/holoocean.py	var-annotated	Need type annotation for "notes" (hint: "notes: list[<type>] = ...")
+1	calibration/simfit/adapters/holoocean.py	var-annotated	Need type annotation for "ns" (hint: "ns: dict[<type>, <type>] = ...")
+1	calibration/simfit/adapters/mujoco.py	assignment	Incompatible types in assignment (expression has type "dict[Any, Any] | None", variable has type "None")
+1	calibration/simfit/adapters/mujoco.py	var-annotated	Need type annotation for "notes" (hint: "notes: list[<type>] = ...")
+1	calibration/simfit/core.py	arg-type	Argument 1 to "column_stack" has incompatible type "list[None]"; expected "Sequence[_SupportsArray[dtype[Any]] | _NestedSequence[_SupportsArray[dtype[Any]]]]"
+1	calibration/simfit/core.py	assignment	Incompatible default for parameter "checkpoint" (default has type "None", parameter has type "str")
+2	calibration/simfit/core.py	assignment	Incompatible default for parameter "fingerprint" (default has type "None", parameter has type "dict[Any, Any]")
+1	calibration/simfit/core.py	assignment	Incompatible types in assignment (expression has type "dict[str, float | Any]", target has type "int")
+1	calibration/simfit/core.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", target has type "float | None")
+1	calibration/simfit/core.py	attr-defined	"float" has no attribute "__iter__"; maybe "__int__"? (not iterable)
+2	calibration/simfit/core.py	index	Value of type "None" is not indexable
+1	calibration/simfit/core.py	operator	Unsupported operand types for < ("float" and "None")
+1	calibration/simfit/core.py	var-annotated	Need type annotation for "att"
+1	calibration/simfit/core.py	var-annotated	Need type annotation for "cache" (hint: "cache: dict[<type>, <type>] = ...")
+1	calibration/simfit/core.py	var-annotated	Need type annotation for "drift"
+1	calibration/simfit/core.py	var-annotated	Need type annotation for "vel"
+1	calibration/simfit/fin_models.py	arg-type	Argument 3 to "getattr" has incompatible type "float"; expected "bool"
+1	calibration/simfit/knobs.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[float]")
+1	calibration/simfit/knobs.py	var-annotated	Need type annotation for "lead" (hint: "lead: dict[<type>, <type>] = ...")
+1	calibration/simfit/replay_tool.py	type-var	Value of type variable "ScalarT" of "array" cannot be "float"
+1	calibration/simfit/replay_tool.py	var-annotated	Need type annotation for "got" (hint: "got: dict[<type>, <type>] = ...")
+2	calibration/simfit/runner.py	arg-type	Argument 1 to "basename" has incompatible type "Any | None"; expected "PathLike[Any]"
+1	calibration/simfit/runner.py	return-value	Incompatible return value type (got "tuple[dict[Any, dict[Any, Any]], list[tuple[Any, list[Any]]]]", expected "dict[Any, Any]")
+1	calibration/simfit/sensors.py	arg-type	Argument 4 to "predicted" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/simfit/sensors.py	index	Unsupported target for indexed assignment ("int | Any | None")
+1	calibration/simfit/sensors.py	var-annotated	Need type annotation for "att"
+1	calibration/simfit/sensors.py	var-annotated	Need type annotation for "drift"
+1	calibration/simfit/sensors.py	var-annotated	Need type annotation for "pooled" (hint: "pooled: dict[<type>, <type>] = ...")
+1	calibration/simfit/sensors.py	var-annotated	Need type annotation for "sens" (hint: "sens: dict[<type>, <type>] = ...")
+1	calibration/simfit/sensors.py	var-annotated	Need type annotation for "still" (hint: "still: dict[<type>, <type>] = ...")
+1	calibration/simfit/sensors.py	var-annotated	Need type annotation for "vel"
+1	calibration/simulators/example/example_replay.py	var-annotated	Need type annotation for "rows" (hint: "rows: dict[<type>, <type>] = ...")
+1	calibration/stall_watchdog.py	assignment	Incompatible types in assignment (expression has type "None", variable has type Module)
+1	calibration/stall_watchdog.py	assignment	Incompatible types in assignment (expression has type "list[float | str | None]", variable has type "None")
+1	calibration/state_smoother.py	arg-type	Argument "key" to "max" has incompatible type overloaded function; expected "Callable[[Any], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
+4	calibration/state_smoother.py	arg-type	Argument "key" to "max" has incompatible type overloaded function; expected "Callable[[float], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
+1	calibration/state_smoother.py	arg-type	Argument 1 to "append" of "list" has incompatible type "tuple[int, str, None]"; expected "tuple[int, str, list[int]]"
+1	calibration/state_smoother.py	dict-item	Dict entry 1 has incompatible type "str": "float"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 2 has incompatible type "str": "float"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 3 has incompatible type "str": "float"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 4 has incompatible type "str": "int"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 5 has incompatible type "str": "bool"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 6 has incompatible type "str": "bool"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 7 has incompatible type "str": "bool"; expected "str": "str"
+1	calibration/state_smoother.py	dict-item	Dict entry 8 has incompatible type "str": "int"; expected "str": "str"
+1	calibration/state_smoother.py	misc	"None" not callable
+1	calibration/steering.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[ndarray[Any, Any]]")
+1	calibration/steering.py	assignment	Incompatible types in assignment (expression has type "tuple[Fin, ...]", variable has type "tuple[()]")
+1	calibration/steering.py	var-annotated	Need type annotation for "_said" (hint: "_said: set[<type>] = ...")
+1	calibration/stonefish_describe.py	var-annotated	Need type annotation for "outside" (hint: "outside: list[<type>] = ...")
+3	calibration/stonefish_export.py	assignment	Incompatible types in assignment (expression has type "int", variable has type "str")
+9	calibration/stonefish_export.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "str"
+4	calibration/stonefish_export.py	call-overload	No overload variant of "__setitem__" of "list" matches argument types "str", "Any"
+1	calibration/stonefish_export.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/stonefish_export.py	operator	Unsupported left operand type for + ("None")
+2	calibration/stonefish_export.py	type-var	Value of type variable "AnyOrLiteralStr" of "basename" cannot be "str | None"
+1	calibration/stonefish_export.py	type-var	Value of type variable "AnyOrLiteralStr" of "splitext" cannot be "str | None"
+1	calibration/stonefish_export.py	var-annotated	Need type annotation for "out"
+1	calibration/stonefish_fit.py	arg-type	Argument 1 to "append" of "list" has incompatible type "tuple[str, PartSettings | None, Any]"; expected "tuple[str, None, None]"
+1	calibration/stonefish_fit.py	arg-type	Argument 1 to "append" of "list" has incompatible type "tuple[str, PartSettings, None]"; expected "tuple[str, None, None]"
+1	calibration/stonefish_fit.py	arg-type	Argument 1 to "open" has incompatible type "str | None"; expected "int | str | bytes | PathLike[str] | PathLike[bytes]"
+1	calibration/stonefish_fit.py	arg-type	Argument 1 to "sqrt" has incompatible type "str"; expected "SupportsFloat | SupportsIndex"
+1	calibration/stonefish_fit.py	arg-type	Argument 3 to "apply_part_settings" has incompatible type "PartSettings | None"; expected "PartSettings"
+1	calibration/stonefish_fit.py	assignment	Incompatible default for parameter "checkpoint" (default has type "None", parameter has type "str")
+1	calibration/stonefish_fit.py	assignment	Incompatible default for parameter "fingerprint" (default has type "None", parameter has type "dict[Any, Any]")
+1	calibration/stonefish_fit.py	assignment	Incompatible types in assignment (expression has type "float", variable has type "str")
+1	calibration/stonefish_fit.py	index	Value of type "list[Any] | None" is not indexable
+2	calibration/stonefish_fit.py	operator	No overload variant of "__rpow__" of "float" matches argument type "str"
+3	calibration/stonefish_fit.py	type-var	Value of type variable "AnyOrLiteralStr" of "basename" cannot be "str | None"
+1	calibration/stonefish_fit.py	type-var	Value of type variable "AnyOrLiteralStr" of "splitext" cannot be "str | None"
+1	calibration/stonefish_fit.py	type-var	Value of type variable "ScalarT" of "array" cannot be "float"
+3	calibration/stonefish_fit.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/stonefish_fit.py	var-annotated	Need type annotation for "got" (hint: "got: dict[<type>, <type>] = ...")
+1	calibration/strathe_cli.py	arg-type	Argument 1 to "load_sensor_noise" has incompatible type "str | None"; expected "str"
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "dict[Any, Any] | None", target has type "dict[str, list[Any]]")
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "dict[str, float]", target has type "list[Any]")
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "dict[str, list[Any]] | None", target has type "dict[str, list[Any]]")
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "float | None", target has type "list[Any]")
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "float", target has type "list[Any]")
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "int | None", variable has type "int")
+1	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "int", target has type "list[Any]")
+2	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "list[Any]", target has type "dict[str, list[Any]]")
+2	calibration/strathe_cli.py	assignment	Incompatible types in assignment (expression has type "str", target has type "dict[str, list[Any]]")
+1	calibration/strathe_cli.py	dict-item	Dict entry 0 has incompatible type "str": "Any | str | None"; expected "str": "list[Any]"
+1	calibration/strathe_cli.py	dict-item	Dict entry 0 has incompatible type "str": "str | None"; expected "str": "list[Any]"
+1	calibration/strathe_cli.py	dict-item	Dict entry 0 has incompatible type "str": "str"; expected "str": "list[Any]"
+1	calibration/strathe_cli.py	dict-item	Dict entry 1 has incompatible type "str": "str"; expected "str": "list[Any]"
+1	calibration/strathe_cli.py	index	Value of type "str | None" is not indexable
+2	calibration/strathe_cli.py	misc	Cannot infer type of lambda
+1	calibration/strathe_cli.py	return-value	Incompatible return value type (got "str | None", expected "str")
+1	calibration/strathe_cli.py	union-attr	Item "TextIO" of "TextIO | Any" has no attribute "reconfigure"
+1	calibration/strathe_cli.py	var-annotated	Need type annotation for "memo" (hint: "memo: dict[<type>, <type>] = ...")
+1	calibration/strathe_cli.py	var-annotated	Need type annotation for "scores"
+1	calibration/strathe_web.py	arg-type	Argument 1 to "join" has incompatible type "str | None"; expected "str"
+1	calibration/strathe_web.py	assignment	Incompatible types in assignment (expression has type "Any | str", target has type "float")
+1	calibration/strathe_web.py	assignment	Incompatible types in assignment (expression has type "None", variable has type "JobManager")
+1	calibration/strathe_web.py	assignment	Incompatible types in assignment (expression has type "dict[str, list[str]]", target has type "str")
+2	calibration/strathe_web.py	attr-defined	"object" has no attribute "get"
+1	calibration/strathe_web.py	attr-defined	"type" has no attribute "manager"
+1	calibration/strathe_web.py	attr-defined	"type" has no attribute "port"
+1	calibration/strathe_web.py	attr-defined	"type" has no attribute "token"
+3	calibration/strathe_web.py	index	Value of type "object" is not indexable
+1	calibration/strathe_web.py	var-annotated	Need type annotation for "args" (hint: "args: list[<type>] = ...")
+1	calibration/stress/common.py	index	Value of type "dict[Any, Any] | None" is not indexable
+1	calibration/stress/dds_cyclone_102.py	var-annotated	Need type annotation for "a" (hint: "a: dict[<type>, <type>] = ...")
+1	calibration/stress/dds_cyclone_102.py	var-annotated	Need type annotation for "arrays" (hint: "arrays: dict[<type>, <type>] = ...")
+1	calibration/stress/dds_cyclone_102.py	var-annotated	Need type annotation for "b" (hint: "b: dict[<type>, <type>] = ...")
+1	calibration/stress/dds_cyclone_102.py	var-annotated	Need type annotation for "got"
+1	calibration/stress/dds_cyclone_102.py	var-annotated	Need type annotation for "idl" (hint: "idl: list[<type>] = ...")
+1	calibration/stress/dds_cyclone_102.py	var-annotated	Need type annotation for "refused" (hint: "refused: dict[<type>, <type>] = ...")
+1	calibration/stress/dds_fastdds_102.py	index	Value of type "bytes | PathLike[str] | PathLike[bytes] | Sequence[str | bytes | PathLike[str] | PathLike[bytes]]" is not indexable
+1	calibration/stress/dds_fastdds_102.py	str-bytes-safe	If x = b'abc' then f"{x}" or "{}".format(x) produces "b'abc'", not "abc". If this is desired behavior, use f"{x!r}" or "{!r}".format(x). Otherwise, decode the bytes
+1	calibration/stress/dds_fastdds_102.py	var-annotated	Need type annotation for "f" (hint: "f: list[<type>] = ...")
+1	calibration/stress/dds_fastdds_102.py	var-annotated	Need type annotation for "got" (hint: "got: dict[<type>, <type>] = ...")
+1	calibration/stress/dds_fastdds_102.py	var-annotated	Need type annotation for "names" (hint: "names: dict[<type>, <type>] = ...")
+1	calibration/stress/dds_fastdds_102.py	var-annotated	Need type annotation for "running" (hint: "running: list[<type>] = ...")
+1	calibration/stress/dds_fastdds_102.py	var-annotated	Need type annotation for "steps" (hint: "steps: list[<type>] = ...")
+1	calibration/stress/dds_fastdds_102.py	var-annotated	Need type annotation for "text" (hint: "text: list[<type>] = ...")
+1	calibration/stress/fin_more_97.py	arg-type	Argument 1 to "_written_lifts" has incompatible type "str | None"; expected "str"
+1	calibration/stress/fin_more_97.py	arg-type	Argument 1 to "action_controls" has incompatible type "Actuators | None"; expected "Actuators"
+2	calibration/stress/fin_more_97.py	arg-type	Argument 1 to "actuator_wrench" has incompatible type "Actuators | None"; expected "Actuators"
+2	calibration/stress/fin_more_97.py	arg-type	Argument 1 to "prepare" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/fin_more_97.py	arg-type	Argument 1 to "servo_angles" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/fin_more_97.py	arg-type	Argument 1 to "tool_argv" has incompatible type "str | None"; expected "str"
+2	calibration/stress/fin_more_97.py	arg-type	Argument 2 to "_export" has incompatible type "str | None"; expected "str"
+1	calibration/stress/fin_more_97.py	arg-type	Argument 2 to "_setup" has incompatible type "str | None"; expected "str"
+10	calibration/stress/fin_more_97.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/fin_more_97.py	assignment	Incompatible types in assignment (expression has type "MujocoAdapter", variable has type "GazeboAdapter")
+1	calibration/stress/fin_more_97.py	call-arg	Unexpected keyword argument "fins"
+1	calibration/stress/fin_more_97.py	call-arg	Unexpected keyword argument "rho"
+1	calibration/stress/fin_more_97.py	index	Invalid index type "str | None" for "dict[str, tuple[str, float, str | None, str]]"; expected type "str"
+1	calibration/stress/fin_more_97.py	index	Value of type "dict[str, Any] | None" is not indexable
+1	calibration/stress/fin_more_97.py	list-item	List item 16 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
+5	calibration/stress/fin_more_97.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+2	calibration/stress/fin_more_97.py	union-attr	Item "None" of "Actuators | None" has no attribute "rho"
+1	calibration/stress/fin_more_97.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/stress/fin_more_97.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
+1	calibration/stress/fin_more_97.py	var-annotated	Need type annotation for "h"
+1	calibration/stress/fin_more_97.py	var-annotated	Need type annotation for "worst"
+1	calibration/stress/fin_rows_97.py	arg-type	Argument "diameter" to "describe_hull" has incompatible type "object"; expected "float | None"
+1	calibration/stress/fin_rows_97.py	arg-type	Argument 1 to "describe_hull" has incompatible type "object"; expected "float"
+1	calibration/stress/fin_rows_97.py	arg-type	Argument 1 to "servo_angles" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/fin_rows_97.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/fin_rows_97.py	arg-type	Argument 2 to "describe_hull" has incompatible type "object"; expected "float"
+1	calibration/stress/fin_rows_97.py	arg-type	Argument after ** must be a mapping, not "object"
+4	calibration/stress/fin_rows_97.py	dict-item	Dict entry 1 has incompatible type "str": "bool"; expected "str": "str"
+4	calibration/stress/fin_rows_97.py	dict-item	Dict entry 1 has incompatible type "str": "float"; expected "str": "str"
+1	calibration/stress/fin_rows_97.py	dict-item	Dict entry 1 has incompatible type "str": "tuple[str, float, float, float]"; expected "str": "str"
+1	calibration/stress/fin_rows_97.py	dict-item	Dict entry 2 has incompatible type "str": "int"; expected "str": "str"
+1	calibration/stress/fin_rows_97.py	dict-item	Unpacked dict entry 2 has incompatible type "dict[str, bool]"; expected "SupportsKeysAndGetItem[str, str]"
+1	calibration/stress/fin_rows_97.py	has-type	Cannot determine type of "area"
+1	calibration/stress/fin_rows_97.py	has-type	Cannot determine type of "layout"
+1	calibration/stress/fin_rows_97.py	has-type	Cannot determine type of "r"
+1	calibration/stress/fin_rows_97.py	has-type	Cannot determine type of "span"
+1	calibration/stress/fin_rows_97.py	has-type	Cannot determine type of "x"
+1	calibration/stress/fin_rows_97.py	misc	"object" object is not iterable
+1	calibration/stress/fin_rows_97.py	misc	Assignment to variable "e" outside except: block
+1	calibration/stress/fin_rows_97.py	union-attr	Item "None" of "Actuators | None" has no attribute "buoyancy_engine"
+1	calibration/stress/fin_rows_97.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+1	calibration/stress/fin_rows_97.py	union-attr	Item "None" of "Actuators | None" has no attribute "moving_mass"
+2	calibration/stress/fin_rows_97.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/stress/fin_rows_97.py	var-annotated	Need type annotation for "h"
+1	calibration/stress/fin_truth.py	arg-type	Argument "diameter" to "describe_hull" has incompatible type "object"; expected "float | None"
+1	calibration/stress/fin_truth.py	arg-type	Argument 1 to "describe_hull" has incompatible type "object"; expected "float"
+1	calibration/stress/fin_truth.py	arg-type	Argument 2 to "describe_hull" has incompatible type "object"; expected "float"
+1	calibration/stress/fin_truth.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[Never, Never]"
+3	calibration/stress/fin_truth.py	operator	Cannot call function of unknown type
+1	calibration/stress/fin_truth.py	var-annotated	Need type annotation for "prop" (hint: "prop: dict[<type>, <type>] = ...")
+1	calibration/stress/inventory.py	attr-defined	"expr" has no attribute "value"
+1	calibration/stress/inventory.py	index	Value of type "Iterable[Any] | Any | None" is not indexable
+1	calibration/stress/inventory.py	index	Value of type "Iterable[Any] | None" is not indexable
+1	calibration/stress/inventory.py	list-item	List item 0 has incompatible type "tuple[str, str, str, int]"; expected "tuple[str, str, str, str]"
+1	calibration/stress/inventory.py	union-attr	Item "None" of "ArgumentParser | None" has no attribute "_actions"
+1	calibration/stress/inventory.py	var-annotated	Need type annotation for "rows" (hint: "rows: list[<type>] = ...")
+1	calibration/stress/page.py	arg-type	Argument 1 to "_n" has incompatible type "Any | None"; expected "dict[Any, Any]"
+2	calibration/stress/prove_payload.py	has-type	Cannot determine type of "B0"
+2	calibration/stress/prove_payload.py	has-type	Cannot determine type of "Bp"
+3	calibration/stress/prove_payload.py	has-type	Cannot determine type of "W0"
+3	calibration/stress/prove_payload.py	has-type	Cannot determine type of "Wp"
+2	calibration/stress/prove_payload.py	has-type	Cannot determine type of "up"
+1	calibration/stress/prove_payload.py	misc	Invalid type 'Any' for *expr (iterable expected)
+1	calibration/stress/prove_payload.py	misc	Need more than 1 value to unpack (5 expected)
+1	calibration/stress/prove_tether.py	assignment	Incompatible types in assignment (expression has type "Tether", variable has type "None")
+1	calibration/stress/prove_tether.py	assignment	Incompatible types in assignment (expression has type "list[Any] | None", variable has type "None")
+1	calibration/stress/prove_tether.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/stress/prove_tether.py	attr-defined	"list[Any]" has no attribute "min"
+2	calibration/stress/prove_tether.py	index	Value of type "None" is not indexable
+1	calibration/stress/report.py	index	Value of type "Any | None" is not indexable
+1	calibration/stress/run_100a.py	arg-type	Argument 1 to "median" has incompatible type "list[str]"; expected "_SupportsArray[dtype[Never]] | _NestedSequence[_SupportsArray[dtype[Never]]]"
+1	calibration/stress/run_100a.py	assignment	Incompatible types in assignment (expression has type "dict[Any, dict[str, Any]]", target has type "str")
+1	calibration/stress/run_100a.py	assignment	Incompatible types in assignment (expression has type "dict[Never, Never]", target has type "str")
+2	calibration/stress/run_100a.py	assignment	Incompatible types in assignment (expression has type "dict[str, list[Any]]", target has type "str")
+1	calibration/stress/run_100a.py	assignment	Incompatible types in assignment (expression has type "list[Any]", target has type "str")
+1	calibration/stress/run_100a.py	attr-defined	"str" has no attribute "values"
+2	calibration/stress/run_100a.py	index	Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
+3	calibration/stress/run_100a.py	index	Unsupported target for indexed assignment ("str")
+1	calibration/stress/run_100a.py	operator	Unsupported operand types for < ("str" and "float")
+1	calibration/stress/run_100b.py	return-value	Incompatible return value type (got "tuple[list[RunData], VehicleConstants]", expected "list[Any]")
+1	calibration/stress/run_100b.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/stress/run_100b.py	var-annotated	Need type annotation for "out"
+1	calibration/stress/run_100d.py	dict-item	Dict entry 2 has incompatible type "str": "float"; expected "str": "bool"
+1	calibration/stress/run_100d.py	dict-item	Dict entry 3 has incompatible type "str": "float"; expected "str": "bool"
+1	calibration/stress/run_100d.py	dict-item	Unpacked dict entry 1 has incompatible type "object"; expected "SupportsKeysAndGetItem[str, Collection[str]]"
+1	calibration/stress/run_93.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	calibration/stress/run_93.py	assignment	Incompatible default for parameter "spec" (default has type "None", parameter has type "str")
+2	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "Callable[[Any, Any], None]", target has type "Callable[[Any, Any, Any], None]")
+17	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "Callable[[], None]", target has type "Callable[[Any, Any, Any], None]")
+1	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "def <lambda>(m: Any = ..., other: Any = ..., i: Any = ...) -> None", target has type "def <lambda>(d: Any = ..., i: Any = ..., others: Any = ...) -> None")
+1	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "function", variable has type "Callable[[str], Any]")
+1	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "tuple[str, None]", variable has type "tuple[str, list[str]] | None")
+1	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "tuple[str, str] | tuple[str, None]", variable has type "tuple[str, list[str]] | None")
+2	calibration/stress/run_93.py	assignment	Incompatible types in assignment (expression has type "tuple[str, str] | tuple[str, list[str]]", variable has type "tuple[str, list[str]] | None")
+1	calibration/stress/run_93.py	attr-defined	"expr" has no attribute "value"
+1	calibration/stress/run_93.py	index	Value of type "Any | None" is not indexable
+7	calibration/stress/run_93.py	index	Value of type "tuple[str, list[str]] | None" is not indexable
+7	calibration/stress/run_93.py	misc	Cannot infer type of lambda
+1	calibration/stress/run_93.py	misc	Generator has incompatible item type "int"; expected "bool"
+1	calibration/stress/run_93.py	operator	Unsupported operand types for in ("list[str] | Any" and "str")
+1	calibration/stress/run_93.py	union-attr	Item "None" of "Job | None" has no attribute "argv"
+1	calibration/stress/run_93.py	union-attr	Item "None" of "Job | None" has no attribute "log_path"
+3	calibration/stress/run_93.py	union-attr	Item "None" of "Job | None" has no attribute "proc"
+1	calibration/stress/run_93.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	calibration/stress/run_93.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+2	calibration/stress/run_93.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "returncode"
+1	calibration/stress/run_93.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "wait"
+1	calibration/stress/run_93.py	var-annotated	Need type annotation for "held" (hint: "held: dict[<type>, <type>] = ...")
+1	calibration/stress/run_93.py	var-annotated	Need type annotation for "train" (hint: "train: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	arg-type	Argument "key" to "max" has incompatible type overloaded function; expected "Callable[[Any], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
+1	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "Any | str", target has type "list[Any | str]")
+1	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "dict[str, list[list[Any]] | int | dict[Any, Any] | Any]", variable has type "int")
+1	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "float", target has type "Collection[str]")
+1	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "float", target has type "list[Any | str]")
+2	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "list[Any] | None", variable has type "list[dict[str, object]]")
+1	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "list[str]", target has type "dict[str, Any]")
+2	calibration/stress/run_94.py	assignment	Incompatible types in assignment (expression has type "str", target has type "list[Any | str]")
+2	calibration/stress/run_94.py	attr-defined	"object" has no attribute "__iter__"; maybe "__dir__" or "__str__"? (not iterable)
+1	calibration/stress/run_94.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument type "object"
+2	calibration/stress/run_94.py	dict-item	Dict entry 0 has incompatible type "str": "str"; expected "str": "list[Any | str]"
+4	calibration/stress/run_94.py	dict-item	Dict entry 1 has incompatible type "str": "str"; expected "str": "list[Any | str]"
+2	calibration/stress/run_94.py	dict-item	Dict entry 2 has incompatible type "str": "float"; expected "str": "list[Any | str]"
+1	calibration/stress/run_94.py	dict-item	Dict entry 2 has incompatible type "str": "str"; expected "str": "float"
+1	calibration/stress/run_94.py	dict-item	Dict entry 3 has incompatible type "str": "Any | str"; expected "str": "list[Any | str]"
+1	calibration/stress/run_94.py	dict-item	Dict entry 3 has incompatible type "str": "dict[float, list[float]]"; expected "str": "list[Any | str]"
+1	calibration/stress/run_94.py	dict-item	Dict entry 4 has incompatible type "str": "Any | str"; expected "str": "list[Any | str]"
+1	calibration/stress/run_94.py	index	Unsupported target for indexed assignment ("Collection[str]")
+1	calibration/stress/run_94.py	index	Value of type "Any | float | None" is not indexable
+1	calibration/stress/run_94.py	index	Value of type "dict[Any, int | str] | None" is not indexable
+1	calibration/stress/run_94.py	index	Value of type "int" is not indexable
+3	calibration/stress/run_94.py	operator	Cannot call function of unknown type
+1	calibration/stress/run_94.py	operator	Unsupported operand types for - ("None" and "int")
+1	calibration/stress/run_94.py	operator	Unsupported operand types for > ("float" and "None")
+1	calibration/stress/run_94.py	return-value	Incompatible return value type (got "Literal[False] | Any | None", expected "bool")
+1	calibration/stress/run_94.py	union-attr	Item "None" of "Codec | None" has no attribute "decode"
+2	calibration/stress/run_94.py	union-attr	Item "None" of "Job | None" has no attribute "proc"
+1	calibration/stress/run_94.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "returncode"
+1	calibration/stress/run_94.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "wait"
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "arrays" (hint: "arrays: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "body" (hint: "body: list[<type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "by" (hint: "by: dict[<type>, <type>] = ...")
+3	calibration/stress/run_94.py	var-annotated	Need type annotation for "counts" (hint: "counts: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "groups" (hint: "groups: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "refused" (hint: "refused: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "right" (hint: "right: dict[<type>, <type>] = ...")
+3	calibration/stress/run_94.py	var-annotated	Need type annotation for "theirs" (hint: "theirs: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "worst" (hint: "worst: dict[<type>, <type>] = ...")
+1	calibration/stress/run_94.py	var-annotated	Need type annotation for "wrong" (hint: "wrong: list[<type>] = ...")
+2	calibration/stress/run_95.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "bool"
+2	calibration/stress/run_95.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "dict[Any, Any] | None"
+2	calibration/stress/run_95.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "str | None"
+2	calibration/stress/run_95.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "str"
+1	calibration/stress/run_95.py	arg-type	Argument 1 to "float" has incompatible type "str | None"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+2	calibration/stress/run_95.py	arg-type	Argument 2 to "zip" has incompatible type "list[Any] | None"; expected "Iterable[Any]"
+1	calibration/stress/run_95.py	assignment	Incompatible default for parameter "wrong" (default has type "None", parameter has type "str")
+1	calibration/stress/run_95.py	index	Value of type "Any | dict[Any, Any] | None" is not indexable
+1	calibration/stress/run_95.py	index	Value of type "list[Any] | None" is not indexable
+1	calibration/stress/run_95.py	return-value	Incompatible return value type (got "dict[str, Callable[[], Any]]", expected "int")
+1	calibration/stress/run_95.py	return-value	Incompatible return value type (got "int", expected "dict[Any, Any]")
+1	calibration/stress/run_95.py	return-value	Incompatible return value type (got "str | None", expected "str")
+2	calibration/stress/run_95.py	union-attr	Item "None" of "Element[str] | None" has no attribute "findtext"
+2	calibration/stress/run_95.py	union-attr	Item "None" of "Job | None" has no attribute "argv"
+3	calibration/stress/run_95.py	union-attr	Item "None" of "Job | None" has no attribute "proc"
+2	calibration/stress/run_95.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "returncode"
+1	calibration/stress/run_95.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "wait"
+1	calibration/stress/run_95.py	union-attr	Item "None" of "list[Any] | None" has no attribute "__iter__" (not iterable)
+1	calibration/stress/run_96.py	arg-type	Argument 2 to "_dataset" has incompatible type "object"; expected "dict[Any, Any]"
+1	calibration/stress/run_96.py	arg-type	Argument 3 to "_judge_applied" has incompatible type "list[Any] | bool"; expected "bool"
+1	calibration/stress/run_96.py	arg-type	Argument 3 to "_judge_depth_delay" has incompatible type "list[Any] | bool"; expected "bool"
+1	calibration/stress/run_96.py	assignment	Incompatible types in assignment (expression has type "Any | None", target has type "dict[str, float | int | Any | None]")
+1	calibration/stress/run_96.py	assignment	Incompatible types in assignment (expression has type "float", target has type "dict[str, float]")
+1	calibration/stress/run_96.py	assignment	Incompatible types in assignment (expression has type "list[Any] | bool", variable has type "bool")
+1	calibration/stress/run_96.py	assignment	Incompatible types in assignment (expression has type "object", variable has type "dict[Any, Any]")
+1	calibration/stress/run_96.py	attr-defined	"object" has no attribute "get"
+1	calibration/stress/run_96.py	dict-item	Dict entry 0 has incompatible type "str": "Any | None"; expected "str": "bool"
+2	calibration/stress/run_96.py	dict-item	Dict entry 0 has incompatible type "str": "str"; expected "str": "float"
+1	calibration/stress/run_96.py	dict-item	Dict entry 3 has incompatible type "str": "str"; expected "str": "float"
+2	calibration/stress/run_96.py	operator	Unsupported left operand type for - ("None")
+1	calibration/stress/run_96.py	operator	Unsupported left operand type for < ("None")
+1	calibration/stress/run_96.py	operator	Unsupported operand types for * ("float" and "None")
+1	calibration/stress/run_96.py	operator	Unsupported operand types for + ("None" and "float")
+2	calibration/stress/run_96.py	operator	Unsupported operand types for - ("None" and "float")
+1	calibration/stress/run_96.py	operator	Unsupported operand types for < ("float" and "dict[str, float | int | Any | None]")
+1	calibration/stress/run_96.py	operator	Unsupported operand types for < ("int" and "dict[str, float | int | Any | None]")
+1	calibration/stress/run_96.py	operator	Unsupported operand types for <= ("float" and "None")
+2	calibration/stress/run_96.py	operator	Unsupported operand types for >= ("float" and "None")
+4	calibration/stress/run_96.py	union-attr	Item "None" of "Job | None" has no attribute "argv"
+6	calibration/stress/run_96.py	union-attr	Item "None" of "Job | None" has no attribute "proc"
+4	calibration/stress/run_96.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "returncode"
+2	calibration/stress/run_96.py	union-attr	Item "None" of "Popen[Any] | Any | None" has no attribute "wait"
+2	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "Any | None", target has type "bool")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "Any | bool | None", variable has type "bool")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "dict[Any, Any]", target has type "str")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "dict[Never, Never] | Any", variable has type "float")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "dict[str, Any]", target has type "str")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "float", target has type "Collection[str]")
+2	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "float", target has type "dict[str, str]")
+2	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "float", target has type "str")
+2	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "int", target has type "bool")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "str", target has type "bool")
+1	calibration/stress/run_98.py	assignment	Incompatible types in assignment (expression has type "tuple[Any, Any, Any, dict[Any, Any]]", target has type "tuple[Any, Any, Any, None]")
+1	calibration/stress/run_98.py	attr-defined	"bool" has no attribute "get"
+1	calibration/stress/run_98.py	attr-defined	"float" has no attribute "get"
+1	calibration/stress/run_98.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument type "float"
+1	calibration/stress/run_98.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "Any", "Any", "Any", "float"
+1	calibration/stress/run_98.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "Any", "float"
+1	calibration/stress/run_98.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "bool", "bool"
+2	calibration/stress/run_98.py	index	Value of type "object" is not indexable
+1	calibration/stress/run_98.py	operator	Unsupported operand types for * ("int" and "object")
+2	calibration/stress/run_98.py	operator	Unsupported operand types for + ("object" and "float")
+1	calibration/stress/run_98.py	operator	Unsupported operand types for - ("object" and "float")
+1	calibration/stress/run_98.py	operator	Unsupported operand types for <= ("str" and "float")
+1	calibration/stress/run_98.py	operator	Unsupported operand types for > ("float" and "None")
+1	calibration/stress/run_cvdrag.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/run_cvdrag.py	arg-type	Argument 2 to "tile" has incompatible type "tuple[object, int]"; expected "_SupportsArray[dtype[integer[Any]]] | _NestedSequence[_SupportsArray[dtype[integer[Any]]]] | int | _NestedSequence[int]"
+1	calibration/stress/run_cvdrag.py	assignment	Incompatible types in assignment (expression has type "object", variable has type "int")
+1	calibration/stress/run_cvdrag.py	call-overload	No overload variant of "full" matches argument types "object", "float"
+1	calibration/stress/run_cvdrag.py	call-overload	No overload variant of "zeros" matches argument type "object"
+2	calibration/stress/run_cvdrag.py	operator	Unsupported operand types for <= ("float" and "object")
+2	calibration/stress/run_cvdrag.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+1	calibration/stress/run_cvturn.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/stress/run_cvturn.py	arg-type	Argument 2 to "tile" has incompatible type "tuple[object, int]"; expected "_SupportsArray[dtype[integer[Any]]] | _NestedSequence[_SupportsArray[dtype[integer[Any]]]] | int | _NestedSequence[int]"
+1	calibration/stress/run_cvturn.py	call-overload	No overload variant of "full" matches argument types "object", "float"
+1	calibration/stress/run_cvturn.py	call-overload	No overload variant of "zeros" matches argument type "object"
+1	calibration/stress/run_cvturn.py	operator	Unsupported operand types for <= ("float" and "object")
+2	calibration/stress/run_cvturn.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+2	calibration/stress/run_delaybase.py	has-type	Cannot determine type of "hi"
+2	calibration/stress/run_delaybase.py	has-type	Cannot determine type of "lo"
+1	calibration/stress/run_delaybase.py	misc	"object" object is not iterable
+1	calibration/stress/run_delaybase.py	operator	Unsupported operand types for >= ("int" and "object")
+1	calibration/stress/run_e5budget.py	attr-defined	"object" has no attribute "split"
+1	calibration/stress/run_hold.py	assignment	Incompatible types in assignment (expression has type "Any | bool", target has type "Collection[str]")
+1	calibration/stress/run_hold.py	attr-defined	"Collection[str]" has no attribute "items"
+2	calibration/stress/run_hold.py	attr-defined	"Collection[str]" has no attribute "values"
+1	calibration/stress/run_hold.py	call-overload	No overload variant of "update" of "MutableMapping" matches argument types "Any | Literal[0]", "Any | Literal[0]", "list[Any]", "float", "float"
+1	calibration/stress/run_hold.py	index	Unsupported target for indexed assignment ("Collection[str]")
+1	calibration/stress/run_hold.py	index	Value of type "Collection[str]" is not indexable
+1	calibration/stress/run_hold.py	operator	Unsupported left operand type for >= ("Collection[str]")
+1	calibration/stress/run_hold.py	operator	Unsupported operand types for * ("float" and "Collection[str]")
+1	calibration/stress/run_hold.py	operator	Unsupported operand types for > ("float" and "Collection[str]")
+1	calibration/stress/run_ohold.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/stress/solaqua_96.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/stress/solaqua_96.py	index	Unsupported target for indexed assignment ("dict[str, float] | None")
+1	calibration/stress/solaqua_96.py	index	Value of type "dict[str, float] | None" is not indexable
+2	calibration/stress/solaqua_96.py	operator	Unsupported operand types for ** ("list[Any]" and "int")
+1	calibration/stress/solaqua_96.py	operator	Unsupported operand types for < ("float" and "None")
+1	calibration/stress/solaqua_96.py	operator	Unsupported operand types for <= ("float" and "None")
+1	calibration/stress/solaqua_96.py	operator	Unsupported operand types for > ("list[Any]" and "float")
+1	calibration/stress/solaqua_96.py	operator	Unsupported operand types for > ("list[float]" and "float")
+1	calibration/stress/solaqua_96.py	operator	Unsupported operand types for >= ("list[Any]" and "float")
+1	calibration/stress/solaqua_96.py	operator	Unsupported operand types for >= ("list[float]" and "float")
+1	calibration/stress/solaqua_96.py	return-value	Incompatible return value type (got "dict[str, float] | None", expected "dict[Any, Any]")
+1	calibration/stress/synthetic_96.py	index	Value of type "ndarray[tuple[Any, ...], dtype[Any]] | None" is not indexable
+2	calibration/stress/synthetic_96.py	union-attr	Item "None" of "ThrusterDynamics | None" has no attribute "columns"
+1	calibration/stress/synthetic_96.py	union-attr	Item "None" of "ThrusterDynamics | None" has no attribute "shifted"
+1	calibration/stress/tether_rigs.py	operator	Cannot call function of unknown type
+1	calibration/stress/tether_truth.py	arg-type	Argument "attach_m" to "TetherConfig" has incompatible type "object"; expected "tuple[Any, ...]"
+1	calibration/stress/tether_truth.py	assignment	Incompatible types in assignment (expression has type "Tether", variable has type "None")
+1	calibration/stress/tether_truth.py	attr-defined	"None" has no attribute "anchor_tension_n"
+1	calibration/stress/tether_truth.py	call-overload	No overload variant of "list" matches argument type "object"
+3	calibration/stress/tether_truth.py	operator	Unsupported operand types for * ("float" and "object")
+1	calibration/stress/tether_truth.py	operator	Unsupported operand types for / ("object" and "float")
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 2 to "_load_policy" has incompatible type "None"; expected "str"
+2	calibration/stress_test_noise_algorithms.py	arg-type	Argument 4 to "FleetSim" has incompatible type "object"; expected "PacketLossConfig | None"
+2	calibration/stress_test_noise_algorithms.py	arg-type	Argument 5 to "FleetSim" has incompatible type "object"; expected "BandwidthConfig | None"
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 6 has incompatible type "**dict[str, int]"; expected "ActionNoise | None"
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 6 has incompatible type "**dict[str, int]"; expected "bool"
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 6 has incompatible type "**dict[str, int]"; expected "dict[str, Any] | None"
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 6 has incompatible type "**dict[str, int]"; expected "str | None"
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 6 has incompatible type "**dict[str, int]"; expected "type[ReplayBuffer] | None"
+1	calibration/stress_test_noise_algorithms.py	arg-type	Argument 6 has incompatible type "**dict[str, int]"; expected "type[RolloutBuffer] | None"
+1	calibration/stress_test_noise_algorithms.py	call-overload	No overload variant of "integers" of "Generator" matches argument type "float"
+1	calibration/stress_test_noise_algorithms.py	operator	Unsupported operand types for / ("object" and "int")
+1	calibration/stress_test_noise_algorithms.py	var-annotated	Need type annotation for "out" (hint: "out: dict[<type>, <type>] = ...")
+1	calibration/stress_test_noise_algorithms.py	var-annotated	Need type annotation for "outcomes" (hint: "outcomes: dict[<type>, <type>] = ...")
+1	calibration/stress_test_optical.py	arg-type	Argument 2 to "_load_policy" has incompatible type "None"; expected "str"
+2	calibration/stress_test_optical.py	arg-type	Argument 4 to "FleetSim" has incompatible type "object"; expected "PacketLossConfig | None"
+2	calibration/stress_test_optical.py	arg-type	Argument 5 to "FleetSim" has incompatible type "object"; expected "BandwidthConfig | None"
+1	calibration/stress_test_optical.py	var-annotated	Need type annotation for "_cache" (hint: "_cache: dict[<type>, <type>] = ...")
+2	calibration/test_comm_channel.py	union-attr	Item "None" of "Message | None" has no attribute "arrival_time"
+1	calibration/test_data_split.py	arg-type	Argument 2 to "assertIn" of "TestCase" has incompatible type "str | None"; expected "Iterable[Any] | Container[Any]"
+1	calibration/test_data_split.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "log_artifact"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "log_metric"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "log_param"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "set_experiment"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "set_tag"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "set_tracking_uri"
+1	calibration/test_mlflow_fleet_schema.py	attr-defined	Module has no attribute "start_run"
+1	calibration/test_mlflow_fleet_schema.py	call-arg	Missing named argument "reward_calibrated" for "log_fleet_run"
+4	calibration/test_mujoco_arena_core.py	union-attr	Item "None" of "ArenaState | None" has no attribute "nu"
+5	calibration/test_mujoco_arena_core.py	union-attr	Item "None" of "ArenaState | None" has no attribute "position"
+1	calibration/test_mujoco_backend.py	attr-defined	Module has no attribute "MjData"
+1	calibration/test_mujoco_backend.py	attr-defined	Module has no attribute "MjModel"
+1	calibration/test_mujoco_backend.py	attr-defined	Module has no attribute "mj_forward"
+1	calibration/test_mujoco_backend.py	attr-defined	Module has no attribute "mj_fullM"
+1	calibration/test_mujoco_backend.py	attr-defined	Module has no attribute "mj_step"
+1	calibration/test_track_b_config.py	arg-type	Argument 1 to "assert_uses_full_override" has incompatible type "str | None"; expected "str"
+1	calibration/tests/fake_stonefish_replay.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[float]")
+1	calibration/tests/fake_stonefish_replay.py	operator	Unsupported operand types for * ("float" and "list[float]")
+5	calibration/tests/fake_stonefish_replay.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/tests/fake_stonefish_replay.py	var-annotated	Need type annotation for "rows" (hint: "rows: dict[<type>, <type>] = ...")
+1	calibration/tests/format_writers.py	arg-type	Argument 1 to "append" of "list" has incompatible type "tuple[str, Any, int]"; expected "tuple[str, Any, None]"
+1	calibration/tests/format_writers.py	assignment	Incompatible types in assignment (expression has type "int", variable has type "bytes")
+3	calibration/tests/format_writers.py	misc	Cannot infer type of lambda
+1	calibration/tests/format_writers.py	union-attr	Item "int" of "int | Any" has no attribute "append"
+2	calibration/tests/format_writers.py	var-annotated	Need type annotation for "arrays" (hint: "arrays: dict[<type>, <type>] = ...")
+1	calibration/tests/format_writers.py	var-annotated	Need type annotation for "nested" (hint: "nested: dict[<type>, <type>] = ...")
+1	calibration/tests/format_writers.py	var-annotated	Need type annotation for "out" (hint: "out: dict[<type>, <type>] = ...")
+1	calibration/tests/format_writers.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
+1	calibration/tests/format_writers.py	var-annotated	Need type annotation for "seen" (hint: "seen: dict[<type>, <type>] = ...")
+1	calibration/tests/free_decay_synth.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/tests/test_acoustic_network.py	var-annotated	Need type annotation for "got"
+1	calibration/tests/test_actuator_dynamics.py	type-var	Value of type variable "_DataclassT" of "replace" cannot be "object"
+1	calibration/tests/test_actuator_dynamics.py	union-attr	Item "None" of "ndarray[tuple[Any, ...], dtype[Any]] | None" has no attribute "shape"
+1	calibration/tests/test_arena_engines_currents_fleet_flags.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "None")
+1	calibration/tests/test_arena_engines_currents_fleet_flags.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "list[Any]")
+1	calibration/tests/test_arena_engines_currents_fleet_flags.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "tuple[slice[None, None, None], int]"
+1	calibration/tests/test_arena_engines_currents_fleet_flags.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "tuple[slice[None, None, None], list[int]]"
+4	calibration/tests/test_arena_engines_currents_fleet_flags.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_arena_engines_currents_fleet_flags.py	union-attr	Item "None" of "CompareConfig | None" has no attribute "a"
+1	calibration/tests/test_arena_engines_currents_fleet_flags.py	union-attr	Item "None" of "CompareConfig | None" has no attribute "b"
+4	calibration/tests/test_arena_stats.py	index	Value of type "dict[Any, Any] | None" is not indexable
+1	calibration/tests/test_attitude_hold.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_audit_fixes_97.py	union-attr	Item "None" of "TypeForm[Any] | None" has no attribute "__args__"
+1	calibration/tests/test_calibrate_end_to_end.py	operator	Unsupported right operand type for in ("str | None")
+2	calibration/tests/test_cli_same_second.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_cli_same_second.py	union-attr	Item "None" of "IO[str] | None" has no attribute "readline"
+2	calibration/tests/test_dds_proofs.py	arg-type	Argument 1 to "Fraction" has incompatible type "float | None"; expected "float | Decimal | str"
+1	calibration/tests/test_dds_proofs.py	arg-type	Argument 1 to "nextafter" has incompatible type "float | None"; expected "SupportsFloat | SupportsIndex"
+1	calibration/tests/test_dds_proofs.py	arg-type	Argument 1 to "ulp" has incompatible type "float | None"; expected "SupportsFloat | SupportsIndex"
+1	calibration/tests/test_dds_proofs.py	assignment	Incompatible types in assignment (expression has type "dict[str, Collection[str]]", variable has type "dict[str, dict[str, int]] | dict[str, list[list[int]]] | dict[str, str] | None")
+1	calibration/tests/test_dds_proofs.py	assignment	Incompatible types in assignment (expression has type "list[int]", variable has type "range")
+1	calibration/tests/test_dds_proofs.py	var-annotated	Need type annotation for "odd" (hint: "odd: list[<type>] = ...")
+1	calibration/tests/test_dds_proofs.py	var-annotated	Need type annotation for "reached"
+1	calibration/tests/test_dds_proofs.py	var-annotated	Need type annotation for "rep"
+1	calibration/tests/test_dds_reader.py	arg-type	Argument 1 to "open" has incompatible type "str | None"; expected "int | str | bytes | PathLike[str] | PathLike[bytes]"
+1	calibration/tests/test_description_start.py	arg-type	Argument "x0_override" to "replace" of "CalibrationConfig" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]] | None"
+1	calibration/tests/test_description_start.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_disturbance.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_disturbance.py	method-assign	Cannot assign to a method
+1	calibration/tests/test_drag_reference.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_escort.py	assignment	Incompatible types in assignment (expression has type "list[Any]", variable has type "None")
+2	calibration/tests/test_escort.py	var-annotated	Need type annotation for "err"
+1	calibration/tests/test_failed_fit_retry.py	assignment	Incompatible types in assignment (expression has type "str | int | None", variable has type "int")
+1	calibration/tests/test_failed_fit_retry.py	dict-item	Dict entry 0 has incompatible type "str": "dict[str, float]"; expected "str": "float"
+1	calibration/tests/test_failed_fit_retry.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+3	calibration/tests/test_failed_fit_retry.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_failed_fit_retry.py	union-attr	Item "None" of "str | None" has no attribute "startswith"
+1	calibration/tests/test_fast_dynamics.py	arg-type	Argument "nu" to "reset" of "ArenaCore" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_fast_dynamics.py	arg-type	Argument "position" to "reset" of "ArenaCore" has incompatible type "list[int]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_fast_dynamics.py	arg-type	Argument 1 to "step" of "ArenaCore" has incompatible type "list[int]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_fin_calibration.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_fin_calibration.py	arg-type	Argument 2 to "envelope" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_fin_calibration.py	call-overload	No overload variant of "__getitem__" of "list" matches argument type "str"
+2	calibration/tests/test_fin_calibration.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_fin_calibration.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+4	calibration/tests/test_fin_calibration.py	var-annotated	Need type annotation for "info"
+1	calibration/tests/test_fin_calibration.py	var-annotated	Need type annotation for "seen" (hint: "seen: dict[<type>, <type>] = ...")
+5	calibration/tests/test_fin_experiments.py	arg-type	Argument 1 to "action_controls" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_fin_experiments.py	assignment	Incompatible types in assignment (expression has type "list[Any]", variable has type "None")
+2	calibration/tests/test_fin_experiments.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+1	calibration/tests/test_fin_experiments.py	union-attr	Item "None" of "Actuators | None" has no attribute "width"
+1	calibration/tests/test_fin_validation.py	arg-type	Argument 1 to "allclose" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "Buffer | _SupportsArray[dtype[Any]] | _NestedSequence[_SupportsArray[dtype[Any]]] | complex | bytes | str | _NestedSequence[complex | bytes | str]"
+2	calibration/tests/test_fleet_coordination.py	arg-type	Argument 3 to "load_controller" has incompatible type "None"; expected "LeaderPlan"
+2	calibration/tests/test_fleet_coordination.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_fleet_coordination.py	misc	"None" object is not iterable
+1	calibration/tests/test_fleet_experiment.py	assignment	Incompatible types in assignment (expression has type "TextIOWrapper[_WrappedBuffer]", variable has type "str")
+1	calibration/tests/test_fleet_experiment.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_fleet_v2.py	arg-type	Argument 1 to "__call__" of "_UFunc_Nin1_Nout1" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "Buffer | _SupportsArray[dtype[Any]] | _NestedSequence[_SupportsArray[dtype[Any]]] | complex | bytes | str | _NestedSequence[complex | bytes | str]"
+6	calibration/tests/test_fleet_v2.py	arg-type	Argument 1 to "assert_allclose" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]]] | int | _NestedSequence[int]"
+1	calibration/tests/test_fleet_v2.py	arg-type	Argument 2 to "assert_allclose" has incompatible type "list[float]"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]]] | int | _NestedSequence[int]"
+2	calibration/tests/test_free_decay.py	arg-type	Argument 3 to "stable_rmse_by_dof" has incompatible type "None"; expected "VehicleConstants"
+2	calibration/tests/test_free_decay.py	list-item	List item 0 has incompatible type "int"; expected "RunData"
+2	calibration/tests/test_free_decay.py	list-item	List item 1 has incompatible type "int"; expected "RunData"
+1	calibration/tests/test_free_decay.py	list-item	List item 2 has incompatible type "int"; expected "RunData"
+1	calibration/tests/test_free_decay.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_heading_trim.py	arg-type	Argument 1 to "round" has incompatible type "float | None"; expected "_SupportsRound2[float]"
+1	calibration/tests/test_heading_trim.py	arg-type	Argument 2 to "allclose" has incompatible type "list[float | None]"; expected "Buffer | _SupportsArray[dtype[Any]] | _NestedSequence[_SupportsArray[dtype[Any]]] | complex | bytes | str | _NestedSequence[complex | bytes | str]"
+1	calibration/tests/test_holoocean_backend_frames.py	has-type	Cannot determine type of "R"
+2	calibration/tests/test_holoocean_backend_frames.py	has-type	Cannot determine type of "V"
+1	calibration/tests/test_holoocean_backend_frames.py	has-type	Cannot determine type of "W"
+1	calibration/tests/test_holoocean_backend_frames.py	has-type	Cannot determine type of "pos"
+1	calibration/tests/test_hydrostatics.py	arg-type	Argument 1 to "export_values" has incompatible type "SimpleNamespace"; expected "HolooceanAdapter"
+1	calibration/tests/test_hydrostatics.py	attr-defined	"GazeboAdapter" has no attribute "restoring"
+2	calibration/tests/test_hydrostatics.py	var-annotated	Need type annotation for "ns" (hint: "ns: dict[<type>, <type>] = ...")
+1	calibration/tests/test_identifiability.py	index	Unsupported target for indexed assignment ("object")
+1	calibration/tests/test_identifiability.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_ingest_bags_and_thrusters.py	arg-type	Argument 2 to "assert_allclose" has incompatible type "ndarray[tuple[int, int], dtype[float64]]"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]]] | int | _NestedSequence[int]"
+2	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "allocation"
+1	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "command_neutral"
+1	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "command_range"
+1	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "curve"
+2	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "directions"
+2	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "for_simulation"
+1	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "n_thrusters"
+2	calibration/tests/test_ingest_bags_and_thrusters.py	attr-defined	"object" has no attribute "wrench"
+1	calibration/tests/test_ingest_bags_and_thrusters.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[Any, Any]"
+1	calibration/tests/test_ingest_checks.py	index	Value of type "dict[Any, Any] | None" is not indexable
+1	calibration/tests/test_keep_awake.py	union-attr	Item "None" of "IO[str] | None" has no attribute "__iter__" (not iterable)
+1	calibration/tests/test_lab_vehicle_in_sims.py	var-annotated	Need type annotation for "by_seed" (hint: "by_seed: dict[<type>, <type>] = ...")
+1	calibration/tests/test_link_fit.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_link_fit.py	union-attr	Item "None" of "Message | None" has no attribute "arrival_time"
+5	calibration/tests/test_log_formats.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[Any, Any]"
+1	calibration/tests/test_log_formats.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[str, Any]"
+1	calibration/tests/test_log_formats.py	var-annotated	Need type annotation for "report"
+1	calibration/tests/test_log_formats.py	var-annotated	Need type annotation for "seen" (hint: "seen: dict[<type>, <type>] = ...")
+2	calibration/tests/test_main_baseline_100.py	var-annotated	Need type annotation for "calls" (hint: "calls: list[<type>] = ...")
+2	calibration/tests/test_mass_couplings.py	call-arg	Too many arguments for "held_by_bounds"
+1	calibration/tests/test_mass_couplings.py	var-annotated	Need type annotation for "ns" (hint: "ns: dict[<type>, <type>] = ...")
+1	calibration/tests/test_matched_reporting.py	var-annotated	Need type annotation for "_FIT" (hint: "_FIT: dict[<type>, <type>] = ...")
+2	calibration/tests/test_measurements.py	arg-type	Argument 1 to "allclose" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "Buffer | _SupportsArray[dtype[Any]] | _NestedSequence[_SupportsArray[dtype[Any]]] | complex | bytes | str | _NestedSequence[complex | bytes | str]"
+1	calibration/tests/test_measurements.py	assignment	Incompatible types in assignment (expression has type "signedinteger[_32Bit | _64Bit]", variable has type "int")
+1	calibration/tests/test_measurements.py	union-attr	Item "None" of "list[Any] | None" has no attribute "__iter__" (not iterable)
+1	calibration/tests/test_mujoco_transport.py	arg-type	Argument "nu" to "reset" of "ArenaCore" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_mujoco_transport.py	arg-type	Argument "nu" to "reset" of "MuJoCoArenaCore" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_mujoco_transport.py	arg-type	Argument 1 to "step" of "ArenaCore" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_mujoco_transport.py	arg-type	Argument 1 to "step" of "MuJoCoArenaCore" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+4	calibration/tests/test_multi_start.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_noise_buoyancy_algorithms.py	arg-type	Argument 1 to "SensorNoiseConfig" has incompatible type "**dict[str, object]"; expected "dict[Any, Any]"
+1	calibration/tests/test_noise_buoyancy_algorithms.py	arg-type	Argument 1 to "SensorNoiseConfig" has incompatible type "**dict[str, object]"; expected "float | None"
+1	calibration/tests/test_noise_buoyancy_algorithms.py	arg-type	Argument 1 to "SensorNoiseConfig" has incompatible type "**dict[str, object]"; expected "float"
+1	calibration/tests/test_noise_buoyancy_algorithms.py	arg-type	Argument 1 to "SensorNoiseConfig" has incompatible type "**dict[str, object]"; expected "str"
+2	calibration/tests/test_noise_buoyancy_algorithms.py	attr-defined	"TeammateBelief" has no attribute "_core"
+1	calibration/tests/test_noise_buoyancy_algorithms.py	call-overload	No overload variant of "int" matches argument type "object"
+1	calibration/tests/test_noise_buoyancy_algorithms.py	call-overload	No overload variant of "zip" matches argument types "None", "None"
+3	calibration/tests/test_noise_buoyancy_algorithms.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_noise_buoyancy_algorithms.py	index	Value of type "Iterable[Any] | Any | None" is not indexable
+2	calibration/tests/test_noise_buoyancy_algorithms.py	union-attr	Item "None" of "_ArgumentGroup | None" has no attribute "_group_actions"
+2	calibration/tests/test_noise_buoyancy_algorithms.py	union-attr	Item "_MuJoCoTruth" of "_FastTruth | _MuJoCoTruth" has no attribute "params"
+1	calibration/tests/test_normalized_commands.py	assignment	Incompatible types in assignment (expression has type "int", variable has type "MsgType")
+1	calibration/tests/test_normalized_commands.py	assignment	Incompatible types in assignment (expression has type "rosbags.rosbag2.writer.Writer", variable has type "rosbags.rosbag1.writer.Writer")
+1	calibration/tests/test_normalized_commands.py	attr-defined	"object" has no attribute "command_range"
+1	calibration/tests/test_normalized_commands.py	attr-defined	"object" has no attribute "curve"
+3	calibration/tests/test_normalized_commands.py	attr-defined	"object" has no attribute "wrench"
+1	calibration/tests/test_normalized_commands.py	attr-defined	"type[MsgType]" has no attribute "__dataclass_fields__"
+1	calibration/tests/test_normalized_commands.py	operator	Unsupported operand types for - ("MsgType" and "int")
+1	calibration/tests/test_objective_skill.py	arg-type	Argument 1 to "skill_vs_zero" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+1	calibration/tests/test_objective_skill.py	arg-type	Argument 2 to "skill_vs_zero" has incompatible type "list[float]"; expected "ndarray[tuple[Any, ...], dtype[Any]]"
+3	calibration/tests/test_obstacle_avoidance.py	attr-defined	"Task" has no attribute "_obstacle_position"
+3	calibration/tests/test_obstacle_avoidance.py	attr-defined	"Task" has no attribute "_obstacle_radius"
+2	calibration/tests/test_obstacle_avoidance.py	attr-defined	"Task" has no attribute "_prev_distance"
+1	calibration/tests/test_open_water_noise.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_open_water_noise.py	union-attr	Item "None" of "SensorNoiseBlock | None" has no attribute "config"
+1	calibration/tests/test_open_water_noise.py	union-attr	Item "None" of "SensorNoiseBlock | None" has no attribute "preset"
+1	calibration/tests/test_optical_link.py	arg-type	Argument "optical" to "CommunicationConfig" has incompatible type "dict[str, object]"; expected "OpticalBlock | None"
+3	calibration/tests/test_optical_link.py	arg-type	Argument 1 to "assert_allclose" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]]] | int | _NestedSequence[int]"
+1	calibration/tests/test_optical_link.py	arg-type	Argument 2 to "assert_allclose" has incompatible type "list[float]"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]]] | int | _NestedSequence[int]"
+2	calibration/tests/test_optical_link.py	arg-type	Argument 2 to "assert_allclose" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | integer[Any] | timedelta64[Any]]]] | int | _NestedSequence[int]"
+2	calibration/tests/test_optical_link.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_optical_link.py	index	Value of type "Iterable[Any] | Any | None" is not indexable
+1	calibration/tests/test_optical_link.py	misc	"FleetSim" gets multiple values for keyword argument "beacon_interval_s"
+1	calibration/tests/test_optical_link.py	misc	"FleetSim" gets multiple values for keyword argument "belief"
+1	calibration/tests/test_optical_link.py	misc	"FleetSim" gets multiple values for keyword argument "link"
+2	calibration/tests/test_optical_link.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_optical_link.py	union-attr	Item "ImportFrom" of "alias | ImportFrom" has no attribute "name"
+1	calibration/tests/test_optical_link.py	union-attr	Item "None" of "Beacon | None" has no attribute "send_tick"
+1	calibration/tests/test_optical_link.py	union-attr	Item "None" of "OpticalBlock | None" has no attribute "water"
+2	calibration/tests/test_optical_link.py	union-attr	Item "None" of "_ArgumentGroup | None" has no attribute "_group_actions"
+1	calibration/tests/test_optical_link.py	union-attr	Item "None" of "ndarray[tuple[Any, ...], dtype[Any]] | None" has no attribute "copy"
+1	calibration/tests/test_own_attitude.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_own_attitude.py	misc	Function gets multiple values for keyword argument "flights"
+4	calibration/tests/test_payload.py	index	Value of type "object" is not indexable
+3	calibration/tests/test_per_thruster.py	call-overload	No overload variant of "dict" matches argument type "object"
+3	calibration/tests/test_per_thruster.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[Any, Any]"
+2	calibration/tests/test_per_thruster.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[str | Any, float | Any]"
+2	calibration/tests/test_per_thruster.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[str, float]"
+1	calibration/tests/test_rerun_fixes.py	arg-type	Argument "simulate_fn" to "residuals_for_run" has incompatible type "Callable[[CalibrationParameters, VehicleConstants, SimulationConfig, TrajectoryInputs], SimpleNamespace]"; expected "Callable[[CalibrationParameters, VehicleConstants, SimulationConfig, TrajectoryInputs], SimulationResult] | None"
+3	calibration/tests/test_rerun_fixes.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_rerun_fixes.py	return-value	Incompatible return value type (got "SimpleNamespace", expected "SimulationResult")
+1	calibration/tests/test_sensor_calibration.py	union-attr	Item "None" of "list[Any] | None" has no attribute "__iter__" (not iterable)
+1	calibration/tests/test_sensor_calibration.py	var-annotated	Need type annotation for "seen"
+1	calibration/tests/test_sensor_fuzz.py	assignment	Incompatible types in assignment (expression has type "float", target has type "Collection[str]")
+1	calibration/tests/test_sensor_fuzz.py	index	Unsupported target for indexed assignment ("Collection[str]")
+1	calibration/tests/test_sensor_fuzz.py	index	Value of type "Collection[str]" is not indexable
+1	calibration/tests/test_sensor_messages.py	arg-type	Argument 3 to "sub" has incompatible type "str | bytes | Any"; expected "str"
+1	calibration/tests/test_sensor_messages.py	attr-defined	"AST" has no attribute "lineno"
+2	calibration/tests/test_sensor_messages.py	union-attr	Item "EllipsisType" of "str | bytes | int | float | complex | EllipsisType | None" has no attribute "strip"
+2	calibration/tests/test_sensor_messages.py	union-attr	Item "None" of "str | bytes | int | float | complex | EllipsisType | None" has no attribute "strip"
+2	calibration/tests/test_sensor_messages.py	union-attr	Item "complex" of "str | bytes | int | float | complex | EllipsisType | None" has no attribute "strip"
+2	calibration/tests/test_sensor_messages.py	union-attr	Item "float" of "str | bytes | int | float | complex | EllipsisType | None" has no attribute "strip"
+2	calibration/tests/test_sensor_messages.py	union-attr	Item "int" of "str | bytes | int | float | complex | EllipsisType | None" has no attribute "strip"
+2	calibration/tests/test_sim_docker.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_sim_docker.py	union-attr	Item "None" of "Job | None" has no attribute "kind"
+1	calibration/tests/test_simfit_convert.py	arg-type	Argument 1 to "stonefish_fins" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_simfit_convert.py	dict-item	Unpacked dict entry 0 has incompatible type "object"; expected "SupportsKeysAndGetItem[str, float]"
+1	calibration/tests/test_simfit_convert.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+3	calibration/tests/test_simfit_convert.py	index	Value of type "object" is not indexable
+2	calibration/tests/test_simfit_convert.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+2	calibration/tests/test_simfit_convert.py	union-attr	Item "None" of "Element[str] | None" has no attribute "get"
+2	calibration/tests/test_simfit_convert.py	union-attr	Item "None" of "str | Any | None" has no attribute "split"
+1	calibration/tests/test_simfit_convert.py	union-attr	Item "None" of "str | None" has no attribute "split"
+1	calibration/tests/test_simfit_external.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+3	calibration/tests/test_simfit_fins.py	arg-type	Argument 1 to "lifts_for_export" has incompatible type "Actuators | None"; expected "Actuators"
+2	calibration/tests/test_simfit_fins.py	arg-type	Argument 1 to "mjcf_fins" has incompatible type "Actuators | None"; expected "Actuators"
+5	calibration/tests/test_simfit_fins.py	arg-type	Argument 1 to "sdf_fins" has incompatible type "Actuators | None"; expected "Actuators"
+3	calibration/tests/test_simfit_fins.py	arg-type	Argument 1 to "stonefish_fins" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_simfit_fins.py	attr-defined	"list[Any]" has no attribute "fins"
+1	calibration/tests/test_simfit_fins.py	attr-defined	"object" has no attribute "fins"
+1	calibration/tests/test_simfit_fins.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_simfit_fins.py	type-var	Value of type variable "SupportsRichComparisonT" of "sorted" cannot be "str | None"
+16	calibration/tests/test_simfit_fins.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+1	calibration/tests/test_simfit_fins.py	union-attr	Item "None" of "Element[str] | None" has no attribute "text"
+2	calibration/tests/test_simfit_fins.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	calibration/tests/test_simfit_fins.py	union-attr	Item "None" of "str | Any | None" has no attribute "split"
+1	calibration/tests/test_simfit_fins.py	var-annotated	Need type annotation for "ns" (hint: "ns: dict[<type>, <type>] = ...")
+1	calibration/tests/test_simfit_gazebo.py	attr-defined	"Run" has no attribute "dt"
+2	calibration/tests/test_simfit_gazebo.py	attr-defined	"Run" has no attribute "forces_torques"
+1	calibration/tests/test_simfit_gazebo.py	attr-defined	"Run" has no attribute "orientation_quat"
+2	calibration/tests/test_simfit_gazebo.py	attr-defined	"Run" has no attribute "real_nu"
+1	calibration/tests/test_simfit_holoocean.py	attr-defined	"Run" has no attribute "dt"
+1	calibration/tests/test_simfit_holoocean.py	attr-defined	"Run" has no attribute "forces_torques"
+1	calibration/tests/test_simfit_holoocean.py	attr-defined	"Run" has no attribute "orientation_quat"
+2	calibration/tests/test_simfit_holoocean.py	attr-defined	"Run" has no attribute "real_nu"
+2	calibration/tests/test_simfit_mujoco.py	arg-type	Argument 1 to "mjcf_fins" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_simfit_mujoco.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+3	calibration/tests/test_simfit_mujoco.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+3	calibration/tests/test_small_delays.py	index	Value of type "object" is not indexable
+1	calibration/tests/test_steering.py	arg-type	Argument 1 to "actuator_wrench" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_steering.py	arg-type	Argument 1 to "prepare" has incompatible type "Actuators | None"; expected "Actuators"
+6	calibration/tests/test_steering.py	arg-type	Argument 2 to "controls_from_frame" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/tests/test_steering.py	call-arg	Too many arguments for "CalibrationParameters"
+1	calibration/tests/test_steering.py	call-arg	Too many arguments for "held_by_bounds"
+2	calibration/tests/test_steering.py	index	Value of type "ndarray[tuple[Any, ...], dtype[Any]] | None" is not indexable
+1	calibration/tests/test_steering.py	misc	"CalibrationParameters" gets multiple values for keyword argument "fin_lift_slope_a"
+1	calibration/tests/test_steering.py	misc	"CalibrationParameters" gets multiple values for keyword argument "fin_lift_slope_b"
+1	calibration/tests/test_steering.py	type-var	Value of type variable "_DataclassT" of "replace" cannot be "Actuators | None"
+5	calibration/tests/test_steering.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+1	calibration/tests/test_steering.py	union-attr	Item "None" of "Actuators | None" has no attribute "propeller"
+1	calibration/tests/test_steering.py	union-attr	Item "None" of "ThrusterSpec | Any | None" has no attribute "pwm_columns"
+1	calibration/tests/test_steering.py	union-attr	Item "None" of "WrenchSpec | None" has no attribute "thrusters"
+1	calibration/tests/test_steering.py	union-attr	Item "None" of "ndarray[tuple[Any, ...], dtype[Any]] | None" has no attribute "shape"
+1	calibration/tests/test_stonefish_describe.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_stonefish_export.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+3	calibration/tests/test_stonefish_export.py	index	Value of type "dict[Any, Any] | None" is not indexable
+2	calibration/tests/test_stonefish_export.py	index	Value of type "list[Any] | None" is not indexable
+1	calibration/tests/test_stonefish_export.py	union-attr	Item "None" of "PartSettings | None" has no attribute "added_mass"
+1	calibration/tests/test_stonefish_export.py	union-attr	Item "None" of "PartSettings | None" has no attribute "buoyancy_scale"
+1	calibration/tests/test_stonefish_export.py	union-attr	Item "None" of "PartSettings | None" has no attribute "cg_shift"
+1	calibration/tests/test_stonefish_export.py	union-attr	Item "None" of "PartSettings | None" has no attribute "inertia"
+1	calibration/tests/test_stonefish_export.py	union-attr	Item "None" of "PartSettings | None" has no attribute "mass"
+1	calibration/tests/test_stonefish_export.py	union-attr	Item "None" of "PartSettings | None" has no attribute "quadratic_drag"
+2	calibration/tests/test_stonefish_fit.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_stonefish_fit.py	index	Value of type "list[Any] | None" is not indexable
+1	calibration/tests/test_strathe_cli.py	attr-defined	"Callable[[Any, Any, ThreadingHTTPServer], BaseRequestHandler]" has no attribute "token"
+13	calibration/tests/test_strathe_cli.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_strathe_cli.py	union-attr	Item "None" of "CurrentBlock | None" has no attribute "to_config"
+1	calibration/tests/test_stress_coverage.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_task_geometry.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_task_geometry.py	operator	Unsupported right operand type for in ("str | None")
+2	calibration/tests/test_tether.py	arg-type	Argument "fixed_waypoint" to "Arena" has incompatible type "tuple[int, int, int]"; expected "ndarray[tuple[Any, ...], dtype[Any]] | None"
+1	calibration/tests/test_tether.py	arg-type	Argument "tether" to "IngestSpec" has incompatible type "dict[str | Any, dict[str, object] | Any]"; expected "TetherSpec | None"
+5	calibration/tests/test_tether.py	arg-type	Argument "tether" to "IngestSpec" has incompatible type "dict[str, Collection[object]]"; expected "TetherSpec | None"
+1	calibration/tests/test_tether.py	arg-type	Argument "tether" to "IngestSpec" has incompatible type "dict[str, object]"; expected "TetherSpec | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "AccelerometerSpec | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "BuoyancyColumn | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "DateSpec"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "DepthSpec | list[DepthSpec] | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "FinChannels | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "GimbalColumns | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "Literal['frd', 'flu']"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "MovingMassColumn | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "OrientationSpec"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "PositionSpec | list[PositionSpec] | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "RpmColumn | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "SourceSpec"
+1	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "TetherSpec | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "TimeSpec | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "VelocitySpec | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "WrenchSpec | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "float | None"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "float"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "list[ExcludeRule]"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "list[Literal['force_direction', 'orientation_vs_position', 'gyro_vs_orientation', 'accelerometer', 'depth_vs_position', 'depth_vs_thrust', 'dvl_vs_depth', 'heading_vs_position', 'fin_direction']]"
+10	calibration/tests/test_tether.py	arg-type	Argument 1 to "IngestSpec" has incompatible type "**dict[str, object]"; expected "str"
+1	calibration/tests/test_tether.py	call-overload	No overload variant of "diff" matches argument types "None", "int"
+2	calibration/tests/test_tether.py	index	Value of type "None" is not indexable
+1	calibration/tests/test_tether.py	union-attr	Item "None" of "TetherSpec | None" has no attribute "cable"
+1	calibration/tests/test_tether_check.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_tether_check.py	var-annotated	Need type annotation for "fits" (hint: "fits: list[<type>] = ...")
+2	calibration/tests/test_thruster_lag.py	call-arg	Too many arguments for "held_by_bounds"
+1	calibration/tests/test_thruster_model.py	attr-defined	"object" has no attribute "curve"
+1	calibration/tests/test_thruster_model.py	call-arg	Unexpected keyword argument "curve_csv" for "ThrusterSpec"
+1	calibration/tests/test_thruster_model.py	call-arg	Unexpected keyword argument "layout" for "ThrusterSpec"
+1	calibration/tests/test_thruster_model.py	call-arg	Unexpected keyword argument "preset" for "ThrusterSpec"
+2	calibration/tests/test_validation.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_validation.py	index	Unsupported target for indexed assignment ("object")
+13	calibration/tests/test_vehicle_describe.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "bool"
+14	calibration/tests/test_vehicle_describe.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "dict[Any, Any] | None"
+12	calibration/tests/test_vehicle_describe.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "str | None"
+14	calibration/tests/test_vehicle_describe.py	arg-type	Argument 1 to "describe_hull" has incompatible type "**dict[str, float]"; expected "str"
+1	calibration/tests/test_vehicle_describe.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	calibration/tests/test_vehicle_describe.py	index	Value of type "list[Any] | None" is not indexable
+2	calibration/tests/test_vehicle_description.py	operator	Unsupported right operand type for in ("str | None")
+1	calibration/tests/test_vehicle_harness.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	calibration/tests/test_voltage_custom_curve.py	index	Value of type "object" is not indexable
+1	calibration/tests/test_water_current.py	arg-type	Argument 1 to "norm" has incompatible type "ndarray[tuple[Any, ...], dtype[Any]] | None"; expected "_SupportsArray[dtype[complex128 | float64 | integer[Any] | numpy.bool[builtins.bool] | datetime64[Any] | timedelta64[Any] | character[Any]]] | _NestedSequence[_SupportsArray[dtype[complex128 | float64 | integer[Any] | numpy.bool[builtins.bool] | datetime64[Any] | timedelta64[Any] | character[Any]]]] | _NestedSequence[complex]"
+1	calibration/tests/test_water_current.py	assignment	Incompatible types in assignment (expression has type "ndarray[tuple[Any, ...], dtype[Any]]", variable has type "None")
+1	calibration/tests/test_water_current.py	attr-defined	"None" has no attribute "mean_world"
+1	calibration/tests/test_water_current.py	union-attr	Item "None" of "CurrentConfig | None" has no attribute "known_to_beliefs"
+1	calibration/tests/test_water_current.py	union-attr	Item "None" of "CurrentConfig | None" has no attribute "speed_mps"
+1	calibration/tests/test_water_current.py	union-attr	Item "None" of "ndarray[tuple[Any, ...], dtype[Any]] | None" has no attribute "shape"
+1	calibration/tether.py	arg-type	Argument 1 to "isfinite" has incompatible type "tuple[float, ...]"; expected "SupportsFloat | SupportsIndex"
+1	calibration/tether.py	arg-type	Argument 1 to "len" has incompatible type "None"; expected "Sized"
+1	calibration/tether.py	arg-type	Argument 2 to "einsum" has incompatible type "Any | None"; expected "_SupportsArray[dtype[numpy.bool[builtins.bool]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool]]]] | builtins.bool | _NestedSequence[builtins.bool]"
+1	calibration/tether.py	assignment	Incompatible types in assignment (expression has type "float", variable has type "tuple[float, ...]")
+3	calibration/tether.py	index	Value of type "None" is not indexable
+1	calibration/tether.py	operator	Unsupported operand types for > ("tuple[float, ...]" and "int")
+1	calibration/tether_check.py	var-annotated	Need type annotation for "free" (hint: "free: dict[<type>, <type>] = ...")
+1	calibration/tether_check.py	var-annotated	Need type annotation for "out"
+1	calibration/tether_check.py	var-annotated	Need type annotation for "tied" (hint: "tied: dict[<type>, <type>] = ...")
+1	calibration/time_real_eval_cost.py	assignment	Incompatible default for parameter "max_train_runs" (default has type "None", parameter has type "int")
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "bool"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "dict[str, Any] | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "int"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "str | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "type[RolloutBuffer] | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "ActionNoise | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "bool"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "dict[str, Any] | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "int | tuple[int, str]"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "int"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "str | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "type[ReplayBuffer] | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "bool"
+1	calibration/train_escort_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "dict[str, Any] | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "int | tuple[int, str]"
+1	calibration/train_escort_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "int"
+1	calibration/train_escort_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "str | None"
+1	calibration/train_escort_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "type[ReplayBuffer] | None"
+1	calibration/train_escort_policy.py	list-item	List item 0 has incompatible type "SensorNoiseConfig | None"; expected "None"
+1	calibration/train_escort_policy.py	misc	Cannot infer type of lambda
+1	calibration/train_fleet_policy.py	arg-type	Argument "fleet_config" to "build_training_env" has incompatible type "FleetConfig | None"; expected "FleetConfig"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "BuoyancyConfig | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "CurrentConfig | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "DisturbanceConfig | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "FormationHoldConfig"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "bool"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "float"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "int"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "list[Any] | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "str"
+1	calibration/train_fleet_policy.py	arg-type	Argument 1 to "FleetConfig" has incompatible type "**dict[str, SensorNoiseConfig]"; expected "tuple[Any, ...]"
+2	calibration/train_fleet_policy.py	arg-type	Argument 2 to "CommCondition" has incompatible type "object"; expected "PacketLossConfig"
+3	calibration/train_fleet_policy.py	arg-type	Argument 3 to "CommCondition" has incompatible type "object"; expected "BandwidthConfig"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "bool"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "dict[str, Any] | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "int"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "str | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "PPO" has incompatible type "**dict[str, float]"; expected "type[RolloutBuffer] | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "ActionNoise | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "bool"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "dict[str, Any] | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "int | tuple[int, str]"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "int"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "str | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 7 to "SAC" has incompatible type "**dict[str, float]"; expected "type[ReplayBuffer] | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "bool"
+1	calibration/train_fleet_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "dict[str, Any] | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "int | tuple[int, str]"
+1	calibration/train_fleet_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "int"
+1	calibration/train_fleet_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "str | None"
+1	calibration/train_fleet_policy.py	arg-type	Argument 8 to "TD3" has incompatible type "**dict[str, float]"; expected "type[ReplayBuffer] | None"
+1	calibration/train_fleet_policy.py	assignment	Incompatible default for parameter "fleet_config" (default has type "None", parameter has type "FleetConfig")
+1	calibration/train_fleet_policy.py	assignment	Incompatible types in assignment (expression has type "CurrentConfig", target has type "SensorNoiseConfig")
+1	calibration/train_fleet_policy.py	assignment	Incompatible types in assignment (expression has type "DisturbanceConfig", target has type "SensorNoiseConfig")
+1	calibration/train_fleet_policy.py	assignment	Incompatible types in assignment (expression has type "FormationHoldConfig", target has type "SensorNoiseConfig")
+1	calibration/train_fleet_policy.py	assignment	Incompatible types in assignment (expression has type "tuple[Any, ...]", target has type "SensorNoiseConfig")
+1	calibration/train_fleet_policy.py	attr-defined	"SensorNoiseConfig" has no attribute "__iter__" (not iterable)
+1	calibration/train_formation_baseline.py	assignment	Incompatible default for parameter "run_name" (default has type "None", parameter has type "str")
+1	calibration/train_formation_baseline.py	assignment	Incompatible types in assignment (expression has type "Monitor[Never, Never]", variable has type "TwoAgentFormationEnv")
+1	calibration/train_formation_baseline.py	var-annotated	Need type annotation for "component_sums"
+1	calibration/train_multiseed.py	assignment	Incompatible default for parameter "env_kwargs" (default has type "None", parameter has type "dict[Any, Any]")
+1	calibration/train_multiseed.py	assignment	Incompatible types in assignment (expression has type "DisturbanceConfig", target has type "SensorNoiseConfig")
+1	calibration/train_multiseed.py	var-annotated	Need type annotation for "results"
+1	calibration/train_multiseed.py	var-annotated	Need type annotation for "train_env"
+1	calibration/two_agent_formation_env.py	attr-defined	"Space[Any]" has no attribute "high"
+1	calibration/two_agent_formation_env.py	attr-defined	"Space[Any]" has no attribute "low"
+2	calibration/ulog_reader.py	attr-defined	"Collection[Any]" has no attribute "append"
+1	calibration/ulog_reader.py	var-annotated	Need type annotation for "report"
+1	calibration/validate_fleet_policy.py	arg-type	Argument 1 to "get" of "dict" has incompatible type "Any | None"; expected "tuple[int]"
+1	calibration/validate_policy_compatibility.py	attr-defined	"ABCMeta" has no attribute "load"
+2	calibration/validation.py	arg-type	Argument 1 to "_solve" has incompatible type "Sequence[Any]"; expected "list[Any]"
+1	calibration/validation.py	arg-type	Argument 2 to "_solve" has incompatible type "range"; expected "list[Any]"
+1	calibration/validation.py	arg-type	Argument 2 to "plot_drift" has incompatible type "object"; expected "dict[Any, Any]"
+1	calibration/validation.py	assignment	Incompatible types in assignment (expression has type "Any | None", target has type "Collection[Any]")
+1	calibration/validation.py	assignment	Incompatible types in assignment (expression has type "int", variable has type "ndarray[tuple[int], dtype[float64]]")
+2	calibration/validation.py	attr-defined	"Collection[Any]" has no attribute "append"
+9	calibration/validation.py	attr-defined	"object" has no attribute "append"
+1	calibration/validation.py	attr-defined	"object" has no attribute "get"
+1	calibration/validation.py	attr-defined	"object" has no attribute "values"
+1	calibration/validation.py	index	Invalid index type "ndarray[tuple[int], dtype[float64]]" for "ndarray[tuple[Any, ...], dtype[Any]]"; expected type "ndarray[tuple[Any, ...], dtype[integer[Any] | numpy.bool[builtins.bool]]] | tuple[ndarray[tuple[Any, ...], dtype[integer[Any] | numpy.bool[builtins.bool]]], ...]"
+2	calibration/validation.py	index	Value of type "Any | Literal[0]" is not indexable
+1	calibration/validation.py	index	Value of type "Collection[Any]" is not indexable
+1	calibration/validation.py	operator	Unsupported left operand type for + ("object")
+1	calibration/validation.py	operator	Unsupported operand types for + ("object" and "int")
+1	calibration/validation.py	return-value	Incompatible return value type (got "list[tuple[Any, Any, ndarray[tuple[Any, ...], dtype[Any]]]]", expected "tuple[Any, ...]")
+1	calibration/validation.py	var-annotated	Need type annotation for "_LAGGED" (hint: "_LAGGED: dict[<type>, <type>] = ...")
+1	calibration/validation.py	var-annotated	Need type annotation for "ends"
+2	calibration/validation.py	var-annotated	Need type annotation for "errs"
+1	calibration/validation.py	var-annotated	Need type annotation for "geo"
+1	calibration/validation.py	var-annotated	Need type annotation for "sim"
+1	calibration/validation.py	var-annotated	Need type annotation for "sq"
+1	calibration/validation.py	var-annotated	Need type annotation for "turning"
+1	calibration/vehicle_describe.py	arg-type	Argument 1 to "fin_targets" has incompatible type "Actuators | None"; expected "Actuators"
+1	calibration/vehicle_describe.py	arg-type	Argument 1 to "float" has incompatible type "Any | None"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+1	calibration/vehicle_describe.py	assignment	Incompatible types in assignment (expression has type "float | None", variable has type "float")
+1	calibration/vehicle_describe.py	misc	Assignment to variable "e" outside except: block
+1	calibration/vehicle_describe.py	operator	Unsupported left operand type for + ("None")
+1	calibration/vehicle_describe.py	operator	Unsupported left operand type for - ("None")
+1	calibration/vehicle_describe.py	operator	Unsupported operand types for + ("None" and "float")
+1	calibration/vehicle_describe.py	operator	Unsupported operand types for + ("float" and "None")
+1	calibration/vehicle_describe.py	operator	Unsupported operand types for - ("None" and "float")
+1	calibration/vehicle_describe.py	operator	Unsupported operand types for - ("float" and "None")
+1	calibration/vehicle_describe.py	operator	Unsupported operand types for / ("float" and "None")
+1	calibration/vehicle_describe.py	operator	Unsupported right operand type for in ("Any | dict[Any, Any] | None")
+1	calibration/vehicle_describe.py	type-var	Value of type variable "SupportsRichComparisonT" of "max" cannot be "float | None"
+2	calibration/vehicle_describe.py	union-attr	Item "None" of "Actuators | None" has no attribute "fins"
+1	calibration/vehicle_describe.py	union-attr	Item "None" of "dict[Any, Any] | None" has no attribute "get"
+1	calibration/verify_holoocean_frame_conventions.py	index	Value of type "Any | None" is not indexable
+1	infra/billing_stop/test_main.py	attr-defined	Module has no attribute "cloud_event"
+1	infra/billing_stop/test_main.py	attr-defined	Module has no attribute "discovery"
+1	infra/billing_stop/test_main.py	var-annotated	Need type annotation for "bad"
+1	infra/projects/common.py	list-item	List item 0 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
+1	infra/projects/common.py	var-annotated	Need type annotation for "want"
+1	infra/projects/test_projects.py	attr-defined	"object" has no attribute "__iter__"; maybe "__dir__" or "__str__"? (not iterable)
+1	infra/projects/test_projects.py	dict-item	Dict entry 0 has incompatible type "str": "bool"; expected "str": "dict[str, bool]"
+1	infra/projects/test_projects.py	index	Value of type "object" is not indexable
+2	infra/projects/test_projects.py	method-assign	Cannot assign to a method
+1	infra/projects/test_projects.py	var-annotated	Need type annotation for "flags" (hint: "flags: dict[<type>, <type>] = ...")
+1	infra/projects/test_projects.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
+1	infra/projects/test_projects.py	var-annotated	Need type annotation for "used" (hint: "used: set[<type>] = ...")
+1	jobs/schema/limits.py	index	Value of type "Any | None" is not indexable
+1	jobs/schema/validate.py	arg-type	Argument 2 to "isinstance" has incompatible type "object"; expected "_ClassInfo"
+2	proofs/plan_calcs/coverage_power.py	attr-defined	"_Wide" has no attribute "exact"
+1	proofs/plan_calcs/coverage_power.py	var-annotated	Need type annotation for "by_d" (hint: "by_d: dict[<type>, <type>] = ...")
+1	proofs/plan_calcs/coverage_power.py	var-annotated	Need type annotation for "by_v" (hint: "by_v: dict[<type>, <type>] = ...")
+2	proofs/stats_lint.py	arg-type	Argument 1 to "map" has incompatible type "Callable[[Sized], int]"; expected "Callable[[Any], bool]"
+1	proofs/stats_lint.py	attr-defined	"AST" has no attribute "args"
+1	proofs/stats_lint.py	attr-defined	"AST" has no attribute "keywords"
+1	proofs/stats_lint.py	var-annotated	Need type annotation for "drop" (hint: "drop: set[<type>] = ...")
+1	proofs/stats_lint.py	var-annotated	Need type annotation for "found" (hint: "found: dict[<type>, <type>] = ...")
+1	proofs/stats_lint.py	var-annotated	Need type annotation for "keep" (hint: "keep: set[<type>] = ...")
+1	proofs/stats_lint.py	var-annotated	Need type annotation for "names" (hint: "names: dict[<type>, <type>] = ...")
+1	proofs/stats_lint.py	var-annotated	Need type annotation for "out"
+2	proofs/test_p0_2.py	attr-defined	"Wide" has no attribute "exact"
+1	proofs/test_plan_calcs.py	var-annotated	Need type annotation for "_space" (hint: "_space: dict[<type>, <type>] = ...")
+1	scripts/agent_tasks.py	var-annotated	Need type annotation for "state" (hint: "state: dict[<type>, <type>] = ...")
+1	scripts/archive/archive_copy.py	arg-type	Argument 1 to "join" has incompatible type "str | None"; expected "str"
+1	scripts/archive/archive_copy.py	type-var	Value of type variable "AnyOrLiteralStr" of "dirname" cannot be "str | None"
+5	scripts/archive/archive_copy.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	scripts/archive/archive_copy.py	var-annotated	Need type annotation for "chosen" (hint: "chosen: list[<type>] = ...")
+1	scripts/archive/archive_copy.py	var-annotated	Need type annotation for "crypt_names" (hint: "crypt_names: dict[<type>, <type>] = ...")
+1	scripts/archive/delete_partner.py	arg-type	Argument 1 to "append" of "list" has incompatible type "GitPlace"; expected "FolderPlace"
+1	scripts/archive/delete_partner.py	assignment	Incompatible types in assignment (expression has type "list[Any]", variable has type "set[Any]")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "files" (hint: "files: list[<type>] = ...")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "inputs" (hint: "inputs: dict[<type>, <type>] = ...")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "made" (hint: "made: dict[<type>, <type>] = ...")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "named" (hint: "named: set[<type>] = ...")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "out" (hint: "out: dict[<type>, <type>] = ...")
+1	scripts/archive/delete_partner.py	var-annotated	Need type annotation for "outputs" (hint: "outputs: dict[<type>, <type>] = ...")
+2	scripts/archive/test_archive_copy.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+5	scripts/archive/test_archive_copy.py	var-annotated	Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+1	scripts/archive_pull.py	arg-type	Argument 1 to "RcloneCopy" has incompatible type "dict[str, Token]"; expected "dict[str, Callable[[], str]]"
+2	scripts/archive_pull.py	arg-type	Argument 1 to "load" has incompatible type "IO[bytes] | None"; expected "SupportsRead[str | bytes]"
+1	scripts/archive_pull.py	assignment	Incompatible types in assignment (expression has type "None", variable has type Module)
+1	scripts/archive_pull.py	attr-defined	Module has no attribute "LK_NBLCK"
+1	scripts/archive_pull.py	attr-defined	Module has no attribute "locking"
+1	scripts/archive_pull.py	return-value	Incompatible return value type (got "None", expected "str")
+1	scripts/archive_pull.py	union-attr	Item "None" of "IO[bytes] | None" has no attribute "read"
+1	scripts/archive_pull.py	valid-type	Function "scripts.archive_pull.GcsStore.list" is not valid as a type
+1	scripts/archive_pull.py	var-annotated	Need type annotation for "crypt" (hint: "crypt: dict[<type>, <type>] = ...")
+1	scripts/ci_select.py	arg-type	Argument 1 to "literal_eval" has incompatible type "str | None"; expected "str | AST"
+1	scripts/registry_check.py	arg-type	Argument 2 to "isinstance" has incompatible type "object"; expected "_ClassInfo"
+1	scripts/registry_check.py	assignment	Incompatible types in assignment (expression has type "Fraction", variable has type "int")
+1	scripts/registry_check.py	var-annotated	Need type annotation for "ids" (hint: "ids: dict[<type>, <type>] = ...")
+1	scripts/registry_check.py	var-annotated	Need type annotation for "raw" (hint: "raw: dict[<type>, <type>] = ...")
+1	scripts/registry_check.py	var-annotated	Need type annotation for "starts" (hint: "starts: dict[<type>, <type>] = ...")
+1	services/coordinator/cost.py	arg-type	Argument "key" to "min" has incompatible type overloaded function; expected "Callable[[Any], SupportsDunderLT[Any] | SupportsDunderGT[Any]]"
+1	services/coordinator/cost.py	index	Invalid index type "str | None" for "dict[str, tuple[str, str | None]]"; expected type "str"
+1	services/coordinator/cost.py	misc	Assignment to variable "e" outside except: block
+1	services/coordinator/cost.py	union-attr	Item "None" of "Cost | None" has no attribute "total"
+1	services/coordinator/render.py	arg-type	Argument 4 to "worst_case_cost" has incompatible type "Any | None"; expected "int"
+1	services/coordinator/render.py	return-value	Incompatible return value type (got "datetime | None", expected "datetime")
+2	services/coordinator/reservations.py	union-attr	Item "None" of "Cost | None" has no attribute "total"
+1	services/coordinator/tokens.py	assignment	Incompatible types in assignment (expression has type "None", variable has type "str")
+1	services/coordinator/tokens.py	union-attr	Item "None" of "Any | None" has no attribute "get"
+1	services/coordinator/tokens.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
+1	services/task/attempt.py	union-attr	Item "None" of "Metered | None" has no attribute "create"
+1	services/task/attempt.py	union-attr	Item "None" of "Metered | None" has no attribute "used"
+1	services/task/finalize.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	services/task/finalize.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	services/task/finalize.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+2	services/task/storage.py	assignment	Incompatible types in assignment (expression has type "Stop", variable has type "None")
+2	services/task/storage.py	attr-defined	"Exists" has no attribute "after_a_failure"
+1	services/watchdog/watchdog.py	arg-type	Argument 1 to "sum" has incompatible type "list[Fraction | None]"; expected "Iterable[bool]"
+1	services/watchdog/watchdog.py	var-annotated	Need type annotation for "changes" (hint: "changes: dict[<type>, <type>] = ...")
+1	services/watchdog/watchdog.py	var-annotated	Need type annotation for "jobs" (hint: "jobs: dict[<type>, <type>] = ...")
+1	strathe.py	union-attr	Item "TextIO" of "TextIO | Any" has no attribute "reconfigure"
+1	tests/archive_pull/conftest.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	tests/archive_pull/conftest.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	tests/archive_pull/conftest.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "World"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "oci"
+1	tests/archive_pull/histories.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "FILES"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "JOB"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "Store"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "md5"
+1	tests/archive_pull/test_archive_answers.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/archive_pull/test_archive_answers.py	var-annotated	Need type annotation for "calls" (hint: "calls: list[<type>] = ...")
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "FILES"
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "JOB"
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "OPEN_SA"
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "RESTRICTED_SA"
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "UUIDS"
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/test_archive_export.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/archive_pull/test_archive_health.py	attr-defined	Module "conftest" has no attribute "FILES"
+1	tests/archive_pull/test_archive_health.py	attr-defined	Module "conftest" has no attribute "JOB"
+1	tests/archive_pull/test_archive_health.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/test_archive_health.py	attr-defined	Module "conftest" has no attribute "md5"
+1	tests/archive_pull/test_archive_health.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/archive_pull/test_archive_health.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	tests/archive_pull/test_archive_health.py	func-returns-value	"extend" of "list" does not return a value (it only ever returns None)
+1	tests/archive_pull/test_archive_health.py	var-annotated	Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+1	tests/archive_pull/test_archive_transport.py	assignment	Incompatible types in assignment (expression has type "str", target has type "list[dict[str, Any]]")
+2	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "blobs"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "metadata"
+7	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "objects"
+2	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "redirects"
+2	tests/archive_pull/test_archive_transport.py	attr-defined	"BaseServer" has no attribute "seen"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "blobs"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "metadata"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "objects"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "redirects"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "seen"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	"ThreadingHTTPServer" has no attribute "url"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	Module "conftest" has no attribute "FILES"
+1	tests/archive_pull/test_archive_transport.py	attr-defined	Module "conftest" has no attribute "ap"
+1	tests/archive_pull/test_archive_transport.py	union-attr	Item "None" of "IO[bytes] | None" has no attribute "read"
+1	tests/archive_pull/test_archive_transport.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
+1	tests/ci/test_ci_select.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	tests/ci/test_ci_select.py	var-annotated	Need type annotation for "made" (hint: "made: dict[<type>, <type>] = ...")
+1	tests/ci/test_ci_select.py	var-annotated	Need type annotation for "seen" (hint: "seen: dict[<type>, <type>] = ...")
+1	tests/cloudbuild/t1.py	arg-type	Argument 1 to "len" has incompatible type "float"; expected "Sized"
+1	tests/cloudbuild/t1.py	assignment	Incompatible types in assignment (expression has type "Namespace", variable has type "ArgumentParser")
+1	tests/cloudbuild/t1.py	attr-defined	"ArgumentParser" has no attribute "out"
+2	tests/cloudbuild/t1.py	attr-defined	"ArgumentParser" has no attribute "sha"
+1	tests/cloudbuild/t1.py	operator	No overload variant of "__rand__" of "bool" matches argument type "float"
+1	tests/cloudbuild/t1.py	union-attr	Item "None" of "Element[str] | None" has no attribute "get"
+1	tests/cloudbuild/test_cloudbuild.py	list-item	List item 0 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
+1	tests/coordinator/test_cost.py	assignment	Incompatible types in assignment (expression has type "object", variable has type "dict[str, object]")
+2	tests/coordinator/test_cost.py	index	Value of type "object" is not indexable
+1	tests/coordinator/test_cost.py	operator	Unsupported left operand type for + ("object")
+1	tests/coordinator/test_render.py	arg-type	Argument 1 to "round_up" has incompatible type "Any | float"; expected "Fraction"
+1	tests/coordinator/test_render.py	arg-type	Argument after ** must be a mapping, not "object"
+1	tests/coordinator/test_render.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+2	tests/coordinator/test_reservations.py	method-assign	Cannot assign to a method
+1	tests/coordinator/test_tokens.py	attr-defined	"World" has no attribute "saved"
+2	tests/coordinator/test_tokens.py	method-assign	Cannot assign to a method
+1	tests/delete_partner/test_delete_partner.py	attr-defined	Module has no attribute "CreateJunction"
+1	tests/delete_partner/test_delete_partner.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "log" (hint: "log: list[<type>] = ...")
+10	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "out" (hint: "out: list[<type>] = ...")
+3	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "planted" (hint: "planted: list[<type>] = ...")
+1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "quiet" (hint: "quiet: list[<type>] = ...")
+1	tests/delete_partner/test_delete_partner.py	var-annotated	Need type annotation for "recorded" (hint: "recorded: list[<type>] = ...")
+1	tests/jobs/test_job_schema.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+2	tests/jobs/test_job_schema.py	index	Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
+1	tests/jobs/test_job_schema.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	tests/jobs/test_job_schema.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/jobs/test_limits.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
+1	tests/jobs/test_partner.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	tests/jobs/test_partner.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	tests/jobs/test_partner.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/jobs/test_partner.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "name"
+1	tests/jobs/test_partner.py	var-annotated	Need type annotation for "bad"
+1	tests/packaging/test_packaging.py	arg-type	Argument 3 to "utime" has incompatible type "**dict[str, bool]"; expected "tuple[int, int]"
+4	tests/packaging/test_packaging.py	list-item	List item 0 has incompatible type "str | None"; expected "str | bytes | PathLike[str] | PathLike[bytes]"
+4	tests/packaging/test_packaging.py	union-attr	Item "None" of "Match[str] | None" has no attribute "group"
+1	tests/proofs/test_image_builds.py	func-returns-value	"setattr" does not return a value (it only ever returns None)
+4	tests/registry/test_registry_check.py	index	Value of type "object" is not indexable
+1	tests/registry/test_registry_check.py	operator	Unsupported left operand type for + ("object")
+2	tests/registry/test_registry_check.py	operator	Unsupported operand types for * ("object" and "int")
+1	tests/registry/test_registry_check.py	var-annotated	Need type annotation for "changes"
+1	tests/runner/test_cloud_batch_runner.py	func-returns-value	"chmod" does not return a value (it only ever returns None)
+1	tests/runner/test_cloud_batch_runner.py	index	Value of type "object" is not indexable
+2	tests/security/test_attempts.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+3	tests/security/test_attempts.py	method-assign	Cannot assign to a method
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "FILES"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "GIB"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "Job"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "Killed"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "RESULTS"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "ROOT"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "RULES"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "T0"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "a"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "definition"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "f"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "s"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "sha"
+1	tests/task/test_task.py	attr-defined	Module "conftest" has no attribute "study"
+1	tests/task/test_task.py	attr-defined	Module has no attribute "CreateJunction"
+3	tests/task/test_task.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	tests/task/test_task.py	func-returns-value	"join" of "Thread" does not return a value (it only ever returns None)
+1	tests/task/test_task.py	func-returns-value	"set" of "Event" does not return a value (it only ever returns None)
+1	tests/task/test_task.py	func-returns-value	"start" of "Thread" does not return a value (it only ever returns None)
+1	tests/task/test_task.py	union-attr	Item "None" of "Match[str] | None" has no attribute "groups"
+1	tests/task/test_task.py	var-annotated	Need type annotation for "failed" (hint: "failed: list[<type>] = ...")
+1	tests/task/test_task.py	var-annotated	Need type annotation for "lost" (hint: "lost: list[<type>] = ...")
+1	tests/watchdog/test_watchdog.py	arg-type	Argument 1 to "module_from_spec" has incompatible type "ModuleSpec | None"; expected "ModuleSpec"
+1	tests/watchdog/test_watchdog.py	attr-defined	Module has no attribute "r"
+1	tests/watchdog/test_watchdog.py	func-returns-value	"append" of "list" does not return a value (it only ever returns None)
+1	tests/watchdog/test_watchdog.py	misc	Generator has incompatible item type "float"; expected "bool"
+1	tests/watchdog/test_watchdog.py	name-defined	Name "d" is not defined
+1	tests/watchdog/test_watchdog.py	name-defined	Name "standins.FakeBatch" is not defined
+1	tests/watchdog/test_watchdog.py	name-defined	Name "standins.World" is not defined
+1	tests/watchdog/test_watchdog.py	union-attr	Item "None" of "Loader | Any | None" has no attribute "exec_module"
+1	tests/watchdog/test_watchdog.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "loader"
+1	tests/watchdog/test_watchdog.py	union-attr	Item "None" of "ModuleSpec | None" has no attribute "name"
+1	tests/watchdog/test_watchdog.py	var-annotated	Need type annotation for "ids" (hint: "ids: dict[<type>, <type>] = ...")
+1	tests/watchdog/test_watchdog.py	var-annotated	Need type annotation for "runs" (hint: "runs: dict[<type>, <type>] = ...")
+1	tests/watchdog/test_watchdog.py	var-annotated	Need type annotation for "tries" (hint: "tries: list[<type>] = ...")

@@ -75,7 +75,9 @@ class Deadline:
     def __init__(self, at: dt.datetime, now=utcnow, kill=os._exit):
         if at.tzinfo is None:
             raise Stop(REFUSED, "the deadline has no time zone")
-        self.at, self.now, self.kill, self.timer, self.last_timer = at, now, kill, None, None
+        self.at, self.now, self.kill = at, now, kill
+        self.timer: threading.Timer | None = None
+        self.last_timer: threading.Timer | None = None
 
     def check(self) -> None:
         if self.now() >= self.at:

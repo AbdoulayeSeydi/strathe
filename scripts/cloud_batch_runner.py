@@ -33,6 +33,7 @@ FILLED_IN = ("git_sha", "image", "labels.job_id", "outputs.prefix", "checkpoint.
 GIT_TIMEOUT = 60                                        # seconds; our choice, one Git command takes far less
 
 _spec = importlib.util.spec_from_file_location("job_validate", ROOT / "jobs/schema/validate.py")
+assert _spec and _spec.loader                           # for the type checker: a path that ends in .py always has both
 validate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(validate)
 
