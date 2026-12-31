@@ -686,14 +686,14 @@ class Checker:
         self.add(name, "image registry", not bad, "; ".join(bad))
 
     def archive(self, name, number, spec):
-        """T0-01 creates these buckets; until then they are 'not checked', never a pass (§2d)."""
+        """apply.py creates these buckets (T0-45); until then they are 'not checked', never a pass (§2d)."""
         have = {b["name"] for b in self.listed(["storage", "buckets", "list", f"--project={name}", "--raw"])}
         for bucket, s in spec["archive_buckets"].items():
             if bucket in have:
                 self.section(name, f"bucket {bucket}", self.archive_bucket, name, number, bucket, s,
                              spec["archive_region"])
             else:
-                self.unchecked.append((name, f"bucket {bucket}", "T0-01 hasn't created it"))
+                self.unchecked.append((name, f"bucket {bucket}", "apply.py hasn't created it yet"))
 
     def archive_bucket(self, name, number, bucket, s, region):
         b = self.g.read(["storage", "buckets", "describe", f"gs://{bucket}", "--raw"])

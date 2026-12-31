@@ -15,6 +15,8 @@
 - The coordinator's timer and its alert come once the service strathe-coordinator is deployed: run this again then.
 - Three alerts send an email to the login that runs this. The address is never shown.
 - It creates no VM, no external address and no way into the jobs network (T0-31).
+- It makes the two archive buckets, empty (T0-45). A bucket's region can't be changed later, so an archive bucket that is
+  already there is left as it is, whatever its settings; check.py names what is wrong with it.
 - It never deletes anything, never locks a bucket, and never changes an existing budget, retention
   or soft-delete setting: check.py reports those differences for you to decide.
 """
@@ -113,6 +115,7 @@ class Applier:
             self.network(name, live("compute"))
             self.database(name, live("firestore"))
         self.buckets(name, spec["buckets"], live("storage"))
+        self.archive(name, spec, live("storage"))
         if spec.get("registry"):
             self.registry(name, spec["registry"], live("artifactregistry"))
         if spec["compute"]:
@@ -283,6 +286,19 @@ class Applier:
                 self.do(*args)
             if s["versioning"] and not have.get(bucket, {}).get("versioning", {}).get("enabled"):
                 self.do("storage", "buckets", "update", f"gs://{bucket}", "--versioning")
+
+    def archive(self, name, spec, live):
+        """The archive's buckets (plan §2d), in the archive's own region. Only those that aren't there: nothing is ever changed on
+        one that is. Soft delete is always stated, because Google's default is 7 days.
+        https://docs.cloud.google.com/sdk/gcloud/reference/storage/buckets/create"""
+        wanted = spec.get("archive_buckets", {})
+        have = {b["name"] for b in (self.g.read(["storage", "buckets", "list", f"--project={name}", "--raw"]) if live and wanted else [])}
+        for bucket, s in wanted.items():
+            if bucket not in have:
+                days = s["soft_delete_days"]
+                self.do("storage", "buckets", "create", f"gs://{bucket}", f"--project={name}", f"--location={spec['archive_region']}",
+                        "--default-storage-class=ARCHIVE", "--uniform-bucket-level-access", "--public-access-prevention",
+                        f"--soft-delete-duration={f'{days}d' if days else 0}")
 
     def registry(self, name, repo, live):
         where = [f"--project={name}", f"--location={self.cfg['compute_region']}"]

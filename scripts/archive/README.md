@@ -20,8 +20,14 @@ file's SHA-256 is compared with the manifest, and the folder is deleted.
 
 ## Before the first run
 
-1. **PR 125 is merged and you have run `infra/projects/apply.py`,** so `strathe-store` and its two archive buckets
-   exist.
+1. **The two archive buckets exist and are right.** `infra/projects/apply.py` makes them, empty, in `us-east1` (T0-45); this
+   script doesn't make them: it gives rclone no project number, and rclone can't make a bucket without one. In this order,
+   from `main`:
+   1. `python3 infra/projects/apply.py`, which only shows the commands;
+   2. `python3 infra/projects/apply.py --apply`;
+   3. `python3 infra/projects/check.py`. It must end with `0 failed` and show `PASS  strathe-store: bucket strathe-archive-open` and
+      `PASS  strathe-store: bucket strathe-archive-restricted`. If either says `FAIL` or `NOT CHECKED`, don't upload: a bucket's
+      region can't be changed later, and Archive storage charges each object for at least 365 days.
 2. **One passphrase per restricted group, each different, in your password manager.** Let it generate them: at least
    20 characters, 24 or more is better. Paste them when asked; never type them into a chat. The script refuses two
    groups with the same passphrase (A-084: one key per partner, so one can be destroyed alone), and refuses a
