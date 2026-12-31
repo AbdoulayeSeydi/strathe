@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11K]
     files: [services/task/gcs.py, tests/task/test_gcs.py]
     done_when: It has the three calls of services/task/storage.py and no other, each exactly one HTTP request and never repeated by itself; an object is created only if it is absent; every answer of Google's, a lost connection and an answer cut short give Exists, Missing, Transient or an error as storage.py says; what was stored is compared by its MD5; names with any allowed character arrive unchanged; a large file isn't held in memory; no redirect is followed, the token goes only to Google's address and never into a log or an error; only Python's own library; tried against a local server; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # 5c86236 in PR 177 with T0-11U, no open finding
+    status: done   # PR 177, cd8cb47
   - id: T0-11U
     title: Amendment A-106, the time that a job's finalization needs (plan section 2c, A-101)
     owner: physics
@@ -362,7 +362,7 @@ tasks:
     depends_on: [T0-11S]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, CLAUDE.md, proofs/test_p0_1.py]
     done_when: The plan says how long the finalization's round is in a job's planned duration, so that a job with many tasks or files isn't accepted with too little time for its manifest; the time for each read is named as our assumption until the first real job has measured it; the owner's session has decided it in the inbox; the amendment's row, the hash and the version agree
-    status: review   # 198f6cd in PR 177 with T0-11T, no open finding
+    status: done   # PR 177, cd8cb47
   - id: T0-32
     title: infra/projects after A-103 - the runners' rights besides storage and the checkpoint bucket of strathe-ci (offline; the owner applies)
     owner: statistician

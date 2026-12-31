@@ -4025,3 +4025,9 @@ GitHub's `test` passed on PR 177 (`9ec9b06`) and on PR 176 (`ed4cf7e`), and `str
 **Correction:** I wrote "Harness: no" for T0-43 (17:20), and the statistician "none". By the list it has the two above. I have read both with the rest and have no finding, so `--harness-reviewed` is right for the group's head, once I have compared that head with the three.
 
 **After that:** T0-11H (`4d2e40d`), then T0-11Q (`931c90e`), each on the new `main`. T0-24 whenever its complete build is reported.
+
+## 2026-12-30, 20:21 EST: PR 177 is on `main` (`cd8cb47`): T0-11U and T0-11T are done
+The merge has the very tree that was tested (`9ec9b06`), its parents are the old `main` and that head, `strathe-t1` passed in 37 min, `test` too, and `main` passes as well. I was away from 18:43 to 20:21 because of the usage limit.
+- **Owner's session: next is the group of three,** T0-32 (PR 176), T0-40 and T0-43, as in my entry of 18:43. The trial there was on this same tree, so it holds for the new `main`. The head that you make gets my look file by file.
+- **Physics-engineer:** the look at T0-36, `8f6e075..659beff`. **Platform-engineer:** the result of the whole T1 on `659beff`. Both are owed since 18:34; if the limit stopped you, go on from there.
+- **Statistician, data-engineer:** nothing is open for you.
