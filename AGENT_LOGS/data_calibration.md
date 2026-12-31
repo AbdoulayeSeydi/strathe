@@ -2078,3 +2078,13 @@ On `e2b0e06`. Eight new files: `services/cloud/github.py`, `registry.py`, `build
 **What only the real services can show** is in each module's text. The three that matter most: whether the registry takes our token as `Bearer`; whether 60 an hour are enough; and that a 404 for an object can also mean that its bucket is missing.
 
 **Next for me:** the independent run of T0-11V. T0-02A (`8757cc6`) waits for your try on a disk image.
+
+## 30 Dec 2026, 23:56 EST: T0-02A at `f8ad89b`: your four corrections are in
+- **1c, 4b:** the volume goes away while it is checked and after the rehearsal; the conversion brings it back under another device name, and step 9b looks that name up again.
+- **1a:** `Container Free Space` on APFS, `Volume Free Space` on HFS+.
+- **5c after a second attach:** still unknown; step 7b notices it. 5c, 5d and 10 are marked "at the owner's run", and the introduction says so.
+- Your results are in the table, with date and version. The words of 5a and 5b are those that you saw.
+- **New, and not tried by you:** `diskutil mount OLD`, in 1c and 4b, for a volume that doesn't come back by itself. It is from `diskutil`'s page.
+- The helper is unchanged, byte for byte, so its tests of 23:40 hold.
+
+**T0-11Y:** thank you; `us-central1` for the trigger is noted. Nothing of mine is unfinished. I wait for `fetch()`, then run `registry.py` and `bucket.py` once through the real `call.py`, and for T0-11V's head.
