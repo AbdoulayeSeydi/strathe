@@ -11,11 +11,15 @@
 - Our own service accounts get exactly the roles in config.json, after every project is there, because some use another
   project's buckets. A new account can take a minute to be known everywhere; if a role is refused because of that, run
   this again.
+- It links nothing while the kill switch's own project isn't linked: the kill switch would be off (T0-32).
+- The coordinator's timer and its alert come once the service strathe-coordinator is deployed: run this again then.
+- Three alerts send an email to the login that runs this. The address is never shown.
 - It creates no VM, no external address and no way into the jobs network (T0-31).
 - It never deletes anything, never locks a bucket, and never changes an existing budget, retention
   or soft-delete setting: check.py reports those differences for you to decide.
 """
 import argparse
+import json
 import shlex
 import sys
 
@@ -35,10 +39,11 @@ class Live:
 class Applier:
     def __init__(self, g, cfg, account, execute, out=print):
         self.g, self.cfg, self.account, self.execute, self.out = g, cfg, account, execute, out
+        self.login = None
 
     def do(self, *args):
-        self.out(("RUN   " if self.execute else "WOULD ") +
-                 "gcloud " + shlex.join(args).replace(self.account, "<billing-account>"))
+        shown = shlex.join(args).replace(self.account, "<billing-account>").replace(self.login or "\0", "<your login>")
+        self.out(("RUN   " if self.execute else "WOULD ") + "gcloud " + shown)
         if self.execute:
             self.g.run(list(args))
 
@@ -49,10 +54,16 @@ class Applier:
         host = self.cfg["kill_switch"]["project"]
         if not c.has_binding(c.iam_policy(self.g, host), self.cfg["kill_switch"]["role"], c.kill_member(self.cfg)):
             bad.append(f"{host} doesn't grant it {self.cfg['kill_switch']['role']}")
+        linked = c.linked_projects(self.g, self.account)
+        if host not in linked:
+            bad.append(f"{host} isn't linked to the billing account, so the kill switch is off. First find out why (README: The kill switch has fired)")
+        you = [a["account"] for a in self.g.read(["auth", "list", "--filter=status:ACTIVE"])]
+        if len(you) != 1:
+            bad.append("gcloud needs exactly one active login, which also gets the alerts")
         if bad:
             raise SystemExit("Nothing was changed. The kill switch isn't as the plan describes it:\n- "
                              + "\n- ".join(bad))
-        linked, state = c.linked_projects(self.g, self.account), {}
+        self.login, state = you[0], {}
         for name, spec in self.cfg["projects"].items():
             self.out(f"\n== {name}")
             state[name] = self.project(name, spec, linked, budgets)
@@ -60,6 +71,11 @@ class Applier:
             self.out(f"\n== {name}: access")
             self.roles(name, live("iam"))
             self.access(name, live)
+        self.out(f"\n== {host}: alert")
+        self.alert(host, c.switch_alert(self.cfg))
+        for name, (_, live) in state.items():
+            if self.cfg["projects"][name]["compute"]:
+                self.timer(name, live("run"))
         # Last, because a stop here must leave everything else done.
         for name, (found, live) in state.items():
             for role_id, r in self.cfg["projects"][name].get("custom_roles", {}).items():
@@ -99,6 +115,8 @@ class Applier:
         self.buckets(name, spec["buckets"], live("storage"))
         if spec.get("registry"):
             self.registry(name, spec["registry"], live("artifactregistry"))
+        if spec["compute"]:
+            self.log_view(name, live("logging"))
         have = {a["email"] for a in (self.g.read(["iam", "service-accounts", "list", f"--project={name}"])
                                      if live("iam") and c.accounts_of(spec) else [])}
         for sa in c.accounts_of(spec):
@@ -107,6 +125,49 @@ class Applier:
         if not any(b.get("displayName") == budget_name(name) for b in budgets):
             self.do(*budget_args(self.cfg, name, spec, self.account))
         return found, live
+
+    def log_view(self, name, live):
+        """The view that shows Batch's two logs and nothing else (A-103 h)."""
+        v = self.cfg["logs"]
+        where = [f"--bucket={v['bucket']}", f"--location={v['location']}", f"--project={name}"]
+        have = self.g.read(["logging", "views", "list", *where]) if live else []
+        if not any(x["name"].endswith(f"/views/{v['view']}") for x in have):
+            self.do("logging", "views", "create", v["view"], *where, f"--log-filter={v['filter']}")
+
+    def timer(self, name, live):
+        """The coordinator's timer, its one right and the alert that it is silent (A-103 j), once there is a service to call."""
+        co, project, place = self.cfg["coordinator"], f"--project={name}", f"--location={self.cfg['compute_region']}"
+        service = c.coordinator_service(self.g, self.cfg, name) if live else None
+        self.out(f"\n== {name}: the coordinator's timer")
+        if service is None:
+            self.out(f"LATER {co['service']} isn't deployed in {name}. Run this again afterwards: it then makes the timer and its alert")
+            return
+        policy = self.g.read(["run", "services", "get-iam-policy", co["service"], f"--region={self.cfg['compute_region']}", project])
+        for role, member, condition in sorted(c.our_access(self.cfg, name)["service"] - c.bindings(policy), key=str):
+            self.do("run", "services", "add-iam-policy-binding", co["service"], f"--region={self.cfg['compute_region']}", project,
+                    f"--member={member}", f"--role={role}", f"--condition=expression={condition},title=only-the-timers-path")
+        want = c.timer_job(self.cfg, name, service["status"]["url"])
+        if want["name"] not in {j["name"] for j in self.g.read(["scheduler", "jobs", "list", place, project])}:
+            self.do("scheduler", "jobs", "create", "http", co["timer"], place, project, f"--schedule={want['schedule']}", f"--uri={want['uri']}",
+                    f"--http-method={want['httpMethod']}", f"--oidc-service-account-email={want['account']}", f"--oidc-token-audience={want['audience']}")
+        if c.TIMER_METRIC not in {m["name"] for m in self.g.read(["logging", "metrics", "list", project])}:
+            self.do("logging", "metrics", "create", c.TIMER_METRIC, project, "--description=Successful calls of the coordinator's timer",
+                    f"--log-filter={c.timer_calls(self.cfg, name)}")
+        self.alert(name, c.timer_alert())
+
+    def alert(self, name, policy):
+        """An alert that sends an email to you."""
+        project = f"--project={name}"
+        if policy["displayName"] in {p.get("displayName") for p in self.g.read(["monitoring", "policies", "list", project])}:
+            return
+        channels = c.email_channels(self.g, name, self.login)
+        if not channels:
+            self.do("beta", "monitoring", "channels", "create", project, "--type=email", "--display-name=Strathe alerts",
+                    f"--channel-labels=email_address={self.login}")
+            channels = c.email_channels(self.g, name, self.login) if self.execute else {"THE-NEW-CHANNEL"}
+            if not channels:
+                raise SystemExit(f"{name}: the email channel was made but isn't listed yet. Run this again in a minute.")
+        self.do("monitoring", "policies", "create", project, f"--policy={json.dumps({**policy, 'notificationChannels': sorted(channels)[:1]})}")
 
     def network(self, name, live):
         """The jobs' own network. A new network lets nothing in (VPC's implied rules), and Private Google Access lets a VM
@@ -242,9 +303,13 @@ class Applier:
         buckets = {b["name"] for b in self.g.read(["storage", "buckets", "list", project, "--raw"])} if live("storage") else set()
         repos = self.g.read(["artifacts", "repositories", "list", project, place]) if live("artifactregistry") and repo else []
         for where, wanted in want.items():
-            if not wanted:
+            if not wanted or where == "service":        # the service's right comes with the timer
                 continue
-            if where == "project":
+            if where == "logs":
+                v = self.cfg["logs"]
+                target = ["logging", "views", "add-iam-policy-binding", v["view"], f"--bucket={v['bucket']}", f"--location={v['location']}", project]
+                there = live("logging") and any(x["name"].endswith(f"/views/{v['view']}") for x in self.g.read(["logging", "views", "list", *target[4:]]))
+            elif where == "project":
                 target, there = ["projects", "add-iam-policy-binding", name], live.exists
             elif where == "registry":
                 target, there = ["artifacts", "repositories", "add-iam-policy-binding", repo, project, place], bool(repos)

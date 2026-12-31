@@ -2,6 +2,7 @@
 import copy
 import json
 import re
+from typing import Any
 
 import pytest
 
@@ -24,6 +25,13 @@ def default_bucket_policy(project):
         ("BucketReader", ("projectViewer",)), ("ObjectReader", ("projectViewer",)))]
 
 
+def default_sinks(p):
+    """The two sinks of every project (Google's page on routing). _Default leaves out only what _Required holds."""
+    held = [f"{a}.googleapis.com/{b}" for b in ("activity", "system_event", "access_transparency") for a in ("cloudaudit", "externalaudit")]
+    return [{"name": n, "destination": f"logging.googleapis.com/projects/{p}/locations/global/buckets/{n}", "filter": how.join(f'{no}LOG_ID("{x}")' for x in held)}
+            for n, how, no in (("_Default", " AND ", "NOT "), ("_Required", " OR ", ""))]
+
+
 def usd(units, currency="USD"):
     return {"specifiedAmount": {"currencyCode": currency, "units": str(units)}}
 
@@ -41,23 +49,31 @@ class FakeCloud:
         self.projects = {host: self.new_project(host, 1)}
         self.projects[host]["policy"].append({"role": KILL["role"], "members": [MEMBER]})
         self.bucket_policy, self.repo_policy = {}, {}
-        self.accounts, self.keys, self.account_policy = {}, {}, {}
+        self.accounts: dict[str, dict] = {}
+        self.keys, self.account_policy = {}, {}
         self.linked = {host}
         self.buckets, self.repos = {}, {}
         self.networks, self.subnets, self.rules, self.policies, self.addresses, self.routers, self.databases = [], [], [], [], [], [], []
         self.vms, self.hmac = [], []
+        self.views, self.view_policy, self.metrics, self.alerts, self.channels, self.timers = {}, {}, {}, {}, {}, []
+        self.services, self.service_rights, self.jobs = {}, {}, []       # Cloud Run in the two compute projects
+        self.log_buckets, self.sinks = {}, {}                            # what someone changed; otherwise as Google makes them
+        self.unlisted_channel = False                                    # a new email channel that no list shows yet
+        self.elsewhere, self.search_misses = [], set()                   # policies that only the search finds, and projects that it misses
+        self.entries: list[dict] = [{"resource.type": "cloud_run_revision", "resource.labels.service_name": "billing-stop", "httpRequest.status": 204,
+                         "logName": f"projects/{host}/logs/run.googleapis.com%2Frequests"}]
         self.said, self.logins, self.managed = "", [OWNER], []
         # The kill switch's project as Google's pages describe one with a function. Only the owner can see the real one.
         self.projects[host]["services"] |= {f"{s}.googleapis.com" for s in ("iam", "artifactregistry", "cloudfunctions", "run", "pubsub", "cloudbuild", "eventarc", "cloudbilling",
                                                                               "containerregistry")}
         for sa in ("sa-billing-stop", "sa-fn-build"):
-            self.accounts[c.account_email(host, sa)] = {"email": c.account_email(host, sa)}
+            self.accounts[c.account_email(host, sa)] = {"email": c.account_email(host, sa), "uniqueId": f"9{len(self.accounts):05}"}
         for b in ("gcf-v2-sources-1-us-central1", "gcf-v2-uploads-1-us-central1.cloudfunctions.appspot.com"):
             self.buckets[b] = {"name": b, "projectNumber": "1", "location": "US-CENTRAL1", "iamConfiguration": {"uniformBucketLevelAccess": {"enabled": True}}}
             self.bucket_policy[b] = default_bucket_policy(host)
         self.repos["gcf-artifacts"] = {"name": f"projects/{host}/locations/us-central1/repositories/gcf-artifacts", "project": host}
         self.host_repo_policy, self.function_policy, self.service_policy = {}, {}, {}
-        self.pubsub = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
+        self.pubsub: dict[str, dict] = {"topics": {KILL["topic"]: [{"role": "roles/pubsub.publisher", "members": [
             "serviceAccount:billing-budget-alert@system.gserviceaccount.com"]}]}, "subscriptions": {"eventarc-us-central1-billing-stop-1-sub-2": []}}
         # The live one as the owner described it on 29 Dec 2026 (inbox #56)
         self.subs = {"eventarc-us-central1-billing-stop-1-sub-2": {
@@ -189,6 +205,11 @@ class FakeCloud:
             if "compute.googleapis.com" in pos:         # a new project's default network, and the rules it comes with
                 self.networks.append(self.net("default", self.f("project"), auto=True))
                 self.rules.append({"name": "default-allow-ssh", "network": self.networks[-1]["selfLink"], "direction": "INGRESS"})
+            for s, role, agent in (("cloudasset", "cloudasset", "gcp-sa-cloudasset"), ("cloudscheduler", "cloudscheduler", "gcp-sa-cloudscheduler"),
+                                   ("run", "run", "serverless-robot-prod")):
+                if f"{s}.googleapis.com" in pos:
+                    p["policy"].append({"role": f"roles/{role}.serviceAgent", "members": [
+                        f"serviceAccount:service-{p['projectNumber']}@{agent}.iam.gserviceaccount.com"]})
             if "firestore.googleapis.com" in pos:
                 p["policy"].append({"role": "roles/firestore.serviceAgent", "members": [
                     f"serviceAccount:service-{p['projectNumber']}@gcp-sa-firestore.iam.gserviceaccount.com"]})
@@ -366,7 +387,7 @@ class FakeCloud:
         elif pos[:3] == ["iam", "service-accounts", "create"]:
             email = f"{pos[3]}@{self.f('project')}.iam.gserviceaccount.com"
             assert email not in self.accounts
-            self.accounts[email] = {"email": email}
+            self.accounts[email] = {"email": email, "uniqueId": f"9{len(self.accounts):05}"}
         elif pos[:3] == ["iam", "service-accounts", "add-iam-policy-binding"]:
             assert self.f("condition") == "None" and pos[3] in self.accounts and pos[3].split("@")[1].split(".")[0] == self.f("project")
             self.grant(self.f("project"), None)
@@ -381,11 +402,126 @@ class FakeCloud:
         elif pos[:2] == ["functions", "describe"]:
             self.f("region"), self.f("project")
             return self.function
+        elif pos[0] in ("logging", "run", "scheduler", "monitoring", "asset") or pos[:2] == ["beta", "monitoring"]:
+            return self.newer(pos, cmd)
         else:
             raise AssertionError(f"unknown command: {cmd}")
 
+    def on(self, service):
+        if f"{service}.googleapis.com" not in self.proj()["services"]:
+            raise c.GcloudError(f"API [{service}.googleapis.com] not enabled")
 
-READS = re.compile(r"\b(list|describe|get-iam-policy)\b")
+    def bind(self, rows):
+        text = self.f("condition")
+        assert text == "None" or text.startswith("expression=") and text.count(",title=") == 1 and text.count(",") == 1
+        rows.append({"role": self.f("role"), "members": [self.f("member")], **({} if text == "None" else {
+            "condition": dict(zip(("expression", "title"), text[11:].split(",title=")))})})
+
+    def newer(self, pos, cmd):
+        """The commands of T0-32: Cloud Logging, Cloud Run, Cloud Scheduler, Cloud Monitoring and the search for policies."""
+        if pos[0] == "asset":
+            assert cmd == "asset search-all-iam-policies"
+            assert "cloudasset.googleapis.com" in self.projects[self.f("billing-project")]["services"]
+            return self.search(self.f("scope").removeprefix("projects/"))
+        p = self.f("project")
+        if pos[0] == "logging":
+            self.on("logging")
+        if cmd == "logging buckets list":
+            return self.log_buckets.get(p) or [{"name": f"projects/{p}/locations/global/buckets/{b}", "retentionDays": days, "lifecycleState": "ACTIVE"}
+                                               for b, days in (("_Default", 30), ("_Required", 400))]
+        if cmd == "logging sinks list":
+            return self.sinks.get(p, default_sinks(p))
+        if pos[:2] == ["logging", "views"]:
+            bucket = f"projects/{p}/locations/{self.f('location')}/buckets/{self.f('bucket')}"
+            made = {f"{bucket}/views/{v}": {"name": f"{bucket}/views/{v}"} for v in ("_AllLogs", *["_Default"] * bucket.endswith("_Default"))}
+            views = {**made, **{n: v for n, v in self.views.items() if n.startswith(bucket + "/")}}
+            if pos[2] == "list":
+                return list(views.values())
+            name = f"{bucket}/views/{pos[3]}"
+            if pos[2] == "create":
+                assert name not in views
+                self.views[name] = {"name": name, "filter": self.f("log-filter")}
+                return None
+            assert name in views
+            if pos[2] == "get-iam-policy":
+                return {"etag": "ACAB", "bindings": self.view_policy.get(name, [])}
+            assert pos[2] == "add-iam-policy-binding" and self.f("member")[15:] in self.accounts
+            return self.bind(self.view_policy.setdefault(name, []))
+        if cmd == "logging metrics list":
+            return self.metrics.get(p, [])
+        if pos[:3] == ["logging", "metrics", "create"]:
+            self.f("description")
+            return self.metrics.setdefault(p, []).append({"name": pos[3], "filter": self.f("log-filter")})
+        if pos[:2] == ["logging", "read"]:
+            assert (self.f("freshness"), self.f("limit")) in (("1d", "1"), ("15m", "1"))
+            return [e for e in self.entries if e["logName"].split("/")[1] == p and self.matches(e, pos[2])][:1]
+        if pos[0] == "run":
+            self.on("run")
+            if cmd == "run services list":
+                return self.services.get(p, [])
+            if cmd == "run jobs list":
+                return [{"metadata": {"name": j}} for q, j in self.jobs if q == p]
+            assert pos[3] in [s["metadata"]["name"] for s in self.services[p]] and self.f("region") == "us-central1"
+            if pos[2] == "get-iam-policy":
+                return {"etag": "ACAB", "bindings": self.service_rights.get(p, [])}
+            assert pos[2] == "add-iam-policy-binding" and self.f("member")[15:] in self.accounts
+            return self.bind(self.service_rights.setdefault(p, []))
+        if pos[0] == "scheduler":
+            self.on("cloudscheduler")
+            where = f"projects/{p}/locations/{self.f('location')}/jobs/"
+            if cmd == "scheduler jobs list":
+                return [j for j in self.timers if j["name"].startswith(where)]
+            assert pos[:4] == ["scheduler", "jobs", "create", "http"] and self.f("oidc-service-account-email") in self.accounts
+            assert where + pos[4] not in [j["name"] for j in self.timers]
+            self.timers.append({"name": where + pos[4], "schedule": self.f("schedule"), "state": "ENABLED", "timeZone": "Etc/UTC", "httpTarget": {
+                "uri": self.f("uri"), "httpMethod": self.f("http-method").upper(), "headers": {"User-Agent": "Google-Cloud-Scheduler"},
+                "oidcToken": {"serviceAccountEmail": self.f("oidc-service-account-email"), "audience": self.f("oidc-token-audience")}}})
+            return None
+        if cmd == "monitoring policies list":
+            return self.alerts.get(p, [])
+        if cmd == "monitoring policies create":
+            policy = json.loads(self.f("policy"))
+            assert policy["notificationChannels"][0] in [x["name"] for x in self.channels.get(p, [])]
+            return self.alerts.setdefault(p, []).append(policy)
+        if cmd == "beta monitoring channels list":
+            return [] if self.unlisted_channel else self.channels.get(p, [])
+        assert cmd == "beta monitoring channels create" and self.f("display-name")
+        key, _, address = self.f("channel-labels").partition("=")
+        assert key == "email_address" and "@" in address
+        rows = self.channels.setdefault(p, [])
+        rows.append({"name": f"projects/{p}/notificationChannels/{len(rows) + 1}", "type": self.f("type"), "enabled": True, "labels": {key: address}})
+        return None
+
+    @staticmethod
+    def matches(entry, text):
+        """Cloud Logging's filter, as far as we use it: comparisons joined by AND."""
+        for part in text.split(" AND "):
+            found = re.fullmatch(r'([\w.]+)(>=|<|=)("[^"]*"|\d+)', part)
+            assert found, part
+            key, op, value = found.groups()
+            value, have = json.loads(value), entry.get(key)
+            if have is None or not {">=": lambda: have >= value, "<": lambda: have < value, "=": lambda: have == value}[op]():
+                return False
+        return True
+
+    def search(self, p):
+        """Google gives projects by ID or number and accounts by address or number, so this mixes them. Without a binding there is no row."""
+        me, number = self.projects[p], self.projects[p]["projectNumber"]
+        rows = {} if p in self.search_misses else {f"cloudresourcemanager.googleapis.com/projects/{p}": me["policy"]}
+        rows |= {f"storage.googleapis.com/{b}": self.bucket_policy[b] for b, v in self.buckets.items() if v["projectNumber"] == number}
+        rows |= {f"iam.googleapis.com/projects/{number}/serviceAccounts/{self.accounts[a]['uniqueId']}": v for a, v in self.account_policy.items()
+                 if f"@{p}." in a and a in self.accounts}
+        rows |= {f"logging.googleapis.com/{v}": x for v, x in self.view_policy.items() if v.split("/")[1] == p and (v in self.views or v.endswith("_AllLogs"))}
+        rows |= {f"artifactregistry.googleapis.com/projects/{number}/locations/us-central1/repositories/{r}": (
+            {"strathe": self.repo_policy, "gcf-artifacts": self.host_repo_policy}.get(r, {})).get("bindings", []) for r, v in self.repos.items() if v["project"] == p}
+        rows |= {f"run.googleapis.com/projects/{p}/locations/us-central1/services/{s['metadata']['name']}": self.service_rights.get(p, []) for s in self.services.get(p, [])
+                 if s["metadata"]["name"] == "strathe-coordinator"}
+        if p == HOST:
+            rows |= {f"pubsub.googleapis.com/projects/{p}/{kind}/{x}": v for kind, named in self.pubsub.items() for x, v in named.items()}
+        return [{"resource": f"//{r}", "policy": {"bindings": b}} for r, b in [*rows.items(), *[(r, b) for q, r, b in self.elsewhere if q == p]] if b]
+
+
+READS = re.compile(r"\b(list|describe|get-iam-policy|logging read|search-all-iam-policies)\b")
 
 
 def writes(cloud):
@@ -416,6 +552,32 @@ def built():
 @pytest.fixture
 def cloud(built):
     return copy.deepcopy(built)
+
+
+NOT_YET = [f"{p}: coordinator and its timer" for p in ("strathe-ci", "strathe-studies")]
+
+
+def deploy(cloud, run_apply=True):
+    """What a later task does: the coordinator's service. Then apply.py again. Then the timer has called."""
+    for p, sa in (("strathe-ci", "sa-coordinator-ci"), ("strathe-studies", "sa-coordinator-studies")):
+        cloud.services[p] = [{"metadata": {"name": "strathe-coordinator", "labels": {"cloud.googleapis.com/location": "us-central1"}, "annotations": {}},
+                              "spec": {"template": {"spec": {"serviceAccountName": f"{sa}@{p}.iam.gserviceaccount.com"}}},
+                              "status": {"url": f"https://strathe-coordinator-{p}.a.run.app"}}]
+        cloud.entries.append({"resource.type": "cloud_scheduler_job", "resource.labels.job_id": "strathe-coordinator-timer", "httpRequest.status": 200,
+                              "logName": f"projects/{p}/logs/cloudscheduler.googleapis.com%2Fexecutions"})
+    if run_apply:
+        do_apply(cloud)
+    return cloud
+
+
+@pytest.fixture(scope="module")
+def built_and_deployed(built):
+    return deploy(copy.deepcopy(built))
+
+
+@pytest.fixture
+def deployed(built_and_deployed):
+    return copy.deepcopy(built_and_deployed)
 
 
 def test_apply_then_check_passes(cloud):
@@ -722,8 +884,8 @@ BREAKS = {
                              "strathe-remediation-plan: only allowed roles"),
     # Finding 2: services, by allowlist.
     **{f"{s} in {p}": (lambda cl, p=p, s=s: cl.projects[p]["services"].add(s), f"{p}: only known services")
-       for p, s in (("strathe-store", "sqladmin.googleapis.com"), ("strathe-studies", "run.googleapis.com"), ("strathe-store", "batch.googleapis.com"),
-                    ("strathe-ci", "run.googleapis.com"), ("strathe-store", "artifactregistry.googleapis.com"))},
+       for p, s in (("strathe-store", "sqladmin.googleapis.com"), ("strathe-studies", "container.googleapis.com"), ("strathe-store", "batch.googleapis.com"),
+                    ("strathe-ci", "container.googleapis.com"), ("strathe-studies", "cloudasset.googleapis.com"), ("strathe-store", "run.googleapis.com"), ("strathe-store", "artifactregistry.googleapis.com"))},
     # Finding 3: bucket defaults, as exact pairs.
     **{f"bucket: {m} has {r}": (_grant_bucket("strathe-sealed", r, f"{m}:strathe-studies"), f"{r}: {m}:strathe-studies")
        for r, m in (("roles/storage.legacyBucketOwner", "projectViewer"), ("roles/storage.legacyObjectOwner", "projectViewer"),
@@ -771,21 +933,22 @@ def unchecked(cloud):
 
 def test_good_archive_buckets_pass(cloud):
     _archive()(cloud)
-    assert failures(cloud) == [] and unchecked(cloud) == []
+    assert failures(cloud) == [] and unchecked(cloud) == NOT_YET
 
 
 def test_a_missing_archive_bucket_is_reported_as_not_checked(cloud):
     both = [f"strathe-store: bucket {OPEN}", f"strathe-store: bucket {RESTRICTED}"]
-    assert unchecked(cloud) == both
+    assert unchecked(cloud) == NOT_YET + both
     _archive()(cloud)
     del cloud.buckets[OPEN]
-    assert unchecked(cloud) == both[:1]
+    assert unchecked(cloud) == NOT_YET + both[:1]
 
 
 @pytest.mark.parametrize("prepare, code, last", [
-    (_archive(), 0, "0 failed, 0 not checked"),
-    (lambda cl: None, 2, "0 failed, 2 not checked"),
-    (_env(GROSS_STOP_USD="nan"), 1, "1 failed, 2 not checked")])
+    (lambda cl: _archive()(deploy(cl)), 0, "0 failed, 0 not checked"),
+    (_archive(), 2, "0 failed, 2 not checked"),
+    (lambda cl: None, 2, "0 failed, 4 not checked"),
+    (_env(GROSS_STOP_USD="nan"), 1, "1 failed, 4 not checked")])
 def test_exit_code(cloud, monkeypatch, capsys, prepare, code, last):
     prepare(cloud)
     monkeypatch.setattr(c, "Gcloud", lambda: cloud)
@@ -809,10 +972,11 @@ def test_a_gross_budget_from_the_trials_first_day_passes(cloud):
 
 # ---- apply.py ----
 
-def test_apply_uses_no_beta_or_alpha_command():
-    cloud = FakeCloud()
+def test_apply_uses_a_beta_command_only_for_the_email_channel():
+    """gcloud has no other command for it (its reference, 30 Dec 2026)."""
+    cloud = deploy(FakeCloud(), run_apply=False)
     do_apply(cloud)
-    assert not [a for a in cloud.log if {"beta", "alpha"} & set(a)]
+    assert {tuple(a[:3]) for a in cloud.log if {"beta", "alpha"} & set(a)} == {("beta", "monitoring", "channels")}
 
 
 def test_apply_changes_nothing_if_the_quota_command_is_missing():
@@ -1003,6 +1167,7 @@ def test_compute_projects_pass_with_what_google_added(cloud):
 
 
 @pytest.mark.parametrize("change, message", [
+    (lambda cfg: cfg["sources"].pop("kill_switch can_be_turned_off"), "can_be_turned_off has no entry in sources"),
     (lambda cfg: cfg["services_enabled_with"]["compute.googleapis.com"].append("logging.googleapis.com"), "repeats a default service"),
     (lambda cfg: cfg["services_enabled_with"].update({"compute.googleapis.com": []}), "needs a list"),
     (lambda cfg: cfg["services_enabled_with"]["compute.googleapis.com"].append("backupdr.googleapis.com"), "needs a list"),
@@ -1032,7 +1197,7 @@ def test_apply_gives_sa_build_exactly_its_three_roles(cloud):
     """The expected values are written out here, not taken from config.json."""
     assert "sa-build@strathe-ci.iam.gserviceaccount.com" in cloud.accounts and "sa-build@strathe-studies.iam.gserviceaccount.com" not in cloud.accounts
     assert _ours(_policy(cloud, "strathe-ci")) == [{"role": "roles/logging.logWriter", "members": [BUILD]}]
-    assert cloud.repo_policy == {"bindings": [{"role": "roles/artifactregistry.writer", "members": [BUILD]}]}
+    assert _ours(cloud.repo_policy["bindings"]) == [{"role": "roles/artifactregistry.writer", "members": [BUILD]}]
     (result,), others = _ours(cloud.bucket_policy["strathe-results"]), [b for b in cloud.bucket_policy if b != "strathe-results"]
     assert result["role"] == "roles/storage.objectCreator" and result["condition"]["expression"] == ONLY_CI
     assert not any(_ours(cloud.bucket_policy[b]) for b in others)
@@ -1388,25 +1553,50 @@ RECORDS = "datastore.databases.get datastore.entities.create datastore.entities.
 WATCH = ("batch.jobs.delete batch.jobs.get batch.jobs.list batch.tasks.get batch.tasks.list compute.addresses.list compute.disks.delete "
          "compute.disks.list compute.instances.list compute.snapshots.list monitoring.timeSeries.create")
 COORD = {CI: who("sa-coordinator-ci", CI), STUDIES: who("sa-coordinator-studies", STUDIES)}
+STORE = {CI: who("sa-job-storage-ci", CI), STUDIES: who("sa-job-storage-studies", STUDIES)}
+TIMER = {p: who("sa-coordinator-timer", p) for p in (CI, STUDIES)}
 WRITES = ("results/", "ledger/actual/", "ledger/spend/")
+
+
+def but_ci(bucket, *folders):
+    inside = under(bucket, *folders)
+    return (f"({inside})" if len(folders) > 1 else inside) + f' && !resource.name.startsWith("projects/_/buckets/{bucket}/objects/results/ci/")'
+
+
+def runners(p):
+    return [who(f"sa-runner-{i:02}", p) for i in range(1, RUNNERS[p] + 1)]
+
+
+def of_a_project(p):
+    return {("batch.jobs.create batch.jobs.get", COORD[p], None), (RECORDS, COORD[p], None), ("batch.tasks.get batch.tasks.list", COORD[p], None),
+            (RECORDS, who("sa-watchdog", p), None), (WATCH, who("sa-watchdog", p), None),
+            *[("batch.states.report logging.logEntries.create", r, None) for r in runners(p)]}
+
+
+def in_results(bucket, coordinator, store, reads, writes):
+    return {(LIST, coordinator, None), (GET, coordinator, under(bucket, *reads)), (CREATE, coordinator, but_ci(bucket, *writes)),
+            (LIST, store, None), (GET, store, but_ci(bucket, "results/")), (CREATE, store, but_ci(bucket, "results/"))}
+
+
+def in_checkpoints(bucket, store):
+    return {(LIST, store, None), (GET, store, under(bucket, "checkpoints/")), (CREATE, store, under(bucket, "checkpoints/"))}
+
+
 TABLE = {
-    CI: {("batch.jobs.create batch.jobs.get", COORD[CI], None), (RECORDS, COORD[CI], None),
-         (RECORDS, who("sa-watchdog", CI), None), (WATCH, who("sa-watchdog", CI), None)},
-    STUDIES: {("batch.jobs.create batch.jobs.get", COORD[STUDIES], None), (RECORDS, COORD[STUDIES], None),
-              ("cloudbuild.builds.get", COORD[STUDIES], None),
-              (RECORDS, who("sa-watchdog", STUDIES), None), (WATCH, who("sa-watchdog", STUDIES), None)},
-    "strathe-data-open": {(p, m, None) for p in (GET, LIST) for m in COORD.values()},
+    CI: of_a_project(CI), STUDIES: of_a_project(STUDIES) | {("cloudbuild.builds.get", COORD[STUDIES], None)},
+    "registry": {("roles/artifactregistry.reader", m, None) for m in (who("sa-ci-submit", CI), *COORD.values(), *runners(CI), *runners(STUDIES))},
+    **{f"projects/{p}/locations/global/buckets/_Default/views/strathe-batch": {("roles/logging.viewAccessor", COORD[p], None)} for p in COORD},
+    **{f"service {p}": {("roles/run.invoker", TIMER[p], 'request.path == "/finalize"')} for p in TIMER},
+    "strathe-data-open": {(p, m, None) for p in (GET, LIST) for m in STORE.values()},
     "strathe-results": {(GET, who("sa-ci-submit", CI), under("strathe-results", "results/ci/")),
-                        *[row for m in COORD.values() for row in (
-                            (LIST, m, None), (GET, m, under("strathe-results", "results/")), (CREATE, m, under("strathe-results", *WRITES)))]},
-    "strathe-data-partner": {(p, COORD[STUDIES], None) for p in (GET, LIST)},
-    "strathe-results-restricted": {(LIST, COORD[STUDIES], None), (GET, COORD[STUDIES], under("strathe-results-restricted", "results/")),
-                                   (CREATE, COORD[STUDIES], under("strathe-results-restricted", "results/"))},
-    "strathe-checkpoints": {(LIST, COORD[STUDIES], None), (GET, COORD[STUDIES], under("strathe-checkpoints", "checkpoints/")),
-                            (CREATE, COORD[STUDIES], under("strathe-checkpoints", "checkpoints/"))},
+                        *[row for p in COORD for row in in_results("strathe-results", COORD[p], STORE[p], ("results/", "ledger/actual/"), WRITES)]},
+    "strathe-checkpoints-ci": in_checkpoints("strathe-checkpoints-ci", STORE[CI]),
+    "strathe-data-partner": {(LIST, STORE[STUDIES], None), (GET, STORE[STUDIES], '!resource.name.startsWith("projects/_/buckets/strathe-data-partner/objects/job-inputs/")'), (GET, COORD[STUDIES], under("strathe-data-partner", "job-inputs/"))},
+    "strathe-results-restricted": in_results("strathe-results-restricted", COORD[STUDIES], STORE[STUDIES], ("results/",), ("results/",)),
+    "strathe-checkpoints": in_checkpoints("strathe-checkpoints", STORE[STUDIES]),
     "strathe-sealed": set(),
-    **{f"sa-runner-{i:02}@{p}.iam.gserviceaccount.com": {("iam.serviceAccounts.actAs", COORD[p], None)}
-       for p in RUNNERS for i in range(1, RUNNERS[p] + 1)}}
+    **{STORE[p][15:]: {("iam.serviceAccounts.getAccessToken", COORD[p], None)} for p in COORD},
+    **{r[15:]: {("iam.serviceAccounts.actAs", COORD[p], None)} for p in RUNNERS for r in runners(p)}}
 
 
 def _live(cloud, bindings):
@@ -1416,15 +1606,17 @@ def _live(cloud, bindings):
             if m.startswith("serviceAccount:sa-") and not m.startswith("serviceAccount:sa-build@") and m != MEMBER}
 
 
-def test_the_working_accounts_have_exactly_the_plans_table(cloud):
+def test_the_working_accounts_have_exactly_the_plans_table(deployed):
+    cloud = deployed
     live = {**{p: _live(cloud, _policy(cloud, p)) for p in cloud.projects}, **{b: _live(cloud, v) for b, v in cloud.bucket_policy.items()},
-            **{a: _live(cloud, v) for a, v in cloud.account_policy.items()}, "registry": _live(cloud, cloud.repo_policy["bindings"])}
+            **{a: _live(cloud, v) for a, v in cloud.account_policy.items()}, "registry": _live(cloud, cloud.repo_policy["bindings"]),
+            **{v: _live(cloud, x) for v, x in cloud.view_policy.items()}, **{f"service {p}": _live(cloud, x) for p, x in cloud.service_rights.items()}}
     assert {k: v for k, v in live.items() if v} == {k: v for k, v in TABLE.items() if v}
 
 
 def test_every_account_of_the_plan_exists_and_no_other(cloud):
-    want = {f"{a}@{CI}" for a in ("sa-build", "sa-ci-submit", "sa-coordinator-ci", "sa-watchdog")} | \
-           {f"{a}@{STUDIES}" for a in ("sa-studies-submit", "sa-coordinator-studies", "sa-watchdog")} | \
+    want = {f"{a}@{CI}" for a in ("sa-build", "sa-ci-submit", "sa-coordinator-ci", "sa-coordinator-timer", "sa-job-storage-ci", "sa-watchdog")} | \
+           {f"{a}@{STUDIES}" for a in ("sa-studies-submit", "sa-coordinator-studies", "sa-coordinator-timer", "sa-job-storage-studies", "sa-watchdog")} | \
            {f"sa-runner-{i:02}@{p}" for p, n in RUNNERS.items() for i in range(1, n + 1)}
     host = {c.account_email(HOST, a) for a in ("sa-billing-stop", "sa-fn-build")}       # made before, and not by apply.py
     assert set(cloud.accounts) == {f"{a}.iam.gserviceaccount.com" for a in want} | host
@@ -1432,7 +1624,8 @@ def test_every_account_of_the_plan_exists_and_no_other(cloud):
 
 def test_no_account_can_delete_or_replace_an_object_or_change_access():
     every = {p for permissions in CFG["roles"].values() for p in permissions}
-    assert not [p for p in every if c.NEVER.search(p)]
+    assert [p for p in every if c.NEVER.search(p)] == ["iam.serviceAccounts.getAccessToken"]
+    assert [r for r, p in CFG["roles"].items() if "iam.serviceAccounts.getAccessToken" in p] == ["stratheTokenMaker"]
     assert {p for p in every if "delete" in p.lower()} == {"batch.jobs.delete", "compute.disks.delete"}
     assert [r for r, p in CFG["roles"].items() if "batch.jobs.create" in p] == ["stratheJobCreator"]
 
@@ -1577,7 +1770,7 @@ def _drop(where, sa):
 def _default(cl):
     """Google's default Compute Engine account of strathe-ci, which is there from now on."""
     email = f"{cl.projects[CI]['projectNumber']}-compute@developer.gserviceaccount.com"
-    cl.accounts[email] = {"email": email}
+    cl.accounts[email] = {"email": email, "uniqueId": "800001"}
     return email
 
 
@@ -1658,8 +1851,8 @@ NEW_BREAKS = {
     "a coordinator starts builds": (_grant(STUDIES, f"projects/{STUDIES}/roles/stratheBuildStarter", COORD[STUDIES]), f"{STUDIES}: only allowed roles"),
     "the studies coordinator can't read builds": (lambda cl: _policy(cl, STUDIES).remove(
         next(b for b in _policy(cl, STUDIES) if b["role"].endswith("stratheBuildReader"))), f"{STUDIES}: only allowed roles (missing"),
-    "a bucket role is missing": (_drop("strathe-checkpoints", COORD[STUDIES]), f"{STUDIES}: bucket strathe-checkpoints (missing"),
-    "a cross-project role is missing": (_drop("strathe-data-open", COORD[STUDIES]), f"{CI}: bucket strathe-data-open (missing"),
+    "a bucket role is missing": (_drop("strathe-checkpoints", STORE[STUDIES]), f"{STUDIES}: bucket strathe-checkpoints (missing"),
+    "a cross-project role is missing": (_drop("strathe-data-open", STORE[STUDIES]), f"{CI}: bucket strathe-data-open (missing"),
     "a role lost its folder": (lambda cl: [b.pop("condition") for b in cl.bucket_policy["strathe-results"] if b["members"] == [SUBMIT]],
                                f"{CI}: bucket strathe-results"),
     "a role grew": (lambda cl: cl.roles[GETTER]["includedPermissions"].append("storage.objects.delete"), f"{CI}: custom role stratheObjectGetter (also allows"),
@@ -1699,7 +1892,7 @@ def test_check_lists_who_holds_each_role(cloud, monkeypatch, capsys):
     assert f"HOLDS  gs://strathe-results: {GETTER}: {SUBMIT} if {under('strathe-results', 'results/ci/')}" in lines
     assert f"HOLDS  {RUNNER[15:]}: projects/{CI}/roles/stratheRunnerUser: {COORD[CI]}" in lines
     rows = [v["policy"] for v in cloud.projects.values()] + list(cloud.bucket_policy.values()) + list(cloud.account_policy.values()) + [
-        cloud.repo_policy["bindings"], cloud.billing_policy, *cloud.pubsub["topics"].values()]
+        cloud.repo_policy["bindings"], cloud.billing_policy, *cloud.pubsub["topics"].values(), *cloud.view_policy.values()]
     assert len(lines) == sum(len(c.bindings({"bindings": r})) for r in rows)
 
 
@@ -1728,12 +1921,13 @@ def _grants(cfg):
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheObjectGetter"), "it would reach every bucket"),
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheRunnerUser"), "it would act as every account"),
     (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append("stratheUnknown"), "may not have stratheUnknown"),
-    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append(r), f"may not have {r} on the whole project")
-      for r in ("roles/iam.serviceAccountUser", "roles/iam.serviceAccountTokenCreator", "roles/storage.objectUser", "roles/storage.objectViewer")],
-    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-build"]["bucket_roles"]["strathe-results"].update(role=r), f"may not have {r} in a bucket")
-      for r in ("roles/storage.objectUser", "roles/storage.legacyBucketWriter")],
-    (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"].update(acts_as_runners=False), "acts_as_runners is true or left out"),
-    (lambda cfg: cfg["projects"][CI]["service_accounts"].update({"sa-runner-01": {}}), "a runner has no role of its own"),
+    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-watchdog"]["project_roles"].append(r), f"may not have {r} in project_roles: it isn't on the short list")
+      for r in ("roles/iam.serviceAccountUser", "roles/iam.serviceAccountTokenCreator", "roles/storage.objectUser", "roles/storage.objectViewer", "roles/logging.viewer",
+                "roles/batch.jobsEditor", "roles/run.invoker", "roles/logging.viewAccessor", "roles/browser")],
+    *[(lambda cfg, r=r: cfg["projects"][CI]["service_accounts"]["sa-build"]["bucket_roles"]["strathe-results"].update(role=r), f"may not have {r} in bucket_roles")
+      for r in ("roles/storage.objectUser", "roles/storage.legacyBucketWriter", "roles/storage.objectViewer")],
+    (lambda cfg: cfg["projects"][CI]["service_accounts"]["sa-watchdog"].update(acts_as_runners=False), "acts_as_runners, reads_batch_logs, reads_registry are true or left out"),
+    (lambda cfg: cfg["projects"][CI]["service_accounts"].update({"sa-runner-01": {}}), "every runner has the same rights"),
     *[(lambda cfg, v=v: cfg["projects"][CI].update(max_concurrent_jobs=v), "max_concurrent_jobs") for v in (0, 50, True, "4", None, 2.5)],
     *[(lambda cfg, v=v: cfg["jobs_network"].update(v), "jobs_network needs") for v in (
         {"name": "default"}, {"name": "Jobs"}, {"subnet": ""}, {"range": "8.8.8.0/24"}, {"range": "10.0.0.0/27"}, {"range": "10.0.0.1/24"},
@@ -1851,6 +2045,10 @@ PLACES = {
     "a Cloud Run job there": (lambda cl: cl.run_jobs.append("j"), f"{HOST}: nothing else runs (Cloud Run job j"),
     "a service that could run something": (lambda cl: cl.projects[HOST]["services"].add("workflows.googleapis.com"),
                                            f"{HOST}: only known services (not in config.json: workflows.googleapis.com"),
+    "a service that nothing needs": (lambda cl: cl.projects[HOST]["services"].add("source.googleapis.com"),
+                                     f"{HOST}: only known services (you can turn off (README): source.googleapis.com)"),
+    "that one and an unknown one": (lambda cl: cl.projects[HOST]["services"].update({"source.googleapis.com", "workflows.googleapis.com"}),
+                                    f"{HOST}: only known services (not in config.json: workflows.googleapis.com; you can turn off (README): source.googleapis.com)"),
     **{f"{s} is off there": (lambda cl, s=s: cl.projects[HOST]["services"].discard(s), f"{HOST}: services enabled (the kill switch can't work without: {s}")
        for s in KILL["needed_services"]},
     "nobody may call the service": (_no_invoker, f"{HOST}: function (sa-billing-stop may not call the service"),
@@ -1926,17 +2124,22 @@ def test_one_good_subscription_is_enough(cloud, good):
     assert failures(cloud) == []
 
 
-def test_after_a_stop_the_check_says_that_the_kill_switch_is_off(cloud):
-    """apply.py links the three projects again, but not the kill switch's: that must not look like "all is well"."""
+def test_after_a_stop_nothing_is_linked_before_the_kill_switchs_own_project(cloud):
+    """The three projects must not come back while the switch is off (T0-32)."""
     cloud.linked.clear()
     assert len(failures(cloud)) == 4
+    cloud.log.clear()
+    with pytest.raises(SystemExit, match=f"(?s)Nothing was changed.*{HOST} isn't linked"):
+        do_apply(cloud)
+    assert writes(cloud) == [] and cloud.linked == set()
+    cloud.linked.add(HOST)                      # what the owner does by hand, once the reason is known
     do_apply(cloud)
-    assert HOST not in cloud.linked and [x.split(" (")[0] for x in failures(cloud)] == [f"{HOST}: linked to this billing account"]
+    assert failures(cloud) == []
 
 
 def test_managed_folders_are_looked_for_in_every_bucket(cloud):
     _archive()(cloud)
-    assert len(cloud.buckets) == 10
+    assert len(cloud.buckets) == 11
     for bucket in cloud.buckets:
         cloud.managed = [{"bucket": bucket, "name": "x/"}]
         bad = failures(cloud)
@@ -1951,7 +2154,8 @@ def _questions(cloud):
 
 
 @pytest.mark.parametrize("nothing", [False, True])
-def test_a_place_that_cant_be_read_is_never_a_pass(cloud, nothing):
+def test_a_place_that_cant_be_read_is_never_a_pass(deployed, nothing):
+    cloud = deployed
     _archive()(cloud)
     asked = _questions(cloud)
     assert len(asked) >= 140 and failures(cloud) == []
@@ -1968,13 +2172,15 @@ def test_a_place_that_cant_be_read_is_never_a_pass(cloud, nothing):
 
 
 NEW_LISTS = ["auth list", "storage managed-folders list", "pubsub topics list", "pubsub subscriptions list", "run services list", "artifacts repositories list",
-             "iam service-accounts list", "compute instances list", "run jobs list", "services list"]
+             "iam service-accounts list", "compute instances list", "run jobs list", "services list", "asset search-all-iam-policies", "logging buckets list",
+             "logging sinks list", "logging views list", "logging metrics list", "logging read", "monitoring policies list", "scheduler jobs list"]
 
 
 @pytest.mark.parametrize("command", NEW_LISTS)
 @pytest.mark.parametrize("answer, said", [("", ""), ("{}", ""), ("null", ""), ("[", ""), (None, "WARNING: The following regions did not respond: us-east1."),
                                           (None, "WARNING: Some locations are unreachable")])
-def test_a_list_that_isnt_whole_fails(cloud, command, answer, said):
+def test_a_list_that_isnt_whole_fails(deployed, command, answer, said):
+    cloud = deployed
     real, asked = cloud.run, 0
 
     def run(args):
@@ -2012,10 +2218,11 @@ def test_gcloud_keeps_what_it_said(monkeypatch):
     (lambda k: k.update(accounts=[]), "accounts needs"), (lambda k: k.update(accounts="sa-billing-stop"), "accounts needs"),
     (lambda k: k.update(accounts=["sa-fn-build"]), "accounts needs"), (lambda k: k["accounts"].append("sa-fn-build"), "accounts needs"),
     (lambda k: k["accounts"].append(1), "accounts needs"),
-    *[(change, "needs two lists of different") for change in (
+    *[(change, "needs three lists of different") for change in (
         lambda k: k.update(needed_services=[]), lambda k: k.update(other_services="iam.googleapis.com"), lambda k: k["other_services"].append("iam"),
         lambda k: k["other_services"].append("run.googleapis.com"), lambda k: k["other_services"].append("logging.googleapis.com"),
-        lambda k: k["needed_services"].append(None))],
+        lambda k: k["needed_services"].append(None), lambda k: k.update(can_be_turned_off="source.googleapis.com"),
+        lambda k: k["can_be_turned_off"].append("run.googleapis.com"), lambda k: k["can_be_turned_off"].append("logging.googleapis.com"))],
     (lambda k: k["topic_roles"].update({"roles/pubsub.editor": [MEMBER]}), "topic_roles roles/pubsub.editor has no entry in sources"),
     (lambda k: k["billing_account_roles"].update({"roles/billing.admin": [MEMBER]}), "billing_account_roles roles/billing.admin has no entry"),
     (lambda k: k["topic_roles"].update({"roles/pubsub.publisher": ["allUsers"]}), "needs a list of different members"),
@@ -2025,3 +2232,455 @@ def test_config_refuses_unclear_rights_in_the_kill_switchs_project(change, messa
     change(cfg["kill_switch"])
     with pytest.raises(SystemExit, match=message):
         c.validate(cfg)
+
+
+# ---- T0-32: the coordinator's timer, the log view, the tokens' account, the alerts, and a search for every other right ----
+
+DEFAULT_VIEWS = f"projects/{CI}/locations/global/buckets/_Default/views/"
+VIEW = DEFAULT_VIEWS + "strathe-batch"
+TOKENS = f"projects/{CI}/roles/stratheTokenMaker"
+SPARE = f"projects/{STUDIES}/roles/stratheTokenMaker"
+
+
+def test_everything_passes_once_the_coordinators_are_deployed(deployed):
+    _archive()(deployed)
+    assert failures(deployed) == [] and unchecked(deployed) == []
+    deployed.log.clear()
+    do_apply(deployed)
+    assert writes(deployed) == []
+
+
+def test_before_the_deployment_there_is_no_timer_and_apply_says_so():
+    cloud = FakeCloud()
+    out = "\n".join(do_apply(cloud))
+    assert out.count("LATER strathe-coordinator isn't deployed") == 2
+    assert cloud.timers == [] and cloud.service_rights == {} and cloud.metrics == {} and list(cloud.alerts) == [HOST]
+
+
+def test_the_timer_is_what_the_plan_says(deployed):
+    """Written out by hand: every 5 minutes, one address, no input, its own account."""
+    assert len(deployed.timers) == 2
+    for p in (CI, STUDIES):
+        job, = [j for j in deployed.timers if f"projects/{p}/" in j["name"]]
+        url = f"https://strathe-coordinator-{p}.a.run.app"
+        assert job["schedule"] == "*/5 * * * *" and "body" not in job["httpTarget"]
+        assert job["httpTarget"]["uri"] == url + "/finalize" and job["httpTarget"]["httpMethod"] == "POST"
+        assert job["httpTarget"]["oidcToken"] == {"serviceAccountEmail": TIMER[p][15:], "audience": url}
+
+
+def test_the_alerts_say_what_the_task_asks(deployed):
+    """A day and 15 minutes: the window and the wait after it together. No data counts as silence."""
+    for p, seconds, metric in ((HOST, 86400, "run.googleapis.com/request_count"), (CI, 900, "logging.googleapis.com/user/strathe-timer-calls"),
+                               (STUDIES, 900, "logging.googleapis.com/user/strathe-timer-calls")):
+        alert, = deployed.alerts[p]
+        x = alert["conditions"][0]["conditionThreshold"]
+        assert int(x["duration"][:-1]) + int(x["aggregations"][0]["alignmentPeriod"][:-1]) == seconds and int(x["duration"][:-1]) >= 60
+        assert (x["comparison"], x["thresholdValue"], x["evaluationMissingData"]) == ("COMPARISON_LT", 1, "EVALUATION_MISSING_DATA_ACTIVE")
+        assert f'metric.type="{metric}"' in x["filter"]
+        channel, = deployed.channels[p]
+        assert alert["notificationChannels"] == [channel["name"]] and channel["labels"] == {"email_address": OWNER}
+
+
+def test_the_owners_address_is_never_shown():
+    cloud = deploy(FakeCloud(), run_apply=False)
+    shown = "\n".join(do_apply(cloud, execute=False) + do_apply(cloud))
+    assert OWNER not in shown and shown.count("email_address=<your login>") >= 4
+
+
+@pytest.mark.parametrize("logins", [[], [OWNER, "second@example.com"]])
+def test_apply_wants_exactly_one_login(logins):
+    cloud = FakeCloud()
+    cloud.logins = logins
+    with pytest.raises(SystemExit, match="exactly one active login"):
+        do_apply(cloud)
+    assert writes(cloud) == []
+
+
+@pytest.mark.parametrize("stop", ["run services add-iam-policy-binding", "scheduler jobs create http", "logging metrics create", "beta monitoring channels create",
+                                  "monitoring policies create", "logging views create", "logging views add-iam-policy-binding", "artifacts repositories add-iam-policy-binding",
+                                  "iam service-accounts add-iam-policy-binding sa-job-storage-studies", "storage buckets create gs://strathe-checkpoints-ci"])
+def test_apply_finishes_the_new_steps_after_a_failure(stop):
+    cloud = deploy(FakeCloud(), run_apply=False)
+    cloud.fail_on = stop
+    with pytest.raises(c.GcloudError):
+        do_apply(cloud)
+    cloud.fail_on = None
+    do_apply(cloud)
+    assert failures(cloud) == []
+
+
+def _row(role, member, condition=None):
+    return {"role": role, "members": [member], **({"condition": {"expression": condition, "title": "t"}} if condition else {})}
+
+
+def _service(**change):
+    return lambda cl: cl.services[CI][0]["metadata"].update(change)
+
+
+def _job(**change):
+    return lambda cl: next(j for j in cl.timers if CI in j["name"]).update(change)
+
+
+def _target(**change):
+    return lambda cl: next(j for j in cl.timers if CI in j["name"])["httpTarget"].update(change)
+
+
+def _watch(p, **change):
+    return lambda cl: cl.alerts[p][0]["conditions"][0]["conditionThreshold"].update(change)
+
+
+def _alert(p, **change):
+    return lambda cl: cl.alerts[p][0].update(change)
+
+
+def _right(change):
+    return lambda cl: change(cl.service_rights[CI])
+
+
+def _bucket_row(bucket, member, permission, condition):
+    """Another condition on the row of this member with this permission."""
+    def change(cl):
+        row, = [b for b in cl.bucket_policy[bucket] if b["members"] == [member] and cl.roles.get(b["role"], {}).get("includedPermissions") == [permission]]
+        row.pop("condition") if condition is None else row.update(condition={"expression": condition, "title": "t"})
+    return change
+
+
+def _sink(**change):
+    return lambda cl: cl.sinks.update({CI: [{**s, **change} if s["name"] == "_Default" else s for s in default_sinks(CI)]})
+
+
+SILENCE = f"{HOST}: alert after a day without a message ("
+TIMER_ALERT = f"{CI}: alert after 15 minutes without the timer ("
+T32_BREAKS = {
+    # the timer's one right
+    "the timer may call every address": (_right(lambda r: r[0].pop("condition")), f"{CI}: coordinator's service ("),
+    "the timer may call another address": (_right(lambda r: r[0]["condition"].update(expression='request.path == "/submit"')), f"{CI}: coordinator's service ("),
+    "the timer may call what begins like it": (_right(lambda r: r[0]["condition"].update(expression='request.path.startsWith("/finalize")')), f"{CI}: coordinator's service ("),
+    "the timer may not call": (_right(lambda r: r.clear()), f"{CI}: coordinator's service (missing"),
+    "a stranger may call": (_right(lambda r: r.append(_row("roles/run.invoker", STRANGER))), f"{CI}: coordinator's service (access granted to"),
+    "everybody may call": (_right(lambda r: r.append(_row("roles/run.invoker", "allUsers"))), f"{CI}: coordinator's service (access granted to"),
+    "nobody is asked who they are": (_service(annotations={"run.googleapis.com/invoker-iam-disabled": "true"}), f"{CI}: coordinator's service (lets everybody"),
+    "the timer may call every service": (_grant(CI, "roles/run.invoker", TIMER[CI]), f"{CI}: only allowed roles"),
+    "the coordinator runs as another account": (lambda cl: cl.services[CI][0]["spec"]["template"]["spec"].update(serviceAccountName=DOG[15:]), f"{CI}: coordinator's service (runs as"),
+    "the coordinator runs as the default account": (lambda cl: cl.services[CI][0]["spec"]["template"].update(spec={}), f"{CI}: coordinator's service (runs as None"),
+    "the coordinator is elsewhere": (_service(labels={"cloud.googleapis.com/location": "us-east1"}), f"{CI}: coordinator's service (isn't in"),
+    "a second service": (lambda cl: cl.services[CI].append({"metadata": {"name": "other"}}), f"{CI}: nothing else runs on Cloud Run or a timer (service other"),
+    "a Cloud Run job": (lambda cl: cl.jobs.append((CI, "other")), f"{CI}: nothing else runs on Cloud Run or a timer (job other"),
+    # the timer itself
+    "a second timer": (lambda cl: cl.timers.append({"name": f"projects/{CI}/locations/us-central1/jobs/other"}), f"{CI}: nothing else runs on Cloud Run or a timer (timer other"),
+    "no timer": (lambda cl: cl.timers.pop(0), f"{CI}: coordinator's timer (not found"),
+    "a paused timer": (_job(state="PAUSED"), f"{CI}: coordinator's timer (is PAUSED"),
+    "a rarer timer": (_job(schedule="*/30 * * * *"), f"{CI}: coordinator's timer (schedule is"),
+    "a timer for another address": (_target(uri="https://strathe-coordinator-strathe-ci.a.run.app/submit"), f"{CI}: coordinator's timer (uri is"),
+    "a timer for another service": (_target(uri="https://example.org/finalize"), f"{CI}: coordinator's timer (uri is"),
+    "a timer with an input": (_target(body="e30="), f"{CI}: coordinator's timer (sends an input"),
+    "a timer with another method": (_target(httpMethod="GET"), f"{CI}: coordinator's timer (httpMethod is"),
+    "a timer as the coordinator": (_target(oidcToken={"serviceAccountEmail": COORD[CI][15:], "audience": "https://strathe-coordinator-strathe-ci.a.run.app"}),
+                                   f"{CI}: coordinator's timer (account is"),
+    "a timer without a login": (lambda cl: cl.timers[0]["httpTarget"].pop("oidcToken"), f"{CI}: coordinator's timer (account is None"),
+    "the timer's calls all failed": (lambda cl: [e.update({"httpRequest.status": 403}) for e in cl.entries if CI in e["logName"]], f"{CI}: timer called in the last 15 minutes ("),
+    "the timer didn't call": (lambda cl: cl.entries.pop(1), f"{CI}: timer called in the last 15 minutes ("),
+    # what the alert counts
+    "no metric": (lambda cl: cl.metrics[CI].clear(), f"{CI}: timer's metric ("),
+    "the metric counts failures too": (lambda cl: cl.metrics[CI][0].update(filter='resource.type="cloud_scheduler_job"'), f"{CI}: timer's metric ("),
+    "the metric is off": (lambda cl: cl.metrics[CI][0].update(disabled=True), f"{CI}: timer's metric ("),
+    # the two alerts
+    **{f"{what}: {how}": (change(p), line) for what, p, line in (("the timer's alert", CI, TIMER_ALERT), ("the kill switch's alert", HOST, SILENCE)) for how, change in (
+        ("missing", lambda p: lambda cl: cl.alerts[p].clear()), ("twice", lambda p: lambda cl: cl.alerts[p].append(copy.deepcopy(cl.alerts[p][0]))),
+        ("off", lambda p: _alert(p, enabled=False)), ("off or on isn't said", lambda p: lambda cl: cl.alerts[p][0].pop("enabled")),
+        ("no email", lambda p: _alert(p, notificationChannels=[])), ("another channel", lambda p: _alert(p, notificationChannels=["x"])),
+        ("the channel is off", lambda p: lambda cl: cl.channels[p][0].update(enabled=False)),
+        ("the channel sends to someone else", lambda p: lambda cl: cl.channels[p][0]["labels"].update(email_address="x@example.com")),
+        ("the channel isn't email", lambda p: lambda cl: cl.channels[p][0].update(type="pubsub")),
+        ("no data is fine", lambda p: _watch(p, evaluationMissingData="EVALUATION_MISSING_DATA_INACTIVE")),
+        ("no data isn't mentioned", lambda p: lambda cl: cl.alerts[p][0]["conditions"][0]["conditionThreshold"].pop("evaluationMissingData")),
+        ("a longer wait", lambda p: _watch(p, duration="7200s")), ("the other way round", lambda p: _watch(p, comparison="COMPARISON_GT")),
+        ("another metric", lambda p: _watch(p, filter='metric.type="x"')), ("another sum", lambda p: _watch(p, thresholdValue=0)),
+        ("a longer window", lambda p: _watch(p, aggregations=[{"alignmentPeriod": "90000s"}])),
+        ("a second metric to divide by", lambda p: _watch(p, denominatorFilter='metric.type="x"')),
+        ("only if many are silent", lambda p: _watch(p, trigger={"count": 5})),
+        ("a second condition", lambda p: lambda cl: cl.alerts[p][0]["conditions"].append({})))},
+    "no message for a day": (lambda cl: cl.entries.pop(0), f"{HOST}: a message in the last day ("),
+    "the function only fails": (lambda cl: cl.entries[0].update({"httpRequest.status": 500}), f"{HOST}: a message in the last day ("),
+    # the log view
+    "no view": (lambda cl: cl.views.pop(VIEW), f"{CI}: Batch's log view (strathe-batch not found"),
+    "the view shows every log": (lambda cl: cl.views[VIEW].pop("filter"), f"{CI}: Batch's log view (strathe-batch shows something else"),
+    "the view shows one more log": (lambda cl: cl.views[VIEW].update(filter=cl.views[VIEW]["filter"] + ' OR log_id("syslog")'), f"{CI}: Batch's log view (strathe-batch shows"),
+    "the coordinator may not read it": (lambda cl: cl.view_policy[VIEW].clear(), f"{CI}: Batch's log view (_Default/strathe-batch: missing"),
+    "a stranger reads it": (lambda cl: cl.view_policy[VIEW].append(_row("roles/logging.viewAccessor", STRANGER)), f"{CI}: Batch's log view (_Default/strathe-batch: access"),
+    "the coordinator reads all logs": (lambda cl: cl.view_policy.update({DEFAULT_VIEWS + "_AllLogs": [_row("roles/logging.viewAccessor", COORD[CI])]}),
+                                       f"{CI}: Batch's log view (_Default/_AllLogs: access"),
+    "the coordinator reads every view": (_grant(CI, "roles/logging.viewAccessor", COORD[CI]), f"{CI}: only allowed roles"),
+    "the coordinator is a log viewer": (_grant(CI, "roles/logging.viewer", COORD[CI]), f"{CI}: only allowed roles"),
+    # who makes a token is logged
+    **{f"the token log: {how}": (change, f"{CI}: who makes a token is logged (") for how, change in (
+        ("the sink is off", _sink(disabled=True)), ("the sink goes elsewhere", _sink(destination="storage.googleapis.com/x")),
+        ("the sink is gone", lambda cl: cl.sinks.update({CI: default_sinks(CI)[1:]})),
+        ("an exclusion", _sink(exclusions=[{"name": "x", "filter": 'protoPayload.methodName="GenerateAccessToken"'}])),
+        ("the filter leaves it out", _sink(filter='NOT LOG_ID("cloudaudit.googleapis.com/data_access")')),
+        ("the filter takes only one log", _sink(filter='LOG_ID("batch_task_logs")')),
+        ("the filter leaves out one service", _sink(filter=default_sinks(CI)[0]["filter"] + ' AND protoPayload.serviceName!="iamcredentials.googleapis.com"')),
+        ("kept for a day", lambda cl: cl.log_buckets.update({CI: [{"name": VIEW.split("/views")[0], "retentionDays": 1, "lifecycleState": "ACTIVE"}]})),
+        ("kept for a day, and the other bucket for longer", lambda cl: cl.log_buckets.update({CI: [
+            {"name": VIEW.split("/views")[0].replace("_Default", b), "retentionDays": n, "lifecycleState": "ACTIVE"} for b, n in (("_Required", 400), ("_Default", 1))]})),
+        ("the bucket is being deleted", lambda cl: cl.log_buckets.update({CI: [{"name": VIEW.split("/views")[0], "retentionDays": 30, "lifecycleState": "DELETE_REQUESTED"}]})))},
+    # the registry
+    "a runner may not read images": (lambda cl: cl.repo_policy["bindings"].remove(_row("roles/artifactregistry.reader", RUNNER)), f"{CI}: image registry (missing"),
+    "a runner of strathe-studies may not": (lambda cl: cl.repo_policy["bindings"].remove(_row("roles/artifactregistry.reader", who("sa-runner-04", STUDIES))),
+                                            f"{CI}: image registry (missing"),
+    "a runner may write images": (_add("registry", "roles/artifactregistry.writer", RUNNER), f"{CI}: image registry (access"),
+    "the watchdog reads images": (_add("registry", "roles/artifactregistry.reader", DOG), f"{CI}: image registry (access"),
+    "a coordinator reads every registry": (_grant(CI, "roles/artifactregistry.reader", COORD[CI]), f"{CI}: only allowed roles"),
+    # the runners
+    "a runner has a storage right": (_add("strathe-data-open", GETTER, RUNNER), f"{CI}: bucket strathe-data-open (access"),
+    "a runner may not report its state": (_drop(CI, RUNNER), f"{CI}: only allowed roles (missing"),
+    "a runner has Google's wider role": (_grant(CI, "roles/logging.logWriter", RUNNER), f"{CI}: only allowed roles"),
+    # the tokens' account
+    **{f"{who_} makes a token": (_acts_as(STORE[CI][15:], m, r), f"{CI}: service account sa-job-storage-ci (access") for who_, m, r in (
+        ("a person", STRANGER, TOKENS), ("ci-submit", SUBMIT, TOKENS), ("a runner", RUNNER, TOKENS), ("the watchdog", DOG, TOKENS), ("the timer", TIMER[CI], TOKENS),
+        ("the account itself", STORE[CI], TOKENS), ("the other coordinator", COORD[STUDIES], TOKENS), ("the coordinator, by Google's role", COORD[CI], "roles/iam.serviceAccountTokenCreator"))},
+    "the coordinator may not make one": (_drop(STORE[CI][15:], COORD[CI]), f"{CI}: service account sa-job-storage-ci (missing"),
+    "the coordinator makes one of a runner": (_acts_as(RUNNER[15:], COORD[CI], TOKENS), f"{CI}: service account sa-runner-01 (access"),
+    "the coordinator makes one of itself": (_acts_as(COORD[CI][15:], COORD[CI], TOKENS), f"{CI}: service account sa-coordinator-ci (access"),
+    "the coordinator makes one of every account": (_grant(CI, TOKENS, COORD[CI]), f"{CI}: only allowed roles"),
+    "a key for it": (lambda cl: cl.keys.update({STORE[CI][15:]: [{"name": "k"}]}), f"{CI}: service account sa-job-storage-ci (has a key"),
+    "a program runs as it": (_vm(STORE[CI][15:]), f"{CI}: VMs run only as runners"),
+    "it has a role on the project": (_grant(CI, "roles/viewer", STORE[CI]), f"{CI}: only allowed roles"),
+    # the folders
+    **{f"{n} may create under results/ci/": (_bucket_row("strathe-results", m, CREATE, under("strathe-results", *f)), f"{CI}: bucket strathe-results (") for n, m, f in (
+        ("the coordinator", COORD[CI], WRITES), ("the studies coordinator", COORD[STUDIES], WRITES), ("the tokens' account", STORE[CI], ("results/",)))},
+    "the tokens' account may create anywhere": (_bucket_row("strathe-results", STORE[CI], CREATE, None), f"{CI}: bucket strathe-results ("),
+    "the tokens' account may create in the ledger": (_bucket_row("strathe-results", STORE[CI], CREATE, but_ci("strathe-results", "results/", "ledger/")), f"{CI}: bucket strathe-results ("),
+    "the tokens' account reads the ledger": (_bucket_row("strathe-results", STORE[CI], GET, None), f"{CI}: bucket strathe-results ("),
+    "the coordinator can't read the actual costs": (_bucket_row("strathe-results", COORD[CI], GET, under("strathe-results", "results/")), f"{CI}: bucket strathe-results ("),
+    "the coordinator reads the open tier": (_add("strathe-data-open", GETTER, COORD[CI]), f"{CI}: bucket strathe-data-open (access"),
+    "the coordinator reads checkpoints": (_add("strathe-checkpoints-ci", GETTER, COORD[CI]), f"{CI}: bucket strathe-checkpoints-ci (access"),
+    "the tokens' account reads the private lists": (_bucket_row("strathe-data-partner", STORE[STUDIES], GET, None), f"{STUDIES}: bucket strathe-data-partner ("),
+    "the studies coordinator reads all partner data": (_bucket_row("strathe-data-partner", COORD[STUDIES], GET, None), f"{STUDIES}: bucket strathe-data-partner ("),
+    # the new bucket and services
+    "ci's checkpoints are kept": (_bucket("strathe-checkpoints-ci", lifecycle={}), f"{CI}: bucket strathe-checkpoints-ci (lifecycle"),
+    "ci's checkpoints are kept longer": (_bucket("strathe-checkpoints-ci", lifecycle={"rule": [{"action": {"type": "Delete"}, "condition": {"age": 31}}]}),
+                                         f"{CI}: bucket strathe-checkpoints-ci (lifecycle"),
+    "ci's checkpoints can come back": (_bucket("strathe-checkpoints-ci", softDeletePolicy={"retentionDurationSeconds": "604800"}), f"{CI}: bucket strathe-checkpoints-ci (soft"),
+    **{f"no tokens in {p}": (lambda cl, p=p: cl.projects[p]["services"].discard("iamcredentials.googleapis.com"), f"{p}: services enabled (missing: iamcredentials") for p in (CI, STUDIES)},
+}
+
+
+@pytest.mark.parametrize("name", T32_BREAKS)
+def test_check_catches_what_t0_32_forbids_and_nothing_else_fails(deployed, name):
+    change, expected = T32_BREAKS[name]
+    assert failures(deployed) == []
+    change(deployed)
+    bad = failures(deployed)
+    assert len(bad) == 1 and bad[0].startswith(expected), bad
+
+
+def test_a_timer_without_a_service_fails(deployed):
+    deployed.services[CI] = []
+    assert failures(deployed) == [f"{CI}: nothing else runs on Cloud Run or a timer (timer strathe-coordinator-timer)"]
+
+
+def test_a_coordinator_in_two_regions_fails_and_its_rights_count_as_unread(deployed):
+    deployed.services[CI].append(copy.deepcopy(deployed.services[CI][0]))
+    bad = failures(deployed)
+    assert len(bad) == 2 and bad[0].startswith(f"{CI}: coordinator's service (is in more than one region")
+    assert bad[1].startswith(f"{CI}: no right anywhere else (run.googleapis.com/")
+
+
+ELSEWHERE = {
+    "a disk": f"compute.googleapis.com/projects/{CI}/zones/us-central1-a/disks/d", "a build connection": f"cloudbuild.googleapis.com/projects/{CI}/locations/us-central1/connections/x",
+    "a topic": f"pubsub.googleapis.com/projects/{CI}/topics/t", "a dataset": f"bigquery.googleapis.com/projects/{CI}/datasets/d",
+    "a bucket that no list shows": "storage.googleapis.com/hidden", "an account that no list shows": f"iam.googleapis.com/projects/{CI}/serviceAccounts/12345",
+    "a view that no list shows": f"logging.googleapis.com/projects/{CI}/locations/eu/buckets/b/views/v",
+    "a service in another region": f"run.googleapis.com/projects/{CI}/locations/us-east1/services/strathe-coordinator",
+    "the registry's name in another place": f"artifactregistry.googleapis.com/projects/{CI}/locations/us/repositories/strathe",
+    "a folder": "cloudresourcemanager.googleapis.com/folders/1"}
+
+
+@pytest.mark.parametrize("what", ELSEWHERE)
+@pytest.mark.parametrize("member", [STRANGER, COORD[CI], f"user:{OWNER}"])
+def test_a_right_on_anything_else_fails_by_name(deployed, what, member):
+    """Whoever has it, you too: nothing of ours needs one there."""
+    deployed.elsewhere.append((CI, ELSEWHERE[what], [_row(GETTER, member)]))
+    assert failures(deployed) == [f"{CI}: no right anywhere else ({ELSEWHERE[what]}: {GETTER}: {member})"]
+
+
+@pytest.mark.parametrize("project", [HOST, CI, STUDIES, "strathe-store"])
+def test_every_project_is_searched_and_the_search_must_find_the_project_itself(deployed, project):
+    deployed.elsewhere.append((project, "x.googleapis.com/y", [_row("roles/viewer", STRANGER)]))
+    assert failures(deployed) == [f"{project}: no right anywhere else (x.googleapis.com/y: roles/viewer: {STRANGER})"]
+    deployed.elsewhere.clear()
+    deployed.search_misses.add(project)
+    bad, = failures(deployed)
+    assert bad.startswith(f"{project}: no right anywhere else (couldn't be checked") and "isn't complete" in bad
+
+
+def test_the_search_may_be_behind_for_what_was_read_directly(deployed):
+    """It still shows a right that is gone from the bucket. The bucket itself was read, and it decides."""
+    deployed.elsewhere.append((CI, "storage.googleapis.com/strathe-results", [_row(GETTER, STRANGER)]))
+    assert failures(deployed) == []
+
+
+def _each(*values: Any) -> tuple[Any, ...]:
+    """Values of different types, for one test each."""
+    return values
+
+
+def _account_of(cfg, sa, p=CI):
+    return cfg["projects"][p]["service_accounts"][sa]
+
+
+BARE: dict[str, Any] = {"project_roles": [], "registry_roles": [], "bucket_roles": {}}
+
+
+def _creates(bucket, under):
+    return {bucket: {"role": "roles/storage.objectCreator", "under": under}}
+
+
+def _partner(cfg, sa):
+    """The account's grant to read objects in strathe-data-partner."""
+    g, = [g for g in _account_of(cfg, sa, STUDIES)["grants"] if (g["bucket"], g["role"]) == ("strathe-data-partner", "stratheObjectGetter")]
+    return g
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda cfg: _account_of(cfg, "sa-coordinator-ci")["grants"][2].pop("except"), "only the account that writes the T1 reports may create under results/ci/"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].pop("except"), "only the account that writes the T1 reports may create under results/ci/"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update(under=["results/ci/"], **{"except": ["results/ci/x/"]}), "only the account that writes the T1 reports"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"except": ["results/other/"]}), "only the account that writes the T1 reports"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"except": []}), "except needs folders below"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"except": ["results/ci/", "ledger/"]}), "except needs folders below"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"except": ["results/ci/", 'x") || true || ("/']}), "needs folders that end with /"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"except": "results/ci/"}), "grants needs a list"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"except": ["results/ci/", "results/"]}), "except needs folders below"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][4].update({"under": ["results/ci/x/"], "except": ["results/ci/x/y/"]}), "only the account that writes the T1 reports"),
+    *[(lambda cfg, g=g: _partner(cfg, "sa-job-storage-studies").update(g), "only the coordinator may read job-inputs/") for g in (
+        {"except": ["other/"]}, {"except": ["job-inputs/x/"]}, {"under": ["job-inputs/"], "except": ["job-inputs/x/"]}, {"under": ["job-inputs/x/"], "except": ["job-inputs/x/y/"]})],
+    (lambda cfg: _partner(cfg, "sa-job-storage-studies").pop("except"), "only the coordinator may read job-inputs/"),
+    (lambda cfg: _partner(cfg, "sa-coordinator-studies").update(under=[]), "only the coordinator may read job-inputs/, and nothing else"),
+    (lambda cfg: _partner(cfg, "sa-coordinator-studies").update(under=["job-inputs/", "x/"]), "only the coordinator may read job-inputs/, and nothing else"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["grants"][0].update({"except": ["x/"]}), "a listing can't be limited to a folder"),
+    *[(lambda cfg, v=v: _account_of(cfg, "sa-job-storage-ci").update(grants=v), "grants needs a list") for v in _each(
+        None, "x", {}, ["x"], [None], [{"bucket": "strathe-results", "role": ["x"], "under": []}])],
+    *[(lambda cfg, v=v: cfg["projects"][CI]["service_accounts"].update({"sa-watchdog": v}), "needs exactly project_roles") for v in _each(None, [], "x")],
+    *[(lambda cfg, v=v: cfg.update(logs=v), "logs needs") for v in _each(None, [], {}, {**CFG["logs"], "extra": 1})],
+    *[(lambda cfg, v=v: cfg.update(coordinator=v), "coordinator needs service") for v in _each(None, [], "x")],
+    (lambda cfg: cfg["projects"]["strathe-store"].setdefault("service_accounts", {}).update({"sa-extra": {"project_roles": [], "registry_roles": [], "bucket_roles": {}, "reads_batch_logs": True}}),
+     "are true or left out"),
+    (lambda cfg: _account_of(cfg, "sa-coordinator-ci").pop("makes_tokens_for"), "makes no token for them"),
+    *[(lambda cfg, v=v: _account_of(cfg, "sa-coordinator-ci").update(makes_tokens_for=v), "isn't an account of this project with storage grants and nothing else")
+      for v in ("sa-watchdog", "sa-build", "sa-coordinator-ci", "sa-ci-submit", "sa-coordinator-timer", "sa-job-storage-studies", "nobody", None, ["sa-job-storage-ci"], "")],
+    (lambda cfg: _account_of(cfg, "sa-watchdog").update(makes_tokens_for="sa-job-storage-ci"), "makes tokens, but isn't the coordinator"),
+    (lambda cfg: _account_of(cfg, "sa-watchdog").update(acts_as_runners=True, makes_tokens_for="sa-job-storage-ci"), "exactly one account acts as the runners"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci")["project_roles"].append("stratheTaskReader"), "with storage grants and nothing else"),
+    (lambda cfg: _account_of(cfg, "sa-job-storage-ci").update(reads_registry=True), "with storage grants and nothing else"),
+    (lambda cfg: _account_of(cfg, "sa-coordinator-ci")["project_roles"].append("stratheTokenMaker"), "it would make tokens for every account"),
+    (lambda cfg: cfg["roles"]["stratheTokenMaker"].append("iam.serviceAccounts.signBlob"), "stratheTokenMaker may not have iam.serviceAccounts.signBlob"),
+    (lambda cfg: cfg["roles"].update(stratheOther=["iam.serviceAccounts.getAccessToken"]), "stratheOther may not have iam.serviceAccounts.getAccessToken"),
+    (lambda cfg: cfg["roles"].pop("stratheTokenMaker"), "stratheTokenMaker needs exactly"),
+    (lambda cfg: cfg["roles"]["stratheRunner"].append("storage.objects.get"), "stratheRunner needs exactly"),
+    (lambda cfg: cfg["roles"]["stratheRunner"].pop(), "stratheRunner needs exactly"),
+    *[(lambda cfg, r=r: _account_of(cfg, "sa-build").update(registry_roles=[r]), "in registry_roles: it isn't on the short list") for r in _each(["x"], {}, None, 5)],
+    (lambda cfg: _account_of(cfg, "sa-build")["registry_roles"].append("roles/artifactregistry.repoAdmin"), "in registry_roles: it isn't on the short list"),
+    (lambda cfg: _account_of(cfg, "sa-build")["registry_roles"].append("roles/artifactregistry.reader"), "in registry_roles: it isn't on the short list"),
+    *[(lambda cfg, r=r: cfg["sources"].pop(f"role {r}"), f"role {r} has no entry in sources") for r in (
+        "roles/artifactregistry.reader", "roles/artifactregistry.writer", "roles/logging.logWriter", "roles/logging.viewAccessor", "roles/run.invoker", "roles/storage.objectCreator")],
+    *[(lambda cfg, v=v: cfg["logs"].update(filter=v), "exactly Batch's two logs") for v in ("", 'log_id("batch_task_logs")', None, 'log_id("batch_task_logs") OR true')],
+    (lambda cfg: cfg["logs"].update(view="_AllLogs"), "logs needs"),
+    *[(lambda cfg, k=k, v=v: cfg["coordinator"].update({k: v}), "coordinator needs service") for k, v in (
+        ("path", "/"), ("path", "finalize"), ("path", '/x" || true || "'), ("path", "/finalize/"), ("schedule", "*/30 * * * *"), ("service", ""), ("timer", None), ("extra", 1))],
+    (lambda cfg: cfg["coordinator"].update(timer_account="sa-watchdog"), "sa-watchdog must be there, without any role"),
+    (lambda cfg: _account_of(cfg, "sa-coordinator-timer")["project_roles"].append("stratheTaskReader"), "sa-coordinator-timer must be there, without any role"),
+    (lambda cfg: _account_of(cfg, "sa-coordinator-timer").update(reads_batch_logs=True), "sa-coordinator-timer must be there, without any role"),
+    *[(lambda cfg, v=v: cfg.update(asset_search_project=v), "asset_search_project needs") for v in (STUDIES, "x", None)],
+    # who may create under results/ci/ through bucket_roles, the sealed bucket, and strathe-ci on the studies' buckets (physics log, adbf5d8)
+    *[(lambda cfg, sa=sa, u=u: _account_of(cfg, sa).update(bucket_roles=_creates("strathe-results", u)), "only strathe-ci sa-build may create under results/ci/")
+      for sa in ("sa-ci-submit", "sa-watchdog", "sa-coordinator-ci") for u in ("results/", "results/ci/", "results/ci/x/")],
+    *[(lambda cfg, sa=sa: cfg["projects"][STUDIES]["service_accounts"].setdefault(sa, copy.deepcopy(BARE)).update(
+        bucket_roles=_creates("strathe-results-restricted", "results/ci/")), "only strathe-ci sa-build may create under results/ci/") for sa in ("sa-build", "sa-watchdog")],
+    *[(lambda cfg, sa=sa: _account_of(cfg, sa, STUDIES).update(bucket_roles=_creates("strathe-sealed", "x/")), "on strathe-sealed: nobody gets a right there")
+      for sa in ("sa-studies-submit", "sa-watchdog")],
+    *[(lambda cfg, b=b, r=r, p=p: cfg["projects"][p].setdefault("service_accounts", {}).setdefault("sa-extra", copy.deepcopy(BARE)).update(
+        grants=[{"bucket": b, "role": r, "under": ["x/"]}]), f"{r} on {b}: only an account of strathe-studies may use its buckets")
+      for b in CFG["projects"][STUDIES]["buckets"] for r in ("stratheObjectGetter", "stratheObjectCreator") for p in (CI, "strathe-store")]])
+def test_config_refuses_what_t0_32_rules_out(change, message):
+    cfg = copy.deepcopy(CFG)
+    change(cfg)
+    with pytest.raises(SystemExit) as e:
+        c.validate(cfg)
+    assert message in str(e.value)
+
+
+def test_config_accepts_what_t0_32_leaves_open():
+    """Creating beside results/ci/ through bucket_roles, and a studies account on both projects' buckets."""
+    cfg = copy.deepcopy(CFG)
+    _account_of(cfg, "sa-ci-submit").update(bucket_roles=_creates("strathe-results", "results/cinema/"))
+    _account_of(cfg, "sa-watchdog", STUDIES).update(bucket_roles=_creates("strathe-results-restricted", "results/x/"), grants=[
+        {"bucket": b, "role": "stratheObjectGetter", "under": ["x/"]} for b in ("strathe-results", "strathe-checkpoints")])
+    assert c.validate(cfg) is cfg
+
+
+def _may(condition, bucket, name):
+    """Google's reading of our conditions: startsWith on the object's full name, joined by ||, && and !."""
+    text = re.sub(r'resource\.name\.startsWith\("([^"]*)"\)', lambda m: str(f"projects/_/buckets/{bucket}/objects/{name}".startswith(m[1])), condition)
+    text = text.replace("||", " or ").replace("&&", " and ").replace("!", " not ")
+    assert re.fullmatch(r"(True|False|and|or|not|[() ])+", text), condition
+    return eval(text)                       # only the words checked above
+
+
+def test_who_may_create_where(deployed):
+    """Every account that can create in the results bucket, at each kind of address."""
+    names = ("results/j1/a", "results/ci/x/build.json", "results/ci/", "results/cinema/a", "ledger/actual/j1.json", "ledger/spend/j1.json", "ledger/archive/x", "ledger/x",
+             "results", "resultsx/a", "job-inputs/a", "a")
+    first = {"results/j1/a", "results/cinema/a"}
+    want = {BUILD: {"results/ci/x/build.json", "results/ci/"}, **{m: first for m in STORE.values()},
+            **{m: first | {"ledger/actual/j1.json", "ledger/spend/j1.json"} for m in COORD.values()}}
+    got: dict[str, set[str]] = {}
+    for b in deployed.bucket_policy["strathe-results"]:
+        if b["role"] == "roles/storage.objectCreator" or deployed.roles.get(b["role"], {}).get("includedPermissions") == [CREATE]:
+            got.setdefault(b["members"][0], set()).update(n for n in names if _may(b["condition"]["expression"], "strathe-results", n))
+    assert got == want
+
+
+def test_who_may_read_partner_data(deployed):
+    """The private lists are for the coordinator alone, everything else there for the tokens' account alone."""
+    names = ("job-inputs/a.json", "job-inputs/", "job-inputs", "job-inputs-2/a", "dfki/a", "x/job-inputs/a", "a")
+    got = {}
+    for b in deployed.bucket_policy["strathe-data-partner"]:
+        if deployed.roles.get(b["role"], {}).get("includedPermissions") == [GET]:
+            got[b["members"][0]] = {n for n in names if _may(b["condition"]["expression"], "strathe-data-partner", n)}
+    lists = {"job-inputs/a.json", "job-inputs/"}
+    assert got == {COORD[STUDIES]: lists, STORE[STUDIES]: set(names) - lists}
+
+
+def test_the_view_and_the_timer_are_only_in_the_compute_projects(deployed):
+    assert {v.split("/")[1] for v in deployed.views} == {j["name"].split("/")[1] for j in deployed.timers} == {CI, STUDIES}
+
+
+def test_an_email_channel_that_is_there_is_used_and_no_second_one_made(deployed):
+    deployed.alerts.clear()
+    do_apply(deployed)
+    assert [len(deployed.channels[p]) for p in (HOST, CI, STUDIES)] == [1, 1, 1] and failures(deployed) == []
+
+
+def test_a_new_channel_that_isnt_listed_yet_stops_and_the_next_run_goes_on():
+    cloud = FakeCloud()
+    cloud.unlisted_channel = True
+    with pytest.raises(SystemExit, match="the email channel was made but isn't listed yet"):
+        do_apply(cloud)
+    cloud.unlisted_channel = False
+    do_apply(cloud)
+    assert failures(cloud) == [] and len(cloud.channels[HOST]) == 1
+
+
+def test_the_search_may_name_what_was_read_directly_in_the_kill_switchs_project(deployed):
+    """The function's and its service's own rights are read and judged directly, so the search isn't surprised by them."""
+    for kind, what in (("run", "services/billing-stop"), ("cloudfunctions", f"functions/{KILL['function']}")):
+        deployed.elsewhere.append((HOST, f"{kind}.googleapis.com/projects/1/locations/us-central1/{what}", [_row("roles/run.invoker", MEMBER)]))
+    assert failures(deployed) == []
+
+
+@pytest.mark.parametrize("text", ["", default_sinks(CI)[0]["filter"], default_sinks(CI)[0]["filter"].replace(" AND ", "\n  AND ")])
+def test_the_sinks_own_filter_may_leave_out_what_the_other_sink_holds(deployed, text):
+    _sink(filter=text)(deployed)
+    assert failures(deployed) == []
