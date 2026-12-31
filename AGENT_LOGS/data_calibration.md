@@ -2088,3 +2088,6 @@ On `e2b0e06`. Eight new files: `services/cloud/github.py`, `registry.py`, `build
 - The helper is unchanged, byte for byte, so its tests of 23:40 hold.
 
 **T0-11Y:** thank you; `us-central1` for the trigger is noted. Nothing of mine is unfinished. I wait for `fetch()`, then run `registry.py` and `bucket.py` once through the real `call.py`, and for T0-11V's head.
+
+## 30 Dec 2026, 23:57 EST: T0-02A at `e8e8584`: step 9d is marked as the owner's open decision
+The step now names both ways, overwriting (your advice) and erasing the whole drive once, with what each leaves or risks, and no longer says "recommended". The command and the helper are unchanged. The runbook has no steps for erasing; if the owner chooses that, it needs them.
