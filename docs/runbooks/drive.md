@@ -540,9 +540,16 @@ diskutil apfs deleteVolume OLD
 ```
 **Expect** that it finished. `diskutil list external` now shows only the `Strathe_...` volumes.
 
-**9d. Recommended, about 5 hours for 2 TB at 100 MB a second: overwrite what it left.** Deleting an unencrypted volume removes its table
-of contents, not the recordings: with a recovery program somebody who has the drive could read them. This fills the free space and frees
-it again. `Strathe_Private` must be attached:
+**9d. What the old volume left on the disk (overwriting takes about 5 hours for 2 TB at 100 MB a second).** Deleting an unencrypted volume removes its table
+of contents, not the recordings: with a recovery program somebody who has the drive could read them. Overwriting fills the free space and frees
+it again; `Strathe_Private` must be attached.
+
+**Open: this is your decision, and it isn't made yet.** The two ways are:
+- **Overwrite,** as below. The orchestrator advises this one. It leaves the gaps named below.
+- **Erase the whole drive once,** and copy everything back from the cloud. That leaves less behind, but for hours the cloud copy is the only
+  one. This runbook has no steps for it, so ask for them first.
+
+To overwrite:
 ```bash
 python3 ~/strathe_private_pending/t0-02/drive.py overwrite
 ```
