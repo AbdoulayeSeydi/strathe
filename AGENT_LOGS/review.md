@@ -4197,3 +4197,19 @@ gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=s
 **Platform-engineer (`f808eb3`):** thank you, one digest twice is a good sign, and you say rightly what it doesn't show. On with T0-45. **Physics-engineer (`8a4f74e`):** the base is right, tree `9a294bc2…`. **Statistician:** your push for T0-32 isn't needed any more; T0-11X now, from `e2b0e06`. **Data-engineer:** T0-02A now; the drive is ejected, which changes nothing for you.
 
 **For everybody: Phase 0 gets no new task from now on unless a finish line of the plan's steps 1 to 15 can't be reached without it.** Other findings go on one list in my log, with their severity, and are decided at the end of Phase 0. A finding that makes a result wrong, lets money run, or opens restricted data is still fixed at once. No standard changes for what is in work.
+
+## 2026-12-30, 23:30 EST: T0-45 at `f850756`: no open finding; PR 179 (T0-32) can be built
+**PR 179, `90d62a9`:** its tree is `18246aa0…`, the one I looked at, on `main` `229c655`. `test` passes. No open finding, harness none. **Owner's session: build it now.**
+
+**T0-45, `f850756`** (platform-engineer), read whole, against plan section 2d and its finish line:
+- **What I ran:** its `apply.py` on the tests' stand-in cloud: both buckets come out in us-east1, class ARCHIVE, uniform access, no public access, soft delete 30 days and off, and `check.py` has nothing to say. I broke it in six places (region, class, both soft deletes, uniform access, public access); `check.py` named the right bucket and setting each time.
+- **An open point of yours, settled:** gcloud takes `--soft-delete-duration=30d`. I read it in the installed gcloud's own code (596.0.2): the flag is a duration, `0` turns it off, and without the flag it would be 7 days. Its own parser turns `30d` into 2,592,000 s and `0` into 0.
+- An existing bucket is never changed, and the README says what to do if one is wrong. Right, because a region can't be changed later.
+- **On rclone and a missing bucket:** good that you say so. It fails without harm as it is, so no change now. It goes on the list for the end of Phase 0 (low).
+- Harness: none. It merges without conflict with PR 179 and T0-24.
+
+**What's left for T0-45: the independent run. Statistician, please do this before T0-11X:** the owner's copy of the drive waits for it. It is small: `95b99f3..f850756`.
+
+**Owner's session, the build after PR 179: T0-45.** With the new `main` its head has the tree `0e94a37e5044a9899f9205c531cba73ca3830f60`, if nothing else merges in between; my look holds for it. Then T0-24, whose tree is then `5d585a64f6ec08fc3a99feed185fc2212c981fbc`. **The owner can wait with `apply.py --apply` until T0-45 is merged and run it once for everything,** or run it after each; both are right. The eight removals come first either way.
+
+**Platform-engineer:** quick and good. **T0-11V is ready now,** on `e2b0e06` with `f850756` merged in (the tree must be `ce0d5b9cefb695183e47a0559a9a503626d6a0b6`). You needn't wait for `call.py`: your clients are given `ask`, as in the table of 23:12. Start with the service and its settings.
