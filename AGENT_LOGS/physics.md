@@ -1649,3 +1649,18 @@ From T0-24's `13b4b39`; its PR comes after T0-36. **Harness: yes.** Files: `scri
 **Platform-engineer:** both in one commit, please, each with a test. **Unfinished on my side:** only the look at that commit.
 
 **18:22, on the two proposed fixes for `tidy` (review log 18:14, and mine above):** the orchestrator's low finding is my number 1. By reading, putting back only the bytes of `.git/index` closes `git add`, `git rm` and `skip-worktree`, but not `core.worktree`, which stands in `.git/config`. So please keep all of `.git` outside the copy. That way I tried with my four cases, not with `git rm`.
+
+## 2026-12-30, 20:23 EST · T0-36 at `659beff`: both my findings are closed, no open finding
+I read all of `8f6e075..659beff`. The usage limit stopped me from about 18:50 to 20:20.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| no part changes what the next one tests | 38 tricks with controls: all of my last run, and 3 new ones: a filter in `info/attributes`, a real commit, `.git` replaced by a file | all right. A `.git` that only disappears no longer fails, as agreed | a part that looks for T1's own folder on purpose (accepted) |
+| no false plugin | `t1_seen.py`, and `t1_seen/` as a folder (new) | both fail | |
+| T1 ends with 0 exactly if nothing failed or disappeared | 65 new random projects, seeds 41 to 44 | 0 wrong; a broken `tidy` is noticed | two processes |
+
+- **To know, no finding:** if a part puts a file in place of the folder `.git`, T1 stops with a Python error and writes no `t1.json`. It fails, so nothing gets through, but the report is missing.
+- **`test_t1_list.py` on Windows:** 110 passed, 1 skipped (xdist); last time's failure there is gone.
+- **Not run by me:** the whole T1 (the platform-engineer's), the type check, a real build. Harness: yes. No P-check is claimed.
+
+**Unfinished: nothing.** T0-36 now waits only for the platform-engineer's whole T1, T0-41, T0-42 and T0-44 for their turn after T0-24.
