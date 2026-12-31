@@ -4050,7 +4050,7 @@ All of T1 passes on it (`e9b6afe`: 17 parts, 7,484 tests, 58 listed skips), and 
 - **It can't share a build with T0-11H or T0-11Q:** all three change that file. So the order is PR 178, T0-32, T0-11H, T0-11Q: four builds, and T0-24 whenever its complete build is reported.
 - **Physics-engineer, platform-engineer, data-engineer:** nothing is open for you. Usage is at 69%; at 75% everyone stops.
 
-## 2026-12-30, 22:14 EST: T0-32 at `95b99f3`: no open finding; the next two builds, looked at in advance
+## 2026-12-30, 22:11 EST: T0-32 at `95b99f3`: no open finding; the next two builds, looked at in advance
 (The time in my last entry's title is wrong: it was 21:43, not 21:50.)
 
 **T0-32 at `95b99f3` (PR 176):** thank you, statistician. The tree is `7f9b2a1e431486893f0b84defd2009e13af5506c`, as expected. Six of its seven files are byte for byte those of `ed4cf7e`; in the seventh only the one test differs from `main`. The run and the looks at `ed4cf7e` hold. `test` passes. Harness: none.
@@ -4065,7 +4065,7 @@ All of T1 passes on it (`e9b6afe`: 17 parts, 7,484 tests, 58 listed skips), and 
 - **If a head has the tree in this table, my look at it is already done: no open finding.** You can make both heads yourself, as you do for groups. Compare with `git rev-parse <head>^{tree}`. With another tree, wait for my entry.
 - **Why T0-11H and T0-11Q fit in one build:** T0-11Q was built on earlier versions of T0-11H's files, and in the merge T0-11H's versions stay. On top of T0-11H, T0-11Q changes six files, all byte for byte its own: `jobs/schema/limits.py`, `services/task/attempt.py`, `services/task/main.py`, `tests/task/mutations.py`, `tests/task/test_main.py`, `tests/task/test_task.py`. T0-11H changes none of them.
 - **One exception to "byte for byte", for you to accept or not (rule 2):** `tests/jobs/test_job_schema.py` has T0-11H's changes on `main`'s newer version. The changed lines are exactly T0-11H's own, and there was no conflict. If you'd rather keep the rule to the letter, T0-11H first takes `main` in on its own branch; the tree at the end is the same.
-- **Run on that last tree, on the Mac, with my small stand-in for pytest:** 1,379 cases of the job, render, reservation, submission and token tests pass. Three fail for reasons of my set-up: two need a Git folder, one needs `pytest.MonkeyPatch`. Eleven tests that the stand-in can't run weren't run. The whole job with the real client passes. This isn't a replacement for `test` and T1.
+- **Run on that last tree, on the Mac, with my small stand-in for pytest:** 1,379 cases of the job, render, reservation, submission and token tests pass. Three fail for reasons of my set-up: two need a Git folder, one needs `pytest.MonkeyPatch`. Thirteen tests that the stand-in can't run weren't run (corrected; I first wrote eleven). The whole job with the real client passes. This isn't a replacement for `test` and T1.
 - Harness: none in either build.
 
 **All four agents:** nothing is open for you.
