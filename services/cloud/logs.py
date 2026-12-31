@@ -1,8 +1,8 @@
 """Batch's logs of one job, through our log view, behind the coordinator's interface (plan section 2c, A-103 h; T0-11X).
 
-    Logs(ask, project, location, bucket, view)      the last three from `logs` in infra/projects/config.json
+    Logs(ask, project, location, bucket, view, reserved_at(store))      location, bucket and view from `logs` in infra/projects/config.json
         entries(job_uid)    Google's LogEntry of the job, oldest first, one page at a time
-        written(job_uid)    their bytes
+        written(job_uid)    their bytes. It raises Gone if some may have been deleted by now
 
 `ask(method, url, query, body)` is call.py's: one request, never repeated. Its errors pass unchanged. If a page fails, entries() raises in the middle of
 the list, so nobody takes the first part for all of it.
@@ -11,6 +11,10 @@ the list, so nobody takes the first part for all of it.
 metric, which submission.py names: the coordinator has no right to read metrics (monitoring.timeSeries.list), and Google's page gives
 logging.googleapis.com/byte_count only the labels `log` and `severity`, none for a job. Google charges for "the actual size of the log entries prior to
 indexing" and doesn't say how it is measured. The JSON spells out every name, so it should be more, but that isn't proved.
+
+Google deletes an entry 30 days after it came (the bucket's default; nothing of ours changes it). What is gone looks like what never was, and the sum
+would be too small without anybody noticing. So written() needs the job's reservation, before which it can't have logged anything, and gives a number only
+until a day before the oldest entry could go. That is stricter than counting from the job's end. After it, a person has to say what the logs cost.
 
 Google allows 60 of these requests a minute for the whole project. So the pages of one Logs are at least PAUSE apart, across jobs too.
 
@@ -26,6 +30,7 @@ Only a real job can show:
   - how far written() is from what Google charges: the project's byte_count over a day with one job"""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import time
@@ -37,15 +42,32 @@ from services.task.gcs import Refused
 
 URL = "https://logging.googleapis.com/v2/entries:list"
 PAGE = 1000                                 # entries in one answer; our choice
+KEPT, MARGIN = dt.timedelta(days=30), dt.timedelta(days=1)            # the second is our choice
 PAUSE = 1.5                                 # seconds between two requests, so 40 a minute at most; our choice
 
 
+class Gone(Exception):
+    """Some of the job's entries may have been deleted, so nobody can say how many there were."""
+
+
+def reserved_at(store) -> Callable[[str], dt.datetime]:
+    """When the reservation was made that a job or a finalization with this UID belongs to."""
+    def of(job_uid: str) -> dt.datetime:
+        found = [r["reserved_at"] for r in store.run(lambda tx: tx.list("reservations")).values() if job_uid in (r["uid"], r["fin_uid"])]
+        if len(found) != 1:
+            raise Refused(f"{len(found)} reservations have this Batch job")
+        return dt.datetime.fromisoformat(found[0])
+    return of
+
+
 class Logs:
-    def __init__(self, ask: Callable[..., Any], project: str, location: str, bucket: str, view: str,
+    def __init__(self, ask: Callable[..., Any], project: str, location: str, bucket: str, view: str, since: Callable[[str], dt.datetime],
+                 now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc),
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
         if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", x) for x in (project, location, bucket, view)):
             raise ValueError("not the name of a log view")
         self._ask, self._clock, self._sleep, self._last = ask, clock, sleep, -PAUSE
+        self._since, self._now = since, now
         self._view = f"projects/{project}/locations/{location}/buckets/{bucket}/views/{view}"
         self._logs = {f"projects/{project}/logs/{x}" for x in BATCH_LOGS}
 
@@ -72,4 +94,8 @@ class Logs:
             raise Refused(f"Cloud Logging's answer has another form: {e}") from None
 
     def written(self, job_uid: str) -> int:
-        return sum(len(json.dumps(x, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")) for x in self.entries(job_uid))
+        since = self._since(job_uid)
+        size = sum(len(json.dumps(x, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")) for x in self.entries(job_uid))
+        if self._now() - since > KEPT - MARGIN:             # asked afterwards: reading takes time too
+            raise Gone(f"Cloud Logging keeps entries for {KEPT.days} days, and the job was reserved on {since.date()}")
+        return size

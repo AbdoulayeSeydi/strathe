@@ -1,4 +1,5 @@
 """T0-11X: services/cloud/logs.py against a stand-in for Cloud Logging. No network. BREAKS, at the end, breaks each rule on purpose."""
+import datetime as dt
 import json
 import random
 import sys
@@ -19,6 +20,7 @@ CONFIG = json.loads((ROOT / "infra" / "projects" / "config.json").read_text(enco
 PROJECT, WHERE = "strathe-ci", CONFIG["logs"]
 VIEW = f"projects/{PROJECT}/locations/{WHERE['location']}/buckets/{WHERE['bucket']}/views/{WHERE['view']}"
 UID = "rsv-1-0a1b2c"
+T0 = dt.datetime(2027, 1, 5, 12, tzinfo=dt.timezone.utc)
 
 
 def module(source, name="logs_under_test"):
@@ -75,7 +77,8 @@ class Google:
 
 
 def logs(g, **where):
-    return m.Logs(g, **{"project": PROJECT, **{k: WHERE[k] for k in ("location", "bucket", "view")}, **where}, clock=lambda: g.now, sleep=g.sleep)
+    return m.Logs(g, **{"project": PROJECT, **{k: WHERE[k] for k in ("location", "bucket", "view")}, **where}, since=lambda uid: T0,
+                  now=lambda: T0 + dt.timedelta(seconds=g.now - 1000), clock=lambda: g.now, sleep=g.sleep)
 
 
 @pytest.mark.parametrize("n", [0, 1, 3, 4, 20])
@@ -122,6 +125,47 @@ def test_written_is_the_size_of_every_entry():
     g = Google([entry(i, text=t) for i, t in enumerate(texts)] + [entry(9, uid="other")], page=2)
     sizes = [len(json.dumps(entry(i, text=t), ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")) for i, t in enumerate(texts)]
     assert logs(g).written(UID) == sum(sizes) and all(size > len(t.encode("utf-8", "replace")) for size, t in zip(sizes, texts))
+
+
+@pytest.mark.parametrize("n", [0, 9])
+def test_no_number_once_an_entry_may_be_gone(n):
+    """An empty log looks the same as one that was deleted. entries() still gives what is there."""
+    day = 86400
+    for age, fine in ((0, True), (29 * day - 60, True), (29 * day + 1, False), (30 * day, False), (400 * day, False)):
+        g = Google([entry(i) for i in range(n)])
+        g.now += age
+        if fine:
+            assert (logs(g).written(UID) > 0) == (n > 0)
+        else:
+            with pytest.raises(m.Gone):
+                logs(g).written(UID)
+        assert len(list(logs(g).entries(UID))) == n
+    g = Google([entry(i) for i in range(n)], slow=30)
+    g.now += 29 * day - 1                                   # it gets too late while it reads
+    with pytest.raises(m.Gone):
+        logs(g).written(UID)
+
+
+class Store:
+    """Firestore with these reservations."""
+
+    def __init__(self, *reservations):
+        self.all = {f"reservations/{i}": {"uid": a, "fin_uid": b, "reserved_at": at} for i, (a, b, at) in enumerate(reservations)}
+
+    def run(self, change):
+        return change(self)
+
+    def list(self, collection):
+        return dict(self.all) if collection == "reservations" else {}
+
+
+def test_the_reservation_of_a_job():
+    since = m.reserved_at(Store(("u1", None, "2027-01-01T00:00:00+00:00"), ("u2", "f2", "2027-01-02T00:00:00+00:00"), (None, None, "2027-01-03T00:00:00+00:00"),
+                                ("twice", None, "2027-01-04T00:00:00+00:00"), ("twice", None, "2027-01-05T00:00:00+00:00")))
+    assert [since(u).day for u in ("u1", "u2", "f2")] == [1, 2, 2] and since("u1").tzinfo is not None
+    for unknown in ("u9", "twice", ""):
+        with pytest.raises(Refused):
+            since(unknown)
 
 
 @pytest.mark.parametrize("slow", [0.0, 0.7, 5.0])
@@ -173,6 +217,11 @@ BREAKS: list[tuple[str, str, Callable[[], Any]]] = [
     ("PAUSE = 1.5", "PAUSE = 0.5", lambda: test_googles_limit_is_kept_over_all_jobs(0.0)), ("            self._sleep(wait)\n", "", lambda: test_googles_limit_is_kept_over_all_jobs(0.0)),
     ("            now += wait\n", "", lambda: test_googles_limit_is_kept_over_all_jobs(0.0)), ("sleep, -PAUSE", "sleep, clock()", lambda: test_googles_limit_is_kept_over_all_jobs(0.0)),
     ("ensure_ascii=False, ", "", test_written_is_the_size_of_every_entry), (', "replace"))', "))", test_written_is_the_size_of_every_entry),
+    ("KEPT - MARGIN", "KEPT", lambda: test_no_number_once_an_entry_may_be_gone(0)), ("days=30", "days=31", lambda: test_no_number_once_an_entry_may_be_gone(9)),
+    ("        if self._now() - since > KEPT - MARGIN: ", "        if not size and self._now() - since > KEPT - MARGIN: ", lambda: test_no_number_once_an_entry_may_be_gone(9)),
+    ("        since = self._since(job_uid)\n", "        since = self._since(job_uid)\n        early = self._now()\n        self._now = lambda: early\n",
+     lambda: test_no_number_once_an_entry_may_be_gone(9)),
+    ('(r["uid"], r["fin_uid"])', '(r["uid"],)', test_the_reservation_of_a_job), ("        if len(found) != 1:", "        if not found:", test_the_reservation_of_a_job),
     ('r"[A-Za-z0-9_-]{1,128}", job_uid', 'r".*", job_uid', lambda: test_only_a_uid_gets_into_the_filter('x" OR "')),
     ('[A-Za-z0-9_][A-Za-z0-9_-]*"', '.*"', lambda: test_only_a_views_name({"view": "v/x"})),
 ]
