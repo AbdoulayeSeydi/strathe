@@ -38,6 +38,7 @@ import json
 import math
 import re
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import yaml
@@ -69,6 +70,9 @@ DISAGREE = 43                            # an attempt whose files differ from th
 ATTEMPT_ID_LENGTH = 53                   # 20270110T120001Z-, and a UUID of 36
 MAX_NAME = 1024                          # bytes of an object's whole name: https://docs.cloud.google.com/storage/docs/objects, 27 Dec 2026
 MAX_PART = 255                           # bytes between two slashes: NAME_MAX of Linux, include/uapi/linux/limits.h
+MAX_WORD = 131_071                       # bytes of one argument: MAX_ARG_STRLEN of Linux, 32 pages with the zero at the end, include/uapi/linux/binfmts.h
+MAX_WORDS = 500_000                      # bytes in JSON of the image's name, the command and its arguments. A choice: half of the 1 MB that Batch takes for
+#                                          a whole job (https://docs.cloud.google.com/batch/quotas, 30 Dec 2026). The rest of a request is a few kB
 CLOCKS = datetime.timedelta(seconds=60)  # how far the clocks of two machines may differ. A choice: far more than synchronised clocks
 #                                          do, and far less than a job takes. Times from one clock are compared exactly
 
@@ -275,6 +279,16 @@ def check_definition(d, approved=None):
     return field_errors(d, load_schema("job.schema.json")) or _definition_rules(d, {**load_approved(), **(approved or {})})
 
 
+def shortest_wall_clock(d):
+    """Seconds, exactly: plan section 2c, "The deadline" (A-106). 0.1 s for a read and 50 MB a second are the plan's assumptions until the
+    first real job has measured them. The 900 s are three timers of 5 minutes, which pass before the finalization starts."""
+    runtime, boot = d["resource_gate"]["runtime_per_task"], d["boot_allowance"]
+    reads = 2 + d["task_count"] * (len(d["outputs"]["files"]) + 3)
+    finalization = max(runtime, Fraction(reads, 10) + Fraction(d["max_output_bytes"], 50_000_000))
+    rounds = -(-d["task_count"] // d["parallelism"])
+    return Fraction(3, 2) * (rounds * (runtime + boot) + finalization + boot) + 900
+
+
 def _definition_rules(d, approved):
     out = []
 
@@ -298,6 +312,10 @@ def _definition_rules(d, approved):
     need(d["image"].startswith(REGISTRY), f"image: must be from {REGISTRY}")
     need(d["resource_gate"]["memory_bytes"] <= m["memory_bytes"], "resource_gate.memory_bytes: the pilot used more memory than the machine has")
 
+    for at, word in (("command", d["command"]), *((f"args[{i}]", x) for i, x in enumerate(d["args"]))):
+        need(size(word) <= MAX_WORD, f"{at}: over {MAX_WORD} bytes, the most that Linux takes in one argument")
+    need(len(json.dumps([d["image"], d["command"], *d["args"]])) <= MAX_WORDS, f"args: with the image's name and the command over {MAX_WORDS} bytes, and Batch takes 1 MB for a whole job")
+
     kinds = [x["kind"] for x in d["disks"]]
     need(kinds.count("boot") == 1, "disks: exactly one boot disk is needed")
     need(kinds.count("new") <= 1, "disks: at most one new disk is allowed")
@@ -312,9 +330,8 @@ def _definition_rules(d, approved):
     need(d["parallelism"] <= d["task_count"], "parallelism: more than task_count")
     need(d["resource_gate"]["runtime_per_task"] <= d["timeout_per_task"], "timeout_per_task: shorter than the pilot's runtime per task")
     need(d["timeout_per_task"] <= d["max_wall_clock"], "timeout_per_task: longer than max_wall_clock")
-    rounds = -(-d["task_count"] // d["parallelism"]) + 1                 # one more for the finalization (A-101)
-    planned = rounds * (d["resource_gate"]["runtime_per_task"] + d["boot_allowance"])
-    need(2 * d["max_wall_clock"] >= 3 * planned, f"max_wall_clock: must be at least 1.5 times the planned {planned} s")
+    least_wall = math.ceil(shortest_wall_clock(d))
+    need(d["max_wall_clock"] >= least_wall, f"max_wall_clock: must be at least {least_wall} s, so that the finalization can end too (A-106)")
 
     need(bool(d["retry_exit_codes"]) == (retries > 0),
          "retry_exit_codes: needed if and only if max_retry_count is above 0; Batch retries every failure when none are given")

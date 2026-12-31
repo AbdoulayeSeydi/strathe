@@ -121,7 +121,8 @@
               "type": "string"
             },
             "MKL_CBWR": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Z0-9_]+(,STRICT)?$"
             }
           },
           "required": [

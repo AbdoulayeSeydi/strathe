@@ -22,6 +22,7 @@ from services.coordinator.cost import Refused
 from services.coordinator.reservations import TOKEN_LIFE, Settings, Store, definition_sha256, grant_token
 
 PROGRAM = ("python", "-m", "services.task.main")    # T0-11Q. In any other program no deadline guard runs
+WORK = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*"       # module:function, in ASCII, as that program wants its first argument
 MAX_RULES = 10
 READ, CREATE = "inRole:roles/storage.objectViewer", "inRole:roles/storage.objectCreator"      # the second can't overwrite or delete
 ASK_FOR = 840                                       # seconds: a minute below TOKEN_LIFE, for the way and for clocks that differ
@@ -77,6 +78,8 @@ def boundary(d: dict, project: str) -> dict:
     """The access boundary of the job with this merged definition. Raises Refused, also for a job that could never get a token, so the
     coordinator can ask before it reserves anything."""
     _need((d["command"], *d["args"])[:len(PROGRAM)] == PROGRAM, "definition: its command isn't our task program, so no deadline guard would run")
+    work = d["args"][len(PROGRAM) - 1:][:1]     # --finalize isn't one, so no definition can start a finalization
+    _need(work and re.fullmatch(WORK, work[0], re.ASCII), "definition: after the program comes the work, as module:function")
     _need(project == (validate.CI if d["tier"] == "T1" else validate.STUDIES), "definition: its tier doesn't run in this project")
     job = d["labels"]["job_id"]
     _need(re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", job) and job not in validate.NOT_JOBS, "definition: its job_id can't name a folder")
