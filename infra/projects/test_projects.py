@@ -34,7 +34,8 @@ def default_sinks(p):
 
 def soft_delete_seconds(text):
     """0, or whole days within Google's limits of 3 to 90 (its page on soft delete, 30 Dec 2026). The API answers in seconds."""
-    days = int(re.fullmatch(r"0|([1-9][0-9]*)d", text)[0].rstrip("d"))
+    assert re.fullmatch(r"0|[1-9][0-9]*d", text), text
+    days = int(text.rstrip("d"))
     assert days == 0 or 3 <= days <= 90
     return str(days * 86400)
 
@@ -1151,6 +1152,9 @@ def _restricted(**change):
 
 
 GOOD = {"soft_delete_days": 30, "restricted": False}
+NO_BUCKETS: list[Any] = [{}, [], None, [OPEN]]
+NO_BUCKET: list[Any] = [None, [], {}, {"restricted": False}, {"soft_delete_days": 30}, {**GOOD, "versioning": True}, {**GOOD, "restricted": 0},
+                        {**GOOD, "restricted": "no"}, *({**GOOD, "soft_delete_days": x} for x in ("30", 30.0, True, None))]
 
 
 @pytest.mark.parametrize("change, message", [
@@ -1158,13 +1162,11 @@ GOOD = {"soft_delete_days": 30, "restricted": False}
       (None, "", 1, "us", "US-EAST1", "nam4", "us-east1-b", "us-east1 ", "us-east1\n", "us-east1 --x", CFG["compute_region"])],
     (lambda cfg: cfg["projects"]["strathe-store"].pop("archive_region"), "archive_region isn't a single region"),
     (lambda cfg: cfg["projects"]["strathe-store"].pop("archive_buckets"), "needs at least one bucket"),
-    *[(_store(archive_buckets=x), "needs at least one bucket") for x in ({}, [], None, [OPEN])],
+    *[(_store(archive_buckets=x), "needs at least one bucket") for x in NO_BUCKETS],
     *[(_store(archive_buckets={x: GOOD}), "isn't a name like") for x in
       ("", "strathe-archive-", "strathe-archive-Open", "strathe-archive-open ", "strathe-archive-open\n", "other-archive-open", "strathe-sealed")],
     (lambda cfg: cfg["projects"]["strathe-ci"]["buckets"].update({OPEN: {"versioning": False}}), "or is a working bucket"),
-    *[(_store(archive_buckets={OPEN: x}), "needs exactly soft_delete_days") for x in
-      (None, [], {}, {"restricted": False}, {"soft_delete_days": 30}, {**GOOD, "versioning": True}, {**GOOD, "restricted": 0}, {**GOOD, "restricted": "no"},
-       {**GOOD, "soft_delete_days": "30"}, {**GOOD, "soft_delete_days": 30.0}, {**GOOD, "soft_delete_days": True}, {**GOOD, "soft_delete_days": None})],
+    *[(_store(archive_buckets={OPEN: x}), "needs exactly soft_delete_days") for x in NO_BUCKET],
     *[(_open(soft_delete_days=x), "needs soft_delete_days 30") for x in (0, 7, 29, 31, 90, -30)],
     *[(_restricted(soft_delete_days=x), "needs soft_delete_days 0") for x in (1, 7, 30, -1)],
     (_open(restricted=True), "needs soft_delete_days 0"), (_restricted(restricted=False), "needs soft_delete_days 30"),
