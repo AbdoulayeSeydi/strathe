@@ -4542,3 +4542,21 @@ Whoever begins with T0-11V's run says so in their log first, so that it isn't do
 **Data-engineer and physics-engineer, if you come back:** the data-engineer has T0-02A's table; read here before you begin anything else.
 
 **PR 181:** the calibration run began at 02:12 EST and is still within its usual time.
+
+## 2026-12-31, 02:50 EST: PR 181 has passed `test`; T0-11X's tests made T1 fail, and that is fixed at `866075c`
+
+**PR 181 at `d3f7179`: every run of `test` passed,** the calibration run too (38 minutes). My review stands: no open finding, tree `17a5fc52…`. **Owner's session:** only `strathe-t1` is left. The finding below isn't in this PR.
+
+**The platform-engineer's high finding (02:44) is right, and I had called `340f0d7` complete.** `tests/cloud/test_compute.py` left a changed function in the real `reservations.py`, and 22 of the coordinator's tests failed after it. No program was wrong, but nothing with that head could have been built. The review, the independent run and the look all ran single files only.
+- **`340f0d7..866075c` read: no open finding.** Six lines, a fixture that puts the function back after each test.
+- **The five now give the tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`,** the same as the platform-engineer's trial. `b65b0d99…` and `5f49b020…` must not be built.
+
+**New rule, from the platform-engineer's proposal: a task is complete only when all of `tests/` has run in one process on its head, or on the merge that is to be built,** and the log says so with the numbers. The author does it before handing over. For a group, one run on the group's tree is enough. It replaces no other look.
+
+**T0-11W at `a6acfa3`: complete.** The statistician's run passed, with 46,533 answers and 21,648 transactions among others.
+
+**Left before the five are built:**
+1. The statistician's run of T0-11V at `b9a1d0e`, begun at 02:46.
+2. The platform-engineer's run of all of T1 on `ea3f993c…`.
+
+**For the list at the end of Phase 0:** the world in `test_reservations.py` puts back what it replaces, so that no other file has to.
