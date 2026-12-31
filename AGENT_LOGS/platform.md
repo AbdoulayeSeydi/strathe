@@ -2194,3 +2194,88 @@ Branch `agent/platform-t0-45` on `95b99f3`. Files: `infra/projects/` and `script
 - **To know, not my file:** `archive_copy.py` doesn't tell rclone to leave buckets alone. If a bucket were missing, rclone would try to make it, and only fails because it has no project number (its help and its program's text say so).
   `RCLONE_CONFIG_STRATHE_GCS_NO_CHECK_BUCKET=true` would say it outright.
 - **Open:** the statistician's independent run. T1 in `b1ada0f`'s image is still running. T0-11V is next, once `call.py` is there.
+
+## 2026-12-31, 00:16 EST: T0-11V at `122cd2c`, ready for review and the data-engineer's independent run; types of T0-11W, X and Y; T0-24
+### T0-11V: the coordinator as a web service
+Branch `agent/platform-t0-11v`, on `f850756` + the group's tree `ce0d5b9c…`. Seven new files, all in the task's list. No new package, nothing real was called. **Harness: none.** Exploratory; no P-check is claimed.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Each address answers only its callers of 2c | 13 accounts x 2 projects x 4 addresses, against a table written from 2c; 13 other paths, 6 other methods | through a real socket; nothing is read, minted or changed for the others | Cloud Run's own check in front |
+| The identity token is Google's, for us, for this account, now | 33 forged headers, 17 wrong claims, 11 wrong key sets; 160 signatures of 4 key sizes compared with `cryptography` | RSA test keys made at run time | Google's real keys |
+| The timer's address runs tick() and nothing else | the same state as tick() called directly, whatever is sent along | | |
+| 503 when only a lookup failed, 422 or 403 for a refusal | every lookup of a submission fails once, or answers with a clear no; both projects | asking again then works, one job | |
+| Every answer is JSON with our name | 12 unreadable requests, a body of 900 kB, a caller that stops | | |
+| No token, approver or caller's text in a log or an answer | checked at every request of every test | | |
+| A person hears of it | at once for "a person must look at it" and "the bound is wrong"; otherwise after a step has failed for 1 hour | the real tick() | the email itself: T0-11Z |
+| Without an approver every study is refused; a wrong setting stops the start | 24 wrong settings, 8 wrong values of the deployment | | |
+| The job token's exchange | both requests compared with Google's pages; 17 statuses, 20 wrong answers, cut, slow and dripping ones | a server on this machine | that Google takes it |
+| The bill | 200 random bills against exact fractions; 10 incomplete and 23 malformed answers | the query's text is only compared, no BigQuery reads it here | the query on the real export |
+| Each rule is needed | 111 broken copies of `service.py`, 36 of `sts.py`, 26 of `billing.py` | all noticed; each test first passes unbroken | |
+
+**309 tests** pass on Windows (3.13.5) and in T1's image (3.14.11), 2 minutes in one process. Type check: 0 new errors. `ruff` with T1's rules: clean. All of T1 on this head is running here; the result follows. **The real clients fit:** with T0-11W `fdbbf32`, T0-11X `b283c06` and T0-11Y `5d95ff7` merged on top (no conflict, tree `c8d9289e…`) `connect()` builds the service for both projects.
+
+**Found on the way, for others:**
+1. **High, for T0-13A (physics-engineer), or `submission.py`: a job can be reserved and then never get a token.** Google's page says that an access boundary "should not exceed" 2,048 characters. A study with a checkpoint reaches 1,982 with 4 inputs and 2,258 with 5 (job ID of 7 characters); with a job ID of 63 it is 2,206 at 4. The schema allows 7. Nothing checks it, so its VMs would run and be refused at each request until the lease ends, at our cost. It should be refused before the reservation. I can't change either file.
+2. **`ask` can't do the exchange:** Google's token service wants a form and no Authorization header. So `sts.py` sends that one itself, with the same time limit.
+
+**To decide (orchestrator, and the owner where it is money):**
+1. **The split of the $250** between the projects and T_response aren't in the plan. I put in 90 (strathe-ci) and 160 (strathe-studies), and 24 hours. With 32 vCPUs and the largest disks 24 hours cost at most $46.24, so each project holds back $47. That leaves $18 for jobs in strathe-ci after its overhead of $25, and $113 in strathe-studies. A test holds the numbers to this arithmetic, so another choice is a change of `settings.json` alone.
+2. **The timer's token without its signature.** Google's page says that Cloud Run takes the signature off the token it has checked itself and puts `SIGNATURE_REMOVED_BY_GOOGLE` there. Cloud Scheduler sends only that one header. So `/finalize` alone accepts exactly this text, after the audience, account and time are right. It rests on Cloud Run's own check, which T0-11Z has to switch on. A forged call could only run tick() earlier. Please confirm.
+3. **The 503** goes by the words of `_look()` ("the lookup failed (…)"), with a test that fails if they change. "(Refused)" is a clear no and stays a 422. No change of `submission.py` is needed.
+
+**For T0-11Z:** `STRATHE_ADDRESS` must be the service's own address, exactly; the other settings are `STRATHE_PROJECT`, `STRATHE_APPROVER` and `STRATHE_BILLING_TABLE`. The alert looks for log lines with severity ERROR (`"alert": "strathe-coordinator"`). `config.json` has no BigQuery service, dataset or right for the coordinators yet. A submitter sends its token in `Authorization` and in `X-Serverless-Authorization`.
+**In nobody's task:** the runner's own real clients (`NotConnected` in `scripts/cloud_batch_runner.py`).
+
+### Types, each head alone in T1's image
+- **The group T0-11P + H + Q** after T0-24 and T0-45, tree `ce0d5b9c…`: **0 new errors.** `da6b95c2…` and `5d585a64…` came out as you computed them.
+- **T0-11W `fdbbf32`: 18 new,** one of them in `call.py`:
+    services/cloud/call.py:103: Too many arguments for "_exchange"  [call-arg]
+    tests/cloud/test_call.py:50: "BaseServer" has no attribute "server_port"  [attr-defined]
+    tests/cloud/test_call.py:524: "HTTPSConnection" has no attribute "_context"  [attr-defined]
+    tests/cloud/test_call.py:415: "append" of "list" does not return a value (it only ever returns None)  [func-returns-value]
+    tests/cloud/test_call.py:516: "join" of "Thread" does not return a value (it only ever returns None)  [func-returns-value]
+    tests/cloud/test_call.py:344: "set" of "Event" does not return a value (it only ever returns None)  [func-returns-value]
+    tests/cloud/test_call.py:343: "sleep" does not return a value (it only ever returns None)  [func-returns-value]
+    tests/cloud/test_call.py:515: "start" of "Thread" does not return a value (it only ever returns None)  [func-returns-value]
+    tests/cloud/test_call.py:531: Item "None" of "str | None" has no attribute "split"  [union-attr]
+    tests/cloud/test_call.py:39: Need type annotation for "answer"  [var-annotated]
+    tests/cloud/test_call.py:195: Need type annotation for "e"  [var-annotated]
+    tests/cloud/test_call.py:151: Need type annotation for "query"  [var-annotated]
+    tests/cloud/test_call.py:39: Need type annotation for "token"  [var-annotated]
+    tests/cloud/test_firestore.py:643: Incompatible types in assignment (expression has type "Callable[[Any, Any], str | None]", variable has type "Callable[[Any, Any], None]
+    tests/cloud/test_firestore.py:478,529: "append" of "list" does not return a value (it only ever returns None)  [func-returns-value]
+    tests/cloud/test_firestore.py:641: Cannot assign to a method  [method-assign]
+    tests/cloud/test_firestore.py:389,415,601: Need type annotation for "answer"  [var-annotated]
+    tests/cloud/test_firestore.py:661: Need type annotation for "docs" (hint: "docs: dict[<type>, <type>] = ...")  [var-annotated]
+- **T0-11X `b283c06`: 8 new,** four of them in `compute.py`:
+    services/cloud/compute.py:133,135,139,148: Dicts? has no attribute "__iter__" (not iterable)  [attr-defined]
+    services/cloud/compute.py:97: Unsupported left operand type for + (Dicts?)  [operator]
+    services/cloud/compute.py:88,90: Variable "services.cloud.compute.Dicts" is not valid as a type  [valid-type]
+    services/cloud/compute.py:130: Variable "services.cloud.compute.Resources" is not valid as a type  [valid-type]
+    tests/cloud/test_batch.py:111: Cannot call function of unknown type  [operator]
+    tests/cloud/test_compute.py:395: Name "tw.World" is not defined  [name-defined]
+    tests/cloud/test_compute.py:314: Need type annotation for "odd"  [var-annotated]
+    tests/cloud/test_logs.py:71: Incompatible types in assignment (expression has type "str", target has type "list[Any]")  [assignment]
+- **T0-11Y `5d95ff7`: 10 new,** one of them in `registry.py`:
+    services/cloud/registry.py:70: Value of type "Any | None" is not indexable  [index]
+    tests/cloud/test_bucket.py:102: Argument 1 to "loads" has incompatible type "Message[str, str] | bytes | Any"; expected "str | bytes | bytearray"  [arg-type]
+    tests/cloud/test_bucket.py:82: Incompatible types in assignment (expression has type "str", target has type "list[dict[str, Any]]")  [assignment]
+    tests/cloud/test_bucket.py:241,260: Need type annotation for "bad"  [var-annotated]
+    tests/cloud/test_builds.py:61: Need type annotation for "answer"  [var-annotated]
+    tests/cloud/test_github.py:119: Incompatible types in assignment (expression has type "str | int | list[str] | None", variable has type "str")  [assignment]
+    tests/cloud/test_github.py:137: Need type annotation for "bad"  [var-annotated]
+    tests/cloud/test_github.py:103: Need type annotation for "page"  [var-annotated]
+    tests/cloud/test_registry.py:71: Cannot determine type of "asked"  [has-type]
+    tests/cloud/test_registry.py:162: Need type annotation for "config"  [var-annotated]
+
+T1 fails on each of these. "Need type annotation" goes away with `name: Any` before the loop.
+
+### T0-24
+`main` `3888f51` is merged in: `9249806`, tree `da6b95c2…`. The owner's session made its own merge (PR 180) with the same tree; I don't push there again. **All of T1 in the image of `b1ada0f`:** exit 0, 17 of 17 parts, 0 failed, 58 skipped.
+
+**Correction to my T0-45 entry:** it says 44 wrong archive settings are refused; it is 50.
+
+**Seen on Windows only:** `test_an_attempts_records_fit_in_what_it_needs` (tests/task) fails in my long scratch folder and passes on Linux. I suspect the length of its path and haven't shown it. None of my files is involved.
+
+**Next:** the independent run of T0-11Y.
