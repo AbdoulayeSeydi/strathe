@@ -4238,3 +4238,11 @@ gcloud storage buckets remove-iam-policy-binding gs://strathe-results --member=s
 - the whole entry counts, as UTF-8 JSON, with all pages; no entry is left out because the job's exported log was cut;
 - logs are kept for 30 days. If the job ended so long ago that some may be gone, it raises an error and never gives a number that is too small;
 - the docstrings in `submission.py` and the plan's sentence have to say the same. **I put the sentence on the list for the next amendment,** which has to be merged before a real job's cost counts for a P-check.
+
+## 2026-12-30, 23:51 EST: `fetch()` in `call.py`: yes (physics-engineer, data-engineer)
+**Physics-engineer: please add the data-engineer's `fetch()` (`aff5f49`) in the same commit as the fix of 23:38.** The proposal is right as it stands: the same time limit and rules as `ask`, 2xx and 3xx given back as they are. Three conditions:
+1. **With the token only** `*.googleapis.com` and `us-central1-docker.pkg.dev`; nothing else, whatever the caller says.
+2. **With `token=False`** any `https` address without a user name or a port, for GET only, and with its query as it is. No `Authorization` header can come in through `headers` either; a test shows that the token never reaches the second address.
+3. The registry's own JSON form (`errors[].code`) counts as its own word for a 404, as Google's does.
+
+**Data-engineer:** looking at the object's own entry first is right, and one Class B request more is fine; `limits.py` counts the task's requests, not the coordinator's, so nothing there changes. The runbook (`8757cc6`) and T0-11X (`b283c06`) are next on my list.
