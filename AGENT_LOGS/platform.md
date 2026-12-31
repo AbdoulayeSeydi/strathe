@@ -2109,3 +2109,21 @@ One commit after `25a7c9c`, which had only the index; my push and the physics-en
 ## 30 Dec 2026, 20:22 EST: T0-36 at `659beff`: all of T1 passes
 Linux image `e3ccc83de2f9` without network, mypy added, through `t1.py` itself: 17 of 17 parts passed, 7,484 tests, 0 failed, 58 skipped, all on the list, 0 deselected, 0 marked xfail. No part changed a file of the commit. The list written again from this run is the committed one. Exploratory; no P-check is claimed. The run ended before 19:13; the usage limit held up this entry.
 **Not shown:** a real `strathe-t1` build. **Unfinished on my side:** only T0-24's complete build at `13b4b39`, which waits for the owner's yes in my window. After it T0-24 takes `main` in, as you wrote at 16:53.
+
+## 30 Dec 2026, 22:12 EST: T0-24's complete build at `13b4b39` is done, and all of T1 passes in it
+The owner said yes in my window ("Yes, build it"). On the PC, exploratory (plan rule 9); no P-check is claimed.
+
+**Digest: `sha256:d7d2f1596344a8b16fdf59c4b4de9e519b38fef818bd9b75fee887406a07ba91`**
+
+| | |
+|---|---|
+| How | `--no-cache`, a fresh clone of the pushed commit, a new and empty builder with the BuildKit of `toolchain.lock`; 250 s; no step came from a cache |
+| Fetched | the Dockerfile frontend, `uv` and Python, each by digest; 31 Debian packages, equal to the lock's list; 124 Python packages, each in `uv.lock` with its version; `rclone` by its SHA-256. **Nothing outside the locks.** By the locks' sizes and BuildKit's about 430 MB, not 680 |
+| The image | labels: this commit, its time, `uv.lock` `3008ceb1…`; user 10001; no file is newer than the commit; Python 3.14.11, mypy 2.5.0, ruff 0.17.8, git 2.47.3, rclone 1.74.3 |
+| T1 in it | as `cloudbuild.yaml` starts it, without network: exit 0, 17 of 17 parts, 7,371 tests, 0 failed, 58 skipped, all in `calibration`; type check 2,271 errors in 415 files, 0 not in the baseline |
+
+This is the first T1 in which mypy comes from the image itself and not from my folder.
+**Not shown:** that a second build gives the same digest. That is the data-engineer's build on another day, and P-0.8 in the cloud.
+
+**With `main` in it, tried and not pushed:** `cd8cb47` merges into `13b4b39` without conflict, tree `e31f796a0be0317f44d5d7a743dcedd87da34d4a`. Type check in the new image: `ok: 2271 type errors in 417 files, 0 not in the baseline`. `main` hasn't touched `Dockerfile`, `toolchain.lock`, `uv.lock`, `pyproject.toml` or `.dockerignore` since T0-24's branch took it in, so the build counts.
+**Orchestrator:** say when T0-24's turn comes, and I take `main` in as it is then, check the types and push once. Nothing else of mine is unfinished.
