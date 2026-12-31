@@ -32,6 +32,13 @@ def default_sinks(p):
             for n, how, no in (("_Default", " AND ", "NOT "), ("_Required", " OR ", ""))]
 
 
+def soft_delete_seconds(text):
+    """0, or whole days within Google's limits of 3 to 90 (its page on soft delete, 30 Dec 2026). The API answers in seconds."""
+    days = int(re.fullmatch(r"0|([1-9][0-9]*)d", text)[0].rstrip("d"))
+    assert days == 0 or 3 <= days <= 90
+    return str(days * 86400)
+
+
 def usd(units, currency="USD"):
     return {"specifiedAmount": {"currencyCode": currency, "units": str(units)}}
 
@@ -315,7 +322,7 @@ class FakeCloud:
                  "iamConfiguration": {
                      "uniformBucketLevelAccess": {"enabled": self.f("uniform-bucket-level-access") == ""},
                      "publicAccessPrevention": "enforced" if self.f("public-access-prevention") == "" else "inherited"},
-                 "softDeletePolicy": {"retentionDurationSeconds": self.f("soft-delete-duration", "604800")}}
+                 "softDeletePolicy": {"retentionDurationSeconds": soft_delete_seconds(self.f("soft-delete-duration", "7d"))}}
             if self.f("retention-period"):
                 b["retentionPolicy"] = {"retentionPeriod": self.f("retention-period").rstrip("s")}
             if self.f("lifecycle-file"):
@@ -936,8 +943,15 @@ def test_good_archive_buckets_pass(cloud):
     assert failures(cloud) == [] and unchecked(cloud) == NOT_YET
 
 
+def _no_archive(cl):
+    """The cloud as T0-07 left it: strathe-store without a bucket."""
+    del cl.buckets[OPEN], cl.buckets[RESTRICTED]
+
+
 def test_a_missing_archive_bucket_is_reported_as_not_checked(cloud):
     both = [f"strathe-store: bucket {OPEN}", f"strathe-store: bucket {RESTRICTED}"]
+    assert unchecked(cloud) == NOT_YET
+    _no_archive(cloud)
     assert unchecked(cloud) == NOT_YET + both
     _archive()(cloud)
     del cloud.buckets[OPEN]
@@ -946,9 +960,11 @@ def test_a_missing_archive_bucket_is_reported_as_not_checked(cloud):
 
 @pytest.mark.parametrize("prepare, code, last", [
     (lambda cl: _archive()(deploy(cl)), 0, "0 failed, 0 not checked"),
+    (deploy, 0, "0 failed, 0 not checked"),
     (_archive(), 2, "0 failed, 2 not checked"),
-    (lambda cl: None, 2, "0 failed, 4 not checked"),
-    (_env(GROSS_STOP_USD="nan"), 1, "1 failed, 4 not checked")])
+    (lambda cl: None, 2, "0 failed, 2 not checked"),
+    (_no_archive, 2, "0 failed, 4 not checked"),
+    (lambda cl: (_no_archive(cl), _env(GROSS_STOP_USD="nan")(cl)), 1, "1 failed, 4 not checked")])
 def test_exit_code(cloud, monkeypatch, capsys, prepare, code, last):
     prepare(cloud)
     monkeypatch.setattr(c, "Gcloud", lambda: cloud)
@@ -1031,6 +1047,133 @@ def test_default_compute_account_loses_editor():
     do_apply(cloud)
     for p in ("strathe-ci", "strathe-studies"):
         assert not [m for b in _policy(cloud, p) for m in b["members"] if "-compute@developer" in m]
+
+
+# ---- T0-45: the archive's buckets ----
+
+def _archive_writes(cloud):
+    return [a for a in writes(cloud) if "strathe-archive-" in " ".join(a)]
+
+
+@pytest.mark.parametrize("name, seconds", [(OPEN, "2592000"), (RESTRICTED, "0")])         # 30 days x 86,400 s
+def test_apply_makes_each_archive_bucket_as_the_plan_says(cloud, name, seconds):
+    """Every setting, written out here from §2d, and not read from config.json or check.py."""
+    assert cloud.buckets[name] == {
+        "name": name, "projectNumber": cloud.projects["strathe-store"]["projectNumber"], "location": "US-EAST1", "storageClass": "ARCHIVE",
+        "iamConfiguration": {"uniformBucketLevelAccess": {"enabled": True}, "publicAccessPrevention": "enforced"},
+        "softDeletePolicy": {"retentionDurationSeconds": seconds}}
+    assert cloud.bucket_policy[name] == default_bucket_policy("strathe-store")
+
+
+def test_check_passes_the_archive_buckets_that_apply_makes(cloud):
+    chk = check.Checker(cloud, CFG, ACCOUNT)
+    chk.all()
+    assert [(ok, what) for ok, where, what, _ in chk.results if where == "strathe-store" and "archive" in what] == [
+        (True, f"bucket {OPEN}"), (True, f"bucket {RESTRICTED}")]
+
+
+def test_apply_adds_only_the_archive_buckets_to_the_projects_of_today(cloud):
+    _no_archive(cloud)
+    before, cloud.log = copy.deepcopy(cloud.buckets), []
+    do_apply(cloud)
+    assert [a[:4] for a in writes(cloud)] == [["storage", "buckets", "create", f"gs://{b}"] for b in (OPEN, RESTRICTED)]
+    assert {b: v for b, v in cloud.buckets.items() if b not in (OPEN, RESTRICTED)} == before
+    assert failures(cloud) == [] and unchecked(cloud) == NOT_YET
+    cloud.log = []
+    do_apply(cloud)
+    assert writes(cloud) == []
+
+
+def test_a_dry_run_shows_the_archive_buckets_and_makes_none(cloud):
+    _no_archive(cloud)
+    cloud.log = []
+    out = [x for x in do_apply(cloud, execute=False) if "strathe-archive-" in x]
+    assert writes(cloud) == [] and OPEN not in cloud.buckets
+    assert out == [f"WOULD gcloud storage buckets create gs://{b} --project=strathe-store --location=us-east1 --default-storage-class=ARCHIVE "
+                   f"--uniform-bucket-level-access --public-access-prevention --soft-delete-duration={soft}" for b, soft in ((OPEN, "30d"), (RESTRICTED, "0"))]
+
+
+def test_a_dry_run_on_an_empty_account_shows_them_too():
+    out = do_apply(FakeCloud(), execute=False)
+    assert len([x for x in out if x.startswith("WOULD") and "gs://strathe-archive-" in x]) == 2
+
+
+@pytest.mark.parametrize("which", [OPEN, RESTRICTED])
+def test_apply_continues_after_a_failure_at_an_archive_bucket(which):
+    cloud = FakeCloud()
+    cloud.fail_on = f"storage buckets create gs://{which}"
+    with pytest.raises(c.GcloudError):
+        do_apply(cloud)
+    assert which not in cloud.buckets
+    cloud.fail_on = None
+    do_apply(cloud)
+    assert failures(cloud) == [] and unchecked(cloud) == NOT_YET
+
+
+WRONG = {"location": "US-CENTRAL1", "storageClass": "STANDARD", "iamConfiguration": {}, "softDeletePolicy": {"retentionDurationSeconds": "604800"},
+         "versioning": {"enabled": True}, "retentionPolicy": {"retentionPeriod": "60"}, "lifecycle": {"rule": [{"action": {"type": "Delete"}}]},
+         "defaultEventBasedHold": True}
+
+
+@pytest.mark.parametrize("which", [OPEN, RESTRICTED])
+@pytest.mark.parametrize("setting", WRONG)
+def test_an_archive_bucket_that_is_there_is_never_changed(cloud, which, setting):
+    cloud.buckets[which][setting] = WRONG[setting]
+    before, cloud.log = copy.deepcopy(cloud.buckets), []
+    do_apply(cloud)
+    assert writes(cloud) == [] and cloud.buckets == before
+    named = [x for x in failures(cloud) if which in x]
+    # §2d says nothing of versioning, retention or holds for the open one, so check.py doesn't look at them (README).
+    assert bool(named) == (which == RESTRICTED or setting not in ("versioning", "retentionPolicy", "defaultEventBasedHold"))
+
+
+def test_no_account_of_ours_gets_a_right_on_the_archive(cloud):
+    assert not [a for a in cloud.log if "add-iam-policy-binding" in a and "strathe-archive-" in " ".join(a)]
+    assert not [b for want in (c.our_access(CFG, p) for p in CFG["projects"]) for b in want if "archive" in b]
+
+
+def test_the_copy_script_uses_the_buckets_that_apply_makes():
+    text = (c.HERE.parents[1] / "scripts" / "archive" / "archive_copy.py").read_text(encoding="utf-8")
+    names = dict(re.findall(r'^(OPEN|RESTRICTED)_BUCKET = "([^"]+)"$', text, re.M))
+    assert {names["OPEN"]: False, names["RESTRICTED"]: True} == {b: s["restricted"] for b, s in CFG["projects"]["strathe-store"]["archive_buckets"].items()}
+
+
+def _store(**change):
+    return lambda cfg: cfg["projects"]["strathe-store"].update(change)
+
+
+def _open(**change):
+    return lambda cfg: cfg["projects"]["strathe-store"]["archive_buckets"][OPEN].update(change)
+
+
+def _restricted(**change):
+    return lambda cfg: cfg["projects"]["strathe-store"]["archive_buckets"][RESTRICTED].update(change)
+
+
+GOOD = {"soft_delete_days": 30, "restricted": False}
+
+
+@pytest.mark.parametrize("change, message", [
+    *[(_store(archive_region=x), "archive_region isn't a single region") for x in
+      (None, "", 1, "us", "US-EAST1", "nam4", "us-east1-b", "us-east1 ", "us-east1\n", "us-east1 --x", CFG["compute_region"])],
+    (lambda cfg: cfg["projects"]["strathe-store"].pop("archive_region"), "archive_region isn't a single region"),
+    (lambda cfg: cfg["projects"]["strathe-store"].pop("archive_buckets"), "needs at least one bucket"),
+    *[(_store(archive_buckets=x), "needs at least one bucket") for x in ({}, [], None, [OPEN])],
+    *[(_store(archive_buckets={x: GOOD}), "isn't a name like") for x in
+      ("", "strathe-archive-", "strathe-archive-Open", "strathe-archive-open ", "strathe-archive-open\n", "other-archive-open", "strathe-sealed")],
+    (lambda cfg: cfg["projects"]["strathe-ci"]["buckets"].update({OPEN: {"versioning": False}}), "or is a working bucket"),
+    *[(_store(archive_buckets={OPEN: x}), "needs exactly soft_delete_days") for x in
+      (None, [], {}, {"restricted": False}, {"soft_delete_days": 30}, {**GOOD, "versioning": True}, {**GOOD, "restricted": 0}, {**GOOD, "restricted": "no"},
+       {**GOOD, "soft_delete_days": "30"}, {**GOOD, "soft_delete_days": 30.0}, {**GOOD, "soft_delete_days": True}, {**GOOD, "soft_delete_days": None})],
+    *[(_open(soft_delete_days=x), "needs soft_delete_days 30") for x in (0, 7, 29, 31, 90, -30)],
+    *[(_restricted(soft_delete_days=x), "needs soft_delete_days 0") for x in (1, 7, 30, -1)],
+    (_open(restricted=True), "needs soft_delete_days 0"), (_restricted(restricted=False), "needs soft_delete_days 30"),
+    (lambda cfg: cfg["projects"]["strathe-ci"].update(archive_region="us-east1", archive_buckets={OPEN: dict(GOOD)}), "may not have compute")])
+def test_an_archive_outside_its_domain_is_refused(change, message):
+    cfg = copy.deepcopy(CFG)
+    change(cfg)
+    with pytest.raises(SystemExit, match=message):
+        c.validate(cfg)
 
 
 # ---- the config's domain ----
