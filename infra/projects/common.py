@@ -26,6 +26,8 @@ RUNNER, RUNNER_MAY = "stratheRunner", ["batch.states.report", "logging.logEntrie
 PRIVATE_LISTS = "job-inputs/"           # in strathe-data-partner: the partners' addresses and hashes, which no job may read (A-105)
 CI_RECORDS = "results/ci/"              # build.json lies here and decides whether an image may run: only this account creates it
 CI_RECORDS_BY = ("strathe-ci", "sa-build")
+# Plan §2d: 30 days for open data, and none for restricted data, because a deleted partner copy must really be gone.
+ARCHIVE_SOFT_DELETE = {False: 30, True: 0}
 STUDIES = "strathe-studies"             # no other project's account gets a grant on its buckets (plan 2c)
 # Google's roles that our accounts may have, and where. Any other is refused.
 GOOGLE_ROLES = {"project_roles": {"roles/logging.logWriter"}, "registry_roles": {"roles/artifactregistry.writer"},
@@ -104,6 +106,7 @@ def validate(cfg):
     bad += [f"role {role} has no entry in sources" for role in sorted({READER, VIEWER, INVOKER}.union(*GOOGLE_ROLES.values()))
             if f"role {role}" not in cfg.get("sources", {})]
     for name, spec in cfg["projects"].items():
+        bad += [f"{name}: {p}" for p in archive_problems(spec, cfg)]
         slots = spec.get("max_concurrent_jobs")
         if spec["compute"] and not (type(slots) is int and 1 <= slots <= 49):       # two digits in sa-runner-NN
             bad.append(f"{name}: max_concurrent_jobs isn't a whole number from 1 to 49")
@@ -118,6 +121,29 @@ def validate(cfg):
     if bad:
         raise SystemExit("config.json is refused:\n- " + "\n- ".join(bad))
     return cfg
+
+
+def archive_problems(spec, cfg):
+    """What is wrong with a project's archive (plan §2d): its own region, no compute, and one soft delete for each kind of data."""
+    region, buckets = spec.get("archive_region"), spec.get("archive_buckets")
+    if region is None and buckets is None:
+        return []
+    bad = []
+    if type(region) is not str or not re.fullmatch(r"[a-z]+-[a-z]+[0-9]+", region) or region == cfg["compute_region"]:
+        bad.append("archive_region isn't a single region like us-east1, other than compute_region")     # one outage mustn't take both
+    if spec["compute"]:
+        bad.append("holds the archive, so it may not have compute")
+    if type(buckets) is not dict or not buckets:
+        return bad + ["archive_buckets needs at least one bucket"]
+    working = {b for s in cfg["projects"].values() for b in s["buckets"]}
+    for bucket, s in buckets.items():
+        if not re.fullmatch(r"strathe-archive-[a-z]{3,40}", bucket) or bucket in working:
+            bad.append(f"archive_buckets: {bucket} isn't a name like strathe-archive-open, or is a working bucket")
+        if type(s) is not dict or set(s) != {"soft_delete_days", "restricted"} or type(s["restricted"]) is not bool or type(s["soft_delete_days"]) is not int:
+            bad.append(f"archive_buckets: {bucket} needs exactly soft_delete_days, a whole number, and restricted, true or false")
+        elif s["soft_delete_days"] != ARCHIVE_SOFT_DELETE[s["restricted"]]:
+            bad.append(f"archive_buckets: {bucket} needs soft_delete_days {ARCHIVE_SOFT_DELETE[s['restricted']]}")
+    return bad
 
 
 def role_problems(cfg):

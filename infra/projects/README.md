@@ -8,7 +8,7 @@ compares the live settings with the config. Python 3.9+ and `gcloud` are enough;
 |---|---|---|---|
 | `strathe-ci` | `strathe-data-open`, `strathe-results`, `strathe-checkpoints-ci`, the image registry `strathe` | 32 | $40 |
 | `strathe-studies` | `strathe-data-partner`, `strathe-results-restricted`, `strathe-sealed`, `strathe-checkpoints` | 32 | $200 |
-| `strathe-store` | The archive only (§2d); no compute. T0-01 creates `strathe-archive-open` and `strathe-archive-restricted` | none | $10 |
+| `strathe-store` | The archive only (§2d); no compute: `strathe-archive-open` and `strathe-archive-restricted`, which `apply.py` makes empty (T0-45) and T0-01 fills | none | $10 |
 
 Compute region `us-central1`; archive region `us-east1`. `strathe-results` keeps objects for 90 days
 (not locked). The alert budgets only send email. The $250 kill switch is separate and unchanged.
@@ -24,7 +24,7 @@ python3 infra/projects/apply.py --apply                # runs them
 python3 infra/projects/check.py                        # must end with "0 failed"
 ```
 `check.py` exits 0 if everything passes, 1 if anything fails, and 2 if nothing fails but something isn't there yet: an archive
-bucket (T0-01 creates them) or a coordinator's service. Each is listed as `NOT CHECKED`. That isn't a pass.
+bucket (`apply.py` creates them) or a coordinator's service. Each is listed as `NOT CHECKED`. That isn't a pass.
 
 **After a coordinator is deployed, run `apply.py --apply` again.** Only then can it make the coordinator's timer, the timer's one right,
 and the alert that the timer is silent. Before that it says `LATER`.
@@ -87,7 +87,10 @@ In the places that it reads (the table below), anything not listed here fails, b
   before `apply.py`:** without them `apply.py` refuses to start.
 - **Archive buckets (§2d):** `us-east1`, the ARCHIVE class, no lifecycle rule, never locked. Open: 30 days of
   soft delete. Restricted: no soft delete, versioning, retention or holds. §2d doesn't say whether the open one
-  has versioning or an unlocked retention period, so the check doesn't look at either.
+  has versioning or an unlocked retention period, so the check doesn't look at either. `apply.py` makes both buckets like this, with
+  neither on the open one. It never changes one that exists: a bucket's region can't be changed later. If `check.py` fails for an
+  archive bucket, don't upload anything. While it is empty, you can remove it with `gcloud storage buckets delete`, which refuses a
+  bucket that isn't empty, and run `apply.py --apply` again.
 
 ## The working accounts, the jobs network and Firestore (T0-31, T0-32)
 `check.py` ends with a `HOLDS` line for every role that anyone has on the projects, the working buckets, the registry and the
