@@ -90,7 +90,7 @@ class Google:
     def __call__(self, method, url, query={}, body=None):
         assert url.startswith(HOST)
         path, region = url[len(HOST):], r"([a-z0-9-]+)"
-        calls = [
+        calls: list[tuple[str, str, str, Callable[..., Any]]] = [
             ("POST", rf"projects/{PROJECT}/locations/{region}/jobs", "batch.jobs.create", self.create),
             ("GET", rf"projects/{PROJECT}/locations/{region}/jobs/([a-z0-9-]+)", "batch.jobs.get", self.get),
             ("GET", rf"projects/{PROJECT}/locations/([a-z0-9-]+)/jobs", "batch.jobs.list", self.list),
@@ -325,9 +325,11 @@ CASES: dict[str, tuple[dict, list]] = {
     "a lost VM without a record": (run(("RUNNING", 2), ("RUNNING", 7), ("SUCCEEDED", 9)), [(2, 7), (7, 9)]),
     "lost, then waits": (run(("RUNNING", 2), ("PENDING", 4), ("ASSIGNED", 5), ("RUNNING", 7)), [(2, 7), (7, None)]),
     "failed before it ran": (run(("ASSIGNED", 1), ("FAILED", 4)), [(1, 4)]),
-    "failed without a VM": (run(("PENDING", 1), ("FAILED", 4)), []),
+    "failed without a VM": (run(("PENDING", 1), ("FAILED", 4)), [(0, 4)]),
     "a second try fails before it runs": (run(("ASSIGNED", 1), ("RUNNING", 2), ("FAILED", 3), ("ASSIGNED", 4), ("FAILED", 6)), [(2, 3), (4, 6)]),
-    "fails twice, but had one VM": (run(("ASSIGNED", 1), ("RUNNING", 2), ("FAILED", 3), ("PENDING", 4), ("FAILED", 6)), [(2, 3)]),
+    "two ends, one start": (run(("ASSIGNED", 1), ("RUNNING", 2), ("FAILED", 3), ("PENDING", 4), ("FAILED", 6)), [(2, 3), (3, 6)]),
+    "only an end": (run(("SUCCEEDED", 5)), [(0, 5)]),
+    "an end before the job's creation": (run(("FAILED", -1)), [(-1, -1)]),
     "never executed": (run(("UNEXECUTED", 3)), []),
     "events in disorder": (run(("SUCCEEDED", 9), ("RUNNING", 7), ("FAILED", 5), ("RUNNING", 2), state="SUCCEEDED"), [(2, 5), (7, 9)]),
     "at the same moment": (run(("RUNNING", 2), ("FAILED", 2), ("RUNNING", 2), ("FAILED", 2)), [(2, 2), (2, 2)]),
@@ -379,7 +381,8 @@ def test_a_time_that_cant_be_read_is_unknown(n):
 
 
 def history(rng):
-    """(TaskStatus, the true attempts, whether each is on record): one task's life, in seconds. Batch forgets some ends, or whole attempts."""
+    """(TaskStatus, the true attempts, whether each is on record): one task's life, in seconds. Batch forgets some starts, some
+    ends, or whole attempts."""
     at, steps = 0, [("PENDING", 0)]
     true: list[tuple] = []
     for _ in range(rng.randint(0, 4)):
@@ -387,13 +390,13 @@ def history(rng):
         started = assigned + rng.randint(0, 60)
         ended = started + rng.randint(0, 3000)
         at = ended + rng.randint(0, 100)
-        seen, end = rng.random() < 0.9, rng.random() < 0.8
-        true.append((started, ended, seen, end))
-        steps += [("ASSIGNED", assigned), ("RUNNING", started)] * seen + [("FAILED", ended)] * (seen and end)
+        begin, end = rng.random() < 0.8, rng.random() < 0.8
+        true.append((started, ended, begin, end))
+        steps += [("ASSIGNED", assigned), ("RUNNING", started)] * begin + [("FAILED", ended)] * end
     if true and rng.random() < 0.3:                         # the last one still runs
-        started, _, seen, _ = true[-1]
-        true[-1] = (started, None, seen, False)
-        steps = [s for s in steps if not (s[0] == "FAILED" and s[1] >= started and s is steps[-1])] if seen else steps
+        started, _, begin, end = true[-1]
+        true[-1] = (started, None, begin, False)
+        steps = steps[:-1] if end else steps
     status = {"state": "RUNNING" if true and true[-1][1] is None else steps[-1][0], "statusEvents": [event(s, sec / 60) for s, sec in steps]}
     rng.shuffle(status["statusEvents"]) if len({s[1] for s in steps}) == len(steps) else None
     return status, true
@@ -407,16 +410,16 @@ def test_random_histories_are_never_counted_short():
         g = Google()
         g.add("rsv-1", tasks=[status])
         got = [((a.started - T0).total_seconds(), a.ended and (a.ended - T0).total_seconds()) for a in tasks(g).attempts(rs.Job("rsv-1", "u", "RUNNING"))]
-        for started, ended, seen, end in true:
-            if seen:
-                own = [e for s, e in got if s == started]
-                assert own and (own[-1] is None or ended is not None and own[-1] >= ended), seed
-                assert not end or ended is None or ended in own, seed
-        if all(seen and (end or ended is None) for _, ended, seen, end in true):
+        for started, ended, begin, end in true:
+            if begin or end:
+                assert any(s <= started and (e is None or ended is not None and e >= ended) for s, e in got), seed
+                assert not begin or any(s == started for s, _ in got), seed
+                assert not end or any(e == ended for _, e in got), seed
+        if all(begin and (end or ended is None) for _, ended, begin, end in true):
             whole += 1
             assert got == [(s, e) for s, e, *_ in true], seed
         assert all(e is not None and e <= s for (_, e), (s, _) in zip(got, got[1:])), seed
-    assert whole > 300
+    assert whole > 300                                      # these have to be exact
 
 
 # ---- each rule is needed ----
@@ -490,9 +493,11 @@ BREAKS: list[tuple[str, str, Callable[[], Any]]] = [
     ('ended = max([instant(e["eventTime"])', 'ended = min([instant(e["eventTime"])', test_an_attempt_that_is_open_after_the_jobs_end),
     ("        steps.sort(key=lambda x: x[0])", "        pass", attempt("events in disorder")), ("steps.sort(key=lambda x: x[0])", "steps.sort()", attempt("at the same moment")),
     ("                if running:   ", "                if False:   ", attempt("a lost VM without a record")),
-    ("if start := running or assigned:", "if start := running:", attempt("failed before it ran")), ("if start := running or assigned:", "if start := assigned or running:", attempt("a second try fails before it runs")),
-    ("                running = assigned = None", "                running = None", attempt("fails twice, but had one VM")),
-    ("                running = assigned = None", "                assigned = None", attempt("succeeded")),
+    ("running or assigned or last or", "running or last or", attempt("failed before it ran")), ("running or assigned or last or", "assigned or running or last or", attempt("a second try fails before it runs")),
+    ("running or assigned or last or", "running or assigned or", attempt("two ends, one start")), ("last or min(created(), at)", "last or at", attempt("only an end")),
+    ("min(created(), at)", "created()", attempt("an end before the job's creation")), ("last or min(created(), at)", "last or at", test_random_histories_are_never_counted_short),
+    ("running, assigned, last = None, None, at", "running, last = None, at", attempt("two ends, one start")),
+    ("running, assigned, last = None, None, at", "assigned, last = None, at", attempt("succeeded")),
     ('if running is None and status.get("state") == "RUNNING":', "if False:", attempt("runs, but no event says so")),
     ("steps[-1][0] if steps else created()", "created()", attempt("runs, but no event says so")), ('ENDS = ("SUCCEEDED", "FAILED")', 'ENDS = ("SUCCEEDED",)', attempt("a retry")),
     ('if e.get("taskState")]', "]", attempt("an event without a state")), ("return out + ([(running, None)] if running else [])", "return out", attempt("runs")),

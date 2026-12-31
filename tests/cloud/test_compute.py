@@ -311,7 +311,8 @@ def test_deletions_that_go_wrong():
     g = Google()
     d = g.disk("d")
     old = listed(g)["d"]
-    for odd in ({"error": {"errors": []}}, {"error": {"errors": [1]}}, {"targetId": "5"}, [], error(Refused, 403, "forbidden"), error(Transient, 503)):
+    wrong: list[Any] = [{"error": {"errors": []}}, {"error": {"errors": [1]}}, {"targetId": "5"}, [], error(Refused, 403, "forbidden"), error(Transient, 503)]
+    for odd in wrong:
         g.odd["delete"] = odd
         with pytest.raises((Refused, Transient)):
             compute(g).delete(old)
@@ -392,7 +393,10 @@ class AnyRequest(real_batch.Batch):
         return super().create(name, tb.spec(name))
 
 
-class World(tw.World):
+TheirWorld: Any = tw.World
+
+
+class World(TheirWorld):
     """The watchdog's own test world, with my clients in front of the two stand-ins for Google."""
 
     def __init__(self, **options):

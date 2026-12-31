@@ -18,6 +18,7 @@ An attempt starts when its task is RUNNING. The time before that is counted only
 which another one still runs. The watchdog sees the VMs themselves every 5 minutes, and vm_overhead stands for the rest. What the record leaves open is
 counted long, never short:
   - a task that is RUNNING without an event that says so counts from its newest event, or else from the job's creation
+  - an attempt of which only the end is on record counts from the end before it, or else from the job's creation. It may never have had a VM
   - an attempt without an end counts until now, or, once the job has ended, until the job's newest event
 
 Google's pages, read on 30 Dec 2026, below https://docs.cloud.google.com/batch/docs/: reference/rest/v1/projects.locations.jobs with create, get,
@@ -244,6 +245,7 @@ class Tasks(_Client):
         out: list[tuple] = []
         running: dt.datetime | None = None
         assigned: dt.datetime | None = None
+        last: dt.datetime | None = None                     # the newest end
         for at, state in steps:
             if state == "RUNNING":
                 if running:                                 # its VM was lost, and nothing says when: until the next one started, at most
@@ -252,9 +254,8 @@ class Tasks(_Client):
             elif state == "ASSIGNED":
                 assigned = at
             elif state in ENDS:
-                if start := running or assigned:            # it can fail before it runs, on a VM that never reported
-                    out.append((start, at))
-                running = assigned = None
+                out.append((running or assigned or last or min(created(), at), at))         # it can fail before it runs, on a VM that never reported
+                running, assigned, last = None, None, at
         if running is None and status.get("state") == "RUNNING":
             running = steps[-1][0] if steps else created()
         return out + ([(running, None)] if running else [])

@@ -66,7 +66,7 @@ class Google:
         if isinstance(odd := self.odd.get(start), Exception):
             raise odd
         mine = [x for x in self.entries if x["labels"]["job_uid"] == uid]
-        out = {"entries": mine[start:start + self.page]} if mine[start:start + self.page] else {}
+        out: dict[str, Any] = {"entries": mine[start:start + self.page]} if mine[start:start + self.page] else {}
         if start + self.page < len(mine):
             out["nextPageToken"] = f"p{start + self.page}"
         return {**out, **odd} if isinstance(odd, dict) else out if odd is None else odd

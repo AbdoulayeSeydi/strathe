@@ -44,7 +44,8 @@ HOST = "https://compute.googleapis.com/compute/v1/"
 PAGE = 500                                  # the most that Google gives
 GIB = 2**30                                 # Google's "GB" of a disk
 NAME = r"[a-z](?:[-a-z0-9]{0,61}[a-z0-9])?"
-Dicts, Resources = list[dict], list[Resource]              # inside the class, `list` is its own
+Dicts = list[dict]                          # inside the class, `list` is its own
+Resources = list[Resource]
 
 
 def _last(url: Any) -> str:
