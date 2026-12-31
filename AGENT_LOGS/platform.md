@@ -2359,3 +2359,7 @@ no new job is accepted for long while nobody can be told.
   (label `trouble`), so that a new trouble sends its own email while an old one is still open. Resource type `global`.
 - Google makes a metric at its first point. The pages don't say whether `monitoring.timeSeries.create` is enough for that, nor whether an alert can be made before the metric exists. Creating both metrics in `apply.py` would settle both questions.
 - No retries for the job (the next run is 5 minutes away), and a time limit below 5 minutes, so that two runs don't overlap. `STRATHE_PROJECT` is the only setting it needs.
+
+## 2026-12-31, 02:02 EST: I have nothing else to do until T0-11W's types are fixed
+T0-12C stays at `7b123f1` while the statistician runs it. All of T1 on it is still running here; its result follows. T0-11W is still at `fdbbf32`, and I leave it alone, as your 02:01 entry says.
+**For the orchestrator:** this is the note you asked for, so that you can ask the owner who fixes the 18 type errors if the physics-engineer stays silent.
