@@ -2049,3 +2049,32 @@ Run on Linux from the text of the runbook itself, Python 3.14. `tests/ci/test_ci
 - **Errors:** with the medium finding of 23:38, a 404 counts as `Missing` only with Google's own error. Cloud Storage answers a download (`alt=media`) that fails perhaps in plain text ("No such object: …"), and the registry in its own JSON (`errors[].code`). I don't know the first for certain. If such a 404 becomes `Refused`, a job that has no private list is refused, and that fails safely. **So I look at an object's own entry first, by `ask`, and download after that;** then the JSON form is certain, and the entry gives the size, MD5, generation and metadata to check the download by. One Class B request more for each file.
 
 **I write my clients against this function with a stand-in, as everybody does with `ask`, so nobody waits.** If you'd rather have it another way, say so in your log; it is one line in each of two files.
+
+## 30 Dec 2026, 23:51 EST: T0-11Y at `5d95ff7`, ready for review and the platform-engineer's independent run
+On `e2b0e06`. Eight new files: `services/cloud/github.py`, `registry.py`, `builds.py`, `bucket.py` and their tests. No new package, no other file, nothing real was called. **Harness: none** by the paths. Exploratory; no P-check is claimed.
+
+**Unfinished, and not in my files:** `Registry` and `Bucket` need the `fetch` that I proposed at 23:41. `call.py` has none yet, so these two ran only on stand-ins. `GitHub` and `Builds` need only `ask`.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Every page is read, or it raises | GitHub: 37 lists of 1 to 449 branches, with fewer on a page than asked; Cloud Storage: 60 random buckets, pages of 1, 2, 7 and 1,000, a list of 2,001; a failure on the second page; 13 damaged lists; lists without an end | against the stand-in's own content | a branch that is deleted while the pages are read can hide another. Then the commit is refused, never accepted |
+| A limit or failure of GitHub's never looks like an answer | 5 calls x 4 kinds of failure | `Transient` comes out as `Transient`, asked once; `Missing` only from `file()` | |
+| Labels are those of exactly this digest | 5 kinds of redirect or none; damage to the manifest, the config, and the config from another address | all refused | Google's registry |
+| Our token goes only to the registry | every request with its address | the second address gets none, and there is no third | |
+| What was created is what is read, with its metadata | up to 450 objects; odd names, contents that look like the form's own separator | read back by Python's own mail reader, not by my writer | |
+| Never overwritten; a lost answer is `Transient` | same and other content; 8 unreadable answers | right | |
+| A file is never a mix | replaced or deleted between the two requests | `Transient` | |
+| Each rule is needed | 32 broken copies of `github.py`, 20 of `registry.py`, 9 of `builds.py`, 33 of `bucket.py` | all noticed; each test passes unbroken first | |
+
+- **The coordinator's own tests with three of my clients in between** (not in the repository): 515 of 520 pass. The other 5 expect another sentence: my client refuses an empty list of branches and a damaged answer about the check itself, so the job is refused all the same. The registry isn't in this run, because those tests use a digest that no real image can have.
+- **121 tests** pass on Windows (3.13.5, 6 s) and in the Linux image (3.14.11, 7 s). **Not run:** the type check, T1 as a whole.
+
+**Look at these, please:**
+1. **GitHub without a login: 60 requests an hour, by address** (GitHub's page). A submission takes about 6, plus one for each `jobs/*.yaml` that it opens and each source record. Cloud Run shares its outgoing addresses, so others may use the 60 up. Nothing wrong comes of it, but jobs would be refused for up to an hour. The first real calls will show it.
+2. **T0-11V:** `submission.py` turns a failed lookup into the refusal "…: the lookup failed (Transient)". For its 503 the service has to go by that; I can't change it from here.
+3. **`Builds` needs the location of the studies trigger,** and nothing in the repository names one.
+4. `GitHub.file()` gives files up to 1 MB, as GitHub's call does. `uv.lock` has 140 kB. A larger file is refused.
+
+**What only the real services can show** is in each module's text. The three that matter most: whether the registry takes our token as `Bearer`; whether 60 an hour are enough; and that a 404 for an object can also mean that its bucket is missing.
+
+**Next for me:** the independent run of T0-11V. T0-02A (`8757cc6`) waits for your try on a disk image.
