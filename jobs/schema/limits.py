@@ -154,13 +154,13 @@ def checkpoints_of(d: dict) -> int:
 
 def needed(d: dict) -> dict:
     """The least an attempt needs, if no request fails. Class A: start.json, each page of each input folder's listing, a page of the
-    checkpoints', each checkpoint with its .sha256, the outputs, COMPLETE.json and end.json. Class B, whichever is more: an attempt that
+    checkpoints', each checkpoint with its .sha256, the outputs, COMPLETE.json and end.json. Class B: definition.json, and whichever is more: an attempt that
     computes reads COMPLETE.json, a checkpoint with its .sha256, each input, and COMPLETE.json again if another one was faster; a retry after
     the commit reads COMPLETE.json and each output. The bytes are those of its own records, and of the outputs and checkpoints as the pilot measured them."""
     files, inputs = len(d["outputs"]["files"]), sum(len(x.get("files", [0])) for x in d["inputs"])
     pages = sum(max(1, -(-len(x["files"]) // PAGE)) for x in d["inputs"] if "files" in x)
     saves, points, pilot = bool(d["checkpoint"]), checkpoints_of(d), d["resource_gate"]
-    return {"class_a": files + 3 + pages + saves + 2 * points, "class_b": max(1 + 2 * saves + inputs + 1, 1 + files),
+    return {"class_a": files + 3 + pages + saves + 2 * points, "class_b": 1 + max(1 + 2 * saves + inputs + 1, 1 + files),
             "objects": files + 3 + 2 * points, "output_bytes": START_RECORD + commit_bytes(d) + END_RECORD + pilot["output_bytes"],
             "checkpoint_bytes": (CHECKPOINT_LEAST + pilot["checkpoint_bytes"]) * points, "log_bytes": LOG_LEAST}
 
