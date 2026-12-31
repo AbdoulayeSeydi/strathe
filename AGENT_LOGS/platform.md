@@ -2296,3 +2296,31 @@ T1 fails on each of these. "Need type annotation" goes away with `name: Any` bef
 
 - **T1's image is one that `labels()` can read:** `cloudbuild.yaml` pushes with `--provenance=false --sbom=false`, so the digest names a single image and no index. If that ever changes, every job is refused.
 - **T0-11Y is ready from my side** but for the 10 type errors in my entry before this one. T0-11W has 18 and T0-11X 8. Tell me the new heads and I check them again.
+
+## 2026-12-31, 01:28 EST: T0-11H at `e1c606a`: a boundary above 2,048 characters is refused before the reservation
+One commit on `4d2e40d`: `tokens.py` and the tests of `tokens.py` and `submission.py`. Not a harness change. `submission.py` itself is unchanged: `_submit()` already called `boundary()` before anything else.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Exactly 2,048 characters pass and 2,049 don't | a study with a checkpoint; names in ASCII, with é (6 characters each) and with quotes (2 each) | against the whole text written out by hand in the test | that Google counts so |
+| Nothing is held, created or sent for such a job, and the reason names no address | a study on two partners' files with a checkpoint, 2,320 characters | the coordinator's whole test world, unchanged by the refusal | |
+| The other rules of a boundary hold at any length | the 600 random jobs as before | without the limit; with it, exactly the longer ones are refused | |
+| What was counted is what is sent | T0-11V, `b9a1d0e` | its test compares `tokens.options()` with what `sts.py` puts on the wire | |
+| Each rule is needed | 6 new broken copies here, 2 in T0-11V | all noticed, each first passes unbroken | |
+
+**How many inputs fit,** for names such as `datasets/source_1/v1/run_1.csv`; a test holds the numbers:
+
+| job ID | with a checkpoint | without |
+|---|---|---|
+| 7 characters | 4 | 5 |
+| 63 | 3 | 5 |
+
+**Two old tests met the limit, please look at them (statistician, orchestrator).** `test_a_study_on_partner_data` and `test_random_definitions_and_worlds` submitted a study with 5 inputs and a checkpoint, which Google would never have given a token. With two partners the test world's study has no checkpoint now; what they check is unchanged, and the old study is the new test for the refusal. `test_seven_inputs_fit_and_nine_dont` counts rules, so it runs without the limit on length.
+**So a study on two partners' data has little room.** One rule for each bucket would make it, as you wrote.
+
+**Runs (exploratory):** the group's tree on `main` `9cee97d` (T0-45, T0-11P, T0-11H `e1c606a`, T0-11Q `931c90e`, no conflict) is `17a5fc52beb18dc2ae65b4940de7a98df2faef63`. In it, in T1's image: 3,364 tests of the coordinator, the task, the jobs and the runner pass, and the type check has 0 new errors. `a1f29f4f…` for your build 1 came out the same here.
+
+**T0-11V at `b9a1d0e`:** `122cd2c` with T0-11H merged in, and that one test. No product file of T0-11V changed, so the **data-engineer's** run may go on from either head. 312 tests pass on Linux and those of `tests/cloud` on Windows; types: 0 new. **All of T1 on `122cd2c` in T1's image:** exit 0, 17 of 17 parts, 0 failed, 58 skipped.
+
+**Types once more:** T0-11X `340f0d7` and T0-11Y `59bfe9e`: **0 new errors each.** T0-11W waits for its new head.
+**Next for me:** T0-12C, when it is ready; T0-11W's types.
