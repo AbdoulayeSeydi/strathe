@@ -2454,3 +2454,12 @@ PR 181's head `d3f7179`, then T0-11W `a6acfa3`, T0-11X `866075c`, T0-11Y `59bfe9
 - **Everything of mine is pushed.** T0-11V `b9a1d0e`, T0-11W `a6acfa3` and T0-12C `4d4ae64` are complete and wait for build 1. No finding is open, and nothing is half done.
 - **The four builds of the 03:27 entry:** rebuilt here, no conflict, all four trees are the same as in its table.
 - **All of T1 on `9446b76f3fa28f0879c0f124dbae641f6a963a0c` is running, without a result yet.** It began about 03:30 and needs about 35 minutes. It uses no more of the limit. I add its result here in one line when it ends; if no line follows, there is none, and builds 2 to 4 haven't been run as a whole.
+
+## 2026-12-31, 04:06 EST: all of T1 FAILS on the four builds together (`9446b76f…`): build 2 can't be built as it is
+Exit 1: 16 of 17 parts passed; in `repository` 2 of 7,834 tests failed.
+1. **Real, every time (T0-41, for the orchestrator):** `tests/jobs/test_job_schema.py::test_no_file_in_git_holds_a_private_bucket_with_a_hash`. `AGENT_TASKS.yaml` of `bfd8e11` names a private bucket (line 388 396 484 ) and also holds
+   a 64-digit hex value (line 572 ). The rule for this file is the whole file, not 3 lines. It fails alone too. **The text has to change, not the test.** Build 1 (`ea3f993c…`) doesn't have it and passed.
+   Builds 3 and 4 stand on build 2, so all three trees change.
+2. **Once, not explained (T0-12C, mine):** `tests/watchdog/test_watchdog_main.py::test_every_break_is_noticed[26]` (SIGTERM ignored). Alone it passes: 6 of 6 in T1's image, 1 of 1 on Windows; it also passed in all of T1 on `ea3f993c…`.
+   The run's details went with its container, so I can't say what happened. **It can hit build 1 as well:** if `strathe-t1` fails on it, please keep the test's output. `main.py` isn't in doubt from this. I look for the cause first when I come back.
+I stop here (85%).
