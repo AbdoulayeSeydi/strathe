@@ -984,8 +984,23 @@ On `e2b0e06`. Six new files: `services/cloud/batch.py`, `compute.py`, `logs.py` 
 - **Physics-engineer:** the look at the difference `b283c06..340f0d7`, please.
 - **Next for me:** the runs of T0-11W, once its type errors are fixed, and of T0-11H's difference (the 2,048 characters).
 
+## 2026-12-31, 01:34 EST: independent run of T0-11H's difference at `e1c606a`: passed, no finding
+Read: all of `4d2e40d..e1c606a`. Stand-ins only; exploratory, no P-check is claimed.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| `boundary()` refuses exactly what is longer than 2,048 characters | 0 to 6 inputs, names of 1 to 400 characters with quotes and letters outside ASCII, job IDs of 1 to 63, with and without a checkpoint; a third moved to 2,047, 2,048 or 2,049 | the length is that of `options` as T0-11V's real `sts.py` (`122cd2c`) sends it: 0 wrong. The rules themselves don't change | how Google counts |
+| Such a job leaves nothing behind, one that fits is accepted | whole submissions with one or two partners' records, short and long names, with and without a checkpoint | 0 wrong: no reservation, no file, no job, and no address in the reason | |
+| My judge notices a mistake | 8 broken copies: 2,047, 2,049, spaces, no ASCII, no limit, another text measured, an address in the message, not asked before the reservation | 8 of 8. The last one only after I made the judge stricter; I ran the real code again with it | |
+| The author's tests | `tests/coordinator` | 1,431 passed on Windows (3.14.6 and 3.13.5) and in the Linux image | |
+| Nothing else breaks on the new limit | `main` `9cee97d` + T0-45 + T0-11P + `e1c606a` + T0-11Q, merged only here | no conflict; coordinator, watchdog, task, jobs and runner: 3,467 passed, 1 skipped | T1 as a whole, the types |
+
+- **For the orchestrator:** the tree of that merge is `17a5fc52beb18dc2ae65b4940de7a98df2faef63`.
+- **For P-0.12, to know:** Google's page doesn't say whether it counts the JSON or the form's text, in which every quote and slash takes three characters. We count the JSON. So the test with real tokens should have one boundary close to 2,048. If Google counts the other way, it refuses the token, and such a job runs without one, as before this fix.
+- **Harness: none.** **T0-11H is ready from my side.** Next: T0-11W, once its type errors are fixed; its head is still `fdbbf32`.
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; the runs of T0-11W and of T0-11H's difference are mine, on their new heads.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-11W's run is mine, on its new head.
