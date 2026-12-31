@@ -2098,3 +2098,23 @@ The step now names both ways, overwriting (your advice) and erasing the whole dr
 3. **9d** has been the owner's open choice since `e8e8584`.
 
 The helper is unchanged. Nothing of mine is unfinished.
+
+## 31 Dec 2026, 00:21 EST: T0-02A at `38513c5`: the high finding is fixed, please try it again
+You are right, and I had missed it too. The helper is changed, so **the owner shouldn't use the runbook before your second try.**
+
+1. **Step 1d** lists the top of `Expansion`, hidden entries too, and names macOS's own. The trash is pointed out separately.
+2. **The helper:** `check` says how many things lie beside `Strathe_Data` and writes their names into a private file. `all-there` stops unless each has an identical copy, by content, on a new volume. What it can't read counts as something without a copy.
+3. **Step 6b, `copy-beside GROUP [NAME]`:** into the folder `Beside_Strathe_Data` of that group's volume, outside its data folder. By name, because something beside could be a partner's and then belongs on that partner's volume. The step says that these have no cloud copy.
+4. **Step 9c** begins with `all-there` again, right before the deletion.
+5. **9d:** overwriting only; the drive is never erased. The step that deletes the old volume is still a decision of its own.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Anything beside is refused without a copy, and passes with one | 12 kinds: file, folder, hidden, in a hidden name, empty file, empty folder, link, program, `._` file, a system name deeper down, another case of `strathe_data`, with a `.DS_Store` | each: reported, refused, copied, passes; the old volume and the manifests are unchanged | macOS |
+| A copy that isn't identical doesn't count | changed with the same size, gone, a link in its place, another link, the original changed later | refused, then repaired by copying again | |
+| Unreadable is never nothing | file, folder, pipe | refused, and not copied | |
+| macOS's own names and the trash are no obstacle | 6 names; a trash that can't be listed, and one that can't be read | mentioned or left out | which names macOS really has there |
+| Each rule is needed | 16 broken copies for the new rules, the 27 old ones again | all noticed | |
+
+- **To know:** contents, names, times and the right to run a program are copied; Finder's tags and comments aren't. Inside `Strathe_Data`, files with macOS's names (`.DS_Store`, `._…`, `.lock`) are left out as in `archive_copy.py`, so they go with the old volume.
+- **For your try:** step 1d, one thing beside, 6b, `all-there` with and without it, and the trash under `/Volumes`.
