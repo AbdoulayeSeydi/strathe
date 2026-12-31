@@ -2324,3 +2324,38 @@ One commit on `4d2e40d`: `tokens.py` and the tests of `tokens.py` and `submissio
 
 **Types once more:** T0-11X `340f0d7` and T0-11Y `59bfe9e`: **0 new errors each.** T0-11W waits for its new head.
 **Next for me:** T0-12C, when it is ready; T0-11W's types.
+
+## 2026-12-31, 01:50 EST: T0-12C, the watchdog as a program, at `7b123f1` (`agent/platform-t0-12c`)
+Stacked on T0-11V `b9a1d0e` with T0-11X `340f0d7` merged in; T0-11W is still missing, so `connect()` can't work on this branch alone.
+Files: `services/watchdog/main.py`, `tests/watchdog/test_main.py`. Everything here ran against stand-ins: no P-check is claimed.
+
+**What it does.** `python -m services.watchdog.main` is one run, with the coordinator's own checked settings. It ends with 0 after a complete run
+and with 1 otherwise. Every alert is in the log at once. After the rules, the metric gets them all in one request, then the heartbeat's metric is written, then
+Firestore's document with Firestore's time. Each step only if the one before worked. So a Monitoring that doesn't answer delays no cancellation, and
+no new job is accepted for long while nobody can be told.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Heartbeat exactly after a complete run; exit code the same | 400 random worlds: 0 to 3 jobs, 0 to 3 resources, failures of Batch, Compute, the attempts and the deletion, both projects | against a twin on which `run()` is called directly: same cancellations, deletions, alerts, texts and problems | failures of Monitoring and Firestore: fixed cases |
+| Alerts reach their metric | 1 to 450 keys, one of three parts failing; answers other than `{}` | the stand-in takes only what Google's pages allow: 200 series, each once, 1,024 characters, 5 seconds, 25 hours | how Google really answers |
+| A label is taken and belongs to one key | 3,012 keys up to 3,000 characters, with letters outside ASCII | hash of the key at the end if it had to be changed | a collision of SHA-256 |
+| A run that breaks off or is stopped | an error inside `run()`; a real SIGTERM in the middle of a rule | it does no more, and its alert is sent | SIGKILL: then only the missing heartbeat tells |
+| Settings, test ceiling, clients | both projects; 9 cases of the two test settings; 4 wrong projects | same settings as `service.load()`; refused in strathe-studies | |
+| The tests notice mistakes | 43 broken copies | 43 of 43, each by the test named for it; the unbroken file passes first (34 tests) | |
+
+- **Results:** 77 tests on Windows (3.13.5) and in T1's image; `tests/cloud` and `test_watchdog.py` 775 there; types: 0 new; T1's lint rules: none. All of T1 is running, its result follows.
+- **With T0-11W's current head `fdbbf32`, merged only here:** the real `firestore.py`, `batch.py`, `compute.py` and `connect()` on their authors' stand-ins. A quiet run, a
+  job at its deadline, a lowered ceiling, Batch's 503 and a lost answer to the heartbeat's commit all did what they should. I'll put this into the tests when T0-11W's new head is there.
+- **Found while testing, in my tests and not in the program:** the random worlds first differed in their reservation IDs, and lowered the slots before the jobs started. One break counted only after that was fixed; I ran all 43 again.
+- **Harness: none.**
+
+**For the orchestrator, to confirm:**
+1. **The test ceiling comes from two environment variables,** `STRATHE_TEST_JOB` and `STRATHE_TEST_CEILING`, that the owner sets on the job for P-0.10. `Options` says that its settings change only in a reviewed
+   PR. That would need a place in `settings.json` (not my file in this task) and two builds. The setting can only cancel one job of strathe-ci earlier. If you want the PR, say so.
+2. **Two metrics instead of one:** the alerts have one of their own. At 8 bytes a point the heartbeat is about 0.07 MB a month, far below the free 150 MiB.
+
+**For T0-11Z (statistician):**
+- `custom.googleapis.com/strathe/watchdog_heartbeat`: alarm if there is no point for 15 minutes, as `silence_alert()` does it. `custom.googleapis.com/strathe/watchdog_alerts`: alarm above 0, **for each time series by itself**
+  (label `trouble`), so that a new trouble sends its own email while an old one is still open. Resource type `global`.
+- Google makes a metric at its first point. The pages don't say whether `monitoring.timeSeries.create` is enough for that, nor whether an alert can be made before the metric exists. Creating both metrics in `apply.py` would settle both questions.
+- No retries for the job (the next run is 5 minutes away), and a time limit below 5 minutes, so that two runs don't overlap. `STRATHE_PROJECT` is the only setting it needs.
