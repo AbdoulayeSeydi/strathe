@@ -44,6 +44,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("strathe_job_limits", HERE / "limits.py")      # this file is also run and loaded by its path
+assert _spec and _spec.loader
 limits = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(limits)
 KEYWORDS = {"$schema", "title", "description", "type", "properties", "required", "additionalProperties", "enum", "pattern", "items",
@@ -418,7 +419,7 @@ def check_submitted(d, project, approved=None):
                 out += wrong
                 inputs[i] = {"uri": f"gs://strathe-data-partner/{i}", "sha256": "0" * 64, "rights_record": "x", "data_use_entry": "x"}   # stands in
             elif isinstance(x, dict):
-                uri, record = (x.get(k) if isinstance(x.get(k), str) else "" for k in ("uri", "rights_record"))
+                uri, record = (str(x.get(k)) if isinstance(x.get(k), str) else "" for k in ("uri", "rights_record"))
                 if any(uri.startswith(f"gs://{b}/") for b in NAMED_BY_CODE) or record.startswith("partner_"):    # without showing what it names
                     out.append(f"{at}: partner data; in Git its registry_code alone names it, and the private list has the rest")
         d = {**d, "inputs": inputs}
@@ -444,7 +445,7 @@ def merge(d, private, project, approved=None):
         wrong = ["the private list: there is none, but the definition names partner data"]
     if wrong:
         return None, wrong
-    lists = {x["registry_code"]: [] for x in coded.values()}
+    lists: dict[str, list] = {x["registry_code"]: [] for x in coded.values()}
     if private is not None:
         wrong = [f"the private list: {e}" for e in field_errors(private, _list_schema(), quiet=True)]
         if not wrong:
@@ -519,7 +520,7 @@ def _manifest_rules(m, job_id):
 
     files = [(f"{k}[{i}].path", x["path"]) for k in ("outputs", "logs") for i, x in enumerate(m[k])]
     out += _paths(*zip(*files))
-    contents = {}
+    contents: dict = {}
     for k in ("outputs", "logs"):
         for i, x in enumerate(m[k]):
             need(contents.setdefault(x["sha256"], (x["md5"], x["size_bytes"])) == (x["md5"], x["size_bytes"]),
@@ -567,7 +568,8 @@ def _manifest_rules(m, job_id):
 def _files_of_attempts(m):
     """`outputs` holds the two fixed files, the files of the manifest's own attempts and nothing else, and none of them is missing."""
     paths = {x["path"] for x in m["outputs"]}
-    out, has = [f"outputs: {x} isn't there" for x in FIXED if x not in paths], {(str(t["index"]), x["attempt_id"]): set() for t in m["tasks"] for x in t["attempts"]}
+    out: list = [f"outputs: {x} isn't there" for x in FIXED if x not in paths]
+    has: dict = {(str(t["index"]), x["attempt_id"]): set() for t in m["tasks"] for x in t["attempts"]}
     indices = {str(t["index"]) for t in m["tasks"]}                      # a cancelled task may have no attempt
     done = {(str(t["index"]), x["attempt_id"]) for t in m["tasks"] for x in t["attempts"] if x["outcome"] == "committed"}
     own_word = {(str(t["index"]), x["attempt_id"]) for t in m["tasks"] for x in t["attempts"] if x["ending"] == "attempt"}

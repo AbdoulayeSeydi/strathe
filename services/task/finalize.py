@@ -88,7 +88,9 @@ def _fixed(io: Metered, bucket: str, name: str) -> tuple[dict, dict]:
 def _instant(text) -> tuple[dt.datetime, str] | None:
     """Batch's time as (its whole second, its nine decimals), which compare in order. None if it isn't one."""
     m = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z", text, re.ASCII) if isinstance(text, str) else None
-    second = m and schema._time(m[1] + "Z")
+    if not m:
+        return None
+    second = schema._time(m[1] + "Z")
     return (second, (m[2] or "").ljust(9, "0")) if second else None
 
 
@@ -96,7 +98,8 @@ def _ends(d: dict, listed: dict, ours: list[dict], now: dt.datetime) -> tuple[li
     """([(when, exit code) of Batch's attempts of one task, in order], how many it started), or None if the list can't be trusted: then nothing
     in it is used. ours: {"started_at", "batch_attempt", "exit_code"} of each attempt that left a start.json, the exit code from its end.json
     or None. The rule and its trial on 400,000 made-up tasks: AGENT_LOGS/data_calibration.md, 27 Dec 2026."""
-    ends, runs, running, last, ended = [], [], 0, None, None
+    ends: list = []
+    runs, running, last, ended = [], 0, None, None
     for e in listed["events"]:
         at = _instant(e.get("eventTime")) if isinstance(e, dict) else None
         if at is None or last and at < last or ends and ends[-1][1] == 0:                      # out of order, or something after a success
@@ -143,7 +146,8 @@ def _record(io: Metered, bucket: str, name: str, fields: dict) -> tuple[dict, di
 
 def _existing(raw: bytes, d: dict, facts: dict) -> dict:
     """The manifest that is already there, if it is this job's: a definition that changed after it was written needs a job of its own."""
-    job_id, m = d["labels"]["job_id"], None
+    job_id = d["labels"]["job_id"]
+    m: dict = {}
     try:
         m = schema.read_manifest(raw)
         errors = schema.check_manifest(m, job_id)

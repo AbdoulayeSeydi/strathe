@@ -261,7 +261,7 @@ def open_file(path):
     try:
         os.close(os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)))
     except OSError as e:
-        return (REFUSED, "EACCES") if e.errno == errno.EACCES else (INCONCLUSIVE, errno.errorcode.get(e.errno, "an unknown error"))
+        return (REFUSED, "EACCES") if e.errno == errno.EACCES else (INCONCLUSIVE, errno.errorcode.get(e.errno or 0, "an unknown error"))
     return ALLOWED, "it can be opened"
 
 
@@ -299,7 +299,7 @@ def user():
 
 class Here:
     """What the program needs from outside, in one place so that the tests can stand in for it."""
-    send, run, user, open_file = map(staticmethod, (send, run, user, open_file))
+    send, run, user, open_file = staticmethod(send), staticmethod(run), staticmethod(user), staticmethod(open_file)
 
 
 def token(here, t, identity, audience=""):

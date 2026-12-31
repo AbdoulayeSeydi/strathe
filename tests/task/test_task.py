@@ -367,7 +367,7 @@ def test_the_process_ends_at_the_deadline_even_far_from_a_checkpoint():
 
 
 def test_a_task_arms_the_deadline_and_disarms_it(job):
-    killed = []
+    killed: list = []
     guard = s.Deadline(job.end, lambda: job.now, killed.append)
     at_work = []
     assert job.run(deadline=guard, work=lambda t: (at_work.append(guard.timer.is_alive()), study(t))) == s.OK
@@ -448,7 +448,7 @@ def test_an_attempts_records_fit_in_what_it_needs(job):
 
 
 def test_the_log_is_cut_at_the_attempts_share():
-    out = []
+    out: list = []
     log = a.CutLog(out.append, 5010)
     for i in range(9):
         assert log.write(b"line %d\nha" % i) == 9
@@ -461,7 +461,7 @@ def test_the_log_is_cut_at_the_attempts_share():
 
 
 def test_a_line_without_an_end_isnt_kept_in_memory():
-    out = []
+    out: list = []
     log = a.CutLog(out.append, 10**6)
     log.write(b"x" * (3 * a.LINE + 5))
     assert [len(x) for x in out] == [a.LINE + 1] * 3 and log.rest == b"x" * 5
@@ -481,7 +481,8 @@ def test_the_limits_say_what_they_keep_back():
 def test_every_way_of_writing_keeps_within_the_log(job):
     """Whole lines, pieces of lines, empty lines, and lines longer than one entry: what is passed on is the start of what was written."""
     for seed in range(300):
-        r, out = random.Random(seed), []
+        r = random.Random(seed)
+        out: list = []
         limit, log = r.randrange(2200, 90000), None
         log = a.CutLog(out.append, limit)
         data = b"".join(r.choice((b"\n", b"x" * r.randrange(60), b"y" * r.randrange(40000), b"z\n", b'"' * r.randrange(3000), b"\xff\x00" * r.randrange(3000),
@@ -866,7 +867,8 @@ def test_batchs_list_is_used_only_if_it_holds_together(job, name):
 
 def history(rng):
     """A made-up task: the true end of each attempt, Batch's list of it, and what the bucket shows of the attempts that left a start.json."""
-    now, true, events, ours = T0, [], [], []
+    now, true, ours = T0, [], []
+    events: list = []
     for k in range(rng.randint(1, 4)):
         now += dt.timedelta(seconds=rng.randint(1, 400))
         begin = now + dt.timedelta(seconds=rng.randint(-25, 25))              # our clock isn't Batch's
@@ -1072,12 +1074,13 @@ def test_the_facts_never_take_more_than_is_kept_back(job):
     for x in got["batch"]:
         assert (len(x["events"]), x["dropped"], x["shortened"]) == (32, 8, 32)
         for e in x["events"]:
-            assert 1024 - 12 < len(m.encode(e)) <= 1024 and {**e, "description": 0} == {**long, "description": 0} and long["description"].startswith(e["description"])
+            assert 1024 - 12 < len(m.encode(e)) <= 1024 and {**e, "description": 0} == {**long, "description": 0} and str(long["description"]).startswith(e["description"])
     whole = [{**long, "description": "short", "more": 1}]
     assert m.batch_events(d, whole) == {"events": whole, "dropped": 0, "shortened": 0}      # as it is, with what we don't know
     assert m.batch_events(d, [{**long, "taskState": "x" * 2000}]) == {"events": [], "dropped": 1, "shortened": 0}
     assert m.batch_events(d, [{**whole[0], "more": "x" * 2000}])["events"] == [{**long, "description": "short"}]
-    for events, more in (([[]], {}), ([[]] * 3, {}), ([[]] * 2, {"uv_lock_sha256": "x" * 100000})):
+    wrong: list = [([[]], {}), ([[]] * 3, {}), ([[]] * 2, {"uv_lock_sha256": "x" * 100000})]
+    for events, more in wrong:
         with pytest.raises(ValueError):
             m.facts_file(d, {**facts, **more}, events)
 
@@ -1234,7 +1237,7 @@ def test_a_ci_job_keeps_its_checkpoints_in_its_own_bucket(job):
             kill_at(job, "create", ".ckpt.sha256", done=True)
             job.run(work=lambda t: t.checkpoint(b"half"))
         job.store.hook = lambda *_: None
-        states = []
+        states: list = []
 
         def work(task, states=states):
             states.append(task.state)
@@ -1423,7 +1426,7 @@ def test_a_last_record_that_hangs_doesnt_keep_the_process(job, monkeypatch, how,
 
 def test_nothing_ends_the_process_once_the_last_record_is_written(job, monkeypatch):
     monkeypatch.setattr(s, "LAST_REQUEST", 0.2)
-    killed = []
+    killed: list = []
     guard = s.Deadline(job.end, lambda: job.now, killed.append)
     assert job.run(deadline=guard) == s.OK
     guard.last_timer.join(5)

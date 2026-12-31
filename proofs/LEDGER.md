@@ -32,7 +32,7 @@ leaves out, so the real cost is a little higher.
 - **Status:** `PENDING` has no authoritative pass yet, `PASSING`, `FAILING`, or `EVIDENCE_WITHDRAWN`. Only `PASSING` entries may be
   cited in the README.
 
-**Nothing here is `PASSING` yet:** Cloud Build's `strathe-t1` doesn't exist until Phase 0 step 7 (T0-08).
+**Only P-0.8 is `PASSING` yet,** and only for the commit that it names.
 
 ## Claims
 
@@ -72,6 +72,28 @@ leaves out, so the real cost is a little higher.
 - **Artifact:** `proofs/nearest_rank.py`, `proofs/stats_lint.py`, `stats_scope.txt`, `lint_baseline.txt`
 - **Re-check:** `python -m pytest proofs/test_p0_2.py`, `python proofs/stats_lint.py`
 - **Tier:** T1 · **Last passed:** none · **Status:** `PENDING`
+
+### P-0.8 One commit gives one image
+- **Claim:** two uncached Cloud Build runs of commit `ac16e18b6aedc99ca8f9aafb30ea9a44e0904c0c`, on different days, gave the same image,
+  `sha256:6c469e96978290e417be1e0cea53bc3815f8cf4b84efd5b80bd83ad93a6f118f`, and its configuration contains no build-time value.
+- **Kind:** tested property
+- **Independence:** code: the digests come from Cloud Build's records and from the registry, and a separate program compares them;
+  derivation: independent, because equal digests don't depend on how the image was made
+- **Evidence:** builds `9dcff916-e94a-4f0f-af67-039cf1aed0a5` (28 Dec 2026, 01:49 UTC) and `887e559e-3209-4a85-bc09-ab865a0d992c`
+  (29 Dec 2026, 19:58 UTC), by Cloud Build's and the registry's lists of 29 Dec 2026, 21:34 UTC. The checker's answer on `main`
+  (`0d1740e`): `pass`.
+- **Assumptions and scope:**
+  - This commit, with its `uv.lock` (SHA-256 `0c6fb60009023ac59e565f702fa977f25c2d0fadcd8e984bb9c1e2281604e990`). T0-24 changes
+    `uv.lock`, so the check is repeated after its merge, before an image built with it is used for a result that counts.
+  - Builds on Cloud Build only. No build on another machine has been compared for this commit.
+  - "No build-time value": equal digests exclude all that differs between the two builds. The configuration (environment, labels,
+    history) was also searched for each build's ID, day, trigger and account, and for the project: none is there. Its times are the
+    commit's and those of the pinned base image. A value that is the same in both builds and lies in a file of a layer wouldn't be noticed.
+  - A build that is missing from Cloud Build's list and whose image never reached the registry would stay unseen.
+- **Artifact:** `tests/proofs/image_builds.py`, tested by `tests/proofs/test_image_builds.py`
+- **Re-check:** `python tests/proofs/image_builds.py COMMIT RECORDS LIST.json REGISTRY.json`, on new exports (its first lines say which)
+- **Tier:** T1 · **Last passed:** 30 Dec 2026, by `results/ci/ac16e18b6aedc99ca8f9aafb30ea9a44e0904c0c/<build>/build.json` in
+  `gs://strathe-results` · **Status:** `PASSING`
 
 ### CALC-1 The plan's own numbers
 - **Claim:** the script in Appendix A prints, line for line and in order, the output in `expected_output.txt`, which has every figure

@@ -50,7 +50,16 @@ dependencies = [
 ]
 
 [dependency-groups]
-test = ["pytest==9.1.1", "pytest-xdist==3.9.0", "ruff==0.17.8"]
+test = ["pytest==9.1.1", "pytest-xdist==3.9.0", "ruff==0.17.8", "mypy==2.5.0"]
+
+# Type checks in T1 (tests/cloudbuild/typecheck.py). Most functions have no types, so their bodies are checked too.
+[tool.mypy]
+python_version = "3.14"
+platform = "linux"
+mypy_path = "$MYPY_CONFIG_FILE_DIR:$MYPY_CONFIG_FILE_DIR/calibration"    # calibration's programs import each other by bare name
+explicit_package_bases = true
+check_untyped_defs = true
+ignore_missing_imports = true       # no stub packages; a library without types is unknown
 
 [tool.uv]
 package = false
