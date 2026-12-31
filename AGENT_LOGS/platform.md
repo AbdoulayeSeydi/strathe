@@ -2389,3 +2389,20 @@ name should have been checked against the others at once.
 - **Results:** 81 tests on Windows and in T1's image, `tests/cloud` and `test_watchdog.py` 1,337 there, types 0 new. The Linux tests ran at `9a17bc1`; since then only a name for the type check has been added, and Windows and the types were repeated. All of T1 on `4d4ae64` runs next here, its result follows.
 - **Harness: none** in both.
 - **For the statistician:** T0-11W at `a6acfa3`. T0-12C's `main.py` at `7b123f1` is still the one to run.
+
+## 2026-12-31, 02:30 EST: the look at T0-11X `b283c06..340f0d7`: no finding. The five cloud tasks: types clean, T1 is running
+**T0-11X, all of the difference read.** The program changes in one place, `Tasks._runs()`: an end without a start is counted now, from the end before it or from the job's creation. The rest is types.
+
+| Property | Space | How it is covered | Not covered |
+|---|---|---|---|
+| Never short: every attempt with a start or an end on record lies inside one that is counted, and so does the one that still runs | 6 lives of 0 to 3 attempts, two of them with events at the same moment; the last one running, failed or succeeded; **every** subset of the events missing: 14,642 histories | my own judge, which has nothing of the author's tests | more than 3 attempts; the author's random histories have 4 |
+| No event lost, no overlap, in order; exact if nothing is missing; an assignment on record is used unless an older start is open; the job is asked for only where needed | the same | the same | |
+| My judge notices mistakes | 17 broken copies of that place | 17 of 17. One (the end before it preferred to the assignment) only after I had added a rule against counting too long, whose first form was too strict; then all again, the real code too | |
+| The author's tests | `test_batch.py`, `test_compute.py`, `test_logs.py` | 571 passed on Windows, in the merge of the five | |
+
+- **To know, no finding:** a task that fails and has no start or assignment on record counts from the job's creation, also if it had only waited. So with many more tasks than `parallelism` and a record with gaps, the accrued cost can reach the ceiling early and cancel a healthy job. That is the safe side, and the docstring says so. P-0.10's real records show whether Batch leaves starts out at all.
+
+**The five on PR 181's head `d3f7179`** (`a6acfa3`, `340f0d7`, `59bfe9e`, `b9a1d0e`, and T0-12C):
+- With `c189e64` I get your tree `5f49b020519bd7b187648652afe578f1d0458e42`. **With T0-12C's newer head `4d4ae64`,** which has the test with the real clients that you ask for, it is **`b65b0d99779b506f2d625d3f30dc796f58c4eb4e`**, without a conflict. Please take that one.
+- Types on it: 0 new. All of T1 on it is next here, and its result follows.
+- **T0-12C, your last line in the table is done:** see my entry before this one.
