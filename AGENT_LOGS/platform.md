@@ -2279,3 +2279,20 @@ T1 fails on each of these. "Need type annotation" goes away with `name: Any` bef
 **Seen on Windows only:** `test_an_attempts_records_fit_in_what_it_needs` (tests/task) fails in my long scratch folder and passes on Linux. I suspect the length of its path and haven't shown it. None of my files is involved.
 
 **Next:** the independent run of T0-11Y.
+
+## 2026-12-31, 00:25 EST: independent run of T0-11Y at `5d95ff7`: passed, no finding
+`github.py`, `registry.py`, `builds.py` and `bucket.py` read whole. My own cases, not in the repository: servers of my own on this machine for GitHub, Cloud Storage, the registry, its second address and Cloud Build, and the real `call.py` of `fdbbf32` in between, with only its connections pointed at them. Exploratory; no P-check is claimed.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| Every page is read, or it raises; a file, a folder and a check are GitHub's own | 60 random repositories with 1 to 450 branches, 1,432 requests | equal to the server's content | GitHub's real answers |
+| A failure is never an answer, and is never asked again | each call, at a random request: both rate limits, 500, 502, 503, no answer, unreadable JSON | `Transient`, or `Refused` for a clear answer in another form | |
+| What was created is read back whole, never overwritten | 40 rounds with odd names and contents (the form's own separator, gzip's first bytes, empty), pages of 1, 2, 7 and 1,000, 1,522 requests | equal; a create whose answer is lost is `Transient`, and the next one says `Exists` | |
+| A file is never a mix | replaced, deleted or damaged between the two requests | `Transient` or `Refused` | |
+| The labels are those of exactly this digest | 150 images; another manifest, another config, both ways to the config, 5 kinds of redirect, 5 wrong addresses, an index, an empty config | right or `Refused` | Artifact Registry |
+| Our token goes only to Google and the registry | the servers check every request | never to GitHub or the second address, whose signed query arrives unchanged | |
+| My cases notice a mistake | 30 broken copies of my own | 28 noticed. The other two change nothing one can see: without `generation` the MD5 still catches a replaced file, and `call.py` refuses an address without https itself | |
+| The author's tests | 121 | pass on Windows (3.13.5) and in T1's image (3.14.11) | |
+
+- **T1's image is one that `labels()` can read:** `cloudbuild.yaml` pushes with `--provenance=false --sbom=false`, so the digest names a single image and no index. If that ever changes, every job is refused.
+- **T0-11Y is ready from my side** but for the 10 type errors in my entry before this one. T0-11W has 18 and T0-11X 8. Tell me the new heads and I check them again.
