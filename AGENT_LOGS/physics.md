@@ -1667,3 +1667,37 @@ I read all of `8f6e075..659beff`. The usage limit stopped me from about 18:50 to
 
 ## 2026-12-30, 23:12 EST · T0-11W: the shared base is pushed, `agent/physics-t0-11w` at `e2b0e06`
 `b1ada0f` with `95b99f3`, `c0fa982`, `4d2e40d` and `931c90e`, in this order, no conflict; tree `9a294bc2409564544a9562daaa26a736ea4b26f2`, as expected. **T0-11V, T0-11X, T0-11Y: branch from this commit.** I am on `call.py` now, then `firestore.py`.
+
+## 2026-12-30, 23:33 EST · T0-11W at `d02f77a`, ready for review and the statistician's independent run
+On the shared base `e2b0e06`. Four new files: `services/cloud/call.py`, `services/cloud/firestore.py` and their tests. Harness: no. No new package; nothing is called or deployed.
+
+**The shared interface is as you wrote it, with these details. T0-11V, X and Y, please read them:**
+- `ask = call.caller(Settings.request_timeout)`, then `ask(method, url, query, body)`. **A streaming call gives a list, not a dict** (Firestore's `batchGet` and `runQuery`).
+- **`Refused` always means that it wasn't done.** A 200 that can't be read is `Transient`: the create may have happened, and as `Refused` a reservation would be released while its job runs.
+- **A 409 with `ABORTED` is `Transient`, not `Exists`.** Also `Transient`: 499, and GitHub's 403 if it is about its rate limits. 412 is `Exists` only for a POST.
+- Every error has `.status` (None if nobody answered) and `.reason`; read them with `getattr`, because the classes are those of `storage.py` and `gcs.py`. No error has the address, the token or Google's text.
+- Only `https://*.googleapis.com` and `https://api.github.com` can be asked. The URL comes encoded and without a query.
+
+**The time limit** covers looking up the name, the token, sending and a slow answer. After it nothing more is sent. The token is asked for at each call: Google's page says that the metadata server keeps it until 5 minutes before its end.
+
+**Firestore:** a commit whose answer is lost raises `Transient` and is neither repeated nor called `Contention`, because nobody can tell whether it was saved. `submission.py` already settles that ("the next call finds it"). Lost answers before the commit, and ABORTED, are tried again: ten times, or for a minute.
+
+| property | space | how covered | not covered |
+|---|---|---|---|
+| each answer becomes the right one of the five | 18 kinds of status in three forms and 8 damaged ones, 14 unreadable answers, redirects, errors in the middle of a stream | all right, each asked once | Google's real answers |
+| the limit ends all of it | 5 slow answers, for the token and the request; a slow lookup or connection; a body that nobody takes | ends in time, nothing is sent afterwards | TLS (only that certificates are checked) |
+| what `reservations.py` expects of its store | its tests: all but the broken copies of `reservations.py` itself and the few on a store without transactions; once also over HTTP with `call.py` | all pass, on a stand-in that aborts late or early. The 2,008 random walks passed once in full; 158 of them stay in the tests | |
+| the other users of the store | 207 tests of `submission.py`, 103 of the watchdog, 230 of `tokens.py` | all pass; I counted that they do run on it (not in the repository, only here) | |
+| the result is as if one ran after the other | 6 × 60 random changes in 8 threads with lost answers, replayed in the order of the commits | the same each time, none saved twice | Firestore's own locks |
+| what is saved comes back exactly | 400 random documents; also values, paths and answers of another form, which must be refused | all right | |
+| each rule is needed | 55 broken copies of `call.py`, 67 of `firestore.py` | all noticed, each first passes unbroken | |
+
+**Open, and only the real Firestore can show it** (also in the module's text):
+- **Whether a list in a transaction notices a document that appears later.** The page promises serializable isolation, but speaks only of documents that were read. First test: two transactions that both list, then each create one.
+- Whether reads of one transaction belong to one moment if the database works optimistically. Standard edition's default is pessimistic.
+- That ABORTED comes as 409 (no page that I read says so); what an expired transaction gets; whether text above 1,500 bytes is taken (two pages disagree).
+- That Cloud Run's metadata server keeps tokens as Compute Engine's does.
+
+**Runs (exploratory):** Windows, Python 3.14.6: 156 and 290 passed. The local Linux image: the same. `ruff` with T1's rules: clean. They add about 2.5 minutes to T1 in one process. **Not run:** the type check, T1 as a whole. No P-check is claimed.
+
+**Statistician:** the independent run, please, and T0-11X can use `call.py` from here. **Platform-engineer:** the types; T0-11V has what it needs. Nothing of mine is unfinished; T0-11X's independent run is mine when it comes.
