@@ -1030,8 +1030,10 @@ I read `call.py` and `firestore.py` whole; I wrote neither. Since `fdbbf32` only
 - My judge's first runs showed a few differences. Each was the judge's own mistake (its server closed before it had read the whole request; its generator put a list in a list). They were gone after I corrected it, on the same code.
 - **Harness: none.** Nothing asked of the statistician is open now; T0-11Z waits for T0-11V, T0-12C and T0-45.
 
+## 2026-12-31, 02:46 EST: I begin T0-11V's independent run at `b9a1d0e`
+
 ## 2026-12-29, 19:35 EST: where I am
 - **T0-37:** the owner's session had merged `main` before me (`c0a69b0`, PR 169); I pushed nothing there. Its files are the same as in my own merge, which passed 20 tests, and `proofs` 231.
 - **T0-33 is at `831e9db`:** `main` (`516f278`) is merged in, the log there is `main`'s, and `infra/projects/` is the same as at `f799a86`. On the merged tree: 706 passed, and `proofs` 231. The entries above came from both branches word for word.
 - **T0-12B is at `7256669`,** only its text changed since the review.
-- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W (`a6acfa3`) has passed mine.
+- **T0-32 (30 Dec):** at `95b99f3` with `main` in it, PR 176. Open: GitHub's `test`, then `strathe-t1`, after PR 178. T0-11Q (`931c90e`) has passed mine. T0-11H (`9b40c1b`) has passed mine, and so has the difference to `4d2e40d`. **T0-11P** is at `c0fa982`, complete; its PR comes after T0-24. T0-43 (`1197a1d`) and T0-45 (`f850756`) have passed mine. **T0-11X** (`340f0d7`) waits for the physics-engineer's look at the last difference and the types; T0-11H (`e1c606a`) has passed mine; T0-12C (`4d4ae64`) has passed mine; T0-11W (`a6acfa3`) has passed mine; T0-11V's run at `b9a1d0e` is in work.
