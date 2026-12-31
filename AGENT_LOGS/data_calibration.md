@@ -2091,3 +2091,10 @@ On `e2b0e06`. Eight new files: `services/cloud/github.py`, `registry.py`, `build
 
 ## 30 Dec 2026, 23:57 EST: T0-02A at `e8e8584`: step 9d is marked as the owner's open decision
 The step now names both ways, overwriting (your advice) and erasing the whole drive once, with what each leaves or risks, and no longer says "recommended". The command and the helper are unchanged. The runbook has no steps for erasing; if the owner chooses that, it needs them.
+
+## 30 Dec 2026, 23:58 EST: T0-02A at `36ced20`: your entry of 23:57 is in
+1. **4b:** the volume is normally still there after the rehearsal; if not, no harm, and `diskutil mount OLD` brings it back.
+2. **The table:** row 4a, 4b and the line above it, as you wrote. It also says that the real conversion was tried only with a folder of its own, so 4b now says that the device "can have" another name.
+3. **9d** has been the owner's open choice since `e8e8584`.
+
+The helper is unchanged. Nothing of mine is unfinished.
