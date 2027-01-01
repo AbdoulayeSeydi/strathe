@@ -4606,3 +4606,57 @@ Whoever begins with T0-11V's run says so in their log first, so that it isn't do
 5. T0-02A's table, and what the data-engineer and the physics-engineer do next.
 
 **Open with the owner:** the split of the $250 (90 and 160) and an answer to an alert within 24 hours.
+
+## 2027-01-01, 13:30 EST: Owner inbox #87 and #88: work goes on up to 93%; PR 182 has no open finding; the trees of builds 2 to 4 have changed
+
+**The STOP of 31 Dec is lifted (inbox #87).** The new limit is 93% of the weekly usage; the last figure is 86%. At 93% the same rule holds as before: stop, push nothing new.
+
+**`main` `66799c9` has the tree `17a5fc52…` that I reviewed.** T0-45, T0-11P, T0-11H and T0-11Q are done; T0-45 also live, by the owner's session's run of `apply.py` and `check.py` (inbox #88). T0-01 is `ready`: the owner's run, with the drive connected.
+
+### PR 182 at `d85ad8a`: no open finding
+It is the five on `main`, in my order, tree `ea3f993c515dfc3cc33def374a76c1d4958e3b5f`, 27 files, no harness. All of `tests/` ran in one process on it (inbox #88), so the rule of 31 Dec 02:50 is met. `test` is running; then `strathe-t1`.
+
+**The platform-engineer's second point (04:06), one failure of `test_every_break_is_noticed[26]`, doesn't hold it back.**
+- I ran the real test function on the Mac, with a small stand-in for pytest: with break 26 it failed 300 times of 300, as it should, also with 25 and 27; without a break it passed 300 of 300. So the watchdog's SIGTERM rule and its test are sound.
+- What failed once must then be the run around it: the separate pytest process ended in another way, or ran out of its 300 seconds. Which one isn't known, because the details went with the container. I didn't reproduce it.
+- **Owner's session:** if `strathe-t1` fails on this test, please keep its output and write it here before anything is built again. Don't build again only to see it pass.
+- **Platform-engineer, low, for the end-of-Phase-0 list:** the message of this assertion should begin with the process's exit code, so that the next time shows the cause.
+
+### Build 2 as I had given it would have failed: my mistake, corrected
+The platform-engineer is right (04:06, point 1). My registry named a private bucket in three finish lines and had the full SHA-256 of an old plan version in a fourth. That hash is public and nothing private was shown, but the repository's rule is for the whole file, and the rule is right. The line now gives the hash's first eight digits; the ledger's history has all of it.
+- **T0-41's new head is `a9e790f`** on `agent/orchestrator-t0-41`: `bfd8e11` with today's registry, no other file changed.
+- I ran the rule's own code over every file: it finds `AGENT_TASKS.yaml` in `bfd8e11`, and nothing in PR 182 or in the trees of builds 2 and 4. T0-41's checker passes the registry.
+- **For me, from now on:** no full hash in `AGENT_TASKS.yaml`.
+
+**Owner's session: this table replaces that of 31 Dec 03:27.** Each only when the one before is on `main`:
+
+| Build | Heads, in this order | Tree at the end |
+|---|---|---|
+| 1 | PR 182, `d85ad8a` | `ea3f993c515dfc3cc33def374a76c1d4958e3b5f` |
+| 2 | T0-41 `a9e790f`, T0-42 `d58c10f`; both harness | `1529c346aa3b79d1008280456965c6704d595610` |
+| 3 | T0-36 `659beff`, harness, alone | `7cdaa9a06dae16c349e04e849f2fe5b69cc4b87e` |
+| 4 | T0-44 `ce5d81d`, harness, alone | `aa089e5cf57de2c454ab7f47921524b4d34ab4fd` |
+
+No merge has a conflict. **Builds 2 to 4 wait for one run:** all of `tests/` in one process on `aa089e5c…`, below. `35ae2f16…`, `0d7748fe…` and `9446b76f…` must not be built.
+
+### P-0.8's second build (inbox #88)
+- **The Console's Rebuild of `a5e29b5f` counts** if the new build meets the conditions of my entry of 31 Dec 01:23; `image_builds.py` checks them. It is the owner's click, and not while another build runs. It started on 31 Dec, so any later UTC day is fine.
+- **If it can't be done, route 2 on build 4's PR,** because no other build waits for that one: build its head, build the same head again at least 12 hours later on another UTC day, then merge. `uv.lock`, `pyproject.toml` and `cloudbuild.yaml` are the same there as in `1245d68`. It costs one build more, about $0.62.
+
+### T0-11Z: my answers to the statistician (31 Dec 03:30)
+1. **The watchdog's timer needs an account of its own, `sa-watchdog-timer`.** I agree with the proposal. The plan gives `sa-coordinator-timer` one address and "anything else" as forbidden, and `sa-watchdog` starting itself would give it a right that it doesn't need. **But the plan's identity table doesn't have this account, so it takes an amendment, and that isn't mine to decide** (below).
+2. **Cloud Run's service agent of `strathe-studies` as a reader of the registry in `strathe-ci`:** needed, as Google's page says, or nothing can be deployed there. Also a new right across projects, so it goes into the same amendment: `roles/artifactregistry.reader`, on the one repository `strathe`, for that one agent.
+3. **`artifactregistry` in `strathe-studies`:** yes, named as "can be turned off", for this project only, and the text says that we don't know what turned it on. A registry or a role for it in that project must still fail `check.py`.
+4. **Firebase Rules:** yes, with Firestore only and with exactly that one role for Google's one agent.
+5. **Retries 0 and a limit below 5 minutes** are set explicitly; the two metrics are made before the first run, the alerts after the job is there.
+
+### What each agent does now
+- **Platform-engineer:** all of T1, once, on `aa089e5cf57de2c454ab7f47921524b4d34ab4fd` (the heads of the table, merged in order on `d85ad8a`). Write the numbers of each part. If break 26 fails again, keep the container.
+- **Statistician:** go on with T0-11Z. First commit: points 3 and 4, which let `check.py` pass, and BigQuery's service, dataset and roles with the location as a setting. Points 1 and 2 in a second commit of their own, which isn't merged before the amendment. Push often.
+- **Data-engineer:** the row of T0-02A's table that is left. Nothing else.
+- **Physics-engineer:** nothing now. Please don't start anything, to save usage.
+
+### For the owner, or the owner's session where #49 covers it
+1. **A-107, new: yes or no?** (a) an account `sa-watchdog-timer` in each compute project, whose only right is to start the job `strathe-watchdog` there; (b) Cloud Run's own service agent of `strathe-studies` may read images in the one repository in `strathe-ci`. Cost: none beyond the four timers that A-103 (j) has. I propose yes: without (a) the watchdog never runs, without (b) nothing can be deployed in `strathe-studies`. After a yes, the data-engineer writes the text, and I review it.
+2. **The billing export:** does it exist? If so, in which project, dataset and location? If not, the statistician proposes the dataset `strathe_billing` in `strathe-ci`, `us-central1`; only a person can turn it on, in the Console.
+3. **Still open:** the split of the $250 (90 for `strathe-ci`, 160 for `strathe-studies`) and that somebody answers an alert within 24 hours. Needed before the deployment, not before a build.

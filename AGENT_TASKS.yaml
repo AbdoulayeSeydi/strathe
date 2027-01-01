@@ -16,7 +16,7 @@ tasks:
     depends_on: [T0-31, T0-32]
     files: [infra/projects/, scripts/archive/README.md]
     done_when: apply.py makes strathe-archive-open and strathe-archive-restricted from archive_buckets in the archive's own region and not in the compute region, with class ARCHIVE, uniform access, public access prevention, no lifecycle rule, soft delete of 30 days or off, and on the restricted one no versioning, retention or hold; what apply.py makes in the stand-in cloud passes check.py's own rules, and a second run changes nothing; an existing bucket is never changed; the README of scripts/archive says who makes the buckets and in which order; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # f850756, in PR 181 at d3f7179, no open finding; test passed, strathe-t1 is left
+    status: done   # PR 181 merged 31 Dec 2026 (66799c9); the owner's session ran apply.py on 1 Jan 2027, both buckets are live and check.py passes them (owner inbox #88)
   - id: T0-01
     title: Encrypted cloud copy of today's drive (step 1, A-084, within the credit A-090)
     owner: admin
@@ -24,7 +24,7 @@ tasks:
     depends_on: [T0-07, T0-45]
     files: [scripts/archive/README.md, scripts/archive/archive_copy.py, scripts/archive/test_archive_copy.py]
     done_when: Every file in MANIFEST.sha256 verifies in the cloud copy, and a sample restores
-    status: pending   # scripts merged (PR 132); the two buckets don't exist yet (owner inbox #80), so T0-45 comes first, then the owner's run
+    status: ready   # scripts merged (PR 132), both buckets live since 1 Jan 2027 (T0-45, owner inbox #88); the owner's run, with the drive connected
   - id: T0-02A
     title: Runbook for the drive's encrypted volumes (owner inbox #80, gap 2)
     owner: data
@@ -314,7 +314,7 @@ tasks:
     depends_on: [T0-11G, T0-11I, T0-11K, T0-11O, T0-11R, T0-11U]
     files: [services/coordinator/submission.py, tests/coordinator/test_submission.py, services/coordinator/reservations.py, tests/coordinator/test_reservations.py, services/coordinator/render.py, tests/coordinator/test_render.py, services/watchdog/watchdog.py, tests/watchdog/, jobs/schema/job.schema.json, jobs/schema/validate.py, tests/jobs/, services/coordinator/tokens.py, tests/coordinator/test_tokens.py]
     done_when: The same rule for partners' records as in registry_check.py (T0-40); The new disk is mounted for writing (data log, 23e1c82); an argument over 131,071 bytes, or arguments near Batch's 1 MB together, are refused, and parallelism is at most 4,000; its PR comes after that of T0-32, and it merges with T0-24 in either order; A job may use a source whose cloud permission is unknown exactly if it is UNRESOLVED and permitted for internal testing (A-085), and one without a passed G2 only if it was held on 22 Dec 2026; check_rights() and registry_check.py agree on every combination; boundary() refuses a first argument that isn't of the form that the job's program accepts, and a test compares the two; a fixed first script gives the work disk to the job's user, and the container never runs as root; fin-<id> may run until the job's deadline, not only as long as one task (physics log, ae7455a); validate.py counts the finalization's time as A-106 says; T1 runs only in strathe-ci and T2 and T3 only in strathe-studies, where every reservation holds a person's approval, checked before the reservation and again in render.py; the VMs refuse the project's SSH keys; command is one word that doesn't start with a dash, MKL_CBWR is one of a fixed list, and an image's name is one that Docker accepts; render.py gives the job and its finalization STRATHE_COMMIT and STRATHE_DEFINITION_SHA256; A job is never closed with a bill older than the one that the budget's remainder came from; the watchdog gives record_resource() the resource's label; What A-104 says about late charges and open incidents holds in reserve() and in the daily comparison; The codes on definition.json are in its metadata field registry-codes, a JSON list of the partners' record IDs, [] for none, for every job of both projects, and they include those of our own earlier results among the inputs; Every private input list and definition.json has the registry codes in its metadata, an empty list if there are none (T0-15B); A job that has ended with every task committed gets a finalization, also after a cancellation; one with an uncommitted task gets NO_MANIFEST.json as soon as its VMs and disks are gone, after the reservation says that no finalization can start; a build ID is used once, and a reservation without any create request can be given back; render.py renders fin- too; submit() and start_finalization() take no finished request, but render it themselves from the definition and the reservation read by its ID; The image is one that T1 passed (A-103 d), and the heartbeat is read from Firestore (A-103 c); The cancellations given to reconcile() are read from the manifest in the bucket, never from memory; NO_MANIFEST.json is also created for a cancellation that the manifest doesn't name (A-102 d); The facts for the finalization have the manifest's form, the approval included, and the finalization's own log is exported only after its job has ended; Every remote check of the runner is repeated by the coordinator; checks, reservation, rendering and creation run in the plan's order; a refusal at any step leaves the budget unchanged and creates nothing; a heartbeat that is missing, older than 15 minutes or from the future refuses, by the server's time of the same read (A-103 m); only the log entries of the job itself are exported, once; a crash after any step never loses or doubles a job or its money; every ended job has a manifest or a record of why not; each rule shown to fail when it is broken; no P-check is claimed; boundary() refuses an access boundary of more than 2,048 characters as sts.py sends it, before anything is reserved
-    status: review   # e1c606a, in PR 181 at d3f7179, no open finding; test passed, strathe-t1 is left
+    status: done   # PR 181 merged 31 Dec 2026 (66799c9)
   - id: T0-11L
     title: The findings of the break hunts on the task code that don't need A-101 (plan section 2c, P-0.7) - offline, split from T0-11K
     owner: data
@@ -354,7 +354,7 @@ tasks:
     depends_on: [T0-11O, T0-11K, T0-24]
     files: [scripts/cloud_batch_runner.py, tests/runner/]
     done_when: The runner takes each tier's checkpoint bucket from limits.checkpoint_bucket() and checks a definition with check_submitted(), so that a T1 job with checkpoints and a job that names a registry code can be submitted; For CI the file's path goes to the coordinator too, and the build whose build.json counts is named by its ID; An image is refused unless a build.json of the commit has t1_exit 0 and names its digest; a file hidden only by the clone's own ignore rules is refused; the remote whose name is the repository's address is refused or named as a limit; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # c0fa982, in PR 181 at d3f7179, no open finding; test passed, strathe-t1 is left
+    status: done   # PR 181 merged 31 Dec 2026 (66799c9)
   - id: T0-11Q
     title: The program inside the job (plan section 2c) - it asks for its token, checks the image's commit, and runs one task or the finalization; offline, split from T0-11
     owner: data
@@ -362,7 +362,7 @@ tasks:
     depends_on: [T0-11H, T0-11K, T0-13A]
     files: [services/task/main.py, tests/task/test_main.py, services/task/attempt.py, jobs/schema/limits.py, tests/task/, tests/jobs/, services/task/gcs.py]
     done_when: Its PR comes after those of T0-11T, T0-32 and T0-11H, and it merges with T0-24 in either order; main.py uses the client of gcs.py, and a test starts the program without a stand-in for it; The finalization ends at the job's deadline too; work in a folder at any depth is found; The function that a definition names lies in our own code in the image; a task's read of definition.json is counted in its requests and in needed(); One start command serves the job and its finalization; without a token, or in an image of another commit, nothing is computed; the token is renewed before it expires and never reaches a log; the process ends with the task's exit code and at the deadline, also if a thread is left; each rule shown to fail when it is broken; no P-check is claimed
-    status: review   # 931c90e, in PR 181 at d3f7179, no open finding; test passed, strathe-t1 is left
+    status: done   # PR 181 merged 31 Dec 2026 (66799c9)
   - id: T0-11T
     title: The task's real client for Cloud Storage (plan section 2c, A-060) - offline, split from T0-11
     owner: data
@@ -402,7 +402,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/call.py, services/cloud/firestore.py, tests/cloud/test_call.py, tests/cloud/test_firestore.py]
     done_when: call.py sends exactly one request with Python's own library, never repeats or follows it, takes the token from the metadata server, and ends the whole request within a time limit, a slow answer included; every answer becomes a result, Missing, Exists, Transient or Refused, and no error holds a token or an address of data; firestore.py keeps the contract of Store and Transaction in reservations.py, with the listing and the server's read time inside the transaction, and Contention where Firestore says so; the tests of reservations.py's rules also pass on it against a stand-in server that behaves as Google's pages say, each page named; what only the real Firestore can show is listed; no new package; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # a6acfa3, complete: no open finding, independent run and types done; built with the other four cloud tasks
+    status: review   # a6acfa3, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
   - id: T0-11X
     title: Batch, its tasks and logs, and Compute Engine behind the coordinator's and the watchdog's interfaces
     owner: statistician
@@ -410,7 +410,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/batch.py, services/cloud/compute.py, services/cloud/logs.py, tests/cloud/test_batch.py, tests/cloud/test_compute.py, tests/cloud/test_logs.py]
     done_when: Batch and Tasks of the coordinator, attempts(), compute.list() and compute.delete() of the watchdog and Logs are kept as their files describe them, with all pages read and a missing part raised and never left out; None only if Google says there is none; a VM's disks are joined with the disk list, None if they can't be; no call uses a permission that config.json doesn't give the account; each API page named; what only a real job can show is listed; no new package; each rule shown to fail when it is broken; independent run by the physics-engineer
-    status: review   # 866075c, complete: no open finding, independent run, look and types done; all of T1 passed on the five
+    status: review   # 866075c, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
   - id: T0-11Y
     title: GitHub, the image registry, Cloud Build and Cloud Storage behind the coordinator's interfaces
     owner: data
@@ -418,7 +418,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/github.py, services/cloud/registry.py, services/cloud/builds.py, services/cloud/bucket.py, tests/cloud/test_github.py, tests/cloud/test_registry.py, tests/cloud/test_builds.py, tests/cloud/test_bucket.py]
     done_when: GitHub, Registry, Builds and Bucket of submission.py are kept as that file describes them; every page of a list is read, and a list that is cut short is refused; GitHub is asked without a login, and its hourly limit is a failed lookup and no refusal of the job; labels come from the config blob of exactly the digest that was asked, checked by its SHA-256; a create never overwrites and carries the metadata registry-codes; each API page named; what only the real services can show is listed; no new package; each rule shown to fail when it is broken; independent run by the platform-engineer
-    status: review   # 59bfe9e, complete: independent run and types done; built after T0-11W
+    status: review   # 59bfe9e, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
   - id: T0-11V
     title: The coordinator as a web service, with the storage token's two calls and the bill
     owner: platform
@@ -426,7 +426,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q, T0-45]
     files: [services/coordinator/service.py, services/coordinator/settings.json, services/cloud/sts.py, services/cloud/billing.py, tests/coordinator/test_service.py, tests/cloud/test_sts.py, tests/cloud/test_billing.py]
     done_when: The points on the service in T0-11's finish line hold offline; each address answers only its callers of plan section 2c, with the identity token's signature, audience and account checked, and no other address does anything; the timer's address runs tick() and nothing else; the approver's address comes from the deployment and is in no file or log; without it every study is refused; settings.json holds one reviewed setting for each project and is checked at the start; it starts from T1's own image; no token in a log or an error; no new package; each rule shown to fail when it is broken; independent run by the data-engineer
-    status: review   # b9a1d0e, complete: no open finding, independent run and types done; before any deployment the owner's yes to the split of the $250 and to 24 hours
+    status: review   # b9a1d0e, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left; before any deployment the owner's yes to the split of the $250 and to 24 hours
   - id: T0-12C
     title: The watchdog as a program, with its alert and heartbeat
     owner: platform
@@ -434,7 +434,7 @@ tasks:
     depends_on: [T0-11H, T0-11V, T0-11X]
     files: [services/watchdog/main.py, tests/watchdog/test_watchdog_main.py]
     done_when: One call is one run of watchdog.run() with the real adapters; the heartbeat has Firestore's server time and is written only after a complete run; an incomplete run ends with an error; the alert reaches the metric that the owner's alert reads; no new package; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # 4d4ae64, complete: no open finding, independent run and types done; built with the other four cloud tasks
+    status: review   # 4d4ae64, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
   - id: T0-11Z
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician
@@ -442,7 +442,7 @@ tasks:
     depends_on: [T0-11V, T0-12C, T0-31, T0-45]
     files: [infra/services/, infra/projects/]
     done_when: Without --apply it only shows its commands; it deploys only an image that a build.json of a commit on main names, by digest, with the accounts, limits, settings and the approver's address that the owner types; all traffic goes to the newest revision; check.py reads all of that back, with the timers of both; how to go back to the revision before; nothing in Git names the approver; tested against the stand-in cloud, each rule shown to fail when it is broken; the owner runs it; config.json, apply.py and check.py know the billing export's dataset, BigQuery's service and the coordinators' two roles for it (A-101); they also know the services and the service agent's role that Google adds with Firestore (owner inbox #83), each with its reason and Google's page; the coordinator can't be called without a login, which its /finalize rests on; apply.py makes the watchdog's two metrics and the alert on each (silence for 15 minutes, and above 0 for each time series by itself); the watchdog's job has no retries and a time limit below 5 minutes; check.py fails if a test ceiling is set, except while P-0.10 runs
-    status: in_progress   # stopped at 85% usage before anything was written; the pages read are in the validation log, 31 Dec 03:30
+    status: in_progress   # nothing written yet; the pages read are in the validation log, 31 Dec 03:30, and the decisions in the review log, 1 Jan 2027
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
     owner: platform
@@ -569,7 +569,7 @@ tasks:
     machine: pc
     depends_on: []
     files: [proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, proofs/nearest_rank.py]
-    done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, SHA-256 705f5e29adc6a73f17d6d5e57b879d5d10ad9cd79674cdba6c8d6dce31277d3b; P-0.1 and P-0.2 pass
+    done_when: The A-091 and A-092 rows match plan v8.8; proofs/nearest_rank.py matches the new Appendix A; the ledger entry is v8.8 (A-001 to A-092), 374,163 bytes, with the SHA-256 that begins with 705f5e29; P-0.1 and P-0.2 pass
     status: done   # PR 123 merged 26 Dec 2026; the ledger entries stay PENDING until strathe-t1 (T0-08)
   - id: T0-19
     title: Land plan v8.10 and record A-093, A-094 and A-095 in proofs/, as one PR that brings PRs 131 and 134 with it
