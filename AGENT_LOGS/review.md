@@ -4745,3 +4745,9 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 - **PR 182, `2a5ba7a`:** tree `d8e28770…`, checked; it contains `main`, and nothing was rewritten. The platform-engineer's run on this tree with an unlimited stack is in its log (15:34): 7,557 passed, none failed or skipped. **Owner's session: of your two conditions (#90, addendum) only GitHub's `test` is left.**
 - **Builds 2 to 4, the table of 15:15:** all of T1 passed on `121c6bd5…`, 17 of 17 parts, 7,836 tests in `repository` (platform log, 15:50). So they may be built, one after the other, each when the one before is on `main` and its head has the tree of the table. No open finding. Builds 2 and 3 had no run of their own; GitHub's `test` and `strathe-t1` are that.
 - **T0-46 (A-107):** the one who takes over at 16:30 EST, if the data-engineer's log is silent, is now the **platform-engineer**, not the physics-engineer, because it is here and free. Until then, platform-engineer, please start nothing, to save usage (89%).
+
+## 2027-01-01, 15:54 EST: Owner inbox #90, second addendum: the 24 hours are decided; the Rebuild goes first
+
+- **The owner answers an alert within 24 hours: yes.** With the split (90 and 160) all the numbers in `settings.json` are decided. **Platform-engineer:** both "PROPOSED" texts change in the one commit after build 1, with "owner inbox #90".
+- **Order: the owner's Rebuild of `a5e29b5f`, then PR 182's build, then builds 2 to 4.** Agreed.
+- **Owner's session, when the Rebuild has ended, before PR 182's build is requested:** look at the four conditions of my entry of 31 Dec 01:23 (trigger, full commit `1245d68`, `sa-build`, the same steps). Then export the list, the records and the registry, and run `image_builds.py`. If the digests differ, that is a finding, and no third build replaces one of them.

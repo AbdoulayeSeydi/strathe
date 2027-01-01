@@ -426,7 +426,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q, T0-45]
     files: [services/coordinator/service.py, services/coordinator/settings.json, services/cloud/sts.py, services/cloud/billing.py, tests/coordinator/test_service.py, tests/cloud/test_sts.py, tests/cloud/test_billing.py]
     done_when: The points on the service in T0-11's finish line hold offline; each address answers only its callers of plan section 2c, with the identity token's signature, audience and account checked, and no other address does anything; the timer's address runs tick() and nothing else; the approver's address comes from the deployment and is in no file or log; without it every study is refused; settings.json holds one reviewed setting for each project and is checked at the start; it starts from T1's own image; no token in a log or an error; no new package; each rule shown to fail when it is broken; independent run by the data-engineer
-    status: review   # b9a1d0e, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left; before any deployment the owner's yes to the split of the $250 and to 24 hours
+    status: review   # b9a1d0e, in PR 182 at 2a5ba7a, no open finding; the split and the 24 hours are decided (owner inbox #90), only the text of settings.json still says PROPOSED
   - id: T0-12C
     title: The watchdog as a program, with its alert and heartbeat
     owner: platform
