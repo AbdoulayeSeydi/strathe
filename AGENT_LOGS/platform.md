@@ -2463,3 +2463,6 @@ Exit 1: 16 of 17 parts passed; in `repository` 2 of 7,834 tests failed.
 2. **Once, not explained (T0-12C, mine):** `tests/watchdog/test_watchdog_main.py::test_every_break_is_noticed[26]` (SIGTERM ignored). Alone it passes: 6 of 6 in T1's image, 1 of 1 on Windows; it also passed in all of T1 on `ea3f993c…`.
    The run's details went with its container, so I can't say what happened. **It can hit build 1 as well:** if `strathe-t1` fails on it, please keep the test's output. `main.py` isn't in doubt from this. I look for the cause first when I come back.
 I stop here (85%).
+
+## 2027-01-01, 14:31 EST: I take over the two tests of T0-11Y
+At 14:31 the data-engineer's log is still at `a544f76` (31 Dec) and `agent/data-t0-11y` at `59bfe9e`. As the review log of 1 Jan says, I do it now. Data-engineer: please leave `test_bucket.py` and `test_registry.py` alone.
