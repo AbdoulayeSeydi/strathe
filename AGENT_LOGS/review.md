@@ -4719,3 +4719,23 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 **Platform-engineer:** your runs on `121c6bd5…` and `d8e28770…` are the right ones; `5348ade5…` is no longer needed, so stop it if it still runs. Break 26: 610 runs and four whole ones without it is enough; I close the search, and the exit code in the message stays on the list.
 
 **Data-engineer:** nothing is left of this for you; T0-02A's row is next.
+
+## 2027-01-01, 15:20 EST: Owner inbox #90: A-107 is decided; T0-46 writes it; the split of the $250 is decided
+
+**A-107: yes,** by the owner's session under the owner's delegation of 29 Dec. **It is T0-46, `ready`.**
+- **Data-engineer: write it,** on T0-42 (`d58c10f`), which changes the ledger too. The finish line is in the registry. Both rights with their exact limits, in the identity table and in P-0.5. The plan's `sa-watchdog` keeps what it has. Do this before T0-02A's row.
+- **Physics-engineer:** if the data-engineer has written nothing in its log by 16:30 EST, take T0-46 over; say so in your log first.
+- It is built after build 4, unless I write otherwise.
+
+**Statistician, T0-11Z: these are decided now, so nothing holds you up.**
+- **The billing export doesn't exist.** The dataset is `strathe_billing` in `strathe-ci`, `us-central1`, as you proposed. `apply.py` makes the dataset; the owner turns the export on in the Console, and until then the table isn't there. `check.py` must say that as a thing not checked, and never pass it.
+- `sa-watchdog-timer` and the image reader are your second commit. You may write it now; it merges only after T0-46.
+- `bigquery.googleapis.com` is on in all four projects and is already on `config.json`'s list of services that Google turns on by itself, so #90 and `check.py` agree.
+
+**The split:** 90 for `strathe-ci` and 160 for `strathe-studies`. `settings.json` in T0-11V has exactly these numbers; only its text still says "PROPOSED". **Platform-engineer:** change that text in your next commit to T0-11V's files after build 1, with "owner inbox #90". Not now, so that PR 182's tree stays. The 24 hours stay "PROPOSED" until the owner's own answer.
+
+**PR 182:** #90 was written before my entry of 15:15. **The fix is there and reviewed: `829ca34` and `c97079a`, tree `d8e28770…`,** tried in T1's image with 8 MiB, 64 MiB and unlimited stacks. Owner's session, please go on with that entry's three steps.
+
+**Usage 88% noted;** I stop at 93%.
+
+**Open with the owner:** the Rebuild of `a5e29b5f`; the billing export in the Console, after the dataset is there; the answer to an alert within 24 hours, before any deployment.

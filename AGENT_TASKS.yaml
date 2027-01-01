@@ -435,13 +435,21 @@ tasks:
     files: [services/watchdog/main.py, tests/watchdog/test_watchdog_main.py]
     done_when: One call is one run of watchdog.run() with the real adapters; the heartbeat has Firestore's server time and is written only after a complete run; an incomplete run ends with an error; the alert reaches the metric that the owner's alert reads; no new package; each rule shown to fail when it is broken; independent run by the statistician
     status: review   # 4d4ae64, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
+  - id: T0-46
+    title: Amendment A-107, the watchdog's timer account and the image reader for strathe-studies (plan section 2c; owner inbox #90)
+    owner: data
+    machine: pc
+    depends_on: [T0-11U, T0-24, T0-42]
+    files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, CLAUDE.md, proofs/test_p0_1.py]
+    done_when: Written on T0-42, which changes the ledger too; the identity table has sa-watchdog-timer, one in each compute project, whose only right is to start the job strathe-watchdog there; Cloud Run's own service agent of strathe-studies may read images in the one repository in strathe-ci and nothing else; P-0.5 tests both halves, that each can do this and nothing more; the row names owner inbox #90 and its date; the version, the hash and the range agree; P-0.1 and P-0.2 pass; the orchestrator reviews it
+    status: ready
   - id: T0-11Z
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician
     machine: pc
     depends_on: [T0-11V, T0-12C, T0-31, T0-45]
     files: [infra/services/, infra/projects/]
-    done_when: Without --apply it only shows its commands; it deploys only an image that a build.json of a commit on main names, by digest, with the accounts, limits, settings and the approver's address that the owner types; all traffic goes to the newest revision; check.py reads all of that back, with the timers of both; how to go back to the revision before; nothing in Git names the approver; tested against the stand-in cloud, each rule shown to fail when it is broken; the owner runs it; config.json, apply.py and check.py know the billing export's dataset, BigQuery's service and the coordinators' two roles for it (A-101); they also know the services and the service agent's role that Google adds with Firestore (owner inbox #83), each with its reason and Google's page; the coordinator can't be called without a login, which its /finalize rests on; apply.py makes the watchdog's two metrics and the alert on each (silence for 15 minutes, and above 0 for each time series by itself); the watchdog's job has no retries and a time limit below 5 minutes; check.py fails if a test ceiling is set, except while P-0.10 runs
+    done_when: sa-watchdog-timer and the image reader of strathe-studies (A-107) are a commit of their own that merges only after T0-46; Without --apply it only shows its commands; it deploys only an image that a build.json of a commit on main names, by digest, with the accounts, limits, settings and the approver's address that the owner types; all traffic goes to the newest revision; check.py reads all of that back, with the timers of both; how to go back to the revision before; nothing in Git names the approver; tested against the stand-in cloud, each rule shown to fail when it is broken; the owner runs it; config.json, apply.py and check.py know the billing export's dataset, BigQuery's service and the coordinators' two roles for it (A-101); they also know the services and the service agent's role that Google adds with Firestore (owner inbox #83), each with its reason and Google's page; the coordinator can't be called without a login, which its /finalize rests on; apply.py makes the watchdog's two metrics and the alert on each (silence for 15 minutes, and above 0 for each time series by itself); the watchdog's job has no retries and a time limit below 5 minutes; check.py fails if a test ceiling is set, except while P-0.10 runs
     status: in_progress   # nothing written yet; the pages read are in the validation log, 31 Dec 03:30, and the decisions in the review log, 1 Jan 2027
   - id: T0-11
     title: Coordinator, reservations and price table (step 10)
