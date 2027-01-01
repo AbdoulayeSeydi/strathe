@@ -243,6 +243,25 @@ def test_a_yes_that_cant_be_read_is_never_a_no(server, case):
     assert outcome(asker(server), "POST", URL, {}, {})[0] == "Transient" and len(server.asked) == 1
 
 
+def test_an_answer_on_which_json_gives_up(server):
+    """How deep json.loads goes before it raises RecursionError depends on the machine's C stack: with an unlimited one, "too deep" above gives a
+    ValueError. Here it is certain, on answers that can be read otherwise."""
+    deep = b'{"access_token": "ya29.deep"}'
+
+    def loads(text):
+        if text == deep:
+            raise RecursionError("maximum recursion depth exceeded")
+        return json.loads(text)
+    ask = asker(server)
+    server.answer = (200, {}, deep)
+    assert ask("GET", URL) == json.loads(deep)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(c.__dict__, "json", types.SimpleNamespace(dumps=json.dumps, loads=loads))
+        assert outcome(ask, "GET", URL)[0] == "Transient" and len(server.asked) == 2
+        server.token = (200, {}, deep)
+        assert outcome(ask, "GET", URL)[0] == "Refused" and len(server.asked) == 2
+
+
 def test_an_answer_that_is_too_long(server):
     ask = asker(server)
     c.__dict__["ANSWER"] = 100
@@ -595,7 +614,8 @@ BREAKS = [
     ("if r.length or len(body) > ANSWER:", "if len(body) > ANSWER:", unreadable("shorter than it says")), ("if r.length or len(body) > ANSWER:", "if r.length:", test_an_answer_that_is_too_long),
     ("raise failure(Transient, f\"{_service(host)}: {status}, but", "raise failure(Refused, f\"{_service(host)}: {status}, but", unreadable("no JSON")),
     ("if not isinstance(answer, (dict, list)):", "if answer is None:", unreadable("a number")), ("if text or status != 204 else {}", "", test_good_answers),
-    ("if text or status != 204 else {}", "if text else {}", unreadable("empty")), ("except (ValueError, RecursionError):\n        return None", "except ValueError:\n        return None", unreadable("too deep")),
+    ("if text or status != 204 else {}", "if text else {}", unreadable("empty")), ("except (ValueError, RecursionError):\n        return None", "except ValueError:\n        return None", test_an_answer_on_which_json_gives_up),
+    ("(ValueError, KeyError, TypeError, RecursionError)", "(ValueError, KeyError, TypeError)", test_an_answer_on_which_json_gives_up),
     ("if isinstance(part, dict) and \"error\" in part:", "if False:", test_an_error_in_the_middle_of_a_stream), ("if type(code) is int and code >= 400 else 500", "if type(code) is int else 500", test_an_error_in_the_middle_of_a_stream),
     ("    t.join(max(end - time.monotonic(), 0))", "    t.join()", slow("a slow body")), ("    t.join(max(end - time.monotonic(), 0))", "    t.join()", slow("slow headers", "token")),
     (LEFT, "        c.sock.settimeout(5)\n", lambda s: test_nothing_is_sent_after_the_limit(s, "connect")), (LEFT, "        c.sock.settimeout(5)\n", lambda s: test_nothing_is_sent_after_the_limit(s, "connection")),
