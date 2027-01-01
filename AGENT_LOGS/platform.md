@@ -2534,3 +2534,8 @@ One commit on T0-42's `d58c10f`, only the five files of the task. Plan: 448,642 
 **Tests (T1's image):** `proofs` 319 passed (Windows too), and the other tests that name the plan or the ledger, 1,024 passed. **Six breaks, each noticed:** row missing in `PLAN_AMENDMENTS.md`; row missing in the plan; an ID twice; the ledger's range; one word of the plan; one word of the row's copy (only `test_p0_1.py` notices this one).
 **Not covered:** P-0.5 itself, which needs the live projects. Harness: none. **For the statistician (T0-11Z):** the binding must be on the job, not on the project.
 **Tree after builds 1 to 4 with it:** `3e1728e2b57b9266c2d3872fd656589913e43026`, no conflict. All of T1 runs on it now, about 35 minutes. Needs the orchestrator's review.
+
+## 2027-01-01, 16:38 EST: T0-46, the low finding is fixed: `2adc9b6`
+One commit on `465ea7f`: A-106's heading and row, in the plan and in `PLAN_AMENDMENTS.md`, now say that it was decided in owner inbox #70 (30 Dec 2026); A-107's row names the correction. Plan: 448,711 bytes, SHA-256 begins with `9576e19a`; `plan_manifest.py`: ok.
+Again in T1's image: `proofs` 319 passed, the tests that name the plan or the ledger 1,024 passed, the same six breaks all noticed.
+**Tree after builds 1 to 4:** `ee3c48cd18ecb38c1e5bcdba8876fce3d7a7af62`, no conflict. It differs from `3e1728e2…`, on which all of T1 still runs, only in the plan, `PLAN_AMENDMENTS.md` and the ledger. Result of that run about 17:10.
