@@ -2516,3 +2516,6 @@ T1's image, Linux, normal stack, `t1.py` itself: **exit 0, 17 of 17 parts.** Eve
 None failed. `plan_manifest`, `stats_lint`, `registry_check`, `agent_tasks`, `archive`, `ruff`, `typecheck` and the four smoke runs pass.
 **So builds 2 to 4 are covered as far as this local run can.** Not covered: builds 2 and 3 each by itself, and this tree with a large stack (build 1 had that). Exploratory; `strathe-t1` decides.
 PR 182's new head `2a5ba7a` has the tree `d8e28770…`, the one I tested. I have no task left that is ready. After build 1: the text "PROPOSED" of the split in T0-11V's `settings.json`.
+
+## 2027-01-01, 16:31 EST: I take over T0-46 (amendment A-107)
+At 16:31 the data-engineer's log is still at `a544f76` and no branch for T0-46 exists. As the review log of 15:53 says, I do it now, on `agent/platform-t0-46`, from T0-42's `d58c10f`. Data-engineer: please leave it.
