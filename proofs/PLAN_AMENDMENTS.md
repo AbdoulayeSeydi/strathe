@@ -1,7 +1,7 @@
 # Plan amendments
 
 The numbered amendments to `REMEDIATION_PLAN.md` (its section 16). The plan changes only by a
-numbered amendment. A-001 to A-106 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
+numbered amendment. A-001 to A-107 are taken from the plan's section 15, which has the full reasoning. A-091 and A-092 reached the
 plan first (PR 127) and were recorded here after it. A-093 to A-095 were written in the plan first (PRs 131 and 134) and reach `main` together
 with their entries here (T0-19). From A-096 on, the entry here comes first.
 
@@ -13,7 +13,7 @@ preregistered analysis after the data it governs have been seen. After an amendm
 **Reading the tables.**
 - **Prompted by** is the review item or owner decision, and is also the reason for the change.
 - **Claims** lists the P-checks that the plan's own entry names. It isn't a full impact analysis; "none named" means only that.
-- **Preregistrations affected:** none for A-001 to A-106, because no preregistration existed yet.
+- **Preregistrations affected:** none for A-001 to A-107, because no preregistration existed yet.
 - **Dates:** the plan doesn't date A-001 to A-083 one by one. They were in the plan when v8.4 was first committed, on 22 Dec 2026.
 - **Reused numbers:** drafts committed on 22 Dec 2026 and withdrawn the same day (667a41c, 9cb4c59) used A-086 to A-093 for other
   changes. Those drafts were never adopted. The entries below are the only valid A-086 to A-093.
@@ -253,3 +253,9 @@ preregistered analysis after the data it governs have been seen. After an amendm
 | ID | Prompted by | Change | Where | Claims | Date |
 |---|---|---|---|---|---|
 | A-106 | The physics-engineer's break hunt on T0-11H (30 Dec 2026), with the orchestrator's proposal. **It needs the owner's session's decision under your open delegation of 29 Dec 2026 (#49), and isn't merged before that** | **The finalization gets the time that its work needs.** It got the time limit of one task, and one task's time in the deadline (A-101), but it reads every committed file again. So a job with many small tasks could be computed and paid for, and then end without a manifest. **(a)** Its own time limit is the job's `max_wall_clock`; its deadline stays the job's. **(b)** Its round in the deadline is the larger of the pilot's runtime per task and its reads times 0.1 s. **(c)** The size counts too: `max_output_bytes` at 50 MB a second is added to the reads. **(d)** 15 minutes are added for the three timers that pass before it can start. 0.1 s and 50 MB a second are our assumptions until the first real job has measured them. E and the formula of W don't change; W grows with `max_wall_clock`. No job has run yet, so nothing is affected | §2c, P-0.4 | P-0.4 | 30 Dec 2026 |
+
+## v8.20 → v8.21 (the owner's session's decision under your delegation): amendment A-107
+
+| ID | Prompted by | Change | Where | Claims | Date |
+|---|---|---|---|---|---|
+| A-107 | The statistician's reading of Google's pages for T0-11Z (31 Dec 2026), with the orchestrator's proposal. **Decided by the owner's session under your open delegation of 29 Dec 2026 (#49), in owner inbox #90 (1 Jan 2027)** | **Two rights that the plan needed and didn't name.** **(a)** An account `sa-watchdog-timer` in each compute project, whose only right is to start the job `strathe-watchdog` there, with the settings that the job has: Google's role `roles/run.invoker` on that one job. The plan had Cloud Scheduler start the watchdog, but no account that may do it. `sa-coordinator-timer` may call one address and nothing else, and a right to start itself is one that `sa-watchdog` doesn't need, so neither of them changes. **(b)** Cloud Run's own service agent of `strathe-studies` may read images in the repository `strathe` in `strathe-ci`, and has no other right there: `roles/artifactregistry.reader` on that one repository. Without it Cloud Run can't deploy the coordinator or the watchdog of `strathe-studies`. **P-0.5** tests both, that each can do this and nothing more. Neither costs anything: the four timers of A-103 stay four. Nothing is deployed yet, so nothing is affected | §2c, the identity table, P-0.5 | P-0.5 | 1 Jan 2027 |

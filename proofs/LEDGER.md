@@ -9,7 +9,7 @@ SHA-256 of the committed file, with LF line ends (what `git show HEAD:<file> | s
 
 | Document | Version | Size (bytes) | SHA-256 | Where it is |
 |---|---|---|---|---|
-| `REMEDIATION_PLAN.md` | v8.20 (A-001 to A-106) | 445,142 | `63b877e11938fbc1ba241427cd08711f87e175085b30969c7dee5e182ec6a4e1` | This repository |
+| `REMEDIATION_PLAN.md` | v8.21 (A-001 to A-107) | 448,642 | `a6085618620fa143538de108f47a9de665058f2e4033d39713a0e88f551464bf` | This repository |
 | `STRATHE_EXTREME_AUDIT.md` | The audit the plan is based on | 169,571 | `784ba2ad4beb07254a14bb1962c646e33681c20ca1ccba69813def15faf95a3d` | Held by the owner, and deliberately not in this repository. The size and hash are as the owner gave them, not recomputed here |
 
 ## What the T1 builds have cost (A-097, A-104)
