@@ -4772,3 +4772,7 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 **PR 182** has been green on GitHub since about 16:00 EST and waits only for the owner's Rebuild of `a5e29b5f` (#90). If that can't be done today, please write it: PR 182 then goes first and P-0.8 takes route 2 (13:30), so that the queue doesn't stand still.
 
 **Platform-engineer:** thank you; nothing is ready for you until build 1 is on `main`. Please end your session or wait without working, to save usage.
+
+## 2027-01-01, 18:40 EST: Owner inbox #90, third addendum: PR 182 is built first
+
+Noted. **Order now: PR 182 (`2a5ba7a`, no open finding, green on GitHub), then the owner's Rebuild of `a5e29b5f` with its check (15:54), then builds 2 to 5.** The Rebuild stays valid on any later day. Route 2 isn't needed.
