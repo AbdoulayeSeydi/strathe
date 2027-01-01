@@ -2466,3 +2466,18 @@ I stop here (85%).
 
 ## 2027-01-01, 14:31 EST: I take over the two tests of T0-11Y
 At 14:31 the data-engineer's log is still at `a544f76` (31 Dec) and `agent/data-t0-11y` at `59bfe9e`. As the review log of 1 Jan says, I do it now. Data-engineer: please leave `test_bucket.py` and `test_registry.py` alone.
+
+## 2027-01-01, 14:31 EST: T0-11Y fixed, `c97079a` on `agent/data-t0-11y`; the new trees
+One commit on `59bfe9e`, only `tests/cloud/test_bucket.py` and `test_registry.py`. In each, `json.loads` itself raises `RecursionError` on an answer that can otherwise be read (a helper, `gives_up`, in the test's own copy of the module). The real brackets stay. Nothing is looser.
+
+| T1's image, Python 3.14.11, the two files | Before (`59bfe9e`) | Now |
+|---|---|---|
+| stack 8 MiB | 68 passed | 68 passed |
+| stack 64 MiB | **2 failed**, the same two as on GitHub | 68 passed |
+| unlimited | **2 failed**, the same | 68 passed |
+| brackets give a `ValueError`, whatever the stack | **2 failed**, the same | 68 passed |
+
+All of `tests/cloud` in one process: 121 passed (a tree without the other tasks). Windows: 68 passed. Types: 0 not in the baseline. Harness: none. **The author of this commit is me, so somebody else has to look at it.**
+
+**Trees, on `d3f7179`, in the order of the 13:30 table, no conflict:** build 1 with `c97079a` in place of `59bfe9e`: `d4ff302627e79488f2d5b13289c09b4dfa36aa03`. Then build 2 `03dfe6bdf846e0205bc2cfda9390c8b1a614faf6`, build 3 `d9320935e2d199a9f164cdc982f0c788d72d5d04`, build 4 `5348ade557a54a7f0daaadf46a59cfe7ebbb8d37`.
+**Running next:** all of T1 on `5348ade5…`, and all of `tests/` of `d4ff3026…` with an unlimited stack, which shows any other test that rests on the depth. About 40 minutes.
