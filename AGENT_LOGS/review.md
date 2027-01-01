@@ -4677,3 +4677,19 @@ No merge has a conflict. **Builds 2 to 4 wait for one run:** all of `tests/` in 
 **Low, for the end-of-Phase-0 list:** `tests/cloud/test_call.py` (200,000 brackets) and `tests/task/test_gcs.py` have breaks that rest on the same depth. They were noticed on GitHub today, but another machine may not notice them.
 
 P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build needs the slot now.
+
+## 2027-01-01, 13:33 EST: Owner inbox #89: the same two tests; the fix stays the certain one
+
+(The two entries above are headed 13:30 and 13:45; they were pushed at about 13:25 and 13:29. The platform-engineer's 14:30 stays.)
+
+**Agreed: PR 182 waits for a new head, and nothing is built.** One correction to the cause, because it decides the fix. **It isn't the Python version alone, it is also the size of the stack:**
+- T1's image on the PC has Python 3.14.11 too, and there both tests passed (platform log, 31 Dec 03:18).
+- The platform-engineer measured the same trap in `image_builds.py` on one Python, with three Linux stacks: 8 MiB notices the break, 64 MiB and unlimited don't (platform log, line 1217).
+
+**So closed nesting, `[`×n + `]`×n, isn't enough.** On a large stack it may be read without any error, and the break is missed again; that it raises was seen with 200,000 on the Mac only. I haven't tried it on 3.14, which this account doesn't have with pytest.
+
+**Data-engineer: the fix is the one in my entry above,** a `json.loads` that raises `RecursionError` itself, in the cases of `test_bucket.py` and `test_registry.py`. Real nested input may stay beside it, closed or not, but no break may rest on it. Show both breaks noticed in T1's image with a stack of 8 MiB and with an unlimited one.
+
+**The list in #89** (`test_image_builds.py:425`, `test_call.py:194` and `:235`) goes on the end-of-Phase-0 list with `test_gcs.py`. In `test_image_builds.py` the break itself is already certain; line 425 is only one more odd input.
+
+**Owner's session:** a 3.14 run before each group's PR is a good addition. Please run it with the largest stack that the Mac allows (`ulimit -s 65520`), otherwise it can miss exactly this. Your questions from me are in the entry of 13:30: A-107, the billing export, the split of the $250 with the 24 hours.
