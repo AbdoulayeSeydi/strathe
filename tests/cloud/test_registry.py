@@ -1,5 +1,6 @@
 """T0-11Y: services/cloud/registry.py on a stand-in for Artifact Registry, made from the OCI pages. No network.
 BREAKS, at the end, breaks each rule on purpose and checks that its test notices."""
+import contextlib
 import hashlib
 import json
 import random
@@ -33,6 +34,17 @@ def module(source):
 
 
 reg: Any = module(SOURCE)
+
+
+@contextlib.contextmanager
+def gives_up(m):
+    """While it is open, the module's json.loads gives up on deep nesting. At which depth the real one does depends on the machine's C stack:
+    100,000 brackets raise RecursionError on one and a ValueError on another (GitHub's Linux, Python 3.14). This makes it certain."""
+    def loads(*_, **__):
+        raise RecursionError("maximum recursion depth exceeded")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(m, "json", types.SimpleNamespace(dumps=json.dumps, loads=loads))
+        yield
 
 
 def digest(data):
@@ -159,7 +171,10 @@ def one_image_only(m):
     s, client = world(m)
     d = digest(b"{}")
     s.blobs[d] = b"{}"
-    assert client.labels(s.add(None, config={})) == {}
+    readable = s.add(None, config={})
+    assert client.labels(readable) == {}
+    with gives_up(m):
+        refused(client.labels, readable)
     config: Any
     for config in (None, [], "x", {"digest": d}, {"mediaType": OCI, "digest": d}, {"mediaType": OCI_CONFIG}, {"mediaType": OCI_CONFIG, "digest": 1},
                    {"mediaType": OCI_CONFIG, "digest": "sha256:../../other"}):

@@ -1,6 +1,7 @@
 """T0-11Y: services/cloud/bucket.py on a stand-in for Cloud Storage, made from its pages. No network.
 BREAKS, at the end, breaks each rule on purpose and checks that its test notices."""
 import base64
+import contextlib
 import email
 import email.policy
 import hashlib
@@ -32,6 +33,17 @@ def module(source):
 
 
 b: Any = module(SOURCE)
+
+
+@contextlib.contextmanager
+def gives_up(m):
+    """While it is open, the module's json.loads gives up on deep nesting. At which depth the real one does depends on the machine's C stack:
+    100,000 brackets raise RecursionError on one and a ValueError on another (GitHub's Linux, Python 3.14). This makes it certain."""
+    def loads(*_, **__):
+        raise RecursionError("maximum recursion depth exceeded")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(m, "json", types.SimpleNamespace(dumps=json.dumps, loads=loads))
+        yield
 
 
 def md5(data):
@@ -175,7 +187,10 @@ def a_lost_answer(m):
     for status, answer in ((200, b""), (200, b"[]"), (200, b"{}"), (200, b"[" * 100_000), (200, json.dumps({**good, "name": "b"}).encode()), (200, json.dumps({**good, "md5Hash": md5(b"y")}).encode()),
                            (200, json.dumps({**good, "md5Hash": 1}).encode()), (308, json.dumps(good).encode())):
         refused(m.Bucket(cloud.ask, lambda *_: (status, {}, answer)).create, HERE, "a", b"x", {}, kind=Transient)
-    m.Bucket(cloud.ask, lambda *_: (200, {}, json.dumps(good).encode())).create(HERE, "a", b"x", {})
+    readable = m.Bucket(cloud.ask, lambda *_: (200, {}, json.dumps(good).encode()))
+    readable.create(HERE, "a", b"x", {})
+    with gives_up(m):
+        refused(readable.create, HERE, "a", b"x", {}, kind=Transient)
 
 
 def download_is_checked(m):
