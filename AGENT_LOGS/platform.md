@@ -2503,3 +2503,16 @@ Windows: 274 passed. Types: 0 not in the baseline. Harness: none. **Somebody els
 ## 2027-01-01, 15:34 EST: build 1 passes with an unlimited stack
 All of `tests/` in one process on `d8e28770a93f1631bcbeb7ecc4fdbef35ab1891f`, T1's image, Python 3.14.11, `ulimit -s unlimited`: **7,557 passed, none failed or skipped,** 19 min 31 s (7,555 before, and the two new ones of `829ca34`). Every file tested equals that tree's. Not covered: the other parts of T1 on exactly this tree. Exploratory; `strathe-t1` decides.
 T1 on `121c6bd5…` still runs, until about 15:50.
+
+## 2027-01-01, 15:50 EST: all of T1 passes on the four builds together, `121c6bd5b86039ca9eef8557ed585e1f202d2861`
+T1's image, Linux, normal stack, `t1.py` itself: **exit 0, 17 of 17 parts.** Every file tested equals that tree's (966). No part changed a file, and T0-36's list misses nothing.
+
+| Part | Tests | | Part | Tests |
+|---|---|---|---|---|
+| `repository` | 7,836 (1,313 s) | | `proofs` | 319 |
+| `calibration` | 1,863, 58 of them skipped (731 s) | | `fleet` | 143 |
+| `projects` | 1,152 | | `billing_stop` | 20 |
+
+None failed. `plan_manifest`, `stats_lint`, `registry_check`, `agent_tasks`, `archive`, `ruff`, `typecheck` and the four smoke runs pass.
+**So builds 2 to 4 are covered as far as this local run can.** Not covered: builds 2 and 3 each by itself, and this tree with a large stack (build 1 had that). Exploratory; `strathe-t1` decides.
+PR 182's new head `2a5ba7a` has the tree `d8e28770…`, the one I tested. I have no task left that is ready. After build 1: the text "PROPOSED" of the split in T0-11V's `settings.json`.
