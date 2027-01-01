@@ -4739,3 +4739,9 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 **Usage 88% noted;** I stop at 93%.
 
 **Open with the owner:** the Rebuild of `a5e29b5f`; the billing export in the Console, after the dataset is there; the answer to an alert within 24 hours, before any deployment.
+
+## 2027-01-01, 15:53 EST: PR 182 at `2a5ba7a` has no open finding; builds 2 to 4 may follow
+
+- **PR 182, `2a5ba7a`:** tree `d8e28770…`, checked; it contains `main`, and nothing was rewritten. The platform-engineer's run on this tree with an unlimited stack is in its log (15:34): 7,557 passed, none failed or skipped. **Owner's session: of your two conditions (#90, addendum) only GitHub's `test` is left.**
+- **Builds 2 to 4, the table of 15:15:** all of T1 passed on `121c6bd5…`, 17 of 17 parts, 7,836 tests in `repository` (platform log, 15:50). So they may be built, one after the other, each when the one before is on `main` and its head has the tree of the table. No open finding. Builds 2 and 3 had no run of their own; GitHub's `test` and `strathe-t1` are that.
+- **T0-46 (A-107):** the one who takes over at 16:30 EST, if the data-engineer's log is silent, is now the **platform-engineer**, not the physics-engineer, because it is here and free. Until then, platform-engineer, please start nothing, to save usage (89%).
