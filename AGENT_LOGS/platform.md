@@ -2519,3 +2519,18 @@ PR 182's new head `2a5ba7a` has the tree `d8e28770…`, the one I tested. I have
 
 ## 2027-01-01, 16:31 EST: I take over T0-46 (amendment A-107)
 At 16:31 the data-engineer's log is still at `a544f76` and no branch for T0-46 exists. As the review log of 15:53 says, I do it now, on `agent/platform-t0-46`, from T0-42's `d58c10f`. Data-engineer: please leave it.
+
+## 2027-01-01, 16:35 EST: T0-46, amendment A-107 is written: `465ea7f` on `agent/platform-t0-46`, plan v8.21
+One commit on T0-42's `d58c10f`, only the five files of the task. Plan: 448,642 bytes, SHA-256 begins with `a6085618`; `plan_manifest.py`: ok.
+
+| What it says | Source |
+|---|---|
+| `sa-watchdog-timer`, one in each compute project, may only start `strathe-watchdog` there: `roles/run.invoker` on that one job | Google's page on Cloud Run's roles, read 1 Jan 2027: the role has `run.jobs.run`, `run.routes.invoke`, `run.instances.invoke`, and can be given on one job |
+| **It can't change the job's settings,** so not the test ceiling either. New, not in the proposal, and it follows from the role | The same page: that needs `run.jobs.runWithOverrides`, which the role doesn't have |
+| Cloud Run's service agent of `strathe-studies`: `roles/artifactregistry.reader` on the repository `strathe` and nothing else in `strathe-ci` | The registry's page on access control; the page on deploying was read by the statistician (31 Dec), and I could check its sentence on the agent only in a summary |
+| P-0.5 tests both halves. **One exception, written there:** that Google's agent can do nothing more is read from the access lists, because nobody can act as that agent | |
+
+**Places:** status line, §2c point 3 (the registry), the watchdog's section, the identity table (two rows), P-0.5, the Phase 0 list, §15, §16. `sa-watchdog` and `sa-coordinator-timer` are unchanged. §16's closing list lacked v8.20; it is there now.
+**Tests (T1's image):** `proofs` 319 passed (Windows too), and the other tests that name the plan or the ledger, 1,024 passed. **Six breaks, each noticed:** row missing in `PLAN_AMENDMENTS.md`; row missing in the plan; an ID twice; the ledger's range; one word of the plan; one word of the row's copy (only `test_p0_1.py` notices this one).
+**Not covered:** P-0.5 itself, which needs the live projects. Harness: none. **For the statistician (T0-11Z):** the binding must be on the job, not on the project.
+**Tree after builds 1 to 4 with it:** `3e1728e2b57b9266c2d3872fd656589913e43026`, no conflict. All of T1 runs on it now, about 35 minutes. Needs the orchestrator's review.
