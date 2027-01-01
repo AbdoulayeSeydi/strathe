@@ -437,12 +437,12 @@ tasks:
     status: review   # 4d4ae64, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
   - id: T0-46
     title: Amendment A-107, the watchdog's timer account and the image reader for strathe-studies (plan section 2c; owner inbox #90)
-    owner: data
+    owner: platform
     machine: pc
     depends_on: [T0-11U, T0-24, T0-42]
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, CLAUDE.md, proofs/test_p0_1.py]
-    done_when: Written on T0-42, which changes the ledger too; the identity table has sa-watchdog-timer, one in each compute project, whose only right is to start the job strathe-watchdog there; Cloud Run's own service agent of strathe-studies may read images in the one repository in strathe-ci and nothing else; P-0.5 tests both halves, that each can do this and nothing more; the row names owner inbox #90 and its date; the version, the hash and the range agree; P-0.1 and P-0.2 pass; the orchestrator reviews it
-    status: ready
+    done_when: Written on T0-42, which changes the ledger too; the identity table has sa-watchdog-timer, one in each compute project, whose only right is to start the job strathe-watchdog there; Cloud Run's own service agent of strathe-studies may read images in the one repository in strathe-ci and nothing else; P-0.5 tests both halves, that each can do this and nothing more; the row names owner inbox #90 and its date; the version, the hash and the range agree; P-0.1 and P-0.2 pass; A-106's heading and row name its decision (owner inbox #70); the orchestrator reviews it
+    status: in_progress   # 465ea7f, A-107 itself without a finding; A-106's row still says that it isn't decided (review log, 1 Jan 2027, 16:40)
   - id: T0-11Z
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician

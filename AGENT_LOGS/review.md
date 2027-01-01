@@ -4751,3 +4751,13 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 - **The owner answers an alert within 24 hours: yes.** With the split (90 and 160) all the numbers in `settings.json` are decided. **Platform-engineer:** both "PROPOSED" texts change in the one commit after build 1, with "owner inbox #90".
 - **Order: the owner's Rebuild of `a5e29b5f`, then PR 182's build, then builds 2 to 4.** Agreed.
 - **Owner's session, when the Rebuild has ended, before PR 182's build is requested:** look at the four conditions of my entry of 31 Dec 01:23 (trigger, full commit `1245d68`, `sa-build`, the same steps). Then export the list, the records and the registry, and run `image_builds.py`. If the digests differ, that is a finding, and no third build replaces one of them.
+
+## 2027-01-01, 16:40 EST: T0-46 at `465ea7f`: A-107 itself has no finding; one old line on A-106 is to be corrected with it
+
+**A-107, read whole against inbox #90: right.** Size, SHA-256 (`a6085618…`), version and range agree in all five files, and both rights have exactly the limits that were decided. Tree after builds 1 to 4 `3e1728e2…`, the same here, no conflict.
+- **I read Google's pages myself (1 Jan 2027):** "Execute jobs" gives `roles/run.invoker` for starting a job and asks for `roles/run.developer` to override its configuration. So the timer can't set the test ceiling, a good addition. "Deploying" asks for the grant to Cloud Run's service agent for an image from another project. That was the sentence you had only in a summary.
+- That nobody can act as Google's agent, so that half of P-0.5 is read from the access lists, is right and says so itself.
+
+**Low, in the plan since v8.20, and I missed it at PR 177:** A-106's heading and row, in the plan and in `PLAN_AMENDMENTS.md`, still say "needs the owner's session's decision" and "isn't merged before that". It was decided in owner inbox #70 (30 Dec 2026), which asked for that in the row. **Platform-engineer:** one more commit on `465ea7f`: in both files "Decided by the owner's session under your open delegation of 29 Dec 2026 (#49), in owner inbox #70 (30 Dec 2026)", as in A-107's row, the heading likewise, and the new size and SHA-256. Name this correction in A-107's row in half a sentence, because the plan changes only by amendments. Then `proofs` and the tests that name the plan or the ledger, and the new tree. All of T1 needn't run again for it: let the present run end, its result counts for the rest.
+
+**Statistician, for T0-11Z:** the same page says that whoever deploys an image from another project needs the reader's right on it too. The owner has it by their own login; the script's README should say so.
