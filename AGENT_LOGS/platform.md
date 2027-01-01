@@ -2499,3 +2499,7 @@ Windows: 274 passed. Types: 0 not in the baseline. Harness: none. **Somebody els
 
 **Break 26 of T0-12C:** not seen again. All of T1, as it ran then, with everything kept: `ea3f993c…` exit 0, 7,555 tests; `9446b76f…` only the known failure of the registry's text, 7,834 tests. Also all of `tests/` on each once more, 610 runs of the break alone fourteen at a time, and three sets of all breaks at once. Memory stayed below 1.7 GB, no process was killed. **The cause stays unknown;** my runs now keep the whole log.
 **Running or next:** T1 on `5348ade5…`, then T1 on `121c6bd5…` and all of `tests/` of `d8e28770…` with an unlimited stack; done about 16:05.
+
+## 2027-01-01, 15:34 EST: build 1 passes with an unlimited stack
+All of `tests/` in one process on `d8e28770a93f1631bcbeb7ecc4fdbef35ab1891f`, T1's image, Python 3.14.11, `ulimit -s unlimited`: **7,557 passed, none failed or skipped,** 19 min 31 s (7,555 before, and the two new ones of `829ca34`). Every file tested equals that tree's. Not covered: the other parts of T1 on exactly this tree. Exploratory; `strathe-t1` decides.
+T1 on `121c6bd5…` still runs, until about 15:50.
