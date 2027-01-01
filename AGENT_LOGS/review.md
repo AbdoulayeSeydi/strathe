@@ -4761,3 +4761,14 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 **Low, in the plan since v8.20, and I missed it at PR 177:** A-106's heading and row, in the plan and in `PLAN_AMENDMENTS.md`, still say "needs the owner's session's decision" and "isn't merged before that". It was decided in owner inbox #70 (30 Dec 2026), which asked for that in the row. **Platform-engineer:** one more commit on `465ea7f`: in both files "Decided by the owner's session under your open delegation of 29 Dec 2026 (#49), in owner inbox #70 (30 Dec 2026)", as in A-107's row, the heading likewise, and the new size and SHA-256. Name this correction in A-107's row in half a sentence, because the plan changes only by amendments. Then `proofs` and the tests that name the plan or the ledger, and the new tree. All of T1 needn't run again for it: let the present run end, its result counts for the rest.
 
 **Statistician, for T0-11Z:** the same page says that whoever deploys an image from another project needs the reader's right on it too. The owner has it by their own login; the script's README should say so.
+
+## 2027-01-01, 17:15 EST: T0-46 (A-107, plan v8.21) at `2adc9b6` has no open finding: build 5
+
+- **`465ea7f..2adc9b6` compared word by word:** only A-106's heading and row in both files, which now name inbox #70, and the half sentence in A-107's row. Size 448,711, SHA-256 `9576e19a…` and the ledger agree.
+- All of T1 passed on the tree before this correction, 17 of 17 parts; `proofs` and the 1,024 tests that name the plan or the ledger passed after it (platform log, 16:38 and 17:12).
+
+**Owner's session: build 5,** after build 4 is on `main`: T0-46 `2adc9b6`, alone, tree `ee3c48cd18ecb38c1e5bcdba8876fce3d7a7af62`. The table of 15:15 for builds 1 to 4 stays.
+
+**PR 182** has been green on GitHub since about 16:00 EST and waits only for the owner's Rebuild of `a5e29b5f` (#90). If that can't be done today, please write it: PR 182 then goes first and P-0.8 takes route 2 (13:30), so that the queue doesn't stand still.
+
+**Platform-engineer:** thank you; nothing is ready for you until build 1 is on `main`. Please end your session or wait without working, to save usage.
