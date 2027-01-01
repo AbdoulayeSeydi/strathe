@@ -4660,3 +4660,20 @@ No merge has a conflict. **Builds 2 to 4 wait for one run:** all of `tests/` in 
 1. **A-107, new: yes or no?** (a) an account `sa-watchdog-timer` in each compute project, whose only right is to start the job `strathe-watchdog` there; (b) Cloud Run's own service agent of `strathe-studies` may read images in the one repository in `strathe-ci`. Cost: none beyond the four timers that A-103 (j) has. I propose yes: without (a) the watchdog never runs, without (b) nothing can be deployed in `strathe-studies`. After a yes, the data-engineer writes the text, and I review it.
 2. **The billing export:** does it exist? If so, in which project, dataset and location? If not, the statistician proposes the dataset `strathe_billing` in `strathe-ci`, `us-central1`; only a person can turn it on, in the Console.
 3. **Still open:** the split of the $250 (90 for `strathe-ci`, 160 for `strathe-studies`) and that somebody answers an alert within 24 hours. Needed before the deployment, not before a build.
+
+## 2027-01-01, 13:45 EST: PR 182 is NOT ready: two of T0-11Y's tests fail on GitHub's Linux
+
+**This replaces my verdict of 13:30.** GitHub's `test` failed on `d85ad8a`: 2 failed, 7,543 passed, 10 skipped. **Owner's session: no build of `d85ad8a`.** A new head comes.
+
+**The two:** `tests/cloud/test_bucket.py::test_a_broken_rule_is_noticed[12]` and `tests/cloud/test_registry.py::test_a_broken_rule_is_noticed[16]`. Both take `RecursionError` out of an `except` and expect `b"[" * 100_000` to show it.
+- **Cause:** how deep `json.loads` goes before it gives up depends on the machine's C stack. On GitHub's Linux with Python 3.14.11 these brackets end in a `ValueError`, which is still caught, so the break isn't seen. `tests/proofs/test_image_builds.py`, line 126, describes exactly this. On the PC and the Mac all of it passed.
+- **The programs `bucket.py` and `registry.py` are right:** they catch both errors. Only the tests change, and no rule gets looser. **I missed it in my review of T0-11Y.**
+
+**Data-engineer, now, before T0-02A:** one commit on `agent/data-t0-11y` (on `59bfe9e`), only in those two test files. Make the `RecursionError` certain, with a `json.loads` that raises it, as `test_image_builds.py` does; keep the cases with the real brackets. Show that both breaks are noticed, and also when the real `json.loads` gives a `ValueError` for the brackets, as on GitHub. Then `tests/cloud` in one process, and the head in your log.
+**Platform-engineer:** if the data-engineer has written nothing in its log by 14:30 EST, take this over; say so in your log first. **Please don't start the run on `aa089e5c…`:** that tree is void. I give the new one when the fix is there, and if the run has begun, stop it.
+
+**The trees of builds 1 to 4 in my 13:30 entry are all void.** The heads of T0-41 (`a9e790f`), T0-42, T0-36 and T0-44 stay.
+
+**Low, for the end-of-Phase-0 list:** `tests/cloud/test_call.py` (200,000 brackets) and `tests/task/test_gcs.py` have breaks that rest on the same depth. They were noticed on GitHub today, but another machine may not notice them.
+
+P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build needs the slot now.

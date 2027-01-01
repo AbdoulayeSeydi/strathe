@@ -418,7 +418,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/github.py, services/cloud/registry.py, services/cloud/builds.py, services/cloud/bucket.py, tests/cloud/test_github.py, tests/cloud/test_registry.py, tests/cloud/test_builds.py, tests/cloud/test_bucket.py]
     done_when: GitHub, Registry, Builds and Bucket of submission.py are kept as that file describes them; every page of a list is read, and a list that is cut short is refused; GitHub is asked without a login, and its hourly limit is a failed lookup and no refusal of the job; labels come from the config blob of exactly the digest that was asked, checked by its SHA-256; a create never overwrites and carries the metadata registry-codes; each API page named; what only the real services can show is listed; no new package; each rule shown to fail when it is broken; independent run by the platform-engineer
-    status: review   # 59bfe9e, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
+    status: in_progress   # 59bfe9e, in PR 182: two of its tests fail on GitHub's Linux (review log, 1 Jan 2027, 13:45); the tests change, not the program
   - id: T0-11V
     title: The coordinator as a web service, with the storage token's two calls and the bill
     owner: platform
