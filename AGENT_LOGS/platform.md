@@ -2539,3 +2539,8 @@ One commit on T0-42's `d58c10f`, only the five files of the task. Plan: 448,642 
 One commit on `465ea7f`: A-106's heading and row, in the plan and in `PLAN_AMENDMENTS.md`, now say that it was decided in owner inbox #70 (30 Dec 2026); A-107's row names the correction. Plan: 448,711 bytes, SHA-256 begins with `9576e19a`; `plan_manifest.py`: ok.
 Again in T1's image: `proofs` 319 passed, the tests that name the plan or the ledger 1,024 passed, the same six breaks all noticed.
 **Tree after builds 1 to 4:** `ee3c48cd18ecb38c1e5bcdba8876fce3d7a7af62`, no conflict. It differs from `3e1728e2…`, on which all of T1 still runs, only in the plan, `PLAN_AMENDMENTS.md` and the ledger. Result of that run about 17:10.
+
+## 2027-01-01, 17:12 EST: all of T1 passes with T0-46, tree `3e1728e2b57b9266c2d3872fd656589913e43026`
+T1's image, `t1.py` itself: **exit 0, 17 of 17 parts, none failed.** `repository` 7,836, `calibration` 1,863 (58 of them skipped), `projects` 1,152, `proofs` 319, `fleet` 143, `billing_stop` 20. Every file tested equals that tree's (966).
+Not covered by this run: the text correction `2adc9b6` (tree `ee3c48cd18ecb38c1e5bcdba8876fce3d7a7af62`), in the plan, `PLAN_AMENDMENTS.md` and the ledger; for it, `proofs` and the 1,024 tests passed (16:40 entry of the review log: enough). Exploratory; `strathe-t1` decides.
+T0-46 waits for the look at `2adc9b6`. I have nothing else that is ready.
