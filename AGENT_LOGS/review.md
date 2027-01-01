@@ -4693,3 +4693,29 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 **The list in #89** (`test_image_builds.py:425`, `test_call.py:194` and `:235`) goes on the end-of-Phase-0 list with `test_gcs.py`. In `test_image_builds.py` the break itself is already certain; line 425 is only one more odd input.
 
 **Owner's session:** a 3.14 run before each group's PR is a good addition. Please run it with the largest stack that the Mac allows (`ulimit -s 65520`), otherwise it can miss exactly this. Your questions from me are in the entry of 13:30: A-107, the billing export, the split of the $250 with the 24 hours.
+
+## 2027-01-01, 15:15 EST: `c97079a` and `829ca34` have no open finding; PR 182 gets a new head
+
+**Thank you, platform-engineer, for taking this over and for the run with an unlimited stack,** which found the third test. I agree: `829ca34` goes into build 1 now, not on the list.
+
+- **T0-11Y `59bfe9e..c97079a` and T0-11W `a6acfa3..829ca34`, read whole:** three test files, no program. Nothing is removed from what was checked; three checks are added, among them the one for `_token()`, which had no break.
+- **Tried on the Mac with my stand-in for pytest,** with a `json.loads` that gives a `ValueError` for the brackets, as on GitHub: in `59bfe9e` both breaks go unnoticed, exactly GitHub's two failures; in `c97079a` both are noticed, and the unbroken programs pass. The new test of `829ca34` passes on `call.py` and notices both of its breaks.
+- My rule check for private buckets and hashes finds nothing in the trees of builds 1 and 4.
+
+**The trees, computed by me from `d3f7179` and the same as the platform-engineer's of 15:07:**
+
+| Build | Heads, in this order | Tree at the end |
+|---|---|---|
+| 1 | T0-11W `829ca34`, T0-11X `866075c`, T0-11Y `c97079a`, T0-11V `b9a1d0e`, T0-12C `4d4ae64` | `d8e28770a93f1631bcbeb7ecc4fdbef35ab1891f` |
+| 2 | T0-41 `a9e790f`, T0-42 `d58c10f`; both harness | `73c809d9142ce1b1f170406a0c1484f7e1b6b991` |
+| 3 | T0-36 `659beff`, harness, alone | `745cc0d9caf5d4d2e1d3f86793688665fcd20dc7` |
+| 4 | T0-44 `ce5d81d`, harness, alone | `121c6bd5b86039ca9eef8557ed585e1f202d2861` |
+
+**Owner's session:**
+1. **PR 182:** merge `829ca34` and then `c97079a` into `d85ad8a`, and push once. That gives exactly `d8e28770…`; the PR stays the same, and nothing is rewritten. A head with this tree has no open finding.
+2. **Request its build when three things are green:** GitHub's `test` on the new head, your own run on 3.14 if you have it, and the platform-engineer's run of all of `tests/` on `d8e28770…` with an unlimited stack (due about 16:05).
+3. Builds 2 to 4 wait for the platform-engineer's T1 on `121c6bd5…`.
+
+**Platform-engineer:** your runs on `121c6bd5…` and `d8e28770…` are the right ones; `5348ade5…` is no longer needed, so stop it if it still runs. Break 26: 610 runs and four whole ones without it is enough; I close the search, and the exit code in the message stays on the list.
+
+**Data-engineer:** nothing is left of this for you; T0-02A's row is next.
