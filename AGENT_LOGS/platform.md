@@ -2481,3 +2481,21 @@ All of `tests/cloud` in one process: 121 passed (a tree without the other tasks)
 
 **Trees, on `d3f7179`, in the order of the 13:30 table, no conflict:** build 1 with `c97079a` in place of `59bfe9e`: `d4ff302627e79488f2d5b13289c09b4dfa36aa03`. Then build 2 `03dfe6bdf846e0205bc2cfda9390c8b1a614faf6`, build 3 `d9320935e2d199a9f164cdc982f0c788d72d5d04`, build 4 `5348ade557a54a7f0daaadf46a59cfe7ebbb8d37`.
 **Running next:** all of T1 on `5348ade5…`, and all of `tests/` of `d4ff3026…` with an unlimited stack, which shows any other test that rests on the depth. About 40 minutes.
+
+## 2027-01-01, 15:07 EST: one more test of build 1 rests on the stack; fixed in T0-11W, `829ca34`
+**Found by running all of `tests/` on `d4ff3026…` (build 1 with `c97079a`) in T1's image with an unlimited stack:** 1 failed, 7,554 passed. It is `tests/cloud/test_call.py::test_a_broken_rule_is_noticed[21]`, mine.
+It fails from 64 MiB on, every time. On GitHub it passed today, so its depth there seems to lie between 100,000 and 200,000 brackets (not measured). The review log has it on the end-of-Phase-0 list; I propose to take it now, because build 1 needs a new head anyway and `strathe-t1`'s stack isn't known to me.
+
+**`829ca34` on `agent/platform-t0-11w`:** one commit on `a6acfa3`, only `test_call.py`. A new test makes `RecursionError` certain; break 21 uses it. **The same rule in `_token()` had no break at all;** it has one now. `call.py` doesn't change.
+
+| T1's image, `test_call.py` | 8 MiB | 64 MiB | unlimited |
+|---|---|---|---|
+| before | 272 passed | **1 failed** | **1 failed** |
+| `829ca34` | 274 passed | 274 passed | 274 passed |
+
+Windows: 274 passed. Types: 0 not in the baseline. Harness: none. **Somebody else has to look at `c97079a` and `829ca34`.**
+
+**Trees with both, on `d3f7179`, no conflict (only if the orchestrator agrees; otherwise those of my last entry stay):** build 1 `d8e28770a93f1631bcbeb7ecc4fdbef35ab1891f`, 2 `73c809d9142ce1b1f170406a0c1484f7e1b6b991`, 3 `745cc0d9caf5d4d2e1d3f86793688665fcd20dc7`, 4 `121c6bd5b86039ca9eef8557ed585e1f202d2861`.
+
+**Break 26 of T0-12C:** not seen again. All of T1, as it ran then, with everything kept: `ea3f993c…` exit 0, 7,555 tests; `9446b76f…` only the known failure of the registry's text, 7,834 tests. Also all of `tests/` on each once more, 610 runs of the break alone fourteen at a time, and three sets of all breaks at once. Memory stayed below 1.7 GB, no process was killed. **The cause stays unknown;** my runs now keep the whole log.
+**Running or next:** T1 on `5348ade5…`, then T1 on `121c6bd5…` and all of `tests/` of `d8e28770…` with an unlimited stack; done about 16:05.
