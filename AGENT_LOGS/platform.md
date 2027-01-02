@@ -2558,3 +2558,6 @@ One commit on `main` (`314733c`), only the three files of the task.
 **Eight breaks, each noticed:** the old text; "proposed" again; 91 for 90; no exit code; the code not checked; an error at the end not checked; "failed" not asked for; stderr left out.
 T1's image: `test_service.py` 213 passed, `tests/watchdog` 193 passed, types 0 not in the baseline. Harness: none.
 **Tree after builds 2 to 5 with it:** `c1f7952ee436528ae3a04a728dc3ed1c0db5ff89`, no conflict. All of T1 runs on it now, about 35 minutes.
+
+## 2027-01-01, 22:37 EST: all of T1 passes on build 5's tree, so T0-47 is complete
+`c1f7952ee436528ae3a04a728dc3ed1c0db5ff89`, T1's image, `t1.py` itself: **exit 0, 17 of 17 parts, none failed;** `repository` 7,845 (7,836 and the nine new ones), `calibration` 1,863 (58 of them skipped), `projects` 1,152, `proofs` 319, `fleet` 143, `billing_stop` 20. Every file tested equals that tree's (966). **The condition of 22:05 is met: build 5 is T0-46 and T0-47.** Exploratory; `strathe-t1` decides. I end here, everything is pushed.
