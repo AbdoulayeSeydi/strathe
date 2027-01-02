@@ -810,6 +810,15 @@ def test_settings_that_arent_right(tmp_path, name):
         settings(tmp_path, WRONG_SETTINGS[name])
 
 
+def test_the_settings_name_their_decision():
+    """The numbers are decided, so no text calls one proposed, and the two that the plan doesn't have say where they were decided."""
+    found = json.loads((ROOT / "services/coordinator/settings.json").read_text(encoding="utf-8"))
+    assert "propos" not in json.dumps(found).lower()
+    for name in ("allowance", "contingency"):
+        assert "decided on 1 Jan 2027 (owner inbox #90)" in found["sources"][name]
+    assert [(p["allowance"], p["response_hours"]) for p in found["projects"].values()] == [("90.00", 24), ("160.00", 24)]
+
+
 def test_the_studies_settings(tmp_path):
     for x in ({}, {"trigger_id": 1, "tag": [], "commit": []}, {"trigger_id": "", "tag": "TAG_NAME", "commit": []}, {"trigger_id": "", "tag": [""], "commit": []}, {"trigger_id": "", "tag": [], "commit": [1]}):
         with pytest.raises(ValueError):

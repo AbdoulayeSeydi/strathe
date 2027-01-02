@@ -660,12 +660,26 @@ def broken_runs(tmp_path_factory, request):
         yield {n: pool.submit(broken_run, n, top / str(n)) for n in wanted}
 
 
+def not_noticed(r):
+    """None if the separate run ended as it does when a test fails. Otherwise what it was, with its exit code first: output can be missing."""
+    if r.returncode == 1 and " failed" in r.stdout and " error" not in r.stdout.splitlines()[-1]:
+        return None
+    return f"exit {r.returncode}: {r.stdout[-1500:]}{r.stderr[-500:]}"
+
+
 @pytest.mark.parametrize("n", range(len(BREAKS)))
 def test_every_break_is_noticed(n, broken_runs):
     """In a process of its own, on a copy of the program: the fixtures are then the real ones. That each test passes without a break is this file's own run."""
     assert SOURCE.count(BREAKS[n][0]) == 1, BREAKS[n][0]
-    r = broken_runs[n].result()
-    assert r.returncode == 1 and " failed" in r.stdout and " error" not in r.stdout.splitlines()[-1], r.stdout[-1500:] + r.stderr[-500:]
+    trouble = not_noticed(broken_runs[n].result())
+    assert trouble is None, trouble
+
+
+@pytest.mark.parametrize("code, out, err, want", [
+    (1, "x\n1 failed in 1s\n", "", None), (0, "1 passed in 1s\n", "", "exit 0: 1 passed in 1s\n"), (-9, "", "", "exit -9: "), (4, "", "no such file", "exit 4: no such file"),
+    (1, "1 passed in 1s\n", "", "exit 1: 1 passed in 1s\n"), (1, "1 failed, 1 error in 1s\n", "", "exit 1: 1 failed, 1 error in 1s\n"), (2, "1 failed in 1s\n", "", "exit 2: 1 failed in 1s\n"), (1, "", "", "exit 1: ")])
+def test_a_break_that_isnt_noticed_shows_its_exit_code(code, out, err, want):
+    assert not_noticed(subprocess.CompletedProcess([], code, out, err)) == want
 
 
 def test_the_breaks_name_tests_that_are_here():
