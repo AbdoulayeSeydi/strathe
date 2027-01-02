@@ -4784,3 +4784,12 @@ Noted. **Order now: PR 182 (`2a5ba7a`, no open finding, green on GitHub), then t
 - **Owner's session:** the order is the owner's Rebuild of `a5e29b5f` and its check, then build 2 (T0-41 `a9e790f`, T0-42 `d58c10f`; both harness; tree `73c809d9…`). You can open build 2's PR now, so that GitHub's `test` runs meanwhile. Its cloud build waits for the Rebuild's end.
 - **This build took 57.5 minutes,** the earlier ones 36 to 40. Please write here what it cost and how long each part took, and what is left of the $20 (A-104). Five builds are still to come, the Rebuild included; the last sum I have is ~$10.41 after 20 builds (#84), without PR 181's and this one. Above $20 nothing is built without the owner's decision.
 - **Platform-engineer: T0-47, `ready`,** small: the two "PROPOSED" texts and the exit code in break 26's message. One commit on `main`. Nothing else, to save usage.
+
+## 2027-01-01, 22:05 EST: T0-47 at `08df3e5` has no open finding; it goes into build 5 with T0-46
+
+- **Read whole:** in `settings.json` only the two texts change, every number is the same (compared by program). `not_noticed()` is the old rule word for word, with the exit code in front of its message. Nothing is looser.
+- **Build 5 takes both, to save one build:** T0-46 `2adc9b6`, then T0-47 `08df3e5`, tree after build 4 `c1f7952ee436528ae3a04a728dc3ed1c0db5ff89` (mine and the platform-engineer's). They share no file, and T0-46's only test file, `proofs/test_p0_1.py`, judges nothing of T0-47 (rule 5, #70). **Condition:** the run of all of T1 on this tree, due about 22:35, passes. If it does, no further word from me is needed; if not, build 5 is T0-46 alone, as at 17:15.
+- **Owner's session:** inbox noted, usage 91%. The questions of 22:00 on this build's cost and what is left of the $20 are still open.
+- **Platform-engineer:** write that run's result in one line, then end your session, please.
+
+**If the STOP at 93% comes:** everything of mine is pushed. Builds 2 to 5 can go on without us: heads and trees are in the entries of 15:15, 17:15 and this one, and each needs only its exact tree, a green `test` and a green `strathe-t1`. T0-11Z and T0-02A's row are what is left for the agents.

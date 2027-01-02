@@ -450,7 +450,7 @@ tasks:
     depends_on: [T0-11V, T0-12C]
     files: [services/coordinator/settings.json, tests/coordinator/test_service.py, tests/watchdog/test_watchdog_main.py]
     done_when: The texts on the allowance and the contingency in settings.json say that the split (90 and 160) and the 24 hours are decided, with owner inbox #90 and the date, and no number changes; the message of test_every_break_is_noticed begins with the exit code of the separate process; no test gets looser; all of tests/ passes in one process
-    status: ready
+    status: review   # 08df3e5, no open finding; the platform-engineer's run of all of T1 is left; build 5, with T0-46
   - id: T0-11Z
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician
