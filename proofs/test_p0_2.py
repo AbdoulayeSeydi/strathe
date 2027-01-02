@@ -212,12 +212,24 @@ def names(source):
     ("import numpy as np\nnp.ma.median(x)", ["numpy.ma.median"]), ("from numpy.ma import median\nmedian(x)", ["numpy.ma.median"]),
     ("import numpy\nn = numpy\nk = n\nk.median(x)", ["numpy.median"]),
     ("import numpy as np\nf = np.median\nf(x)", ["numpy.median", "numpy.median"]),
-    ("from . import median\nmedian(x)", []), ("from .numpy import median\nmedian(x)", []), ("import numpy.ma as ma\nma.median(x)", ["numpy.ma.median"]),
+    ("import numpy.ma as ma\nma.median(x)", ["numpy.ma.median"]),
     ("import numpy.ma\nnumpy.median(x)", ["numpy.median"]), ("n = 1\nimport numpy\nn = numpy\nn.median(x)", ["numpy.median"]),
     ("import numpy as np\nhasattr(np, 'median')", []), ("hasattr(df, 'median')", []),
     ("from numpy import mean\nmedian(x)", []), ("getattr()", []),
     ("import_module()\n__import__()\n__import__(3)\nimport_module(3)\ngetattr(np)\ngetattr(np, 3)", []),
     ("import pandas as pd\nf = pd.Series.median", ["method.median"]),
+    # a banned name from anywhere else (T0-42)
+    ("from torch import quantile\nquantile(x, 0.5)", ["method.quantile"]), ("from torch import quantile as q\nq(x, 0.5)", ["method.quantile"]),
+    ("from jax.numpy import nanmedian as m\nk = m\nk(x)", ["method.nanmedian", "method.nanmedian"]),
+    ("from scipy.ndimage import median, mean\nmean(x); median(x)", ["method.median"]), ("import torch.quantile as q\nq(x)", ["method.quantile"]),
+    ("from helpers import median\nmedian(x)", ["method.median"]), ("from . import median\nmedian(x)", ["method.median"]),
+    ("from .numpy import median\nmedian(x)", ["method.median"]), ("from ..stats import quantile as q\nf(q)", ["method.quantile"]),
+    ("from numpy import median\ndef f():\n    from torch import median\nmedian(x)", ["numpy.median"]),
+    ("from torch import median\n__all__ = ['median']", []), ("from torch import mean as median\nmedian(x)", []),
+    ("import median\nmedian(x)", []), ("from .numpy import *\nmedian(x)", []), ("from . import *\nmedian(x)", []),
+    # a name that is given to itself
+    ("from numpy.ma import median as m\nm = m\nm(x)", ["numpy.ma.median"] * 2), ("import scipy.stats.qmc as q\nq = q\nq.scale(x)", []),
+    ("import scipy.stats.qmc as q\nimport numpy.ma.core as c\nq = c\nc = q\nq.median(x)", ["numpy.core.median"]),
     # methods that aren't called where they are read
     ("f = x.quantile\nf(0.9)", ["method.quantile"]), ("g.agg(pd.Series.median)", ["method.median"]), ("row.median", ["method.median"]),
     ("getattr(df, 'quantile')(0.9)", ["method.quantile"]), ("getattr(df, 'mean')()", []),
@@ -226,6 +238,7 @@ def names(source):
     ("df.agg('median')", ["method.median"]), ("g.agg({'a': ['mean', 'median']})", ["method.median"]),
     ("g.transform(func='quantile')", ["method.quantile"]), ("df.pivot_table(aggfunc='median')", ["method.median"]),
     ("df.agg('mean'); df.rename('median'); print('median')", []),
+    *[(f"df.{how}('{f}')", [f"method.{f}"]) for how in ("agg", "apply") for f in ("percentile", "nanmedian", "nanpercentile", "nanquantile")],
     ("pd.crosstab(a, b, v, aggfunc='median')", ["method.median"]), ("from pandas import crosstab\ncrosstab(a, aggfunc='quantile')", ["method.quantile"]),
     # a name used twice keeps both meanings
     ("import numpy as np\nnp.percentile(x, 5)\ndef f():\n    import math as np", ["numpy.percentile"]),
@@ -249,9 +262,14 @@ def names(source):
     ("import operator\noperator.methodcaller('median')(df)", ["method.median"]), ("methodcaller('quantile', 0.9)(df)", ["method.quantile"]),
     ("operator.attrgetter('percentile')(np)", ["method.percentile"]), ("attrgetter('ma.median')(np)", ["method.median"]),
     ("getattr(n, 'nanmedian')(x)", ["method.nanmedian"]),
+    ("attrgetter('mean', 'median')(df)", ["method.median"]), ("attrgetter('quantile', 'a.median', 'median', name)(df)", ["method.median", "method.quantile"]),
+    ("attrgetter(name, 'std', 'nanmedian')(np)", ["method.nanmedian"]), ("methodcaller('fillna', 'median')(df); getattr(df, 'mean', 'median')", []),
+    ("x.__getattribute__('median')()", ["method.median"]), ("object.__getattribute__(x, 'quantile')(0.9)", ["method.quantile"]),
+    ("df.__getattr__('median')()", ["method.median"]), ("x.__getattribute__('mean'); x.__getattribute__(name); x.__getattribute__()", []),
     ("vars(np)['percentile'](x, 5)", ["method.percentile"]), ("np.__dict__['median'](x)", ["method.median"]),
     ("vars(np)['mean'](x); vars(np)[name]; vars(np)['median'] = 1; row['median']; f(np)['median']; row.cells['median']", []),
-    ("methodcaller('mean'); attrgetter(name); methodcaller(); attrgetter('median.x')", []),
+    ("methodcaller('mean'); attrgetter(name); methodcaller(); attrgetter('a.x')", []),
+    ("attrgetter('median.__call__')(df)", ["method.median"]), ("attrgetter('a.quantile.b', 'x.y')(df)", ["method.quantile"]),
     ("# np.median(x)\ns = 'np.median(x)'", []),
 ])
 def test_lint_finds(source, want):
@@ -259,7 +277,10 @@ def test_lint_finds(source, want):
 
 
 @pytest.mark.parametrize("source", [
-    "import numpy as np\ngetattr(np, name)(x)", "how = 'median'\ndf.agg(how)", "eval('np.median(x)')", "from helpers import median\nmedian(x)",
+    "import numpy as np\ngetattr(np, name)(x)", "how = 'median'\ndf.agg(how)", "eval('np.median(x)')", "from helpers import middle\nmiddle(x)",
+    "from torch import *\nmedian(x)", "x.reduce('median')", "from operator import attrgetter as ag\nag('median')(x)", "g = getattr\ng(np, 'median')(x)",
+    "partial(getattr, np)('median')(x)", "f = df.agg\nf('median')", "getattr(np, f'median')(x)", "getattr(*(np, 'median'))(x)",
+    "match np:\n    case object(median=m):\n        m(x)", "operator.itemgetter('median')(vars(np))",
     "from scipy.stats.mstats import mquantiles\nmquantiles(x)", "df.describe()", "import statistics\nstatistics.median_low(x)",
     "from scipy.stats import iqr\niqr(x)", "vars(np).get('median')(x)", "from numpy import *\nglobals()['median'](x)",
     "df.eval('a.median()')", "exec('np.median(x)')", "sorted(x)[len(x) // 2]",
@@ -267,6 +288,39 @@ def test_lint_finds(source, want):
 def test_known_limit_the_lint_cant_see(source):
     """What P-0.2 says it doesn't cover. If one starts being found, narrow the limits in the ledger."""
     assert names(source) == []
+
+
+# One new rule broken at a time; the case beside it has to notice.
+LINT_BREAKS = [
+    ("in list(resolve(node.value)):", "in resolve(node.value):", "from numpy.ma import median as m\nm = m\nm(x)", ["numpy.ma.median"] * 2),
+    ('module = "." * node.level + ', "module = ", "from .numpy import median\nmedian(x)", ["method.median"]),
+    ('if is_banned(f"{module}.{f}"):', "if True:", "from pandas import *\nmedian(x)", []),
+    ('for full in meanings if "." in full]', "for full in meanings if False]", "from torch import median\nmedian(x)", ["method.median"]),
+    ('for full in meanings if "." in full]', "for full in meanings]", "import median\nmedian(x)", []),
+    ('"attrgetter": slice(None)', '"attrgetter": slice(1)', "attrgetter('mean', 'median')", ["method.median"]),
+    ('"methodcaller": slice(1)', '"methodcaller": slice(None)', "methodcaller('fillna', 'median')", []),
+    ('"getattr": slice(1, 2)', '"getattr": slice(1, None)', "getattr(df, 'mean', 'median')", []),
+    ('"__getattribute__": slice(2)', '"__getattribute__": slice(1)', "object.__getattribute__(x, 'median')", ["method.median"]),
+    ('"__getattribute__": slice(2)', '"__getattribute__": slice(1, 2)', "x.__getattribute__('median')", ["method.median"]),
+    (', "__getattr__": slice(2)}', "}", "x.__getattr__('median')", ["method.median"]),
+    ("in sorted(NAMES):", 'in ("median", "quantile"):', "df.agg('nanmedian')", ["method.nanmedian"]),
+    ('for part in name.split(".")]', 'for part in name.split(".")[-1:]]', "attrgetter('median.__call__')", ["method.median"]),
+    ("in sorted(NAMES & set(looked_up)):", "in sorted(NAMES & set(looked_up))[:1]:", "attrgetter('median', 'quantile')", ["method.median", "method.quantile"]),
+]
+
+
+@pytest.mark.parametrize("old, new, source, want", LINT_BREAKS)
+def test_each_new_rule_of_the_lint_is_needed(old, new, source, want):
+    assert names(source) == want
+    text = plan_manifest.read(stats_lint.__file__)
+    assert text.count(old) == 1
+    broken = {"__name__": "broken", "__file__": stats_lint.__file__}
+    exec(compile(text.replace(old, new), "broken", "exec"), broken)
+    try:
+        got = [name for _, name, _ in broken["banned_uses"](source)]
+    except RuntimeError:                                                           # the set changed while it was read
+        got = None
+    assert got != want
 
 
 def project(tmp_path, code):
@@ -331,5 +385,5 @@ def test_no_new_banned_call_in_strathe():
 
 
 def test_only_this_file_is_exempt():
-    every = {p for g in ("calibration", "proofs", "scripts") for p in (stats_lint.ROOT / g).rglob("*.py")}
+    every = {p for g in ("calibration", "jobs", "proofs", "scripts", "services") for p in (stats_lint.ROOT / g).rglob("*.py")}
     assert {p.name for p in every - set(stats_lint.scope())} == {"test_p0_2.py"}
