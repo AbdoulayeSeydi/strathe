@@ -2544,3 +2544,17 @@ Again in T1's image: `proofs` 319 passed, the tests that name the plan or the le
 T1's image, `t1.py` itself: **exit 0, 17 of 17 parts, none failed.** `repository` 7,836, `calibration` 1,863 (58 of them skipped), `projects` 1,152, `proofs` 319, `fleet` 143, `billing_stop` 20. Every file tested equals that tree's (966).
 Not covered by this run: the text correction `2adc9b6` (tree `ee3c48cd18ecb38c1e5bcdba8876fce3d7a7af62`), in the plan, `PLAN_AMENDMENTS.md` and the ledger; for it, `proofs` and the 1,024 tests passed (16:40 entry of the review log: enough). Exploratory; `strathe-t1` decides.
 T0-46 waits for the look at `2adc9b6`. I have nothing else that is ready.
+
+## 2027-01-01, 22:00 EST: T0-47 is written, `08df3e5` on `agent/platform-t0-47`; all of `tests/` still runs
+One commit on `main` (`314733c`), only the three files of the task.
+- **`settings.json`:** both texts say "decided on 1 Jan 2027 (owner inbox #90)". No number changes; a new test holds the texts and 90, 160, 24, 24.
+- **`test_watchdog_main.py`:** the rule for "noticed" is the same, now in `not_noticed()`; its message begins with `exit <code>:`. Eight cases test it, among them a killed process without output.
+
+| Property | Space | How covered | Not covered |
+|---|---|---|---|
+| The texts name the decision | both texts, both projects | new test | that #90 says so: taken from the review log of 15:20 and 15:54 |
+| The message shows the exit code | codes 0, 1, 2, 4, -9, with and without output | new test | a run that ends by the 300 s limit: Python's own error names it |
+
+**Eight breaks, each noticed:** the old text; "proposed" again; 91 for 90; no exit code; the code not checked; an error at the end not checked; "failed" not asked for; stderr left out.
+T1's image: `test_service.py` 213 passed, `tests/watchdog` 193 passed, types 0 not in the baseline. Harness: none.
+**Tree after builds 2 to 5 with it:** `c1f7952ee436528ae3a04a728dc3ed1c0db5ff89`, no conflict. All of T1 runs on it now, about 35 minutes.
