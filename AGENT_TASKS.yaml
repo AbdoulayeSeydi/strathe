@@ -402,7 +402,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/call.py, services/cloud/firestore.py, tests/cloud/test_call.py, tests/cloud/test_firestore.py]
     done_when: call.py sends exactly one request with Python's own library, never repeats or follows it, takes the token from the metadata server, and ends the whole request within a time limit, a slow answer included; every answer becomes a result, Missing, Exists, Transient or Refused, and no error holds a token or an address of data; firestore.py keeps the contract of Store and Transaction in reservations.py, with the listing and the server's read time inside the transaction, and Contention where Firestore says so; the tests of reservations.py's rules also pass on it against a stand-in server that behaves as Google's pages say, each page named; what only the real Firestore can show is listed; no new package; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # 829ca34, complete: no open finding; in PR 182's new head, tree d8e28770
+    status: done   # PR 182 merged 2 Jan 2027 UTC (314733c)
   - id: T0-11X
     title: Batch, its tasks and logs, and Compute Engine behind the coordinator's and the watchdog's interfaces
     owner: statistician
@@ -410,7 +410,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/batch.py, services/cloud/compute.py, services/cloud/logs.py, tests/cloud/test_batch.py, tests/cloud/test_compute.py, tests/cloud/test_logs.py]
     done_when: Batch and Tasks of the coordinator, attempts(), compute.list() and compute.delete() of the watchdog and Logs are kept as their files describe them, with all pages read and a missing part raised and never left out; None only if Google says there is none; a VM's disks are joined with the disk list, None if they can't be; no call uses a permission that config.json doesn't give the account; each API page named; what only a real job can show is listed; no new package; each rule shown to fail when it is broken; independent run by the physics-engineer
-    status: review   # 866075c, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
+    status: done   # PR 182 merged 2 Jan 2027 UTC (314733c)
   - id: T0-11Y
     title: GitHub, the image registry, Cloud Build and Cloud Storage behind the coordinator's interfaces
     owner: data
@@ -418,7 +418,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q]
     files: [services/cloud/github.py, services/cloud/registry.py, services/cloud/builds.py, services/cloud/bucket.py, tests/cloud/test_github.py, tests/cloud/test_registry.py, tests/cloud/test_builds.py, tests/cloud/test_bucket.py]
     done_when: GitHub, Registry, Builds and Bucket of submission.py are kept as that file describes them; every page of a list is read, and a list that is cut short is refused; GitHub is asked without a login, and its hourly limit is a failed lookup and no refusal of the job; labels come from the config blob of exactly the digest that was asked, checked by its SHA-256; a create never overwrites and carries the metadata registry-codes; each API page named; what only the real services can show is listed; no new package; each rule shown to fail when it is broken; independent run by the platform-engineer
-    status: review   # c97079a, complete: no open finding; in PR 182's new head, tree d8e28770
+    status: done   # PR 182 merged 2 Jan 2027 UTC (314733c)
   - id: T0-11V
     title: The coordinator as a web service, with the storage token's two calls and the bill
     owner: platform
@@ -426,7 +426,7 @@ tasks:
     depends_on: [T0-24, T0-32, T0-11H, T0-11P, T0-11Q, T0-45]
     files: [services/coordinator/service.py, services/coordinator/settings.json, services/cloud/sts.py, services/cloud/billing.py, tests/coordinator/test_service.py, tests/cloud/test_sts.py, tests/cloud/test_billing.py]
     done_when: The points on the service in T0-11's finish line hold offline; each address answers only its callers of plan section 2c, with the identity token's signature, audience and account checked, and no other address does anything; the timer's address runs tick() and nothing else; the approver's address comes from the deployment and is in no file or log; without it every study is refused; settings.json holds one reviewed setting for each project and is checked at the start; it starts from T1's own image; no token in a log or an error; no new package; each rule shown to fail when it is broken; independent run by the data-engineer
-    status: review   # b9a1d0e, in PR 182 at 2a5ba7a, no open finding; the split and the 24 hours are decided (owner inbox #90), only the text of settings.json still says PROPOSED
+    status: done   # PR 182 merged 2 Jan 2027 UTC (314733c)
   - id: T0-12C
     title: The watchdog as a program, with its alert and heartbeat
     owner: platform
@@ -434,7 +434,7 @@ tasks:
     depends_on: [T0-11H, T0-11V, T0-11X]
     files: [services/watchdog/main.py, tests/watchdog/test_watchdog_main.py]
     done_when: One call is one run of watchdog.run() with the real adapters; the heartbeat has Firestore's server time and is written only after a complete run; an incomplete run ends with an error; the alert reaches the metric that the owner's alert reads; no new package; each rule shown to fail when it is broken; independent run by the statistician
-    status: review   # 4d4ae64, in PR 182 at d85ad8a, no open finding; test and strathe-t1 are left
+    status: done   # PR 182 merged 2 Jan 2027 UTC (314733c)
   - id: T0-46
     title: Amendment A-107, the watchdog's timer account and the image reader for strathe-studies (plan section 2c; owner inbox #90)
     owner: platform
@@ -443,6 +443,14 @@ tasks:
     files: [REMEDIATION_PLAN.md, proofs/PLAN_AMENDMENTS.md, proofs/LEDGER.md, CLAUDE.md, proofs/test_p0_1.py]
     done_when: Written on T0-42, which changes the ledger too; the identity table has sa-watchdog-timer, one in each compute project, whose only right is to start the job strathe-watchdog there; Cloud Run's own service agent of strathe-studies may read images in the one repository in strathe-ci and nothing else; P-0.5 tests both halves, that each can do this and nothing more; the row names owner inbox #90 and its date; the version, the hash and the range agree; P-0.1 and P-0.2 pass; A-106's heading and row name its decision (owner inbox #70); the orchestrator reviews it
     status: review   # 2adc9b6, complete: no open finding, all of T1 passed but for the last correction of the text; build 5
+  - id: T0-47
+    title: The decided spending settings no longer say PROPOSED, and a failed break of the watchdog shows its exit code (owner inbox #90)
+    owner: platform
+    machine: pc
+    depends_on: [T0-11V, T0-12C]
+    files: [services/coordinator/settings.json, tests/coordinator/test_service.py, tests/watchdog/test_watchdog_main.py]
+    done_when: The texts on the allowance and the contingency in settings.json say that the split (90 and 160) and the 24 hours are decided, with owner inbox #90 and the date, and no number changes; the message of test_every_break_is_noticed begins with the exit code of the separate process; no test gets looser; all of tests/ passes in one process
+    status: ready
   - id: T0-11Z
     title: The owner's script that deploys the coordinator and the watchdog, and the check of both
     owner: statistician

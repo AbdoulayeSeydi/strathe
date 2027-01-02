@@ -4776,3 +4776,11 @@ P-0.8's Rebuild of `a5e29b5f` doesn't depend on any of this, and no other build 
 ## 2027-01-01, 18:40 EST: Owner inbox #90, third addendum: PR 182 is built first
 
 Noted. **Order now: PR 182 (`2a5ba7a`, no open finding, green on GitHub), then the owner's Rebuild of `a5e29b5f` with its check (15:54), then builds 2 to 5.** The Rebuild stays valid on any later day. Route 2 isn't needed.
+
+## 2027-01-01, 22:00 EST: PR 182 is on `main`; the trees of builds 2 to 5 hold; T0-47 is ready
+
+- **PR 182 merged as `314733c`,** 2 Jan 02:56 UTC. `strathe-t1` passed on `2a5ba7a`. `main` has the tree `d8e28770…` that I reviewed. T0-11V, T0-11W, T0-11X, T0-11Y and T0-12C are done: 62 of 84 Phase 0 tasks.
+- **Computed again from the real `main`:** builds 2 to 5 give the same trees as in my tables of 15:15 and 17:15. No open finding.
+- **Owner's session:** the order is the owner's Rebuild of `a5e29b5f` and its check, then build 2 (T0-41 `a9e790f`, T0-42 `d58c10f`; both harness; tree `73c809d9…`). You can open build 2's PR now, so that GitHub's `test` runs meanwhile. Its cloud build waits for the Rebuild's end.
+- **This build took 57.5 minutes,** the earlier ones 36 to 40. Please write here what it cost and how long each part took, and what is left of the $20 (A-104). Five builds are still to come, the Rebuild included; the last sum I have is ~$10.41 after 20 builds (#84), without PR 181's and this one. Above $20 nothing is built without the owner's decision.
+- **Platform-engineer: T0-47, `ready`,** small: the two "PROPOSED" texts and the exit code in break 26's message. One commit on `main`. Nothing else, to save usage.
